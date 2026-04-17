@@ -22,6 +22,9 @@ const dailySyncGate = evaluateDailyOpenFinanceSyncGate({
 const weeklyDigestSchedulerGate = evaluateWeeklyDigestSchedulerGate({
   disableWeeklyDigest: process.env.INNGEST_DISABLE_WEEKLY_DIGEST,
 });
+const isPostHogVerificationEnabled =
+  process.env.VERCEL_ENV !== "production" &&
+  process.env.POSTHOG_VERIFICATION_ENABLED === "true";
 
 if (!dailySyncGate.enabled) {
   console.warn(
@@ -51,9 +54,7 @@ const handlers = serve({
     categorizeUncategorizedTransactionsFanout,
     categorizeUncategorizedTransactions,
     syncUser,
-    ...(process.env.VERCEL_ENV === "production"
-      ? []
-      : [posthogErrorTrackingTest]),
+    ...(isPostHogVerificationEnabled ? [posthogErrorTrackingTest] : []),
     ...(weeklyDigestSchedulerGate.enabled ? [weeklyDigestScheduler] : []),
     ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
   ],

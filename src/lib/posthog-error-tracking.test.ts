@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-const mockPostHogCaptureException = jest.fn();
+const mockPostHogCaptureException = jest.fn().mockResolvedValue(undefined);
 
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
@@ -9,12 +9,16 @@ jest.mock("@sentry/nextjs", () => ({
 jest.mock("posthog-node", () => ({
   PostHog: jest.fn(() => ({
     capture: jest.fn(),
-    captureException: mockPostHogCaptureException,
+    captureExceptionImmediate: mockPostHogCaptureException,
   })),
 }));
 
 import * as Sentry from "@sentry/nextjs";
-import { captureServerException } from "./posthog";
+import {
+  capturePostHogException,
+  resolveServerExceptionDistinctId,
+} from "./posthog";
+import { captureServerException } from "./telemetry/server-exception";
 
 describe("captureServerException", () => {
   const originalEnv = process.env;
@@ -33,10 +37,10 @@ describe("captureServerException", () => {
     process.env = originalEnv;
   });
 
-  it("mirrors handled exceptions to Sentry and PostHog", () => {
+  it("mirrors handled exceptions to Sentry and PostHog", async () => {
     const error = new Error("handled failure");
 
-    captureServerException(error, {
+    await captureServerException(error, {
       distinctId: "user_123",
       userId: "user_123",
       source: "api-route",
@@ -80,8 +84,6 @@ describe("captureServerException", () => {
         feature: "unit-test",
         route: "/api/test/posthog-error-tracking",
         userId: "user_123",
-        action: "verification",
-        mode: "handled",
       })
     );
     expect(mockPostHogCaptureException).toHaveBeenCalledWith(
@@ -91,5 +93,33 @@ describe("captureServerException", () => {
         requestBody: "should_not_ship",
       })
     );
+  });
+
+  it("skips PostHog exception capture when rollout flag is disabled", async () => {
+    process.env.POSTHOG_ERROR_TRACKING_ENABLED = "false";
+
+    await capturePostHogException(new Error("disabled"), {
+      source: "api-route",
+      feature: "unit-test",
+    });
+
+    expect(mockPostHogCaptureException).not.toHaveBeenCalled();
+  });
+
+  it("resolves distinctId fallbacks for user and system contexts", () => {
+    expect(
+      resolveServerExceptionDistinctId({
+        userId: "user_456",
+        source: "api-route",
+        feature: "unit-test",
+      })
+    ).toBe("user_456");
+
+    expect(
+      resolveServerExceptionDistinctId({
+        source: "server-component",
+        feature: "unit-test",
+      })
+    ).toBe("system:unit-test");
   });
 });

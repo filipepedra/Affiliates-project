@@ -1,4 +1,3 @@
-import * as Sentry from "@sentry/nextjs";
 import { PostHog } from "posthog-node";
 
 let cachedPosthogClient: PostHog | null = null;
@@ -29,6 +28,7 @@ export type ServerExceptionContext = {
 };
 
 type PostHogPrimitive = string | number | boolean | null;
+type PostHogValue = PostHogPrimitive | PostHogValue[];
 
 const SENSITIVE_POSTHOG_KEY =
   /(token|secret|authorization|password|cookie|cpf|cnpj|document|payload|body|description|transactionname|stack)/i;
@@ -62,14 +62,6 @@ export default function PostHogClient() {
   return cachedPosthogClient;
 }
 
-function compactRecord<T>(
-  record: Record<string, T | undefined>
-): Record<string, T> {
-  return Object.fromEntries(
-    Object.entries(record).filter(([, value]) => value !== undefined)
-  ) as Record<string, T>;
-}
-
 function isPostHogErrorTrackingEnabled() {
   return (
     process.env.POSTHOG_ERROR_TRACKING_ENABLED === "true" &&
@@ -89,7 +81,7 @@ function truncatePostHogString(value: string) {
 function sanitizePostHogValue(
   key: string,
   value: unknown
-): PostHogPrimitive | PostHogPrimitive[] | undefined {
+): PostHogValue | undefined {
   if (value === null) {
     return null;
   }
@@ -117,8 +109,7 @@ function sanitizePostHogValue(
   if (Array.isArray(value)) {
     const sanitized = value
       .map(item => sanitizePostHogValue(key, item))
-      .filter((item): item is PostHogPrimitive => item !== undefined)
-      .flatMap(item => (Array.isArray(item) ? item : [item]));
+      .filter((item): item is PostHogValue => item !== undefined);
 
     return sanitized.length > 0 ? sanitized : undefined;
   }
@@ -129,7 +120,7 @@ function sanitizePostHogValue(
 function sanitizePostHogProperties(
   ...records: Array<Record<string, unknown> | undefined>
 ) {
-  return records.reduce<Record<string, PostHogPrimitive | PostHogPrimitive[]>>(
+  return records.reduce<Record<string, PostHogValue>>(
     (accumulator, record) => {
       if (!record) {
         return accumulator;
@@ -148,7 +139,25 @@ function sanitizePostHogProperties(
   );
 }
 
-function resolveServerExceptionDistinctId(context: ServerExceptionContext) {
+function resolveDistinctIdType(distinctId: string) {
+  if (distinctId.startsWith("user_")) {
+    return "user";
+  }
+
+  if (distinctId.startsWith("inngest:")) {
+    return "inngest";
+  }
+
+  if (distinctId.startsWith("system:")) {
+    return "system";
+  }
+
+  return "custom";
+}
+
+export function resolveServerExceptionDistinctId(
+  context: ServerExceptionContext
+) {
   const explicitDistinctId = context.distinctId?.trim();
   if (explicitDistinctId) {
     return explicitDistinctId;
@@ -189,64 +198,30 @@ export function captureServerAnalyticsEvent(params: {
 export function capturePostHogException(
   error: unknown,
   context: ServerExceptionContext
-) {
+): Promise<void> | void {
   if (!isPostHogErrorTrackingEnabled()) {
     return;
   }
 
   const distinctId = resolveServerExceptionDistinctId(context);
-  const properties = sanitizePostHogProperties(
-    {
-      source: context.source,
-      feature: context.feature,
-      route: context.route,
-      functionName: context.functionName,
-      userId: context.userId,
-      jobId: context.jobId,
-      syncRunId: context.syncRunId,
-    },
-    context.sentry?.tags,
-    context.sentry?.extra
-  );
+  const properties = sanitizePostHogProperties({
+    source: context.source,
+    feature: context.feature,
+    route: context.route,
+    functionName: context.functionName,
+    userId: context.userId,
+    jobId: context.jobId,
+    syncRunId: context.syncRunId,
+  });
 
-  try {
-    PostHogClient().captureException(error, distinctId, properties);
-  } catch (captureError) {
-    console.warn("[PostHogClient] capture_exception_failed", {
-      distinctId,
-      feature: context.feature,
-      errorClass:
-        captureError instanceof Error ? captureError.name : "unknown_error",
+  return PostHogClient()
+    .captureExceptionImmediate(error, distinctId, properties)
+    .catch(captureError => {
+      console.warn("[PostHogClient] capture_exception_failed", {
+        distinctIdType: resolveDistinctIdType(distinctId),
+        feature: context.feature,
+        errorClass:
+          captureError instanceof Error ? captureError.name : "unknown_error",
+      });
     });
-  }
-}
-
-export function captureServerException(
-  error: unknown,
-  context: ServerExceptionContext
-) {
-  const distinctId = resolveServerExceptionDistinctId(context);
-
-  Sentry.captureException(error, {
-    level: context.sentry?.level,
-    tags: compactRecord({
-      feature: context.feature,
-      source: context.source,
-      route: context.route,
-      function_name: context.functionName,
-      ...context.sentry?.tags,
-    }),
-    extra: compactRecord({
-      distinctId,
-      userId: context.userId,
-      jobId: context.jobId,
-      syncRunId: context.syncRunId,
-      ...context.sentry?.extra,
-    }),
-  });
-
-  capturePostHogException(error, {
-    ...context,
-    distinctId,
-  });
 }

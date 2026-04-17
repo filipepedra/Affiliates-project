@@ -7,7 +7,7 @@ import {
 } from "@/lib/unified-transactions";
 import { CategoryNormalizationContractError } from "@/lib/categories/category-display";
 import { buildJsonAuthErrorResponse, requireUser } from "@/lib/auth-helpers";
-import { captureServerException } from "@/lib/posthog";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 export const dynamic = "force-dynamic";
 
@@ -94,7 +94,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (error instanceof CategoryNormalizationContractError) {
-      captureServerException(error, {
+      await captureServerException(error, {
         distinctId: userId,
         userId,
         source: "api-route",
@@ -117,7 +117,7 @@ export async function GET(request: NextRequest) {
         },
       });
     } else {
-      captureServerException(error, {
+      await captureServerException(error, {
         distinctId: userId,
         userId,
         source: "api-route",

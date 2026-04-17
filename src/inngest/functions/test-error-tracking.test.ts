@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-const mockPostHogCaptureException = jest.fn();
+const mockPostHogCaptureException = jest.fn().mockResolvedValue(undefined);
 
 jest.mock("../client", () => ({
   inngest: {
@@ -21,7 +21,7 @@ jest.mock("@sentry/nextjs", () => ({
 jest.mock("posthog-node", () => ({
   PostHog: jest.fn(() => ({
     capture: jest.fn(),
-    captureException: mockPostHogCaptureException,
+    captureExceptionImmediate: mockPostHogCaptureException,
   })),
 }));
 

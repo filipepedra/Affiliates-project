@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
-import { capturePostHogException, captureServerException } from "@/lib/posthog";
+import { capturePostHogException } from "@/lib/posthog";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 export const dynamic = "force-dynamic";
 
 function isVerificationRouteEnabled() {
-  return process.env.VERCEL_ENV !== "production";
+  return (
+    process.env.VERCEL_ENV !== "production" &&
+    process.env.POSTHOG_VERIFICATION_ENABLED === "true"
+  );
 }
 
 export async function GET(request: NextRequest) {
@@ -29,7 +33,7 @@ export async function GET(request: NextRequest) {
   if (mode === "handled") {
     const error = new Error("posthog_error_tracking_test_handled");
 
-    captureServerException(error, {
+    await captureServerException(error, {
       distinctId: userId,
       userId,
       source: "api-route",
@@ -57,7 +61,7 @@ export async function GET(request: NextRequest) {
   if (mode === "throw") {
     const error = new Error("posthog_error_tracking_test_throw");
 
-    capturePostHogException(error, {
+    await capturePostHogException(error, {
       distinctId: userId,
       userId,
       source: "api-route",

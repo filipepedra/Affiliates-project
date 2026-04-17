@@ -1,5 +1,5 @@
 import { inngest } from "../client";
-import { captureServerException } from "@/lib/posthog";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 type PostHogErrorTrackingTestEvent = {
   name: "posthog/error-tracking.test";
@@ -19,7 +19,7 @@ export const posthogErrorTrackingTest = inngest.createFunction(
     const data = (event as PostHogErrorTrackingTestEvent).data ?? {};
     const error = new Error("posthog_error_tracking_test_inngest");
 
-    captureServerException(error, {
+    await captureServerException(error, {
       distinctId: data.userId,
       userId: data.userId,
       source: "inngest",

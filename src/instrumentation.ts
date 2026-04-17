@@ -1,5 +1,4 @@
 import * as Sentry from "@sentry/nextjs";
-import { capturePostHogException } from "./lib/posthog";
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
@@ -46,12 +45,18 @@ function resolveRequestErrorSource(
   return "server-component" as const;
 }
 
-export function onRequestError(...args: RequestErrorArgs) {
+export async function onRequestError(...args: RequestErrorArgs) {
   const [error, request, errorContext] = args;
 
   Sentry.captureRequestError(...args);
 
-  capturePostHogException(error, {
+  if (process.env.NEXT_RUNTIME !== "nodejs") {
+    return;
+  }
+
+  const { capturePostHogException } = await import("./lib/posthog");
+
+  await capturePostHogException(error, {
     source: resolveRequestErrorSource(request, errorContext),
     feature: "next-request-runtime",
     route: errorContext.routePath || request.path,

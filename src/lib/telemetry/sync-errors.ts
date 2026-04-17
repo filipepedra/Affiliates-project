@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
-import { captureServerException } from "@/lib/posthog";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 export type SyncSeverity = "fatal" | "non-fatal" | "warning";
 
@@ -99,7 +99,7 @@ export const SyncTelemetry = {
 
     const serializedContext = sanitizedContext as Record<string, unknown>;
 
-    captureServerException(capturedError, {
+    void captureServerException(capturedError, {
       distinctId:
         typeof serializedContext.userId === "string"
           ? serializedContext.userId

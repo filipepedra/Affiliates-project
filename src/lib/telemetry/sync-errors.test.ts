@@ -4,14 +4,19 @@ import {
   sanitizeSyncTelemetryString,
   sanitizeSyncTelemetryExtra,
 } from "./sync-errors";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
   setTag: jest.fn(),
 }));
 
-const mockCaptureException = Sentry.captureException as jest.Mock;
+jest.mock("@/lib/telemetry/server-exception", () => ({
+  captureServerException: jest.fn(),
+}));
+
 const mockSetTag = Sentry.setTag as jest.Mock;
+const mockCaptureServerException = captureServerException as jest.Mock;
 
 describe("SyncTelemetry", () => {
   beforeEach(() => {
@@ -36,23 +41,28 @@ describe("SyncTelemetry", () => {
       "non-fatal"
     );
 
-    expect(mockCaptureException).toHaveBeenCalledWith(
+    expect(mockCaptureServerException).toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({
-        tags: expect.objectContaining({
-          domain: "sync",
-          stage: "sync-stage",
-          severity: "non-fatal",
-        }),
-        extra: expect.objectContaining({
-          cpf: "[REDACTED]",
-          nested: expect.objectContaining({
-            accountNumber: "[REDACTED]",
-            note: "contact me at [REDACTED_EMAIL]",
+        source: "inngest",
+        feature: "open-finance-sync",
+        functionName: "sync-stage",
+        sentry: expect.objectContaining({
+          tags: expect.objectContaining({
+            domain: "sync",
+            stage: "sync-stage",
+            severity: "non-fatal",
           }),
-          errorMessage: expect.stringContaining("[REDACTED_EMAIL]"),
-          errorType: "Error",
-          timestamp: expect.any(String),
+          extra: expect.objectContaining({
+            cpf: "[REDACTED]",
+            nested: expect.objectContaining({
+              accountNumber: "[REDACTED]",
+              note: "contact me at [REDACTED_EMAIL]",
+            }),
+            errorMessage: expect.stringContaining("[REDACTED_EMAIL]"),
+            errorType: "Error",
+            timestamp: expect.any(String),
+          }),
         }),
       })
     );
@@ -61,14 +71,16 @@ describe("SyncTelemetry", () => {
   it("captures user error with default stage and userId context", () => {
     SyncTelemetry.captureUserError("user-1", new Error("boom"));
 
-    expect(mockCaptureException).toHaveBeenCalledWith(
+    expect(mockCaptureServerException).toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({
-        tags: expect.objectContaining({
-          stage: "user",
-        }),
-        extra: expect.objectContaining({
-          userId: "user-1",
+        sentry: expect.objectContaining({
+          tags: expect.objectContaining({
+            stage: "user",
+          }),
+          extra: expect.objectContaining({
+            userId: "user-1",
+          }),
         }),
       })
     );

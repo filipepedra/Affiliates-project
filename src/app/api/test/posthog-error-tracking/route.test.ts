@@ -3,7 +3,8 @@
 import { NextRequest } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { GET } from "./route";
-import { capturePostHogException, captureServerException } from "@/lib/posthog";
+import { capturePostHogException } from "@/lib/posthog";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -11,6 +12,9 @@ jest.mock("@clerk/nextjs/server", () => ({
 
 jest.mock("@/lib/posthog", () => ({
   capturePostHogException: jest.fn(),
+}));
+
+jest.mock("@/lib/telemetry/server-exception", () => ({
   captureServerException: jest.fn(),
 }));
 
@@ -19,6 +23,7 @@ describe("posthog error tracking verification route", () => {
     jest.clearAllMocks();
     (auth as jest.Mock).mockResolvedValue({ userId: "user_123" });
     process.env.VERCEL_ENV = "preview";
+    process.env.POSTHOG_VERIFICATION_ENABLED = "true";
   });
 
   it("captures handled verification-route failures", async () => {
@@ -65,5 +70,19 @@ describe("posthog error tracking verification route", () => {
         route: "/api/test/posthog-error-tracking",
       })
     );
+  });
+
+  it("returns 404 when explicit verification flag is disabled", async () => {
+    process.env.POSTHOG_VERIFICATION_ENABLED = "false";
+
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/test/posthog-error-tracking?mode=handled"
+      )
+    );
+
+    expect(response.status).toBe(404);
+    expect(captureServerException).not.toHaveBeenCalled();
+    expect(capturePostHogException).not.toHaveBeenCalled();
   });
 });
