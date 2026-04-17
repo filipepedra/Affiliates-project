@@ -265,8 +265,16 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
     [effectiveSplits]
   );
 
-  const { data: expenseData } = useUnifiedTransactionsHook("expenses");
-  const { data: incomeData } = useUnifiedTransactionsHook("income");
+  const {
+    data: expenseData,
+    isLoading: isExpenseLoading,
+    isError: isExpenseError,
+  } = useUnifiedTransactionsHook("expenses");
+  const {
+    data: incomeData,
+    isLoading: isIncomeLoading,
+    isError: isIncomeError,
+  } = useUnifiedTransactionsHook("income");
 
   // Calculate raw chart data for expenses (before split adjustments)
   const rawExpenseChartData = useMemo<ChartDataItem[]>(
@@ -500,9 +508,9 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
     ? getCategoryColors(selectedIncomeCategory, "income")
     : null;
 
-  const monthlyResults = useMemo(() => {
+  const monthlyResults = useMemo<ChartDataItem[]>(() => {
     const result = monthPeriods.map(period => ({
-      date: period.start,
+      date: period.start.toISOString(),
       label: period.label,
       total: 0,
       periodStart: period.start,
@@ -719,8 +727,10 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
     [effectiveSplitsByTransactionId]
   );
 
-  const shouldShowCombinedLoadingState = isSplitsLoading;
-  const shouldShowCombinedErrorState = isSplitsError;
+  const shouldShowExpenseLoadingState = isSplitsLoading || isExpenseLoading;
+  const shouldShowExpenseErrorState = isSplitsError || isExpenseError;
+  const shouldShowIncomeLoadingState = isSplitsLoading || isIncomeLoading;
+  const shouldShowIncomeErrorState = isSplitsError || isIncomeError;
   const shouldShowManualTransactionCta =
     currentView === "financas" ||
     currentView === "receitas" ||
@@ -874,11 +884,11 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
 
         {currentView === "financas" ? (
           <>
-            {shouldShowCombinedLoadingState ? (
+            {shouldShowExpenseLoadingState ? (
               <div className="space-y-4">
                 <Skeleton className="h-72 w-full rounded-lg" />
               </div>
-            ) : shouldShowCombinedErrorState ? (
+            ) : shouldShowExpenseErrorState ? (
               <div className="flex items-center justify-center py-12">
                 <p className="text-muted-foreground">
                   Não foi possível carregar os gastos divididos agora.
@@ -911,12 +921,12 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
               )
             )}
 
-            {shouldShowCombinedLoadingState ? (
+            {shouldShowExpenseLoadingState ? (
               <div className="space-y-4">
                 <Skeleton className="h-12 w-full rounded-lg" />
                 <Skeleton className="h-48 w-full rounded-lg" />
               </div>
-            ) : shouldShowCombinedErrorState ? null : (
+            ) : shouldShowExpenseErrorState ? null : (
               <div className="space-y-4">
                 {selectedMonthExpenseTotal === 0 ? (
                   <div className="flex items-center justify-center py-12">
@@ -1005,11 +1015,11 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
           </div>
         ) : currentView === "receitas" ? (
           <>
-            {shouldShowCombinedLoadingState ? (
+            {shouldShowIncomeLoadingState ? (
               <div className="space-y-4">
                 <Skeleton className="h-72 w-full rounded-lg" />
               </div>
-            ) : shouldShowCombinedErrorState ? (
+            ) : shouldShowIncomeErrorState ? (
               <div className="flex items-center justify-center py-12">
                 <p className="text-muted-foreground">
                   Não foi possível carregar as receitas divididas agora.
@@ -1043,12 +1053,12 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
               )
             )}
 
-            {shouldShowCombinedLoadingState ? (
+            {shouldShowIncomeLoadingState ? (
               <div className="space-y-4">
                 <Skeleton className="h-12 w-full rounded-lg" />
                 <Skeleton className="h-48 w-full rounded-lg" />
               </div>
-            ) : shouldShowCombinedErrorState ? null : (
+            ) : shouldShowIncomeErrorState ? null : (
               <div className="space-y-4">
                 {selectedMonthIncomeTotal === 0 ? (
                   <div className="flex items-center justify-center py-12">

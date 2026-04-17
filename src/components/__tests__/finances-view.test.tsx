@@ -175,6 +175,10 @@ describe("FinancesView split transaction merging", () => {
   }> = [];
   let incomeCategoryAvg = 0;
   let incomeCategoryMonthTotal = 0;
+  let expenseIsLoading = false;
+  let expenseIsError = false;
+  let incomeIsLoading = false;
+  let incomeIsError = false;
   let splitsIsLoading = false;
   let splitsIsError = false;
 
@@ -200,6 +204,8 @@ describe("FinancesView split transaction merging", () => {
               ? rawExpenseMonthlyTotals
               : rawIncomeMonthlyTotals,
         },
+        isLoading: type === "expenses" ? expenseIsLoading : incomeIsLoading,
+        isError: type === "expenses" ? expenseIsError : incomeIsError,
       }) as unknown as ReturnType<FinancesViewHooks["useUnifiedTransactions"]>,
     useUnifiedTransactionsForMonth: (type: "expenses" | "income") =>
       ({
@@ -276,6 +282,10 @@ describe("FinancesView split transaction merging", () => {
     incomeCategoryMonthlyData = [];
     incomeCategoryAvg = 0;
     incomeCategoryMonthTotal = 0;
+    expenseIsLoading = false;
+    expenseIsError = false;
+    incomeIsLoading = false;
+    incomeIsError = false;
     splitsIsLoading = false;
     splitsIsError = false;
   });
@@ -382,6 +392,32 @@ describe("FinancesView split transaction merging", () => {
     render(<FinancesView hooks={hooks} />);
 
     expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Food")).not.toBeInTheDocument();
+  });
+
+  it("shows loading skeleton in Gastos while expense unified data loads", () => {
+    expenseIsLoading = true;
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Food")).not.toBeInTheDocument();
+  });
+
+  it("shows an error state in Gastos when expense unified data fails", () => {
+    expenseIsError = true;
+    rawSelectedExpenseCategories = [
+      { name: "Food", value: 12.34, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    expect(
+      screen.getByText("Não foi possível carregar os gastos divididos agora.")
+    ).toBeInTheDocument();
     expect(screen.queryByText("Food")).not.toBeInTheDocument();
   });
 
@@ -693,6 +729,36 @@ describe("FinancesView split transaction merging", () => {
     expect(screen.queryByText("Salary")).not.toBeInTheDocument();
   });
 
+  it("shows a loading skeleton in Receitas while income unified data loads", () => {
+    incomeIsLoading = true;
+    rawSelectedIncomeCategories = [
+      { name: "Salary", value: 100, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+
+    expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Salary")).not.toBeInTheDocument();
+  });
+
+  it("shows an error state in Receitas when income unified data fails", () => {
+    incomeIsError = true;
+    rawSelectedIncomeCategories = [
+      { name: "Salary", value: 100, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+
+    expect(
+      screen.getByText("Não foi possível carregar as receitas divididas agora.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Salary")).not.toBeInTheDocument();
+  });
+
   it("shows the manual transaction CTA only in unified views", () => {
     render(<FinancesView hooks={hooks} />);
 
@@ -741,6 +807,20 @@ describe("FinancesView split transaction merging", () => {
         onMonthSelect: expect.any(Function),
       })
     );
+  });
+
+  it("passes result chart data dates as ISO strings", () => {
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Resultado"));
+
+    const resultCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as Record<string, unknown>)
+      .find(call => call.type === "result");
+
+    const resultExpenses = resultCall?.expenses as Array<{ date: unknown }>;
+    expect(typeof resultExpenses[0]?.date).toBe("string");
+    expect(resultExpenses[0]?.date).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
   it("wires result month selection to the result-specific setter", () => {
