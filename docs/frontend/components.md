@@ -192,6 +192,45 @@ toast({
 - Use only the custom toast system above.
 - Do not import `sonner` in new code.
 
+## AdminUserCombobox
+
+**Name**: `AdminUserCombobox`
+
+**Import**: `@/components/admin/admin-user-combobox`
+
+**Parameters**
+
+- `users` (`SerializedAdminUser[]`): Lista visível de usuários renderizada no combobox.
+- `selectedUser` (`SerializedAdminUser | undefined`): Usuário atualmente selecionado para compor o label do gatilho.
+- `setSelectedUserId` (`(nextUserId?: string) => void`): Atualiza o `userId` selecionado, normalmente sincronizado com a URL.
+- `searchValue` (`string`): Valor controlado do campo de busca.
+- `setSearchValue` (`(value: string) => void`): Atualiza a busca digitada.
+- `isSearchingUsers` (`boolean`): Exibe estado de carregamento enquanto a busca remota está em andamento.
+- `searchError` (`Error | null`): Exibe erro inline quando a busca falha.
+
+**Behavior**
+
+- O componente usa busca controlada externamente; ele não faz fetch por conta própria.
+- O `cmdk` interno roda com `shouldFilter={false}` porque a lista já chega filtrada pelo hook.
+- Ao fechar o popover, o componente limpa `searchValue` para restaurar a lista padrão na próxima abertura.
+- Ao selecionar um item, ele dispara `setSelectedUserId`, limpa `searchValue` e fecha o popover na mesma interação.
+
+**Usage**
+
+```tsx
+import { AdminUserCombobox } from "@/components/admin/admin-user-combobox";
+
+<AdminUserCombobox
+  users={visibleUsers}
+  selectedUser={selectedUser}
+  setSelectedUserId={setSelectedUserId}
+  searchValue={searchValue}
+  setSearchValue={setSearchValue}
+  isSearchingUsers={isSearchingUsers}
+  searchError={searchError}
+/>;
+```
+
 ## DrawerContent
 
 **Name**: `DrawerContent`

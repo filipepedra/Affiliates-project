@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import { serializeUser } from "@/lib/serializers";
 import { requireAdmin } from "@/lib/admin/utils";
+import { prisma } from "@/lib/prisma";
+import { serializeAdminUser } from "@/lib/serializers";
 
 export const dynamic = "force-dynamic";
+
+const adminUserSelect = {
+  id: true,
+  email: true,
+  name: true,
+  monthStartDay: true,
+} satisfies Prisma.UserSelect;
 
 export async function GET(request: NextRequest) {
   const adminResult = await requireAdmin();
@@ -22,6 +29,7 @@ export async function GET(request: NextRequest) {
 
   if (targetUserId || targetEmail) {
     const user = await prisma.user.findFirst({
+      select: adminUserSelect,
       where: {
         OR: [
           ...(targetUserId ? [{ id: targetUserId }] : []),
@@ -49,12 +57,13 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: [serializeUser(user)],
+      data: [serializeAdminUser(user)],
       count: 1,
     });
   }
 
   const users = await prisma.user.findMany({
+    select: adminUserSelect,
     where: search
       ? {
           OR: [
@@ -69,7 +78,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     success: true,
-    data: users.map(serializeUser),
+    data: users.map(serializeAdminUser),
     count: users.length,
   });
 }
