@@ -28,6 +28,7 @@ const {
     const summary = await getAdminUnifiedTransactionsSummary({
       userId,
       type: creditDebitType,
+      excludeRegisteredSettlements: creditDebitType === "DEBITO",
     });
 
     return summary;

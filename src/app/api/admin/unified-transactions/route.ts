@@ -37,6 +37,9 @@ export async function GET(request: NextRequest) {
       days,
       eligibleOnly,
       includeInstallments,
+      groupId,
+      excludeRegisteredSettlements,
+      excludeInternalGroupTransfers,
     } = parsedQuery.params;
 
     const result = await fetchUnifiedTransactions({
@@ -48,6 +51,9 @@ export async function GET(request: NextRequest) {
       days,
       eligibleOnly,
       includeInstallments,
+      groupId,
+      excludeRegisteredSettlements,
+      excludeInternalGroupTransfers,
     });
 
     return NextResponse.json({
