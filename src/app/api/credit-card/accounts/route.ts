@@ -201,7 +201,7 @@ export async function POST(request: Request) {
 
           // If we have details, update payment methods
           const paymentMethods = creditCardDetails.paymentMethod ?? [];
-          await syncPaymentMethodsForCard(
+          const syncedPaymentMethods = await syncPaymentMethodsForCard(
             result.creditCardAccountId,
             paymentMethods
           );
@@ -209,7 +209,10 @@ export async function POST(request: Request) {
           console.log(
             `✅ Successfully upserted credit card: ${creditCardAccountId}`
           );
-          return serializeCreditCard(result);
+          return serializeCreditCard({
+            ...result,
+            paymentMethod: syncedPaymentMethods,
+          });
         } catch (error) {
           console.error(
             `❌ Error processing credit card ${creditCardAccountId}:`,

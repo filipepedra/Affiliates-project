@@ -51,7 +51,15 @@ function buildLogicalLimitKey(limit: typeof BaseCreditCardLimitsSchema._type) {
     lineName: limit.lineName,
     lineNameAdditionalInfo: limit.lineNameAdditionalInfo,
     isLimitFlexible: limit.isLimitFlexible,
+    limitAmount: limit.limitAmount,
     limitAmountCurrency: limit.limitAmountCurrency,
+    limitAmountReason: limit.limitAmountReason,
+    usedAmount: limit.usedAmount,
+    usedAmountCurrency: limit.usedAmountCurrency,
+    availableAmount: limit.availableAmount,
+    availableAmountCurrency: limit.availableAmountCurrency,
+    customizedLimitAmount: limit.customizedLimitAmount,
+    customizedLimitAmountCurrency: limit.customizedLimitAmountCurrency,
   });
 }
 
@@ -76,7 +84,9 @@ function serializeCreditCardSummaryLimit(
   });
 }
 
-function getLimitSelectionPriority(limit: typeof BaseCreditCardLimitsSchema._type) {
+function getLimitSelectionPriority(
+  limit: typeof BaseCreditCardLimitsSchema._type
+) {
   const isPrimaryOpenFinanceLimit =
     limit.creditLineLimitType === "CREDITO_A_VISTA" &&
     limit.consolidationType === "CONSOLIDADO";
@@ -123,9 +133,8 @@ function compareCreditCardLimits(
     return lineNameAdditionalInfoDifference;
   }
 
-  const identificationNumberDifference = left.identificationNumber.localeCompare(
-    right.identificationNumber
-  );
+  const identificationNumberDifference =
+    left.identificationNumber.localeCompare(right.identificationNumber);
 
   if (identificationNumberDifference !== 0) {
     return identificationNumberDifference;

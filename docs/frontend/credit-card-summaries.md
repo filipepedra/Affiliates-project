@@ -43,6 +43,7 @@ flowchart LR
   4. Return the first remaining entry after deduplication.
 - Client shape: `creditLineLimitType`, `consolidationType`, `limitAmount`, `limitAmountCurrency`
 - Fallback: `null` when there are no active payment methods, no limits, or no matching limit rows after filtering
+- Sync contract: POST sync responses must serialize with the freshly synced payment methods so `normalizedLimit` matches the next GET response immediately
 
 ## Logical duplicate rule
 

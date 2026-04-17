@@ -23,6 +23,12 @@ export type CreditCardPaymentMethod = {
   isMultipleCreditCard: boolean;
 };
 
+type SyncedCreditCardPaymentMethod = {
+  id: string;
+  identificationNumber: string;
+  isMultipleCreditCard: boolean;
+};
+
 export function assertCompleteAccountDetails(
   details: AccountDetailsLike | null | undefined,
   resourceId: string
@@ -84,8 +90,8 @@ export function buildCreditCardDetailsSyncData(details: CreditCardDetailsLike) {
 export async function syncPaymentMethodsForCard(
   creditCardId: string,
   paymentMethods: CreditCardPaymentMethod[]
-) {
-  await Promise.all(
+): Promise<SyncedCreditCardPaymentMethod[]> {
+  const syncedPaymentMethods = await Promise.all(
     paymentMethods.map(method =>
       prisma.paymentMethod.upsert({
         where: { identificationNumber: method.identificationNumber },
@@ -110,4 +116,10 @@ export async function syncPaymentMethodsForCard(
       },
     },
   });
+
+  return syncedPaymentMethods.map(method => ({
+    id: method.id,
+    identificationNumber: method.identificationNumber,
+    isMultipleCreditCard: method.isMultipleCreditCard,
+  }));
 }

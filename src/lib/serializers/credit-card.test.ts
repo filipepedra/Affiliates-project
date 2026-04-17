@@ -213,6 +213,70 @@ describe("serializeCreditCard", () => {
     expect(result.normalizedLimit).toEqual(normalizedLimit);
   });
 
+  it("keeps distinct logical limit groups when amount-bearing fields differ", () => {
+    const creditCard = {
+      ...buildCreditCardInput(),
+      paymentMethod: [
+        {
+          id: "pm-1",
+          identificationNumber: "active-1",
+          isMultipleCreditCard: false,
+        },
+        {
+          id: "pm-2",
+          identificationNumber: "active-2",
+          isMultipleCreditCard: false,
+        },
+      ],
+      limits: [
+        {
+          id: "limit-1",
+          creditLineLimitType: "CREDITO_A_VISTA",
+          consolidationType: "CONSOLIDADO",
+          identificationNumber: "active-1",
+          lineName: "Limite total",
+          lineNameAdditionalInfo: null,
+          isLimitFlexible: false,
+          limitAmount: 1200,
+          limitAmountCurrency: "BRL",
+          limitAmountReason: null,
+          usedAmount: 100,
+          usedAmountCurrency: "BRL",
+          availableAmount: 1100,
+          availableAmountCurrency: "BRL",
+          customizedLimitAmount: null,
+          customizedLimitAmountCurrency: null,
+        },
+        {
+          id: "limit-2",
+          creditLineLimitType: "CREDITO_A_VISTA",
+          consolidationType: "CONSOLIDADO",
+          identificationNumber: "active-2",
+          lineName: "Limite total",
+          lineNameAdditionalInfo: null,
+          isLimitFlexible: false,
+          limitAmount: 900,
+          limitAmountCurrency: "BRL",
+          limitAmountReason: null,
+          usedAmount: 50,
+          usedAmountCurrency: "BRL",
+          availableAmount: 850,
+          availableAmountCurrency: "BRL",
+          customizedLimitAmount: null,
+          customizedLimitAmountCurrency: null,
+        },
+      ],
+    };
+
+    expect(getCreditCardSummary(creditCard).logicalLimitGroupCount).toBe(2);
+    expect(serializeCreditCard(creditCard).normalizedLimit).toEqual({
+      creditLineLimitType: "CREDITO_A_VISTA",
+      consolidationType: "CONSOLIDADO",
+      limitAmount: 1200,
+      limitAmountCurrency: "BRL",
+    });
+  });
+
   it("keeps the first logical group when more than one limit group remains", () => {
     const creditCard = {
       ...buildCreditCardInput(),
