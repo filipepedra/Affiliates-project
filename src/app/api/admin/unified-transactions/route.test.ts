@@ -176,7 +176,9 @@ describe("GET /api/admin/unified-transactions", () => {
     });
 
     const response = (await GET(
-      new NextRequest("http://localhost/api/admin/unified-transactions?userId=user-1")
+      new NextRequest(
+        "http://localhost/api/admin/unified-transactions?userId=user-1"
+      )
     ))!;
 
     expect(response.status).toBe(200);
@@ -291,7 +293,9 @@ describe("GET /api/admin/unified-transactions", () => {
     });
 
     const response = (await GET(
-      new NextRequest("http://localhost/api/admin/unified-transactions?userId=user-1")
+      new NextRequest(
+        "http://localhost/api/admin/unified-transactions?userId=user-1"
+      )
     ))!;
 
     expect(response.status).toBe(401);
