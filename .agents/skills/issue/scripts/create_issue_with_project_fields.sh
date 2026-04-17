@@ -2,6 +2,9 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/issue_spec_label_lib.sh"
+
 usage() {
   cat <<'EOF'
 Usage:
@@ -90,6 +93,19 @@ case "$STATUS" in
     ;;
 esac
 
+if body_looks_like_spec "$BODY"; then
+  updated_labels=()
+  while IFS= read -r label; do
+    updated_labels+=("$label")
+  done < <(append_label_once "spec" "${LABELS[@]}")
+  LABELS=("${updated_labels[@]}")
+fi
+
+for label in "${LABELS[@]}"; do
+  [[ -z "$label" ]] && continue
+  ensure_label_exists "$label"
+done
+
 create_args=(--title "$TITLE" --project "$PROJECT_TITLE")
 if [[ -n "$BODY" ]]; then
   create_args+=(--body "$BODY")
@@ -134,3 +150,4 @@ echo "ISSUE_NUMBER=$ISSUE_NUMBER"
 echo "ISSUE_URL=$ISSUE_URL"
 echo "STATUS=$STATUS"
 echo "AREA=$AREA"
+echo "LABELS=$(join_labels_csv "${LABELS[@]}")"
