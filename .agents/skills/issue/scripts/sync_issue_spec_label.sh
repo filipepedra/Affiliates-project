@@ -38,15 +38,22 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$ISSUE_NUMBER" ]] || { echo "--issue is required" >&2; exit 1; }
+[[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]] || { echo "--issue must be a numeric issue number" >&2; exit 1; }
 
 if [[ -n "$BODY_FILE" ]]; then
   [[ -f "$BODY_FILE" ]] || { echo "Body file not found: $BODY_FILE" >&2; exit 1; }
+  temp_body_file_path_is_allowed "$BODY_FILE" || {
+    echo "--body-file must be a regular non-symlink file inside TMPDIR or /tmp" >&2
+    exit 1
+  }
+  BODY_FILE="$(canonicalize_existing_file "$BODY_FILE")"
   BODY_CONTENT="$(cat "$BODY_FILE")"
+  CURRENT_LABELS="$(gh issue view "$ISSUE_NUMBER" --json labels --jq '.labels[]?.name')"
 else
-  BODY_CONTENT="$(gh issue view "$ISSUE_NUMBER" --json body --template '{{.body}}')"
+  ISSUE_JSON="$(gh issue view "$ISSUE_NUMBER" --json body,labels)"
+  BODY_CONTENT="$(printf '%s' "$ISSUE_JSON" | jq -r '.body // ""')"
+  CURRENT_LABELS="$(printf '%s' "$ISSUE_JSON" | jq -r '.labels[]?.name')"
 fi
-
-CURRENT_LABELS="$(gh issue view "$ISSUE_NUMBER" --json labels --jq '.labels[].name')"
 
 if body_looks_like_spec "$BODY_CONTENT"; then
   ensure_label_exists "spec"

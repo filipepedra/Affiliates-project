@@ -22,7 +22,7 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Maintain a second automatic label named `spec` based on the issue body: apply it when the body looks like a structured spec, and remove it when the body no longer matches that rule.
 - Treat a body as a structured spec only when it has at least two non-empty lines and includes clear structure such as a Markdown heading, bullet list, numbered list, checklist, blockquote, or fenced code block.
 - Do not treat empty bodies, `(auto)`, or short free-form text without structure as a spec.
-- The `spec` label must follow the same existence validation as any other label. If `spec` is needed but missing, ask the user whether to create it or replace it before proceeding.
+- The `spec` label must follow the same existence validation as any other label. If `spec` is needed but missing, ask the user whether to create it or replace it before proceeding; the helper scripts enforce this by exiting with an error so the caller can stop and ask.
 - Always fill the custom field `Area` for project items. Allowed values: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 - Infer `Area` from the issue title/body and user context. If it is unclear, use `Dev` as default.
 - Default internal engineering work to `Dev`, including changes to skills, commands, workflows, PR tooling, automation, `plan-execute`, `pr-review-fix`, or subagent orchestration. Use `Teller agent` only for work on the Teller agent product/domain itself, not for internal development tooling.
@@ -37,7 +37,7 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 To check labels/milestones before editing or creating issue:
 
 ```bash
-gh label list --json name | jq -r '.[].name'
+gh label list --limit 200 --json name | jq -r '.[].name'
 gh api repos/<owner>/<repo>/milestones --paginate --jq '.[].title'
 ```
 
@@ -45,7 +45,7 @@ Example for safe auto-label selection when label is omitted:
 
 ```bash
 ALLOWED_LABELS=(bug improvement fix documentation feature refactor)
-mapfile -t EXISTING_LABELS < <(gh label list --json name | jq -r '.[].name')
+mapfile -t EXISTING_LABELS < <(gh label list --limit 200 --json name | jq -r '.[].name')
 AUTO_LABEL=""
 for candidate in "${ALLOWED_LABELS[@]}"; do
   if printf '%s\n' "${EXISTING_LABELS[@]}" | grep -Fxq "$candidate"; then
@@ -290,12 +290,12 @@ BODY=$(gh issue view <number> --json body --template "{{.body}}")
 ```
 
 2. Edit body
-   Create and edit a temporary file with the updated body content
+   Create and edit a temporary file with the updated body content under `${TMPDIR}` or `/tmp`
 
 3. Re-send edited body
 
 ```bash
-gh issue edit <number> --body-file "<path_to_edited_body_file>"
+gh issue edit <number> --body-file "<tmp_path_to_edited_body_file>"
 ```
 
 4. Sync the automatic `spec` label
@@ -303,7 +303,7 @@ gh issue edit <number> --body-file "<path_to_edited_body_file>"
 ```bash
 .agents/skills/issue/scripts/sync_issue_spec_label.sh \
   --issue <number> \
-  --body-file "<path_to_edited_body_file>"
+  --body-file "<tmp_path_to_edited_body_file>"
 ```
 
 5. Delete the temporary file after the edit completes
