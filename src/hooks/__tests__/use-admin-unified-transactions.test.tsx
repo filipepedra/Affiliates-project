@@ -59,8 +59,38 @@ describe("useAdminUnifiedTransactions", () => {
     expect(mockGetAdminUnifiedTransactionsSummary).toHaveBeenCalledWith({
       userId: "user-1",
       type: "DEBITO",
+      excludeRegisteredSettlements: true,
     });
     expect(result.current.data?.monthlyTotals[0]?.label).toBe("Dez/2025");
     expect(result.current.data?.categoriesByMonth[0]?.label).toBe("Dez/2025");
+  });
+
+  it("does not request settlement exclusion for income", async () => {
+    mockGetAdminUnifiedTransactionsSummary.mockResolvedValue({
+      monthlyTotals: [
+        { month: "2025-12-01T00:00:00.000Z", total: 500, label: "Dez/2025" },
+      ],
+      categoriesByMonth: [
+        {
+          month: "2025-12-01T00:00:00.000Z",
+          label: "Dez/2025",
+          categories: [],
+        },
+      ],
+      overallCategories: [],
+      totalTransactions: 0,
+    });
+
+    renderHook(() => useAdminUnifiedTransactions("income", "user-1"), {
+      wrapper,
+    });
+
+    await waitFor(() => {
+      expect(mockGetAdminUnifiedTransactionsSummary).toHaveBeenCalledWith({
+        userId: "user-1",
+        type: "CREDITO",
+        excludeRegisteredSettlements: false,
+      });
+    });
   });
 });

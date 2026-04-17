@@ -13,6 +13,7 @@ const {
     "admin",
     "unified-transactions",
     creditDebitType,
+    creditDebitType === "DEBITO" ? "exclude-registered-settlements" : "all",
     userId ?? "",
   ],
   getEnabled: ({ userId }) => !!userId,
@@ -28,6 +29,7 @@ const {
     const summary = await getAdminUnifiedTransactionsSummary({
       userId,
       type: creditDebitType,
+      excludeRegisteredSettlements: creditDebitType === "DEBITO",
     });
 
     return summary;

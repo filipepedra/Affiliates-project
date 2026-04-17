@@ -183,6 +183,7 @@ export const getAdminUnifiedTransactionsSummary = async (params: {
   userId?: string;
   email?: string;
   type: UnifiedTransactionCreditDebitType;
+  excludeRegisteredSettlements?: boolean;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsSummaryResponse>(
     buildAdminEndpoint(
@@ -191,6 +192,12 @@ export const getAdminUnifiedTransactionsSummary = async (params: {
         userId: params.userId,
         email: params.email,
         type: params.type,
+        excludeRegisteredSettlements:
+          params.excludeRegisteredSettlements !== undefined
+            ? params.excludeRegisteredSettlements
+              ? 1
+              : 0
+            : undefined,
       })
     )
   );
@@ -212,6 +219,7 @@ export const getAdminCategoryTransactions = async (params: {
   email?: string;
   type: UnifiedTransactionCreditDebitType;
   category: string;
+  excludeRegisteredSettlements?: boolean;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsCategoryResponse>(
     buildAdminEndpoint(
@@ -221,6 +229,12 @@ export const getAdminCategoryTransactions = async (params: {
         email: params.email,
         type: params.type,
         category: params.category,
+        excludeRegisteredSettlements:
+          params.excludeRegisteredSettlements !== undefined
+            ? params.excludeRegisteredSettlements
+              ? 1
+              : 0
+            : undefined,
       })
     )
   );
@@ -243,6 +257,7 @@ export const getAdminUnifiedTransactionsList = async (params: {
   type?: UnifiedTransactionCreditDebitType;
   category?: string;
   limit?: number;
+  excludeRegisteredSettlements?: boolean;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsListResponse>(
     buildAdminEndpoint(
@@ -254,6 +269,12 @@ export const getAdminUnifiedTransactionsList = async (params: {
         category: params.category,
         limit: params.limit,
         view: "transactions",
+        excludeRegisteredSettlements:
+          params.excludeRegisteredSettlements !== undefined
+            ? params.excludeRegisteredSettlements
+              ? 1
+              : 0
+            : undefined,
       })
     )
   );

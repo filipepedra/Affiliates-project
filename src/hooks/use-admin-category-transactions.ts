@@ -14,6 +14,7 @@ function createAdminCategoryTransactionsHook(monthStartDay: number) {
       "admin",
       "category-transactions",
       creditDebitType,
+      creditDebitType === "DEBITO" ? "exclude-registered-settlements" : "all",
       categoryName ?? "",
       userId ?? "",
     ],
@@ -27,6 +28,7 @@ function createAdminCategoryTransactionsHook(monthStartDay: number) {
         userId,
         type: creditDebitType,
         category: categoryName,
+        excludeRegisteredSettlements: creditDebitType === "DEBITO",
       });
 
       return response.transactions.map(normalizeCategoryTransaction);

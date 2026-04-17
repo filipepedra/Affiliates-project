@@ -1,4 +1,20 @@
-import { api, getAdminUnifiedTransactionsSummary } from "@/lib/api";
+import {
+  api,
+  getAdminCategoryTransactions,
+  getAdminUnifiedTransactionsList,
+  getAdminUnifiedTransactionsSummary,
+} from "@/lib/api";
+
+function expectCalledUrlToContainQuery(
+  calledUrl: string,
+  expectedParams: Record<string, string>
+) {
+  const parsedUrl = new URL(calledUrl, "http://localhost");
+
+  Object.entries(expectedParams).forEach(([key, value]) => {
+    expect(parsedUrl.searchParams.get(key)).toBe(value);
+  });
+}
 
 describe("getAdminUnifiedTransactionsSummary", () => {
   afterEach(() => {
@@ -71,5 +87,90 @@ describe("getAdminUnifiedTransactionsSummary", () => {
 
     expect(result.monthlyTotals[0]?.label).toBe("2025-12-01T00:00:00.000Z");
     expect(result.categoriesByMonth[0]?.label).toBe("2025-12-01T00:00:00.000Z");
+  });
+
+  it("serializes false settlement exclusion explicitly for summary requests", async () => {
+    const getSpy = jest.spyOn(api, "get").mockResolvedValue({
+      data: {
+        success: true,
+        view: "summary",
+        data: {
+          monthlyTotals: [],
+          categoriesByMonth: [],
+          overallCategories: [],
+          totalTransactions: 0,
+        },
+      },
+    } as never);
+
+    await getAdminUnifiedTransactionsSummary({
+      userId: "user-1",
+      type: "CREDITO",
+      excludeRegisteredSettlements: false,
+    });
+
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expectCalledUrlToContainQuery(getSpy.mock.calls[0][0], {
+      userId: "user-1",
+      type: "CREDITO",
+      excludeRegisteredSettlements: "0",
+    });
+  });
+
+  it("serializes false settlement exclusion explicitly for category requests", async () => {
+    const getSpy = jest.spyOn(api, "get").mockResolvedValue({
+      data: {
+        success: true,
+        view: "category",
+        data: {
+          transactions: [],
+          totalTransactions: 0,
+        },
+      },
+    } as never);
+
+    await getAdminCategoryTransactions({
+      userId: "user-1",
+      type: "CREDITO",
+      category: "Salario",
+      excludeRegisteredSettlements: false,
+    });
+
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expectCalledUrlToContainQuery(getSpy.mock.calls[0][0], {
+      userId: "user-1",
+      type: "CREDITO",
+      category: "Salario",
+      excludeRegisteredSettlements: "0",
+    });
+  });
+
+  it("serializes false settlement exclusion explicitly for transaction list requests", async () => {
+    const getSpy = jest.spyOn(api, "get").mockResolvedValue({
+      data: {
+        success: true,
+        view: "transactions",
+        data: {
+          transactions: [],
+          totalTransactions: 0,
+        },
+      },
+    } as never);
+
+    await getAdminUnifiedTransactionsList({
+      userId: "user-1",
+      type: "CREDITO",
+      limit: 50,
+      excludeRegisteredSettlements: false,
+    });
+
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expectCalledUrlToContainQuery(getSpy.mock.calls[0][0], {
+      userId: "user-1",
+      type: "CREDITO",
+      limit: "50",
+      view: "transactions",
+      excludeRegisteredSettlements: "0",
+    });
   });
 });
