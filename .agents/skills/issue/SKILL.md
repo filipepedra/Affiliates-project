@@ -19,6 +19,10 @@ Explain the correct flow for creating, editing and fetching issues using the Git
 - Auto-selected labels must follow the same existence validation as user-provided labels before create/edit commands.
 - When auto-selecting, pick from the intersection of the allowed set and existing repository labels.
 - If no allowed label exists in the repository, ask the user whether to create one of the allowed labels or replace it with an existing label, then proceed based on their choice.
+- Maintain a second automatic label named `spec` based on the issue body: apply it when the body looks like a structured spec, and remove it when the body no longer matches that rule.
+- Treat a body as a structured spec only when it has at least two non-empty lines and includes clear structure such as a Markdown heading, bullet list, numbered list, checklist, blockquote, or fenced code block.
+- Do not treat empty bodies, `(auto)`, or short free-form text without structure as a spec.
+- The `spec` label must follow the same existence validation as any other label. If `spec` is needed but missing, ask the user whether to create it or replace it before proceeding.
 - Always fill the custom field `Area` for project items. Allowed values: `Dev`, `Sync`, `PFM`, `Split`, `Notifications`, `Teller agent`, `Payments`.
 - Infer `Area` from the issue title/body and user context. If it is unclear, use `Dev` as default.
 - Default internal engineering work to `Dev`, including changes to skills, commands, workflows, PR tooling, automation, `plan-execute`, `pr-review-fix`, or subagent orchestration. Use `Teller agent` only for work on the Teller agent product/domain itself, not for internal development tooling.
@@ -93,7 +97,8 @@ gh issue view <number> --json body --template "{{.body}}"
 - If `GITHUB_USER` is set and using `request_user_input`, present `Yes` as the recommended option for this question.
 - If `GITHUB_USER` is missing or empty, ask whether the user wants to set an assignee and request the GitHub username manually when needed.
 - When `status` is omitted on create, ask this exact question first: `Which project status should I set for this issue?`
-- For that question, present these exact options first: `Backlog`, `Todo`, `In Progress`.
+- When using `request_user_input` for that question, always pass the status options in this exact order and do not reorder them: `Backlog (Recommended)`, `Todo`, `In Progress`.
+- If `request_user_input` is not used, preserve that same display order in the chat question: `Backlog`, `Todo`, `In Progress`.
 - If the user chooses none of the listed options, ask for the status manually and enforce one of: `Backlog`, `Stand by`, `Todo`, `In Progress`, `Done`.
 - If the user does not provide a valid status, default to `Backlog`.
 - When `milestone` is omitted on create, ask this exact question first: `Which milestone should I set for this issue?`
@@ -127,7 +132,8 @@ Notes:
 - Keep `ASSIGN_VALUE` empty when no assignee is requested.
 - If the user wants self-assignment, extract only `GITHUB_USER` from `.env` with `grep -E '^GITHUB_USER=' .env | cut -d= -f2-`.
 - Keep `MILESTONE_VALUE` empty when no milestone is requested.
-- Script output includes `ISSUE_NUMBER`, `ISSUE_URL`, `STATUS`, and `AREA` for final chat formatting.
+- The create helper automatically appends the `spec` label when the provided body matches the structured-spec rule.
+- Script output includes `ISSUE_NUMBER`, `ISSUE_URL`, `STATUS`, `AREA`, and `LABELS` for final chat formatting.
 
 #### Chat output format (required after creating issue)
 
@@ -139,7 +145,7 @@ Issue created successfully: #<number>
 URL: <issue-url>
 Title: <title>
 Project: Teller
-Label: <label>
+Labels: <comma-separated-labels>
 Status: <status>
 Area: <area>
 Milestone: <milestone-or-empty>
@@ -273,6 +279,7 @@ Spec format (`/tmp/subissues.json`):
 #### Guidelines
 
 There is no command to partially edit the body. You must **fetch the full body**, edit it, and send it back.
+After every body edit, sync the automatic `spec` label so it reflects the updated content.
 
 #### Commands (example)
 
@@ -291,4 +298,12 @@ BODY=$(gh issue view <number> --json body --template "{{.body}}")
 gh issue edit <number> --body-file "<path_to_edited_body_file>"
 ```
 
-4. Delete the temporary file after the edit completes
+4. Sync the automatic `spec` label
+
+```bash
+.agents/skills/issue/scripts/sync_issue_spec_label.sh \
+  --issue <number> \
+  --body-file "<path_to_edited_body_file>"
+```
+
+5. Delete the temporary file after the edit completes
