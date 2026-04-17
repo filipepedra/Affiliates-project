@@ -147,11 +147,34 @@ const buildTransaction = (
 describe("FinancesView split transaction merging", () => {
   let splits: UserSplitInfo[] = [];
   let rawExpenseCategoryTransactions: CategoryTransaction[] = [];
+  let rawIncomeCategoryTransactions: CategoryTransaction[] = [];
   let rawSelectedExpenseCategories: Array<{
     name: string;
     value: number;
     percentage: number;
   }> = [];
+  let rawSelectedIncomeCategories: Array<{
+    name: string;
+    value: number;
+    percentage: number;
+  }> = [];
+  let rawExpenseMonthlyTotals: Array<{
+    month: string;
+    total: number;
+    label: string;
+  }> = [];
+  let rawIncomeMonthlyTotals: Array<{
+    month: string;
+    total: number;
+    label: string;
+  }> = [];
+  let incomeCategoryMonthlyData: Array<{
+    date: string;
+    total: number;
+    label: string;
+  }> = [];
+  let incomeCategoryAvg = 0;
+  let incomeCategoryMonthTotal = 0;
   let splitsIsLoading = false;
   let splitsIsError = false;
 
@@ -172,27 +195,30 @@ describe("FinancesView split transaction merging", () => {
     useUnifiedTransactions: (type: "expenses" | "income") =>
       ({
         data: {
-          monthlyTotals: [
-            {
-              month: "2025-12-01",
-              total: type === "expenses" ? 100 : 200,
-              label: "Dez",
-            },
-          ],
+          monthlyTotals:
+            type === "expenses"
+              ? rawExpenseMonthlyTotals
+              : rawIncomeMonthlyTotals,
         },
       }) as unknown as ReturnType<FinancesViewHooks["useUnifiedTransactions"]>,
     useUnifiedTransactionsForMonth: (type: "expenses" | "income") =>
       ({
-        data: type === "expenses" ? rawSelectedExpenseCategories : [],
+        data:
+          type === "expenses"
+            ? rawSelectedExpenseCategories
+            : rawSelectedIncomeCategories,
       }) as unknown as ReturnType<
         FinancesViewHooks["useUnifiedTransactionsForMonth"]
       >,
     useCategoryTransactions: (type: "expenses" | "income") =>
       ({
-        transactions: type === "expenses" ? rawExpenseCategoryTransactions : [],
-        monthlyAverage: 0,
-        monthTotal: 0,
-        monthlyData: [],
+        transactions:
+          type === "expenses"
+            ? rawExpenseCategoryTransactions
+            : rawIncomeCategoryTransactions,
+        monthlyAverage: type === "expenses" ? 0 : incomeCategoryAvg,
+        monthTotal: type === "expenses" ? 0 : incomeCategoryMonthTotal,
+        monthlyData: type === "expenses" ? [] : incomeCategoryMonthlyData,
       }) as unknown as ReturnType<FinancesViewHooks["useCategoryTransactions"]>,
     useUserSplits: () =>
       ({
@@ -230,7 +256,26 @@ describe("FinancesView split transaction merging", () => {
     resultMonthSetter = jest.fn();
     splits = [];
     rawExpenseCategoryTransactions = [];
+    rawIncomeCategoryTransactions = [];
     rawSelectedExpenseCategories = [];
+    rawSelectedIncomeCategories = [];
+    rawExpenseMonthlyTotals = [
+      {
+        month: "2025-12-01",
+        total: 100,
+        label: "Dez",
+      },
+    ];
+    rawIncomeMonthlyTotals = [
+      {
+        month: "2025-12-01",
+        total: 200,
+        label: "Dez",
+      },
+    ];
+    incomeCategoryMonthlyData = [];
+    incomeCategoryAvg = 0;
+    incomeCategoryMonthTotal = 0;
     splitsIsLoading = false;
     splitsIsError = false;
   });
@@ -387,6 +432,265 @@ describe("FinancesView split transaction merging", () => {
 
     expect(expenseCall).toBeDefined();
     expect(expenseCall?.expenses?.[0]?.total).toBe(100);
+  });
+
+  it("adjusts income chart totals with split shares", () => {
+    splits = [
+      buildSplit({
+        id: "split-income-chart",
+        unifiedTransactionId: "income-chart-1",
+        creditDebitType: "CREDITO",
+        totalAmountCents: 5000,
+        userShareAmountCents: 2000,
+        paidByCurrentUser: true,
+      }),
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+
+    const incomeCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as { type?: string; expenses?: { total: number }[] })
+      .find(call => call.type === "income");
+
+    expect(incomeCall).toBeDefined();
+    expect(incomeCall?.expenses?.[0]?.total).toBe(170);
+  });
+
+  it("uses the provided monthStartDay to assign income split totals to the right month", () => {
+    splits = [
+      buildSplit({
+        id: "split-income-month-start-day",
+        unifiedTransactionId: "income-month-start-day-1",
+        creditDebitType: "CREDITO",
+        transactionDateTime: "2025-12-10T10:00:00Z",
+        transactionDate: "2025-12-10",
+        totalAmountCents: 5000,
+        userShareAmountCents: 2000,
+        paidByCurrentUser: false,
+      }),
+    ];
+    rawIncomeMonthlyTotals = [
+      { month: "2025-07-01", total: 0, label: "Jul" },
+      { month: "2025-08-01", total: 0, label: "Ago" },
+      { month: "2025-09-01", total: 0, label: "Set" },
+      { month: "2025-10-01", total: 0, label: "Out" },
+      { month: "2025-11-01", total: 0, label: "Nov" },
+      { month: "2025-12-01", total: 0, label: "Dez" },
+    ];
+
+    render(<FinancesView hooks={hooks} monthStartDay={15} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+
+    const incomeCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as { type?: string; expenses?: { total: number }[] })
+      .filter(call => call.type === "income")
+      .at(-1);
+
+    expect(incomeCall).toBeDefined();
+    expect(incomeCall?.expenses?.map(item => item.total)).toEqual([
+      0, 0, 0, 0, 20, 0,
+    ]);
+  });
+
+  it("shows split-only income categories", () => {
+    splits = [
+      buildSplit({
+        id: "split-income-category",
+        unifiedTransactionId: "income-category-1",
+        creditDebitType: "CREDITO",
+        category: "Salary",
+        totalAmountCents: 9000,
+        userShareAmountCents: 3000,
+        paidByCurrentUser: false,
+      }),
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+
+    expect(screen.getByText("Salary")).toBeInTheDocument();
+  });
+
+  it("adjusts selected income category chart and footer totals", () => {
+    splits = [
+      buildSplit({
+        id: "split-income-selected",
+        unifiedTransactionId: "income-selected-1",
+        creditDebitType: "CREDITO",
+        category: "Salary",
+        transactionDateTime: "2025-12-10T10:00:00Z",
+        transactionDate: "2025-12-10",
+        totalAmountCents: 5000,
+        userShareAmountCents: 2000,
+        paidByCurrentUser: true,
+      }),
+    ];
+    rawSelectedIncomeCategories = [
+      { name: "Salary", value: 100, percentage: 100 },
+    ];
+    incomeCategoryMonthlyData = [
+      { date: "2025-07-01", total: 10, label: "Jul" },
+      { date: "2025-08-01", total: 20, label: "Ago" },
+      { date: "2025-09-01", total: 30, label: "Set" },
+      { date: "2025-10-01", total: 40, label: "Out" },
+      { date: "2025-11-01", total: 50, label: "Nov" },
+      { date: "2025-12-01", total: 100, label: "Dez" },
+    ];
+    incomeCategoryAvg = 30;
+    incomeCategoryMonthTotal = 100;
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+    fireEvent.click(screen.getByText("Salary"));
+
+    const incomeCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as Record<string, unknown>)
+      .filter(call => call.type === "income")
+      .at(-1);
+
+    expect(incomeCall).toEqual(
+      expect.objectContaining({
+        categoryMonthTotal: 70,
+        categoryMonthlyAverage: 30,
+      })
+    );
+
+    const incomeExpenses = incomeCall?.expenses as Array<{ total: number }>;
+    expect(incomeExpenses.at(-1)?.total).toBe(70);
+  });
+
+  it("merges income split transactions without duplicating unified ids", () => {
+    splits = [
+      buildSplit({
+        id: "split-income-1",
+        unifiedTransactionId: "income-txn-1",
+        creditDebitType: "CREDITO",
+        category: "Salary",
+        transactionName: "Salary share existing",
+        transactionDateTime: "2025-12-10T10:00:00Z",
+        transactionDate: "2025-12-10",
+      }),
+      buildSplit({
+        id: "split-income-2",
+        unifiedTransactionId: "income-txn-2",
+        creditDebitType: "CREDITO",
+        category: "Salary",
+        transactionName: "Salary share new",
+        transactionDateTime: "2025-12-11T10:00:00Z",
+        transactionDate: "2025-12-11",
+      }),
+    ];
+    rawSelectedIncomeCategories = [
+      { name: "Salary", value: 100, percentage: 100 },
+    ];
+    rawIncomeCategoryTransactions = [
+      buildTransaction({
+        id: "income-txn-1",
+        transactionName: "Original income txn",
+        creditDebitType: "CREDITO",
+        category: "Salary",
+      }),
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+    fireEvent.click(screen.getByText("Salary"));
+
+    const lastCall =
+      categoryTransactionListSpy.mock.calls[
+        categoryTransactionListSpy.mock.calls.length - 1
+      ]?.[0];
+    expect(lastCall).toBeDefined();
+
+    const transactionIds = lastCall.transactions.map(
+      (transaction: CategoryTransaction) => transaction.id
+    );
+    expect(transactionIds).toEqual(["income-txn-2", "income-txn-1"]);
+    expect(new Set(transactionIds).size).toBe(2);
+  });
+
+  it("keeps paid-by-current-user income splits backed by the raw drilldown row", () => {
+    splits = [
+      buildSplit({
+        id: "split-income-paid-by-me",
+        unifiedTransactionId: "income-paid-by-me",
+        creditDebitType: "CREDITO",
+        category: "Salary",
+        transactionName: "Salary split should not duplicate",
+        transactionDateTime: "2025-12-10T10:00:00Z",
+        transactionDate: "2025-12-10",
+        totalAmountCents: 5000,
+        userShareAmountCents: 2000,
+        paidByCurrentUser: true,
+      }),
+    ];
+    rawSelectedIncomeCategories = [
+      { name: "Salary", value: 100, percentage: 100 },
+    ];
+    rawIncomeCategoryTransactions = [
+      buildTransaction({
+        id: "income-paid-by-me",
+        transactionName: "Original salary income",
+        creditDebitType: "CREDITO",
+        category: "Salary",
+      }),
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+    fireEvent.click(screen.getByText("Salary"));
+
+    const lastCall =
+      categoryTransactionListSpy.mock.calls[
+        categoryTransactionListSpy.mock.calls.length - 1
+      ]?.[0];
+    expect(lastCall).toBeDefined();
+
+    const transactions = lastCall.transactions as CategoryTransaction[];
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0]).toEqual(
+      expect.objectContaining({
+        id: "income-paid-by-me",
+        transactionName: "Original salary income",
+      })
+    );
+  });
+
+  it("shows a split loading skeleton in Receitas while splits load", () => {
+    splitsIsLoading = true;
+    rawSelectedIncomeCategories = [
+      { name: "Salary", value: 100, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+
+    expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Salary")).not.toBeInTheDocument();
+  });
+
+  it("shows a split error state in Receitas when split loading fails", () => {
+    splitsIsError = true;
+    rawSelectedIncomeCategories = [
+      { name: "Salary", value: 100, percentage: 100 },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Receitas"));
+
+    expect(
+      screen.getByText("Não foi possível carregar as receitas divididas agora.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Salary")).not.toBeInTheDocument();
   });
 
   it("shows the manual transaction CTA only in unified views", () => {

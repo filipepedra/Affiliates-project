@@ -20,8 +20,13 @@ jest.mock("@/components/layout", () => ({
   Layout: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
+const financesViewSpy = jest.fn();
+
 jest.mock("@/components/finances/FinancesView", () => ({
-  FinancesView: () => <div data-testid="finances-view" />,
+  FinancesView: (props: Record<string, unknown>) => {
+    financesViewSpy(props);
+    return <div data-testid="finances-view" />;
+  },
 }));
 
 jest.mock("@/components/ui/card", () => ({
@@ -86,6 +91,12 @@ describe("AdminFinancasPage", () => {
 
     expect(mockUseAdminFinancesHooks).toHaveBeenLastCalledWith("user-1", 15);
     expect(screen.getByTestId("finances-view")).toBeInTheDocument();
+    expect(financesViewSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        hooks: {},
+        monthStartDay: 15,
+      })
+    );
   });
 });
 

@@ -125,6 +125,27 @@ describe("split-view-utils", () => {
 
       expect(result).toEqual(monthlyTotals);
     });
+
+    it("adjusts income monthly totals using only CREDITO splits", () => {
+      const creditSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-income-monthly",
+        unifiedTransactionId: "txn-income-monthly",
+        creditDebitType: "CREDITO",
+        totalAmountCents: 5000,
+        userShareAmountCents: 2000,
+        paidByCurrentUser: true,
+      };
+
+      const result = adjustMonthlyTotalsForSplits(
+        monthlyTotals,
+        [creditSplit],
+        "income"
+      );
+
+      expect(result[0].total).toBe(70);
+      expect(result[1].total).toBe(200);
+    });
   });
 
   describe("adjustCategoryTotalsForSplits", () => {
@@ -217,6 +238,40 @@ describe("split-view-utils", () => {
 
       expect(result).toEqual(categories);
     });
+
+    it("adjusts income category totals and adds split-only income categories", () => {
+      const salarySplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-income-category",
+        unifiedTransactionId: "txn-income-category",
+        category: "Salario",
+        creditDebitType: "CREDITO",
+        totalAmountCents: 5000,
+        userShareAmountCents: 2000,
+        paidByCurrentUser: true,
+      };
+      const bonusSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-income-bonus",
+        unifiedTransactionId: "txn-income-bonus",
+        category: "Bonus",
+        creditDebitType: "CREDITO",
+        totalAmountCents: 3000,
+        userShareAmountCents: 1000,
+        paidByCurrentUser: false,
+      };
+
+      const result = adjustCategoryTotalsForSplits(
+        [{ name: "Salario", value: 100, percentage: 100 }],
+        [salarySplit, bonusSplit],
+        "income"
+      );
+
+      expect(result).toEqual([
+        expect.objectContaining({ name: "Salario", value: 70 }),
+        expect.objectContaining({ name: "Bonus", value: 10 }),
+      ]);
+    });
   });
 
   describe("adjustCategoryMonthlyTotalsForSplits", () => {
@@ -253,6 +308,29 @@ describe("split-view-utils", () => {
       );
 
       expect(result[0].total).toBe(100);
+    });
+
+    it("adjusts income category monthly totals", () => {
+      const incomeSplit: UserSplitInfo = {
+        ...baseSplit,
+        id: "split-income-monthly-category",
+        unifiedTransactionId: "txn-income-monthly-category",
+        category: "Mercado",
+        creditDebitType: "CREDITO",
+        totalAmountCents: 5000,
+        userShareAmountCents: 2000,
+        paidByCurrentUser: true,
+      };
+
+      const result = adjustCategoryMonthlyTotalsForSplits(
+        monthlyTotals,
+        [incomeSplit],
+        "income",
+        "Mercado"
+      );
+
+      expect(result[0].total).toBe(50);
+      expect(result[1].total).toBe(120);
     });
   });
 
