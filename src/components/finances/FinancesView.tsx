@@ -68,6 +68,11 @@ type UseCategoryTransactionsHook = (
   categoryName: Parameters<typeof useCategoryTransactions>[2]
 ) => ReturnType<typeof useCategoryTransactions>;
 type UseUserSplitsHook = (months?: number) => ReturnType<typeof useUserSplits>;
+type UseInitialMonthHook = (
+  view: "expenses" | "income" | "result",
+  chartData: Parameters<typeof useInitialMonth>[0],
+  defaultMonth?: Parameters<typeof useInitialMonth>[1]
+) => ReturnType<typeof useInitialMonth>;
 
 type ChartDataItem = {
   date: string;
@@ -109,7 +114,14 @@ export interface FinancesViewHooks {
   useUnifiedTransactionsForMonth: UseUnifiedTransactionsForMonthHook;
   useCategoryTransactions: UseCategoryTransactionsHook;
   useUserSplits: UseUserSplitsHook;
+  useInitialMonth: UseInitialMonthHook;
 }
+
+const defaultUseInitialMonth: UseInitialMonthHook = (
+  _view,
+  chartData,
+  defaultMonth
+) => useInitialMonth(chartData, defaultMonth);
 
 const defaultHooks: FinancesViewHooks = {
   useAccounts,
@@ -119,6 +131,7 @@ const defaultHooks: FinancesViewHooks = {
   useUnifiedTransactionsForMonth,
   useCategoryTransactions,
   useUserSplits,
+  useInitialMonth: defaultUseInitialMonth,
 };
 
 interface FinancesViewProps {
@@ -134,6 +147,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     useUnifiedTransactionsForMonth: useUnifiedTransactionsForMonthHook,
     useCategoryTransactions: useCategoryTransactionsHook,
     useUserSplits: useUserSplitsHook,
+    useInitialMonth: useInitialMonthHook,
   } = {
     ...defaultHooks,
     ...hooks,
@@ -216,11 +230,13 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     [incomeData]
   );
 
-  const [validatedExpenseMonth, setSelectedExpenseMonth] = useInitialMonth(
+  const [validatedExpenseMonth, setSelectedExpenseMonth] = useInitialMonthHook(
+    "expenses",
     expenseChartData,
     5
   );
-  const [validatedIncomeMonth, setSelectedIncomeMonth] = useInitialMonth(
+  const [validatedIncomeMonth, setSelectedIncomeMonth] = useInitialMonthHook(
+    "income",
     incomeChartData,
     5
   );
@@ -421,7 +437,8 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     return result.map(({ date, label, total }) => ({ date, label, total }));
   }, [allTransactions, monthStartDay]);
 
-  const [validatedResultMonth, setSelectedResultMonth] = useInitialMonth(
+  const [validatedResultMonth, setSelectedResultMonth] = useInitialMonthHook(
+    "result",
     monthlyResults,
     5
   );

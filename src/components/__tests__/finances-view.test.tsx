@@ -13,11 +13,9 @@ import type { UserSplitInfo } from "@/lib/api";
 const categoryTransactionListSpy = jest.fn();
 const monthlyAnalysisSpy = jest.fn();
 const manualTransactionDrawerSpy = jest.fn();
-const useInitialMonthSpy = jest.fn();
 let expenseMonthSetter = jest.fn();
 let incomeMonthSetter = jest.fn();
 let resultMonthSetter = jest.fn();
-let useInitialMonthCallCount = 0;
 
 jest.mock("@/components/category-transaction-list", () => ({
   CategoryTransactionList: (props: { transactions: CategoryTransaction[] }) => {
@@ -112,20 +110,6 @@ jest.mock("@/hooks/use-current-user", () => ({
   useCurrentUser: () => ({ user: { monthStartDay: 1 } }),
 }));
 
-jest.mock("@/hooks/use-initial-month", () => ({
-  useInitialMonth: (...args: unknown[]) => {
-    useInitialMonthSpy(...args);
-    const setterByHookPosition = [
-      expenseMonthSetter,
-      incomeMonthSetter,
-      resultMonthSetter,
-    ];
-    const setter = setterByHookPosition[useInitialMonthCallCount % 3];
-    useInitialMonthCallCount += 1;
-    return [5, setter];
-  },
-}));
-
 const buildSplit = (overrides: Partial<UserSplitInfo> = {}): UserSplitInfo => ({
   id: overrides.id ?? "split-1",
   groupId: overrides.groupId ?? "group-1",
@@ -185,10 +169,16 @@ describe("FinancesView split transaction merging", () => {
       ({
         allTransactions: [],
       }) as unknown as ReturnType<FinancesViewHooks["useAllTransactions"]>,
-    useUnifiedTransactions: () =>
+    useUnifiedTransactions: (type: "expenses" | "income") =>
       ({
         data: {
-          monthlyTotals: [{ month: "2025-12-01", total: 100, label: "Dez" }],
+          monthlyTotals: [
+            {
+              month: "2025-12-01",
+              total: type === "expenses" ? 100 : 200,
+              label: "Dez",
+            },
+          ],
         },
       }) as unknown as ReturnType<FinancesViewHooks["useUnifiedTransactions"]>,
     useUnifiedTransactionsForMonth: (type: "expenses" | "income") =>
@@ -213,6 +203,12 @@ describe("FinancesView split transaction merging", () => {
         isLoading: splitsIsLoading,
         isError: splitsIsError,
       }) as unknown as ReturnType<FinancesViewHooks["useUserSplits"]>,
+    useInitialMonth: (view: "expenses" | "income" | "result") =>
+      ({
+        expenses: [5, expenseMonthSetter],
+        income: [5, incomeMonthSetter],
+        result: [5, resultMonthSetter],
+      }[view]) as unknown as ReturnType<FinancesViewHooks["useInitialMonth"]>,
   };
 
   beforeAll(() => {
@@ -232,8 +228,6 @@ describe("FinancesView split transaction merging", () => {
     expenseMonthSetter = jest.fn();
     incomeMonthSetter = jest.fn();
     resultMonthSetter = jest.fn();
-    useInitialMonthSpy.mockReset();
-    useInitialMonthCallCount = 0;
     splits = [];
     rawExpenseCategoryTransactions = [];
     rawSelectedExpenseCategories = [];
@@ -461,6 +455,30 @@ describe("FinancesView split transaction merging", () => {
     expect(resultMonthSetter).toHaveBeenCalledWith(2);
     expect(expenseMonthSetter).not.toHaveBeenCalled();
     expect(incomeMonthSetter).not.toHaveBeenCalled();
+  });
+
+  it("keeps result month selection isolated from expense and income setters", () => {
+    render(<FinancesView hooks={hooks} />);
+
+    const expenseCall = monthlyAnalysisSpy.mock.calls.at(-1)?.[0] as
+      | Record<string, unknown>
+      | undefined;
+
+    expect(expenseCall?.onMonthSelect).toEqual(expect.any(Function));
+    (expenseCall?.onMonthSelect as (monthIndex: number) => void)(1);
+
+    fireEvent.click(screen.getByText("Receitas"));
+
+    const incomeCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as Record<string, unknown>)
+      .find(call => call.type === "income");
+
+    expect(incomeCall?.onMonthSelect).toEqual(expect.any(Function));
+    (incomeCall?.onMonthSelect as (monthIndex: number) => void)(3);
+
+    expect(expenseMonthSetter).toHaveBeenCalledWith(1);
+    expect(incomeMonthSetter).toHaveBeenCalledWith(3);
+    expect(resultMonthSetter).not.toHaveBeenCalled();
   });
 });
 
