@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   createUnifiedTransactionsHooks,
   UnifiedTransactionData,
@@ -57,31 +57,56 @@ export const useUnifiedTransactions = baseUseUnifiedTransactions;
 export const useUnifiedTransactionsForMonth =
   baseUseUnifiedTransactionsForMonth;
 
-export function useCreditCardStatementTransactions(cardId?: string) {
-  const query = useQuery({
-    queryKey: ["credit-card-statement-transactions", cardId ?? ""],
-    queryFn: async () => {
+const CREDIT_CARD_STATEMENT_PAGE_SIZE = 20;
+
+export interface CreditCardStatementTransactionsHookResult {
+  transactions: Awaited<
+    ReturnType<typeof getUnifiedTransactionsList>
+  >["transactions"];
+  hasMore: boolean;
+  fetchNextPage: () => Promise<unknown>;
+  isLoadingTransactions: boolean;
+  isFetchedTransactions: boolean;
+  isFetchingNextPage: boolean;
+  errorTransactions: Error | null;
+}
+
+export function useCreditCardStatementTransactions(
+  cardId?: string
+): CreditCardStatementTransactionsHookResult {
+  const query = useInfiniteQuery({
+    queryKey: [
+      "credit-card-statement-transactions",
+      cardId ?? "",
+      CREDIT_CARD_STATEMENT_PAGE_SIZE,
+    ],
+    queryFn: async ({ pageParam }) => {
       if (!cardId) {
-        return [];
+        throw new Error("Cartão inválido");
       }
 
-      const response = await getUnifiedTransactionsList({
+      return getUnifiedTransactionsList({
         creditCardAccountId: cardId,
         statementMode: true,
-        limit: 500,
+        limit: CREDIT_CARD_STATEMENT_PAGE_SIZE,
+        cursor: pageParam,
       });
-
-      return response.transactions;
     },
+    getNextPageParam: lastPage =>
+      lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
     enabled: !!cardId,
     staleTime: 5 * 60 * 1000,
     retry: 2,
+    initialPageParam: undefined as string | undefined,
   });
 
   return {
-    transactions: query.data ?? [],
+    transactions: query.data?.pages.flatMap(page => page.transactions) ?? [],
+    hasMore: query.hasNextPage ?? false,
+    fetchNextPage: query.fetchNextPage,
     isLoadingTransactions: query.isLoading,
     isFetchedTransactions: query.isFetched,
+    isFetchingNextPage: query.isFetchingNextPage,
     errorTransactions: query.error ?? null,
   };
 }

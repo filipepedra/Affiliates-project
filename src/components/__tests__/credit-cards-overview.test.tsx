@@ -28,8 +28,11 @@ jest.mock("@/hooks/use-credit-cards", () => ({
 jest.mock("@/hooks/use-unified-transactions", () => ({
   useCreditCardStatementTransactions: () => ({
     transactions: [],
+    hasMore: false,
+    fetchNextPage: jest.fn().mockResolvedValue(undefined),
     isLoadingTransactions: false,
     isFetchedTransactions: true,
+    isFetchingNextPage: false,
     errorTransactions: null,
   }),
 }));
@@ -46,12 +49,19 @@ jest.mock("@/components/ui/skeleton", () => ({
   Skeleton: () => <div data-testid="skeleton" />,
 }));
 
-jest.mock("@/components/recent-transactions-list", () => ({
-  RecentTransactionsList: ({
+jest.mock("@/components/credit-card-statement-list", () => ({
+  CreditCardStatementList: ({
     transactions,
+    hasMore,
   }: {
     transactions: SerializedTransaction[];
-  }) => <div>Recent list: {transactions.map(tx => tx.name).join(", ")}</div>,
+    hasMore: boolean;
+  }) => (
+    <div>
+      Statement list: {transactions.map(tx => tx.name).join(", ")} / hasMore:
+      {String(hasMore)}
+    </div>
+  ),
 }));
 
 jest.mock("@/components/ui/carousel", () => ({
@@ -92,6 +102,27 @@ jest.mock("@/components/ui/carousel", () => ({
     </button>
   ),
 }));
+
+const buildStatementHookResult = (
+  overrides: Partial<{
+    transactions: SerializedTransaction[];
+    hasMore: boolean;
+    fetchNextPage: () => Promise<unknown>;
+    isLoadingTransactions: boolean;
+    isFetchedTransactions: boolean;
+    isFetchingNextPage: boolean;
+    errorTransactions: Error | null;
+  }> = {}
+) => ({
+  transactions: [],
+  hasMore: false,
+  fetchNextPage: jest.fn().mockResolvedValue(undefined),
+  isLoadingTransactions: false,
+  isFetchedTransactions: true,
+  isFetchingNextPage: false,
+  errorTransactions: null,
+  ...overrides,
+});
 
 const buildCreditCard = (
   overrides: Partial<SerializedCreditCard> = {}
@@ -221,12 +252,12 @@ describe("CreditCardsOverview", () => {
       <CreditCardsOverview
         creditCards={creditCards}
         isLoadingCreditCards={false}
-        useCreditCardStatementTransactionsHook={() => ({
-          transactions: [],
-          isLoadingTransactions: true,
-          isFetchedTransactions: false,
-          errorTransactions: null,
-        })}
+        useCreditCardStatementTransactionsHook={() =>
+          buildStatementHookResult({
+            isLoadingTransactions: true,
+            isFetchedTransactions: false,
+          })
+        }
       />
     );
 
@@ -236,12 +267,11 @@ describe("CreditCardsOverview", () => {
       <CreditCardsOverview
         creditCards={creditCards}
         isLoadingCreditCards={false}
-        useCreditCardStatementTransactionsHook={() => ({
-          transactions: [],
-          isLoadingTransactions: false,
-          isFetchedTransactions: true,
-          errorTransactions: new Error("boom"),
-        })}
+        useCreditCardStatementTransactionsHook={() =>
+          buildStatementHookResult({
+            errorTransactions: new Error("boom"),
+          })
+        }
       />
     );
 
@@ -253,12 +283,9 @@ describe("CreditCardsOverview", () => {
       <CreditCardsOverview
         creditCards={creditCards}
         isLoadingCreditCards={false}
-        useCreditCardStatementTransactionsHook={() => ({
-          transactions: [],
-          isLoadingTransactions: false,
-          isFetchedTransactions: true,
-          errorTransactions: null,
-        })}
+        useCreditCardStatementTransactionsHook={() =>
+          buildStatementHookResult()
+        }
       />
     );
 
@@ -270,27 +297,22 @@ describe("CreditCardsOverview", () => {
       <CreditCardsOverview
         creditCards={creditCards}
         isLoadingCreditCards={false}
-        useCreditCardStatementTransactionsHook={() => ({
-          transactions: [buildTransaction({ name: "Compra parcelada" })],
-          isLoadingTransactions: false,
-          isFetchedTransactions: true,
-          errorTransactions: null,
-        })}
+        useCreditCardStatementTransactionsHook={() =>
+          buildStatementHookResult({
+            transactions: [buildTransaction({ name: "Compra parcelada" })],
+            hasMore: true,
+          })
+        }
       />
     );
 
     expect(
-      screen.getByText("Recent list: Compra parcelada")
+      screen.getByText("Statement list: Compra parcelada / hasMore:true")
     ).toBeInTheDocument();
   });
 
   it("uses the selected card id when invoking the injected statement hook", () => {
-    const hookSpy = jest.fn(() => ({
-      transactions: [],
-      isLoadingTransactions: false,
-      isFetchedTransactions: true,
-      errorTransactions: null,
-    }));
+    const hookSpy = jest.fn(() => buildStatementHookResult());
 
     render(
       <CreditCardsOverview

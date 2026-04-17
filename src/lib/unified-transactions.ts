@@ -395,6 +395,44 @@ export function parseUnifiedTransactionsQuery(
 
 type InstallmentSummaryMap = Map<string, { count: number; total: number }>;
 
+interface UnifiedTransactionsCursorPayload {
+  transactionDate: string;
+  id: string;
+}
+
+function encodeUnifiedTransactionsCursor(
+  payload: UnifiedTransactionsCursorPayload
+) {
+  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
+}
+
+function decodeUnifiedTransactionsCursor(cursor: string) {
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(cursor, "base64").toString("utf8")
+    ) as UnifiedTransactionsCursorPayload;
+
+    if (
+      typeof parsed?.transactionDate !== "string" ||
+      typeof parsed?.id !== "string"
+    ) {
+      return null;
+    }
+
+    const transactionDate = new Date(parsed.transactionDate);
+    if (Number.isNaN(transactionDate.getTime())) {
+      return null;
+    }
+
+    return {
+      transactionDate,
+      id: parsed.id,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function getStatementCutoffInBrazil(now: Date = new Date()) {
   const nowInBrazil = toZonedTime(now, BRAZIL_TIME_ZONE);
   return fromZonedTime(endOfDay(nowInBrazil), BRAZIL_TIME_ZONE);
@@ -880,19 +918,21 @@ export async function fetchUnifiedTransactions({
     };
 
     if (!shouldFilterInternalTransfers) {
-      const transactions = await prisma.unifiedTransactions.findMany({
-        where: baseWhere,
-        orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
-        take: safeLimit + 1,
-        select: transactionSelect,
-      });
-      const installmentSummaryByKey =
-        await buildInstallmentSummaryByKey(transactions);
-
+      const [transactionsWithLookahead, totalTransactions] = await Promise.all([
+        prisma.unifiedTransactions.findMany({
+          where: baseWhere,
+          orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
+          take: safeLimit + 1,
+          select: transactionSelect,
+        }),
+        prisma.unifiedTransactions.count({ where: baseWhere }),
+      ]);
       const { pageTransactions, pagination } = buildTransactionsPagination(
-        transactions,
+        transactionsWithLookahead,
         safeLimit
       );
+      const installmentSummaryByKey =
+        await buildInstallmentSummaryByKey(pageTransactions);
 
       return {
         view: "transactions",
@@ -903,7 +943,7 @@ export async function fetchUnifiedTransactions({
               installmentSummaryByKey
             )
           ),
-          totalTransactions: pageTransactions.length,
+          totalTransactions,
           pagination,
         },
       };

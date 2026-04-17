@@ -14,12 +14,15 @@ import {
   CarouselPrevious,
   type CarouselApi,
 } from "@/components/ui/carousel";
-import { useCreditCardStatementTransactions } from "@/hooks/use-unified-transactions";
-import { RecentTransactionsList } from "@/components/recent-transactions-list";
+import {
+  useCreditCardStatementTransactions,
+  type CreditCardStatementTransactionsHookResult,
+} from "@/hooks/use-unified-transactions";
+import { CreditCardStatementList } from "@/components/credit-card-statement-list";
 import type { SerializedCreditCard } from "@/lib/serializers/credit-card";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { formatCurrency } from "@/lib/utils";
 
 interface CreditCardsOverviewProps {
@@ -28,7 +31,7 @@ interface CreditCardsOverviewProps {
   showTransactions?: boolean;
   useCreditCardStatementTransactionsHook?: (
     cardId?: string
-  ) => ReturnType<typeof useCreditCardStatementTransactions>;
+  ) => CreditCardStatementTransactionsHookResult;
 }
 
 export function CreditCardsOverview({
@@ -51,6 +54,8 @@ export function CreditCardsOverview({
     propIsLoadingCreditCards ?? hookIsLoadingCreditCards;
   const [api, setApi] = useState<CarouselApi>();
   const [current, setCurrent] = useState(0);
+  const statementListRef = useRef<HTMLDivElement>(null);
+  const previousCardIdRef = useRef<string | null>(null);
 
   // Calculate total bill amount
   const totalBillAmount = creditCards.reduce(
@@ -63,7 +68,10 @@ export function CreditCardsOverview({
 
   const {
     transactions: currentCardTransactions,
+    hasMore,
+    fetchNextPage,
     isLoadingTransactions,
+    isFetchingNextPage,
     errorTransactions,
   } = useCreditCardStatementTransactionsHook(
     showTransactions && currentCard ? currentCard.id : undefined
@@ -81,6 +89,22 @@ export function CreditCardsOverview({
       api.off("select", handleSelect);
     };
   }, [api]);
+
+  useEffect(() => {
+    const currentCardId = currentCard?.id ?? null;
+    if (
+      previousCardIdRef.current &&
+      currentCardId &&
+      previousCardIdRef.current !== currentCardId
+    ) {
+      statementListRef.current?.scrollIntoView({
+        block: "start",
+        behavior: "auto",
+      });
+    }
+
+    previousCardIdRef.current = currentCardId;
+  }, [currentCard?.id]);
 
   if (isLoadingCreditCards) {
     return (
@@ -183,7 +207,14 @@ export function CreditCardsOverview({
               </p>
             </div>
           ) : (
-            <RecentTransactionsList transactions={currentCardTransactions} />
+            <div ref={statementListRef}>
+              <CreditCardStatementList
+                transactions={currentCardTransactions}
+                hasMore={hasMore}
+                isFetchingNextPage={isFetchingNextPage}
+                fetchNextPage={fetchNextPage}
+              />
+            </div>
           )}
         </>
       )}

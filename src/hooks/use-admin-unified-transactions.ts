@@ -2,12 +2,13 @@ import {
   getAdminUnifiedTransactionsList,
   getAdminUnifiedTransactionsSummary,
 } from "@/lib/api";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   createUnifiedTransactionsHooks,
   EMPTY_UNIFIED_TRANSACTIONS_SUMMARY,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
+import type { CreditCardStatementTransactionsHookResult } from "./use-unified-transactions";
 
 const {
   useUnifiedTransactions: baseUseAdminUnifiedTransactions,
@@ -45,40 +46,48 @@ export const useAdminUnifiedTransactions = baseUseAdminUnifiedTransactions;
 export const useAdminUnifiedTransactionsForMonth =
   baseUseAdminUnifiedTransactionsForMonth;
 
+const CREDIT_CARD_STATEMENT_PAGE_SIZE = 20;
+
 export function useAdminCreditCardStatementTransactions(
   cardId?: string,
   userId?: string
-) {
-  const query = useQuery({
+): CreditCardStatementTransactionsHookResult {
+  const query = useInfiniteQuery({
     queryKey: [
       "admin",
       "credit-card-statement-transactions",
       userId ?? "",
       cardId ?? "",
+      CREDIT_CARD_STATEMENT_PAGE_SIZE,
     ],
-    queryFn: async () => {
+    queryFn: async ({ pageParam }) => {
       if (!cardId || !userId) {
-        return [];
+        throw new Error("Cartão inválido");
       }
 
-      const response = await getAdminUnifiedTransactionsList({
+      return getAdminUnifiedTransactionsList({
         userId,
         creditCardAccountId: cardId,
         statementMode: true,
-        limit: 500,
+        limit: CREDIT_CARD_STATEMENT_PAGE_SIZE,
+        cursor: pageParam,
       });
-
-      return response.transactions;
     },
+    getNextPageParam: lastPage =>
+      lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
     enabled: !!cardId && !!userId,
     staleTime: 5 * 60 * 1000,
     retry: 2,
+    initialPageParam: undefined as string | undefined,
   });
 
   return {
-    transactions: query.data ?? [],
+    transactions: query.data?.pages.flatMap(page => page.transactions) ?? [],
+    hasMore: query.hasNextPage ?? false,
+    fetchNextPage: query.fetchNextPage,
     isLoadingTransactions: query.isLoading,
     isFetchedTransactions: query.isFetched,
+    isFetchingNextPage: query.isFetchingNextPage,
     errorTransactions: query.error ?? null,
   };
 }

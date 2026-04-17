@@ -8,10 +8,15 @@ import {
   parseUnifiedTransactionsQuery,
 } from "@/lib/unified-transactions";
 import { prisma } from "@/lib/prisma";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 jest.mock("@/lib/admin/utils", () => ({
   requireAdmin: jest.fn(),
   resolveTargetUser: jest.fn(),
+}));
+
+jest.mock("@/lib/telemetry/server-exception", () => ({
+  captureServerException: jest.fn(),
 }));
 
 jest.mock("@/lib/unified-transactions", () => ({
@@ -23,6 +28,7 @@ jest.mock("@/lib/unified-transactions", () => ({
       category: undefined,
       view: "transactions",
       limit: 100,
+      cursor: undefined,
       days: undefined,
       eligibleOnly: true,
       includeInstallments: false,
@@ -61,6 +67,7 @@ describe("GET /api/admin/unified-transactions", () => {
         category: undefined,
         view: "transactions",
         limit: 100,
+        cursor: undefined,
         days: undefined,
         eligibleOnly: true,
         includeInstallments: false,
@@ -81,6 +88,10 @@ describe("GET /api/admin/unified-transactions", () => {
       data: {
         transactions: [],
         totalTransactions: 0,
+        pagination: {
+          hasMore: false,
+          nextCursor: null,
+        },
       },
     });
   });
@@ -109,6 +120,7 @@ describe("GET /api/admin/unified-transactions", () => {
         category: undefined,
         view: "transactions",
         limit: 100,
+        cursor: undefined,
         days: undefined,
         eligibleOnly: true,
         includeInstallments: false,
@@ -144,6 +156,7 @@ describe("GET /api/admin/unified-transactions", () => {
         category: undefined,
         view: "transactions",
         limit: 100,
+        cursor: undefined,
         days: undefined,
         eligibleOnly: true,
         includeInstallments: false,
@@ -171,6 +184,10 @@ describe("GET /api/admin/unified-transactions", () => {
       data: {
         transactions: [],
         totalTransactions: 0,
+        pagination: {
+          hasMore: false,
+          nextCursor: null,
+        },
       },
       view: "transactions",
     });
@@ -188,6 +205,7 @@ describe("GET /api/admin/unified-transactions", () => {
       category: undefined,
       view: "transactions",
       limit: 100,
+      cursor: undefined,
       days: undefined,
       eligibleOnly: true,
       includeInstallments: false,
@@ -284,6 +302,7 @@ describe("GET /api/admin/unified-transactions", () => {
         category: undefined,
         view: "transactions",
         limit: 100,
+        cursor: undefined,
         days: undefined,
         eligibleOnly: false,
         includeInstallments: false,
@@ -309,6 +328,7 @@ describe("GET /api/admin/unified-transactions", () => {
       category: undefined,
       view: "transactions",
       limit: 100,
+      cursor: undefined,
       days: undefined,
       eligibleOnly: false,
       includeInstallments: false,
@@ -328,6 +348,7 @@ describe("GET /api/admin/unified-transactions", () => {
         category: undefined,
         view: "summary",
         limit: 100,
+        cursor: undefined,
         days: undefined,
         eligibleOnly: true,
         includeInstallments: false,
@@ -374,6 +395,7 @@ describe("GET /api/admin/unified-transactions", () => {
       category: undefined,
       view: "summary",
       limit: 100,
+      cursor: undefined,
       days: undefined,
       eligibleOnly: true,
       includeInstallments: false,
@@ -385,7 +407,7 @@ describe("GET /api/admin/unified-transactions", () => {
     });
   });
 
-  it("forwards statement filters to fetchUnifiedTransactions for the resolved user", async () => {
+  it("forwards statement filters and cursor to fetchUnifiedTransactions for the resolved user", async () => {
     (resolveTargetUser as jest.Mock).mockResolvedValue({
       user: { id: "user-42" },
     });
@@ -395,7 +417,8 @@ describe("GET /api/admin/unified-transactions", () => {
         creditDebitType: undefined,
         category: undefined,
         view: "transactions",
-        limit: 500,
+        limit: 20,
+        cursor: "cursor-1",
         days: undefined,
         eligibleOnly: false,
         includeInstallments: false,
@@ -406,6 +429,73 @@ describe("GET /api/admin/unified-transactions", () => {
         statementMode: true,
       },
     });
+    (fetchUnifiedTransactions as jest.Mock).mockResolvedValue({
+      view: "transactions",
+      data: {
+        transactions: [],
+        totalTransactions: 12,
+        pagination: {
+          hasMore: true,
+          nextCursor: "cursor-2",
+        },
+      },
+    });
+
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/admin/unified-transactions?userId=user-42&view=transactions&statementMode=1&creditCardAccountId=card-1&limit=20&cursor=cursor-1"
+      )
+    );
+
+    if (!response) {
+      throw new Error("Expected a response");
+    }
+
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(parseUnifiedTransactionsQuery).toHaveBeenCalled();
+    expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-42",
+        view: "transactions",
+        limit: 20,
+        cursor: "cursor-1",
+        creditCardAccountId: "card-1",
+        statementMode: true,
+      })
+    );
+    expect(payload.data.pagination).toEqual({
+      hasMore: true,
+      nextCursor: "cursor-2",
+    });
+  });
+
+  it("reports unexpected failures through captureServerException", async () => {
+    (resolveTargetUser as jest.Mock).mockResolvedValue({
+      user: { id: "user-42" },
+    });
+    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
+      ok: true,
+      params: {
+        creditDebitType: undefined,
+        category: undefined,
+        view: "transactions",
+        limit: 20,
+        cursor: undefined,
+        days: undefined,
+        eligibleOnly: false,
+        includeInstallments: false,
+        groupId: undefined,
+        excludeRegisteredSettlements: false,
+        excludeInternalGroupTransfers: false,
+        creditCardAccountId: "card-1",
+        statementMode: true,
+      },
+    });
+    (fetchUnifiedTransactions as jest.Mock).mockRejectedValue(
+      new Error("unexpected")
+    );
 
     const response = await GET(
       new NextRequest(
@@ -413,15 +503,25 @@ describe("GET /api/admin/unified-transactions", () => {
       )
     );
 
-    expect(response?.status).toBe(200);
-    expect(parseUnifiedTransactionsQuery).toHaveBeenCalled();
-    expect(prisma.splitGroupMember.findFirst).not.toHaveBeenCalled();
-    expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
+    if (!response) {
+      throw new Error("Expected a response");
+    }
+
+    expect(response.status).toBe(500);
+    expect(captureServerException).toHaveBeenCalledWith(
+      expect.any(Error),
       expect.objectContaining({
         userId: "user-42",
-        view: "transactions",
-        creditCardAccountId: "card-1",
-        statementMode: true,
+        route: "/api/admin/unified-transactions",
+        sentry: expect.objectContaining({
+          extra: expect.objectContaining({
+            hasCreditCardAccountId: true,
+            hasCursor: false,
+            isAdminRoute: true,
+            limit: 20,
+            statementMode: true,
+          }),
+        }),
       })
     );
   });

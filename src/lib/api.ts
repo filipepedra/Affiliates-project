@@ -285,9 +285,6 @@ export const getAdminUnifiedTransactionsList = async (params: {
   cursor?: string;
   creditCardAccountId?: string;
   statementMode?: boolean;
-  cursor?: string;
-  creditCardAccountId?: string;
-  statementMode?: boolean;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsListResponse>(
     buildAdminEndpoint(
@@ -318,7 +315,6 @@ export const getAdminUnifiedTransactionsList = async (params: {
 };
 
 interface UnifiedTransactionsListResponse {
-  success: boolean;
   success: boolean;
   data: UnifiedTransactionsListPageData;
   view: Extract<UnifiedTransactionsView, "transactions">;

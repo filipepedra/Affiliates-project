@@ -20,6 +20,8 @@ export async function GET(request: NextRequest) {
     hasCursor?: boolean;
     isAdminRoute?: boolean;
     groupId?: string;
+    limit?: number;
+    hasCursor?: boolean;
     excludeRegisteredSettlements?: boolean;
     statementMode?: boolean;
     hasCreditCardAccountId?: boolean;
@@ -77,6 +79,8 @@ export async function GET(request: NextRequest) {
       hasCursor: Boolean(cursor),
       isAdminRoute: false,
       groupId,
+      limit,
+      hasCursor: Boolean(cursor),
       excludeRegisteredSettlements,
       statementMode,
       hasCreditCardAccountId: Boolean(creditCardAccountId),
@@ -165,6 +169,9 @@ export async function GET(request: NextRequest) {
               filteringContext.groupId.length > 0
                 ? "present"
                 : "absent",
+            limit: filteringContext.limit,
+            hasCursor: filteringContext.hasCursor ?? false,
+            isAdminRoute: false,
             excludeRegisteredSettlements:
               filteringContext.excludeRegisteredSettlements ?? false,
             statementMode: filteringContext.statementMode ?? false,

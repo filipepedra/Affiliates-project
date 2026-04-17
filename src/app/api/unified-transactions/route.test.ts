@@ -168,8 +168,8 @@ describe("GET /api/unified-transactions", () => {
         accountIds: [],
         category: undefined,
         view: "transactions",
-        limit: 500,
-        cursor: undefined,
+        limit: 20,
+        cursor: "cursor-1",
         days: undefined,
         eligibleOnly: false,
         includeInstallments: false,
@@ -187,29 +187,37 @@ describe("GET /api/unified-transactions", () => {
       view: "transactions",
       data: {
         transactions: [],
-        totalTransactions: 0,
+        totalTransactions: 12,
         pagination: {
-          nextCursor: null,
-          hasMore: false,
-          limit: 500,
+          nextCursor: "cursor-2",
+          hasMore: true,
+          limit: 20,
         },
       },
     });
 
     const response = await GET(
       new NextRequest(
-        "http://localhost/api/unified-transactions?view=transactions&statementMode=1&creditCardAccountId=card-1"
+        "http://localhost/api/unified-transactions?view=transactions&statementMode=1&creditCardAccountId=card-1&limit=20&cursor=cursor-1"
       )
     );
+    const payload = await response.json();
 
     expect(response.status).toBe(200);
     expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: "user-1",
         view: "transactions",
+        limit: 20,
+        cursor: "cursor-1",
         creditCardAccountId: "card-1",
         statementMode: true,
       })
     );
+    expect(payload.data.pagination).toEqual({
+      hasMore: true,
+      nextCursor: "cursor-2",
+      limit: 20,
+    });
   });
 });
