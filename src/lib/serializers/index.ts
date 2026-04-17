@@ -1,4 +1,5 @@
 export * from "./account";
+export * from "./admin-user";
 export * from "./consent";
 export * from "./user";
 export * from "./transaction";

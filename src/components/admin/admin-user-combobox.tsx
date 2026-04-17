@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronsUpDown } from "lucide-react";
-import { SerializedUser } from "@/lib/serializers";
+import { SerializedAdminUser } from "@/lib/serializers";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -19,9 +19,8 @@ import {
 } from "@/components/ui/popover";
 
 interface AdminUserComboboxProps {
-  users: SerializedUser[];
-  selectedUserId?: string;
-  selectedUser?: SerializedUser;
+  users: SerializedAdminUser[];
+  selectedUser?: SerializedAdminUser;
   setSelectedUserId: (nextUserId?: string) => void;
   searchValue: string;
   setSearchValue: (value: string) => void;
@@ -29,13 +28,12 @@ interface AdminUserComboboxProps {
   searchError: Error | null;
 }
 
-function formatUserLabel(user: SerializedUser) {
+function formatUserLabel(user: SerializedAdminUser) {
   return `${user.email}${user.name ? ` — ${user.name}` : ""}`;
 }
 
 export function AdminUserCombobox({
   users,
-  selectedUserId,
   selectedUser,
   setSelectedUserId,
   searchValue,
@@ -74,7 +72,7 @@ export function AdminUserCombobox({
         align="start"
         className="w-[var(--radix-popover-trigger-width)] p-0"
       >
-        <Command>
+        <Command shouldFilter={false}>
           <CommandInput
             placeholder="Busque por nome ou e-mail..."
             value={searchValue}

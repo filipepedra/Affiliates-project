@@ -3,7 +3,10 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { getAdminUsers } from "@/lib/api";
-import { useAdminUserSelection } from "./use-admin-user-selection";
+import {
+  matchesUserSearch,
+  useAdminUserSelection,
+} from "./use-admin-user-selection";
 
 jest.mock("next/navigation", () => ({
   usePathname: jest.fn(),
@@ -67,6 +70,10 @@ describe("useAdminUserSelection", () => {
       get: (key: string) => mockSearchParams.get(key),
       toString: () => mockSearchParams.toString(),
     }));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it("fetches the initial admin list with limit 100", async () => {
@@ -158,6 +165,42 @@ describe("useAdminUserSelection", () => {
     expect(result.current.isSelectionReady).toBe(true);
   });
 
+  it("keeps selection ready when the initial list request fails", async () => {
+    mockSearchParams = new URLSearchParams("userId=user-2");
+    mockGetAdminUsers.mockRejectedValueOnce(new Error("network failed"));
+
+    const { result } = renderHook(() => useAdminUserSelection(), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.initialLoadError).toEqual(expect.any(Error));
+    });
+
+    expect(result.current.isSelectionReady).toBe(true);
+    expect(result.current.invalidUrlUserMessage).toBeUndefined();
+    expect(mockGetAdminUsers).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a dedicated error when URL hydration fails", async () => {
+    mockSearchParams = new URLSearchParams("userId=legacy-user");
+    mockGetAdminUsers
+      .mockResolvedValueOnce([userOne])
+      .mockRejectedValueOnce(new Error("timeout"));
+
+    const { result } = renderHook(() => useAdminUserSelection(), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.invalidUrlUserMessage).toBe(
+        "Não foi possível carregar o usuário selecionado na URL."
+      );
+    });
+
+    expect(result.current.isSelectionReady).toBe(true);
+  });
+
   it("updates the userId query param after manual selection", async () => {
     mockSearchParams = new URLSearchParams("tab=overview");
     mockGetAdminUsers.mockResolvedValueOnce([userOne, userTwo]);
@@ -180,6 +223,7 @@ describe("useAdminUserSelection", () => {
   });
 
   it("searches users by name or email when the admin types in the selector", async () => {
+    jest.useFakeTimers();
     mockGetAdminUsers
       .mockResolvedValueOnce([userOne, userTwo])
       .mockResolvedValueOnce([legacyUser]);
@@ -196,6 +240,12 @@ describe("useAdminUserSelection", () => {
       result.current.setSearchValue("legacy");
     });
 
+    expect(mockGetAdminUsers).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+
     await waitFor(() => {
       expect(mockGetAdminUsers).toHaveBeenNthCalledWith(2, {
         limit: 100,
@@ -209,5 +259,33 @@ describe("useAdminUserSelection", () => {
         "legacy-user",
       ]);
     });
+  });
+});
+
+describe("matchesUserSearch", () => {
+  it("matches email or name and ignores whitespace-only input", () => {
+    const user = {
+      id: "user-1",
+      email: "thomas@example.com",
+      name: "Thomas Machado",
+      monthStartDay: 10,
+    };
+
+    expect(matchesUserSearch(user, "   ")).toBe(true);
+    expect(matchesUserSearch(user, "thomas@")).toBe(true);
+    expect(matchesUserSearch(user, "machado")).toBe(true);
+    expect(matchesUserSearch(user, "legacy")).toBe(false);
+  });
+
+  it("handles users without a name", () => {
+    const user = {
+      id: "user-2",
+      email: "noname@example.com",
+      name: null,
+      monthStartDay: 1,
+    };
+
+    expect(matchesUserSearch(user, "noname")).toBe(true);
+    expect(matchesUserSearch(user, "thomas")).toBe(false);
   });
 });

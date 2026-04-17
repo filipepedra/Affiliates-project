@@ -173,6 +173,12 @@ describe("AdminAnalyticsPage", () => {
 
     const { rerender } = render(<AdminAnalyticsPage />);
 
+    expect(mockUseAdminUnifiedTransactions).toHaveBeenCalledWith(
+      "expenses",
+      undefined
+    );
+    expect(mockUseAdminInvestments).toHaveBeenCalledWith(undefined);
+    expect(mockUseAdminIncomeBreakdown).toHaveBeenCalledWith(undefined);
     expect(
       screen.queryByText(
         "Escolha um usuário para visualizar as análises automáticas."
@@ -199,6 +205,12 @@ describe("AdminAnalyticsPage", () => {
 
     rerender(<AdminAnalyticsPage />);
 
+    expect(mockUseAdminUnifiedTransactions).toHaveBeenLastCalledWith(
+      "expenses",
+      "user-1"
+    );
+    expect(mockUseAdminInvestments).toHaveBeenLastCalledWith("user-1");
+    expect(mockUseAdminIncomeBreakdown).toHaveBeenLastCalledWith("user-1");
     expect(screen.getByText("Despesas - último mês")).toBeInTheDocument();
     expect(screen.getByText("Distribuição mensal")).toBeInTheDocument();
   });

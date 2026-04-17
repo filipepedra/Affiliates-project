@@ -57,7 +57,6 @@ export default function AdminFinancasPage() {
             ) : (
               <AdminUserCombobox
                 users={visibleUsers}
-                selectedUserId={selectedUserId}
                 selectedUser={selectedUser}
                 setSelectedUserId={setSelectedUserId}
                 searchValue={searchValue}

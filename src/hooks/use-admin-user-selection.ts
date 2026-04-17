@@ -1,17 +1,20 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { SerializedUser } from "@/lib/serializers";
+import { SerializedAdminUser } from "@/lib/serializers";
 import { useAdminUsers } from "@/hooks/use-admin-users";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
 const ADMIN_USER_LIST_LIMIT = 100;
 const INVALID_URL_USER_MESSAGE =
   "Não foi possível encontrar o usuário selecionado na URL.";
+const URL_USER_LOAD_ERROR_MESSAGE =
+  "Não foi possível carregar o usuário selecionado na URL.";
 
 function mergeUsers(
-  primaryUsers: SerializedUser[],
-  secondaryUsers: SerializedUser[]
+  primaryUsers: SerializedAdminUser[],
+  secondaryUsers: SerializedAdminUser[]
 ) {
   const seenUserIds = new Set<string>();
 
@@ -25,7 +28,10 @@ function mergeUsers(
   });
 }
 
-function matchesUserSearch(user: SerializedUser, searchValue: string) {
+export function matchesUserSearch(
+  user: SerializedAdminUser,
+  searchValue: string
+) {
   const normalizedSearchValue = searchValue.trim().toLocaleLowerCase();
   if (!normalizedSearchValue) {
     return true;
@@ -43,6 +49,7 @@ export function useAdminUserSelection() {
   const selectedUserId = searchParams.get("userId") || undefined;
   const [searchValue, setSearchValue] = useState("");
   const deferredSearchValue = useDeferredValue(searchValue.trim());
+  const debouncedSearchValue = useDebouncedValue(deferredSearchValue, 300);
 
   const initialUsersQuery = useAdminUsers({ limit: ADMIN_USER_LIST_LIMIT });
   const selectedUserIsInInitialList = initialUsersQuery.users.some(
@@ -66,14 +73,14 @@ export function useAdminUserSelection() {
     () => users.find(user => user.id === selectedUserId),
     [selectedUserId, users]
   );
-  const isSearchingUsers = deferredSearchValue.length > 0;
+  const hasSearchTerm = deferredSearchValue.length > 0;
   const searchedUsersQuery = useAdminUsers({
-    enabled: isSearchingUsers,
-    search: deferredSearchValue,
+    enabled: debouncedSearchValue.length > 0,
+    search: debouncedSearchValue,
     limit: ADMIN_USER_LIST_LIMIT,
   });
   const visibleUsers = useMemo(() => {
-    if (!isSearchingUsers) {
+    if (!hasSearchTerm) {
       return users;
     }
 
@@ -81,11 +88,13 @@ export function useAdminUserSelection() {
       selectedUser && matchesUserSearch(selectedUser, deferredSearchValue)
         ? [selectedUser]
         : [],
-      searchedUsersQuery.users
+      searchedUsersQuery.users.filter(user =>
+        matchesUserSearch(user, deferredSearchValue)
+      )
     );
   }, [
+    hasSearchTerm,
     deferredSearchValue,
-    isSearchingUsers,
     searchedUsersQuery.users,
     selectedUser,
     users,
@@ -95,22 +104,17 @@ export function useAdminUserSelection() {
     (initialUsersQuery.isLoading ||
       (shouldHydrateSelectedUser && hydratedSelectedUserQuery.isLoading));
   const invalidUrlUserMessage =
-    selectedUserId &&
-    !selectedUser &&
-    !initialUsersQuery.isLoading &&
-    !initialUsersQuery.error &&
-    (!shouldHydrateSelectedUser || hydratedSelectedUserQuery.isFetched)
-      ? INVALID_URL_USER_MESSAGE
-      : undefined;
-
-  return {
-    users,
-    visibleUsers,
-    selectedUserId,
-    selectedUser,
-    searchValue,
-    setSearchValue,
-    setSelectedUserId: (nextUserId?: string) => {
+    hydratedSelectedUserQuery.error
+      ? URL_USER_LOAD_ERROR_MESSAGE
+      : selectedUserId &&
+          !selectedUser &&
+          !initialUsersQuery.isLoading &&
+          !initialUsersQuery.error &&
+          (!shouldHydrateSelectedUser || hydratedSelectedUserQuery.isFetched)
+        ? INVALID_URL_USER_MESSAGE
+        : undefined;
+  const setSelectedUserId = useCallback(
+    (nextUserId?: string) => {
       const nextSearchParams = new URLSearchParams(searchParams.toString());
 
       if (nextUserId) {
@@ -122,11 +126,22 @@ export function useAdminUserSelection() {
       const nextQuery = nextSearchParams.toString();
       router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname);
     },
+    [pathname, router, searchParams]
+  );
+
+  return {
+    users,
+    visibleUsers,
+    selectedUserId,
+    selectedUser,
+    searchValue,
+    setSearchValue,
+    setSelectedUserId,
     isInitialLoading: initialUsersQuery.isLoading,
     isHydratingSelectedUser,
-    isSearchingUsers: isSearchingUsers && searchedUsersQuery.isLoading,
+    isSearchingUsers: hasSearchTerm && searchedUsersQuery.isLoading,
     initialLoadError: initialUsersQuery.error,
-    searchError: isSearchingUsers ? searchedUsersQuery.error : null,
+    searchError: hasSearchTerm ? searchedUsersQuery.error : null,
     invalidUrlUserMessage,
     isSelectionReady:
       !selectedUserId ||

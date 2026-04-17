@@ -1,6 +1,7 @@
 import axios from "axios";
 import {
   SerializedAccount,
+  SerializedAdminUser,
   SerializedConsent,
   SerializedNotificationSettings,
   SerializedUser,
@@ -55,7 +56,7 @@ export const setupUser = async (data: SetupUserData) => {
 
 interface AdminUsersResponse {
   success: boolean;
-  data: SerializedUser[];
+  data: SerializedAdminUser[];
   count: number;
 }
 

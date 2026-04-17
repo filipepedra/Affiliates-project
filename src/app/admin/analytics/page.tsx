@@ -41,20 +41,24 @@ export default function AdminAnalyticsPage() {
     invalidUrlUserMessage,
     isSelectionReady,
   } = useAdminUserSelection();
+  const resolvedUserId =
+    selectedUserId && isSelectionReady && selectedUser
+      ? selectedUser.id
+      : undefined;
 
   const {
     data: expenseSummary,
     isLoading: isSummaryLoading,
     isFetching: isSummaryFetching,
-  } = useAdminUnifiedTransactions("expenses", selectedUserId);
+  } = useAdminUnifiedTransactions("expenses", resolvedUserId);
 
   const { data: investmentData = [], isLoading: isInvestmentsLoading } =
-    useAdminInvestments(selectedUserId);
+    useAdminInvestments(resolvedUserId);
   const {
     data: incomeBreakdown,
     isLoading: isIncomeBreakdownLoading,
     error: incomeBreakdownError,
-  } = useAdminIncomeBreakdown(selectedUserId);
+  } = useAdminIncomeBreakdown(resolvedUserId);
 
   const categoryAnalytics = useMemo(
     () => buildCategoryAnalytics(expenseSummary),
@@ -133,7 +137,7 @@ export default function AdminAnalyticsPage() {
     isInvestmentsLoading ||
     isIncomeBreakdownLoading;
   const shouldRenderSelectedUserContent =
-    !!selectedUserId && isSelectionReady && !!selectedUser;
+    !!resolvedUserId;
 
   return (
     <div className="md:[&_main>div]:!w-full md:[&_main>div]:max-w-[1400px] md:[&_main>div]:mx-auto">
@@ -167,7 +171,6 @@ export default function AdminAnalyticsPage() {
               ) : (
                 <AdminUserCombobox
                   users={visibleUsers}
-                  selectedUserId={selectedUserId}
                   selectedUser={selectedUser}
                   setSelectedUserId={setSelectedUserId}
                   searchValue={searchValue}

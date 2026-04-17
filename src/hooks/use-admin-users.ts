@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getAdminUsers } from "@/lib/api";
-import { SerializedUser } from "@/lib/serializers";
+import { SerializedAdminUser } from "@/lib/serializers";
 
 interface UseAdminUsersOptions {
   enabled?: boolean;
@@ -12,7 +12,7 @@ interface UseAdminUsersOptions {
 export function useAdminUsers(options: UseAdminUsersOptions = {}) {
   const { enabled = true, limit, search, userId } = options;
 
-  const query = useQuery<{ users: SerializedUser[] }, Error>({
+  const query = useQuery<{ users: SerializedAdminUser[] }, Error>({
     queryKey: ["admin", "users", search ?? "", userId ?? "", limit],
     enabled,
     queryFn: async () => {
