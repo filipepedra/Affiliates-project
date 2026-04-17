@@ -80,6 +80,70 @@ type ChartDataItem = {
   total: number;
 };
 
+function buildSplitTransactionsByCategory(
+  splits: ReturnType<typeof useUserSplits>["splits"],
+  creditDebitType: "DEBITO" | "CREDITO"
+) {
+  const result = new Map<string, CategoryTransaction[]>();
+
+  for (const split of splits) {
+    if (split.paidByCurrentUser || split.creditDebitType !== creditDebitType) {
+      continue;
+    }
+
+    const category = normalizeCategoryForDisplay(
+      split.category || UNCATEGORIZED_LABEL
+    );
+    const dateTime = split.transactionDateTime || split.transactionDate;
+
+    if (!dateTime) {
+      console.warn(
+        "[FinancesView] Split missing transaction date, excluding from drilldown",
+        {
+          splitId: split.id,
+          transactionId: split.unifiedTransactionId,
+        }
+      );
+      continue;
+    }
+
+    const amountCents = split.userShareAmountCents;
+
+    if (!Number.isFinite(amountCents)) {
+      console.warn(
+        "[FinancesView] Split missing/invalid amount, excluding from drilldown",
+        {
+          splitId: split.id,
+          transactionId: split.unifiedTransactionId,
+        }
+      );
+      continue;
+    }
+
+    const transaction: CategoryTransaction = {
+      id: split.unifiedTransactionId,
+      transactionName: split.transactionName,
+      amount: amountCents / 100,
+      dateTime,
+      transactionDateTime: split.transactionDateTime ?? null,
+      category,
+      creditDebitType,
+      sourceType: undefined,
+      isManual: undefined,
+      manualTransactionId: undefined,
+    };
+
+    const existing = result.get(category);
+    if (existing) {
+      existing.push(transaction);
+    } else {
+      result.set(category, [transaction]);
+    }
+  }
+
+  return result;
+}
+
 export function getSignedAmountFromTransaction(transaction: {
   amount: number | null | undefined;
   creditDebitType: string | null | undefined;
@@ -224,7 +288,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     [rawExpenseChartData, effectiveSplits, expenseMonthPeriods]
   );
 
-  const incomeChartData = useMemo(
+  const rawIncomeChartData = useMemo<ChartDataItem[]>(
     () =>
       incomeData?.monthlyTotals.map(item => ({
         date: item.month,
@@ -232,6 +296,17 @@ export function FinancesView({ hooks }: FinancesViewProps) {
         label: item.label,
       })) || [],
     [incomeData]
+  );
+
+  const incomeChartData = useMemo<ChartDataItem[]>(
+    () =>
+      adjustMonthlyTotalsForSplits(
+        rawIncomeChartData,
+        effectiveSplits,
+        "income",
+        expenseMonthPeriods
+      ),
+    [rawIncomeChartData, effectiveSplits, expenseMonthPeriods]
   );
 
   const [validatedExpenseMonth, setSelectedExpenseMonth] = useInitialMonthHook(
@@ -252,12 +327,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
 
   const { data: rawSelectedExpenseCategories } =
     useUnifiedTransactionsForMonthHook("expenses", expenseMonthIndex);
-  const { data: selectedIncomeCategories } = useUnifiedTransactionsForMonthHook(
-    "income",
-    incomeMonthIndex
-  );
+  const { data: rawSelectedIncomeCategories } =
+    useUnifiedTransactionsForMonthHook("income", incomeMonthIndex);
 
   const selectedExpensePeriod = expenseMonthPeriods[expenseMonthIndex];
+  const selectedIncomePeriod = expenseMonthPeriods[incomeMonthIndex];
 
   // Filter splits for the selected expense month
   const splitsForSelectedMonth = useMemo(() => {
@@ -268,6 +342,20 @@ export function FinancesView({ hooks }: FinancesViewProps) {
       selectedExpensePeriod.end
     );
   }, [expenseSplits, selectedExpensePeriod]);
+
+  const incomeSplits = useMemo(
+    () => effectiveSplits.filter(split => split.creditDebitType === "CREDITO"),
+    [effectiveSplits]
+  );
+
+  const splitsForSelectedIncomeMonth = useMemo(() => {
+    if (!selectedIncomePeriod) return [];
+    return filterSplitsForMonth(
+      incomeSplits,
+      selectedIncomePeriod.start,
+      selectedIncomePeriod.end
+    );
+  }, [incomeSplits, selectedIncomePeriod]);
 
   // Apply split adjustments to categories
   const selectedExpenseCategories = useMemo(() => {
@@ -282,65 +370,28 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     );
   }, [rawSelectedExpenseCategories, splitsForSelectedMonth]);
 
-  const splitTransactionsByCategory = useMemo(() => {
-    const result = new Map<string, CategoryTransaction[]>();
+  const selectedIncomeCategories = useMemo(() => {
+    if (!rawSelectedIncomeCategories) return undefined;
+    const splitAdjustedCategories = adjustCategoryTotalsForSplits(
+      rawSelectedIncomeCategories,
+      splitsForSelectedIncomeMonth,
+      "income"
+    );
+    return addCategoryPercentages(
+      normalizeCategoryCollection(splitAdjustedCategories)
+    );
+  }, [rawSelectedIncomeCategories, splitsForSelectedIncomeMonth]);
 
-    for (const split of splitsForSelectedMonth) {
-      if (split.paidByCurrentUser) {
-        continue;
-      }
+  const expenseSplitTransactionsByCategory = useMemo(
+    () => buildSplitTransactionsByCategory(splitsForSelectedMonth, "DEBITO"),
+    [splitsForSelectedMonth]
+  );
 
-      const category = normalizeCategoryForDisplay(
-        split.category || UNCATEGORIZED_LABEL
-      );
-      const dateTime = split.transactionDateTime || split.transactionDate;
-      if (!dateTime) {
-        console.warn(
-          "[FinancesView] Split missing transaction date, excluding from drilldown",
-          {
-            splitId: split.id,
-            transactionId: split.unifiedTransactionId,
-          }
-        );
-        continue;
-      }
-
-      const amountCents = split.userShareAmountCents;
-
-      if (!Number.isFinite(amountCents)) {
-        console.warn(
-          "[FinancesView] Split missing/invalid amount, excluding from drilldown",
-          {
-            splitId: split.id,
-            transactionId: split.unifiedTransactionId,
-          }
-        );
-        continue;
-      }
-
-      const transaction: CategoryTransaction = {
-        id: split.unifiedTransactionId,
-        transactionName: split.transactionName,
-        amount: amountCents / 100,
-        dateTime,
-        transactionDateTime: split.transactionDateTime ?? null,
-        category: normalizeCategoryForDisplay(split.category),
-        creditDebitType: "DEBITO",
-        sourceType: undefined,
-        isManual: undefined,
-        manualTransactionId: undefined,
-      };
-
-      const existing = result.get(category);
-      if (existing) {
-        existing.push(transaction);
-      } else {
-        result.set(category, [transaction]);
-      }
-    }
-
-    return result;
-  }, [splitsForSelectedMonth]);
+  const incomeSplitTransactionsByCategory = useMemo(
+    () =>
+      buildSplitTransactionsByCategory(splitsForSelectedIncomeMonth, "CREDITO"),
+    [splitsForSelectedIncomeMonth]
+  );
 
   const {
     transactions: rawExpenseCategoryTransactions,
@@ -361,7 +412,7 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     }
 
     const splitTransactions =
-      splitTransactionsByCategory.get(selectedExpenseCategory) ?? [];
+      expenseSplitTransactionsByCategory.get(selectedExpenseCategory) ?? [];
 
     const mergedTransactions = new Map(
       rawExpenseCategoryTransactions.map(transaction => [
@@ -385,11 +436,11 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     rawExpenseCategoryTransactions,
     selectedExpenseCategory,
     selectedExpensePeriod,
-    splitTransactionsByCategory,
+    expenseSplitTransactionsByCategory,
   ]);
 
   const {
-    transactions: incomeCategoryTransactions,
+    transactions: rawIncomeCategoryTransactions,
     monthlyAverage: incomeCategoryAvg,
     monthTotal: incomeCategoryMonthTotal,
     monthlyData: incomeCategoryMonthlyData,
@@ -398,6 +449,41 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     incomeMonthIndex,
     selectedIncomeCategory
   );
+
+  const incomeCategoryTransactions = useMemo(() => {
+    if (!rawIncomeCategoryTransactions) return [];
+
+    if (!selectedIncomeCategory || !selectedIncomePeriod) {
+      return rawIncomeCategoryTransactions;
+    }
+
+    const splitTransactions =
+      incomeSplitTransactionsByCategory.get(selectedIncomeCategory) ?? [];
+
+    const mergedTransactions = new Map(
+      rawIncomeCategoryTransactions.map(transaction => [
+        transaction.id,
+        transaction,
+      ])
+    );
+
+    for (const splitTransaction of splitTransactions) {
+      if (!mergedTransactions.has(splitTransaction.id)) {
+        mergedTransactions.set(splitTransaction.id, splitTransaction);
+      }
+    }
+
+    return Array.from(mergedTransactions.values()).sort((a, b) => {
+      const dateA = a.dateTime ? new Date(a.dateTime).getTime() : 0;
+      const dateB = b.dateTime ? new Date(b.dateTime).getTime() : 0;
+      return dateB - dateA;
+    });
+  }, [
+    rawIncomeCategoryTransactions,
+    selectedIncomeCategory,
+    selectedIncomePeriod,
+    incomeSplitTransactionsByCategory,
+  ]);
 
   const expenseCategoryColors = selectedExpenseCategory
     ? getCategoryColors(selectedExpenseCategory, "expenses")
@@ -514,6 +600,63 @@ export function FinancesView({ hooks }: FinancesViewProps) {
     selectedExpenseCategory,
     adjustedExpenseCategoryMonthlyData,
     expenseChartData,
+  ]);
+
+  const adjustedIncomeCategoryMonthlyData = useMemo(() => {
+    if (!selectedIncomeCategory) {
+      return incomeCategoryMonthlyData;
+    }
+    return adjustCategoryMonthlyTotalsForSplits(
+      incomeCategoryMonthlyData,
+      effectiveSplits,
+      "income",
+      selectedIncomeCategory,
+      expenseMonthPeriods
+    );
+  }, [
+    incomeCategoryMonthlyData,
+    effectiveSplits,
+    selectedIncomeCategory,
+    expenseMonthPeriods,
+  ]);
+
+  const adjustedIncomeCategoryMonthTotal = useMemo(() => {
+    if (!selectedIncomeCategory) {
+      return incomeCategoryMonthTotal;
+    }
+    return adjustedIncomeCategoryMonthlyData[incomeMonthIndex]?.total ?? 0;
+  }, [
+    selectedIncomeCategory,
+    incomeCategoryMonthTotal,
+    adjustedIncomeCategoryMonthlyData,
+    incomeMonthIndex,
+  ]);
+
+  const adjustedIncomeCategoryAverage = useMemo(() => {
+    if (!selectedIncomeCategory) {
+      return incomeCategoryAvg;
+    }
+    return calculateMonthlyAverage(adjustedIncomeCategoryMonthlyData);
+  }, [
+    selectedIncomeCategory,
+    incomeCategoryAvg,
+    adjustedIncomeCategoryMonthlyData,
+  ]);
+
+  const hasIncomeChartData = useMemo(() => {
+    const data = selectedIncomeCategory
+      ? adjustedIncomeCategoryMonthlyData
+      : incomeChartData;
+
+    if (!Array.isArray(data)) {
+      return false;
+    }
+
+    return data.some(item => item.total > 0);
+  }, [
+    selectedIncomeCategory,
+    adjustedIncomeCategoryMonthlyData,
+    incomeChartData,
   ]);
 
   // Calculate total income for the selected month
@@ -855,47 +998,72 @@ export function FinancesView({ hooks }: FinancesViewProps) {
           </div>
         ) : currentView === "receitas" ? (
           <>
-            {(selectedIncomeCategory
-              ? incomeCategoryMonthlyData.length > 0
-              : incomeChartData.length > 0) && (
-              <MonthlyAnalysis
-                expenses={
-                  selectedIncomeCategory
-                    ? incomeCategoryMonthlyData
-                    : incomeChartData
-                }
-                type="income"
-                selectedMonth={incomeMonthIndex}
-                onMonthSelect={monthIndex => setSelectedIncomeMonth(monthIndex)}
-                categoryMonthlyAverage={
-                  selectedIncomeCategory ? incomeCategoryAvg : undefined
-                }
-                categoryMonthTotal={
-                  selectedIncomeCategory ? incomeCategoryMonthTotal : undefined
-                }
-                selectedCategoryColor={incomeCategoryColors?.progressColor}
-              />
+            {shouldShowCombinedLoadingState ? (
+              <div className="space-y-4">
+                <Skeleton className="h-72 w-full rounded-lg" />
+              </div>
+            ) : shouldShowCombinedErrorState ? (
+              <div className="flex items-center justify-center py-12">
+                <p className="text-muted-foreground">
+                  Não foi possível carregar as receitas divididas agora.
+                </p>
+              </div>
+            ) : (
+              hasIncomeChartData && (
+                <MonthlyAnalysis
+                  expenses={
+                    selectedIncomeCategory
+                      ? adjustedIncomeCategoryMonthlyData
+                      : incomeChartData
+                  }
+                  type="income"
+                  selectedMonth={incomeMonthIndex}
+                  onMonthSelect={monthIndex =>
+                    setSelectedIncomeMonth(monthIndex)
+                  }
+                  categoryMonthlyAverage={
+                    selectedIncomeCategory
+                      ? adjustedIncomeCategoryAverage
+                      : undefined
+                  }
+                  categoryMonthTotal={
+                    selectedIncomeCategory
+                      ? adjustedIncomeCategoryMonthTotal
+                      : undefined
+                  }
+                  selectedCategoryColor={incomeCategoryColors?.progressColor}
+                />
+              )
             )}
 
-            <div className="space-y-4">
-              {selectedMonthIncomeTotal === 0 ? (
-                <div className="flex items-center justify-center py-12">
-                  <p className="text-muted-foreground">Ainda não há receitas</p>
-                </div>
-              ) : (
-                <CategoryList
-                  categories={selectedIncomeCategories}
-                  type="income"
-                  onCategoryClick={handleIncomeCategoryClick}
-                  selectedCategory={selectedIncomeCategory}
-                />
-              )}
-              {selectedIncomeCategory && (
-                <CategoryTransactionList
-                  transactions={incomeCategoryTransactions}
-                />
-              )}
-            </div>
+            {shouldShowCombinedLoadingState ? (
+              <div className="space-y-4">
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-48 w-full rounded-lg" />
+              </div>
+            ) : shouldShowCombinedErrorState ? null : (
+              <div className="space-y-4">
+                {selectedMonthIncomeTotal === 0 ? (
+                  <div className="flex items-center justify-center py-12">
+                    <p className="text-muted-foreground">
+                      Ainda não há receitas
+                    </p>
+                  </div>
+                ) : (
+                  <CategoryList
+                    categories={selectedIncomeCategories}
+                    type="income"
+                    onCategoryClick={handleIncomeCategoryClick}
+                    selectedCategory={selectedIncomeCategory}
+                  />
+                )}
+                {selectedIncomeCategory && (
+                  <CategoryTransactionList
+                    transactions={incomeCategoryTransactions}
+                  />
+                )}
+              </div>
+            )}
           </>
         ) : currentView === "resultado" ? (
           <>
