@@ -4,24 +4,22 @@ import { Layout } from "@/components/layout";
 import { FinancesView } from "@/components/finances/FinancesView";
 import { useAdminFinancesHooks } from "@/hooks/use-admin-finances-hooks";
 import { useAdminUserSelection } from "@/hooks/use-admin-user-selection";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { AdminUserCombobox } from "@/components/admin/admin-user-combobox";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function AdminFinancasPage() {
   const {
-    users,
+    visibleUsers,
     selectedUserId,
     selectedUser,
+    searchValue,
+    setSearchValue,
     setSelectedUserId,
     isInitialLoading,
+    isSearchingUsers,
     initialLoadError,
+    searchError,
     invalidUrlUserMessage,
     isSelectionReady,
   } = useAdminUserSelection();
@@ -57,23 +55,16 @@ export default function AdminFinancasPage() {
                 </CardContent>
               </Card>
             ) : (
-              <Select
-                value={selectedUserId}
-                onValueChange={value => setSelectedUserId(value)}
-                disabled={users.length === 0}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione um usuário" />
-                </SelectTrigger>
-                <SelectContent>
-                  {users.map(user => (
-                    <SelectItem key={user.id} value={user.id}>
-                      {user.email}
-                      {user.name ? ` — ${user.name}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <AdminUserCombobox
+                users={visibleUsers}
+                selectedUserId={selectedUserId}
+                selectedUser={selectedUser}
+                setSelectedUserId={setSelectedUserId}
+                searchValue={searchValue}
+                setSearchValue={setSearchValue}
+                isSearchingUsers={isSearchingUsers}
+                searchError={searchError}
+              />
             )}
             {invalidUrlUserMessage ? (
               <p className="text-sm text-destructive">

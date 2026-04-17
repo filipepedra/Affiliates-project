@@ -12,28 +12,16 @@ jest.mock("@/hooks/use-admin-user-selection", () => ({
   useAdminUserSelection: jest.fn(),
 }));
 
+jest.mock("@/components/admin/admin-user-combobox", () => ({
+  AdminUserCombobox: () => <div data-testid="admin-user-combobox" />,
+}));
+
 jest.mock("@/components/layout", () => ({
   Layout: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
 jest.mock("@/components/finances/FinancesView", () => ({
   FinancesView: () => <div data-testid="finances-view" />,
-}));
-
-jest.mock("@/components/ui/select", () => ({
-  Select: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  SelectTrigger: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-  SelectValue: ({ placeholder }: { placeholder?: string }) => (
-    <div>{placeholder}</div>
-  ),
-  SelectContent: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-  SelectItem: ({ children, value }: { children: ReactNode; value: string }) => (
-    <div data-value={value}>{children}</div>
-  ),
 }));
 
 jest.mock("@/components/ui/card", () => ({
@@ -57,12 +45,17 @@ describe("AdminFinancasPage", () => {
   it("keeps finance panels hidden while URL hydration is pending and renders them after selection is ready", () => {
     mockUseAdminUserSelection.mockReturnValue({
       users: [],
+      visibleUsers: [],
       selectedUserId: "user-1",
       selectedUser: undefined,
+      searchValue: "",
+      setSearchValue: jest.fn(),
       setSelectedUserId: jest.fn(),
       isInitialLoading: false,
       isHydratingSelectedUser: true,
+      isSearchingUsers: false,
       initialLoadError: null,
+      searchError: null,
       invalidUrlUserMessage: undefined,
       isSelectionReady: false,
     });
@@ -74,12 +67,17 @@ describe("AdminFinancasPage", () => {
 
     mockUseAdminUserSelection.mockReturnValue({
       users: [legacyUserSelection()],
+      visibleUsers: [legacyUserSelection()],
       selectedUserId: "user-1",
       selectedUser: legacyUserSelection(),
+      searchValue: "",
+      setSearchValue: jest.fn(),
       setSelectedUserId: jest.fn(),
       isInitialLoading: false,
       isHydratingSelectedUser: false,
+      isSearchingUsers: false,
       initialLoadError: null,
+      searchError: null,
       invalidUrlUserMessage: undefined,
       isSelectionReady: true,
     });

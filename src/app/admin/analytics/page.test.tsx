@@ -62,20 +62,8 @@ jest.mock("@/components/admin/analytics/analytics-skeleton", () => ({
   AnalyticsSkeleton: () => <div>Loading analytics</div>,
 }));
 
-jest.mock("@/components/ui/select", () => ({
-  Select: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  SelectTrigger: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-  SelectValue: ({ placeholder }: { placeholder?: string }) => (
-    <div>{placeholder}</div>
-  ),
-  SelectContent: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-  SelectItem: ({ children, value }: { children: ReactNode; value: string }) => (
-    <div data-value={value}>{children}</div>
-  ),
+jest.mock("@/components/admin/admin-user-combobox", () => ({
+  AdminUserCombobox: () => <div data-testid="admin-user-combobox" />,
 }));
 
 jest.mock("@/components/ui/card", () => ({
@@ -168,12 +156,17 @@ describe("AdminAnalyticsPage", () => {
   it("suppresses analytics fallback content while URL hydration is pending and renders the selected-user view afterward", () => {
     mockUseAdminUserSelection.mockReturnValue({
       users: [],
+      visibleUsers: [],
       selectedUserId: "user-1",
       selectedUser: undefined,
+      searchValue: "",
+      setSearchValue: jest.fn(),
       setSelectedUserId: jest.fn(),
       isInitialLoading: false,
       isHydratingSelectedUser: true,
+      isSearchingUsers: false,
       initialLoadError: null,
+      searchError: null,
       invalidUrlUserMessage: undefined,
       isSelectionReady: false,
     });
@@ -189,12 +182,17 @@ describe("AdminAnalyticsPage", () => {
 
     mockUseAdminUserSelection.mockReturnValue({
       users: [selectedUser],
+      visibleUsers: [selectedUser],
       selectedUserId: "user-1",
       selectedUser,
+      searchValue: "",
+      setSearchValue: jest.fn(),
       setSelectedUserId: jest.fn(),
       isInitialLoading: false,
       isHydratingSelectedUser: false,
+      isSearchingUsers: false,
       initialLoadError: null,
+      searchError: null,
       invalidUrlUserMessage: undefined,
       isSelectionReady: true,
     });

@@ -9,17 +9,11 @@ import { VariationTable } from "@/components/admin/analytics/variation-table";
 import { InvestmentsTable } from "@/components/admin/analytics/investments-table";
 import { IncomeTransactionsSection } from "@/components/admin/analytics/income-transactions-section";
 import { AnalyticsSkeleton } from "@/components/admin/analytics/analytics-skeleton";
+import { AdminUserCombobox } from "@/components/admin/admin-user-combobox";
 import { useAdminUnifiedTransactions } from "@/hooks/use-admin-unified-transactions";
 import { useAdminInvestments } from "@/hooks/use-admin-investments";
 import { useAdminIncomeBreakdown } from "@/hooks/use-admin-income-breakdown";
 import { useAdminUserSelection } from "@/hooks/use-admin-user-selection";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Card,
@@ -34,12 +28,16 @@ import { CategoryMonthlySnapshot } from "@/components/admin/analytics/category-m
 
 export default function AdminAnalyticsPage() {
   const {
-    users,
+    visibleUsers,
     selectedUserId,
     selectedUser,
+    searchValue,
+    setSearchValue,
     setSelectedUserId,
     isInitialLoading,
+    isSearchingUsers,
     initialLoadError,
+    searchError,
     invalidUrlUserMessage,
     isSelectionReady,
   } = useAdminUserSelection();
@@ -167,23 +165,16 @@ export default function AdminAnalyticsPage() {
                   Não foi possível carregar a lista de usuários.
                 </div>
               ) : (
-                <Select
-                  value={selectedUserId}
-                  onValueChange={setSelectedUserId}
-                  disabled={users.length === 0}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione um usuário" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {users.map(user => (
-                      <SelectItem key={user.id} value={user.id}>
-                        {user.email}
-                        {user.name ? ` — ${user.name}` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <AdminUserCombobox
+                  users={visibleUsers}
+                  selectedUserId={selectedUserId}
+                  selectedUser={selectedUser}
+                  setSelectedUserId={setSelectedUserId}
+                  searchValue={searchValue}
+                  setSearchValue={setSearchValue}
+                  isSearchingUsers={isSearchingUsers}
+                  searchError={searchError}
+                />
               )}
               {invalidUrlUserMessage ? (
                 <p className="text-sm text-destructive">

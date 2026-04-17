@@ -178,4 +178,36 @@ describe("useAdminUserSelection", () => {
       "/admin/financas?tab=overview&userId=user-2"
     );
   });
+
+  it("searches users by name or email when the admin types in the selector", async () => {
+    mockGetAdminUsers
+      .mockResolvedValueOnce([userOne, userTwo])
+      .mockResolvedValueOnce([legacyUser]);
+
+    const { result } = renderHook(() => useAdminUserSelection(), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.users).toHaveLength(2);
+    });
+
+    act(() => {
+      result.current.setSearchValue("legacy");
+    });
+
+    await waitFor(() => {
+      expect(mockGetAdminUsers).toHaveBeenNthCalledWith(2, {
+        limit: 100,
+        search: "legacy",
+        userId: undefined,
+      });
+    });
+
+    await waitFor(() => {
+      expect(result.current.visibleUsers.map(user => user.id)).toEqual([
+        "legacy-user",
+      ]);
+    });
+  });
 });
