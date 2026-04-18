@@ -1107,8 +1107,8 @@ export function FinancesView({
               </div>
             ) : (
               <div className="rounded-xl border border-[#e9ecf2] bg-white px-6 pb-6 pt-6">
-                <div className="mb-6 flex flex-col items-center gap-1 text-center">
-                  <span className="pt-1 text-lg font-normal text-[#020817]">
+                <div className="mb-8 flex flex-col items-center gap-0.5 text-center">
+                  <span className="pt-4 text-lg font-normal text-[#020817]">
                     Saldo total
                   </span>
                   <span className="text-[30px] font-bold leading-9 tracking-[-0.03em] text-[#020817]">
