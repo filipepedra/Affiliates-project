@@ -217,12 +217,14 @@ interface FinancesViewProps {
   hooks?: Partial<FinancesViewHooks>;
   monthStartDay?: number;
   accountSelectionScopeKey?: string;
+  initialView?: "financas" | "cartoes" | "contas" | "receitas" | "resultado";
 }
 
 export function FinancesView({
   hooks,
   monthStartDay,
   accountSelectionScopeKey,
+  initialView = "financas",
 }: FinancesViewProps) {
   const {
     useAccounts: useAccountsHook,
@@ -251,7 +253,7 @@ export function FinancesView({
 
   const [currentView, setCurrentView] = useState<
     "financas" | "cartoes" | "contas" | "receitas" | "resultado"
-  >("financas");
+  >(initialView);
 
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<
     string | null
@@ -1116,7 +1118,16 @@ export function FinancesView({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                <div
+                  className={cn(
+                    "grid gap-3",
+                    accounts.length === 1
+                      ? "grid-cols-1"
+                      : accounts.length === 2
+                        ? "grid-cols-2"
+                        : "grid-cols-2 md:grid-cols-3"
+                  )}
+                >
                   {accounts.map(account => {
                     const isSelected = selectedAccountIdsSet.has(account.id);
                     const formattedBalance = formatCurrency(
