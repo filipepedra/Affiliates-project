@@ -62,9 +62,11 @@ export function CreditCardsOverview({
     (acc, card) => acc + (card.selectedBill?.billTotalAmount || 0),
     0
   );
+  const totalCards = creditCards.length;
 
   // Get current active card
   const currentCard = creditCards[current] || null;
+  const canNavigateBetweenCards = totalCards > 1;
 
   const {
     transactions: currentCardTransactions,
@@ -84,8 +86,11 @@ export function CreditCardsOverview({
       setCurrent(api.selectedScrollSnap());
     };
 
+    handleSelect();
+    api.on("reInit", handleSelect);
     api.on("select", handleSelect);
     return () => {
+      api.off("reInit", handleSelect);
       api.off("select", handleSelect);
     };
   }, [api]);
@@ -105,6 +110,32 @@ export function CreditCardsOverview({
 
     previousCardIdRef.current = currentCardId;
   }, [currentCard?.id]);
+
+  const handlePreviousCard = () => {
+    if (!canNavigateBetweenCards) return;
+
+    if (!api) {
+      setCurrent(previous =>
+        previous === 0 ? totalCards - 1 : previous - 1
+      );
+      return;
+    }
+
+    api.scrollPrev();
+  };
+
+  const handleNextCard = () => {
+    if (!canNavigateBetweenCards) return;
+
+    if (!api) {
+      setCurrent(previous =>
+        previous === totalCards - 1 ? 0 : previous + 1
+      );
+      return;
+    }
+
+    api.scrollNext();
+  };
 
   if (isLoadingCreditCards) {
     return (
@@ -160,7 +191,11 @@ export function CreditCardsOverview({
       {/* Credit Cards Carousel */}
       <CreditCardSection totalBillAmount={totalBillAmount}>
         <div className="px-12">
-          <Carousel className="w-full" setApi={setApi}>
+          <Carousel
+            className="w-full"
+            setApi={setApi}
+            opts={{ loop: canNavigateBetweenCards }}
+          >
             <CarouselContent className="flex items-center justify-center min-h-[200px]">
               {creditCards.map(card => {
                 const totalLimit = card.normalizedLimit?.limitAmount || 0;
@@ -179,8 +214,14 @@ export function CreditCardsOverview({
                 );
               })}
             </CarouselContent>
-            <CarouselPrevious />
-            <CarouselNext />
+            <CarouselPrevious
+              disabled={!canNavigateBetweenCards}
+              onClick={handlePreviousCard}
+            />
+            <CarouselNext
+              disabled={!canNavigateBetweenCards}
+              onClick={handleNextCard}
+            />
           </Carousel>
         </div>
       </CreditCardSection>
