@@ -60,6 +60,12 @@ export default function RootLayout({
         />
       </head>
       <body className={plusJakartaSans.className}>
+        {process.env.NODE_ENV === "development" ? (
+          <script
+            src="https://mcp.figma.com/mcp/html-to-design/capture.js"
+            async
+          />
+        ) : null}
         <ClientProviders>
           <AnalyticsProvider />
           {children}
