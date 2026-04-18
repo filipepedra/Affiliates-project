@@ -1123,7 +1123,7 @@ export function FinancesView({
                     "grid gap-3",
                     accounts.length === 1
                       ? "grid-cols-1"
-                      : accounts.length === 2
+                      : accounts.length === 2 || accounts.length === 4
                         ? "grid-cols-2"
                         : "grid-cols-2 md:grid-cols-3"
                   )}
