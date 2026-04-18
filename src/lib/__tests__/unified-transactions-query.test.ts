@@ -31,6 +31,29 @@ const mockPrisma = prisma as unknown as {
   splitBalanceCheckpoint: { findFirst: jest.Mock };
 };
 
+const buildUnifiedTransactionRow = (
+  overrides: Record<string, unknown> = {}
+) => ({
+  id: overrides.id ?? "txn-1",
+  transactionId: overrides.transactionId ?? "txn-1",
+  userId: overrides.userId ?? "user-1",
+  transactionName: overrides.transactionName ?? "Transaction",
+  amount: overrides.amount ?? 100,
+  brazilianAmount: overrides.brazilianAmount ?? 100,
+  transactionDate:
+    overrides.transactionDate ?? new Date("2025-12-21T00:00:00.000Z"),
+  transactionDateTime:
+    overrides.transactionDateTime ?? new Date("2025-12-21T10:00:00.000Z"),
+  category: overrides.category ?? "Food",
+  creditDebitType: overrides.creditDebitType ?? "DEBITO",
+  transactionType: overrides.transactionType ?? "PIX",
+  sourceType: overrides.sourceType ?? "account",
+  paymentType: overrides.paymentType ?? "PIX",
+  currency: overrides.currency ?? "BRL",
+  accountId: overrides.accountId ?? "account-1",
+  partieCnpjCpf: overrides.partieCnpjCpf ?? null,
+});
+
 describe("parseUnifiedTransactionsQuery", () => {
   it("returns error when eligibleOnly is set without type", () => {
     const searchParams = new URLSearchParams({
@@ -120,6 +143,26 @@ describe("parseUnifiedTransactionsQuery", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.params.includeInstallments).toBe(true);
+    }
+  });
+
+  it("parses sourceType, accountIds and cursor for transactions view", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      sourceType: "account",
+      limit: "20",
+      cursor: "cursor-1",
+    });
+    searchParams.append("accountIds[]", "account-1");
+    searchParams.append("accountIds[]", "account-2");
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.params.sourceType).toBe("account");
+      expect(result.params.accountIds).toEqual(["account-1", "account-2"]);
+      expect(result.params.cursor).toBe("cursor-1");
     }
   });
 });
@@ -259,6 +302,111 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       new Date("2025-09-22T12:00:00.000Z")
     );
     expect(where.transactionDate).toBeUndefined();
+  });
+
+  it("filters transactions by account ids and returns paginated cursors", async () => {
+    mockPrisma.unifiedTransactions.findMany
+      .mockResolvedValueOnce([
+        buildUnifiedTransactionRow({
+          id: "txn-3",
+          transactionId: "txn-3",
+          transactionDate: new Date("2025-12-21T00:00:00.000Z"),
+          accountId: "account-1",
+        }),
+        buildUnifiedTransactionRow({
+          id: "txn-2",
+          transactionId: "txn-2",
+          transactionDate: new Date("2025-12-20T00:00:00.000Z"),
+          accountId: "account-2",
+        }),
+        buildUnifiedTransactionRow({
+          id: "txn-1",
+          transactionId: "txn-1",
+          transactionDate: new Date("2025-12-19T00:00:00.000Z"),
+          accountId: "account-1",
+        }),
+      ])
+      .mockResolvedValueOnce([
+        buildUnifiedTransactionRow({
+          id: "txn-1",
+          transactionId: "txn-1",
+          transactionDate: new Date("2025-12-19T00:00:00.000Z"),
+          accountId: "account-1",
+        }),
+      ]);
+
+    const page1 = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      sourceType: "account",
+      accountIds: ["account-1", "account-2"],
+      limit: 2,
+    });
+
+    expect(mockPrisma.unifiedTransactions.findMany.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        take: 3,
+        orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
+      })
+    );
+    expect(
+      mockPrisma.unifiedTransactions.findMany.mock.calls[0][0].where
+    ).toEqual(
+      expect.objectContaining({
+        sourceType: "account",
+        accountId: { in: ["account-1", "account-2"] },
+      })
+    );
+
+    expect(page1.view).toBe("transactions");
+    if (page1.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
+
+    expect(page1.data.transactions).toHaveLength(2);
+    expect(page1.data.transactions[0]?.category).toBe("Food");
+    expect(page1.data.pagination.hasMore).toBe(true);
+    expect(page1.data.pagination.nextCursor).toEqual(expect.any(String));
+
+    const page2 = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      sourceType: "account",
+      accountIds: ["account-1", "account-2"],
+      limit: 2,
+      cursor: page1.data.pagination.nextCursor ?? undefined,
+    });
+
+    expect(
+      mockPrisma.unifiedTransactions.findMany.mock.calls[1][0].where.AND
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          OR: expect.any(Array),
+        }),
+      ])
+    );
+    expect(page2.view).toBe("transactions");
+    if (page2.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
+    expect(page2.data.transactions).toHaveLength(1);
+    expect(page2.data.pagination.hasMore).toBe(false);
+    expect(page2.data.pagination.nextCursor).toBeNull();
+  });
+
+  it("returns a 400 error for malformed cursors", async () => {
+    await expect(
+      fetchUnifiedTransactions({
+        userId: "user-1",
+        view: "transactions",
+        sourceType: "account",
+        cursor: "not-a-valid-cursor",
+      })
+    ).rejects.toMatchObject({
+      message: "Cursor inválido",
+      status: 400,
+    });
   });
 
   it("filters internal transfers for group eligible DEBITO when explicitly requested", async () => {

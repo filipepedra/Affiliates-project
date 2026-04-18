@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { MonthlyAnalysis } from "@/components/monthly-analysis";
 import { CategoryTransactionList } from "@/components/category-transaction-list";
 import { CategoryList } from "@/components/category-list";
@@ -17,6 +17,7 @@ import {
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
 } from "@/hooks/use-unified-transactions";
+import { useAccountTransactions } from "@/hooks/use-account-transactions";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useCreditCards } from "@/hooks/use-credit-cards";
 import { useAllTransactions } from "@/hooks/use-all-transactions";
@@ -25,7 +26,6 @@ import {
   type CategoryTransaction,
 } from "@/hooks/use-category-transactions";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
-import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -43,6 +43,7 @@ import {
   SplitModeContext,
   SplitModeContextValue,
 } from "@/components/finances/SplitModeContext";
+import { AccountTransactionsList } from "@/components/finances/account-transactions-list";
 import {
   adjustMonthlyTotalsForSplits,
   adjustCategoryMonthlyTotalsForSplits,
@@ -62,6 +63,10 @@ type UseUnifiedTransactionsForMonthHook = (
   type: Parameters<typeof useUnifiedTransactionsForMonth>[0],
   monthIndex: Parameters<typeof useUnifiedTransactionsForMonth>[1]
 ) => ReturnType<typeof useUnifiedTransactionsForMonth>;
+type UseAccountTransactionsHook = (
+  accountIds: Parameters<typeof useAccountTransactions>[0],
+  options?: Parameters<typeof useAccountTransactions>[1]
+) => ReturnType<typeof useAccountTransactions>;
 type UseCategoryTransactionsHook = (
   type: Parameters<typeof useCategoryTransactions>[0],
   monthIndex: Parameters<typeof useCategoryTransactions>[1],
@@ -183,6 +188,7 @@ export interface FinancesViewHooks {
   useAllTransactions: UseAllTransactionsHook;
   useUnifiedTransactions: UseUnifiedTransactionsHook;
   useUnifiedTransactionsForMonth: UseUnifiedTransactionsForMonthHook;
+  useAccountTransactions: UseAccountTransactionsHook;
   useCategoryTransactions: UseCategoryTransactionsHook;
   useUserSplits: UseUserSplitsHook;
   useInitialMonth: UseInitialMonthHook;
@@ -200,6 +206,7 @@ const defaultHooks: FinancesViewHooks = {
   useAllTransactions,
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
+  useAccountTransactions,
   useCategoryTransactions,
   useUserSplits,
   useInitialMonth: useDefaultInitialMonth,
@@ -208,15 +215,21 @@ const defaultHooks: FinancesViewHooks = {
 interface FinancesViewProps {
   hooks?: Partial<FinancesViewHooks>;
   monthStartDay?: number;
+  accountSelectionScopeKey?: string;
 }
 
-export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
+export function FinancesView({
+  hooks,
+  monthStartDay,
+  accountSelectionScopeKey,
+}: FinancesViewProps) {
   const {
     useAccounts: useAccountsHook,
     useCreditCards: useCreditCardsHook,
     useAllTransactions: useAllTransactionsHook,
     useUnifiedTransactions: useUnifiedTransactionsHook,
     useUnifiedTransactionsForMonth: useUnifiedTransactionsForMonthHook,
+    useAccountTransactions: useAccountTransactionsHook,
     useCategoryTransactions: useCategoryTransactionsHook,
     useUserSplits: useUserSplitsHook,
     useInitialMonth: useInitialMonthHook,
@@ -225,8 +238,12 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
     ...hooks,
   } satisfies FinancesViewHooks;
 
-  const { accounts } = useAccountsHook();
-  const { creditCards, isLoadingCreditCards } = useCreditCardsHook();
+  const {
+    accounts,
+    isLoadingAccounts = false,
+    errorAccounts = null,
+  } = useAccountsHook();
+  const { creditCards, isLoadingCreditCards = false } = useCreditCardsHook();
   const { allTransactions } = useAllTransactionsHook();
   const { user } = useCurrentUser();
   const effectiveMonthStartDay = monthStartDay ?? user?.monthStartDay ?? 1;
@@ -241,8 +258,98 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
   const [selectedIncomeCategory, setSelectedIncomeCategory] = useState<
     string | null
   >(null);
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
   const [isManualTransactionDrawerOpen, setIsManualTransactionDrawerOpen] =
     useState(false);
+
+  const allAccountIds = useMemo(() => accounts.map(account => account.id), [
+    accounts,
+  ]);
+  const selectedAccountsResetKey = useMemo(
+    () =>
+      `${accountSelectionScopeKey ?? "default"}:${[...allAccountIds]
+        .sort()
+        .join(",")}`,
+    [accountSelectionScopeKey, allAccountIds]
+  );
+
+  useEffect(() => {
+    setSelectedAccountIds(allAccountIds);
+  }, [allAccountIds, selectedAccountsResetKey]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const getNavigationType = () => {
+      if (typeof window.performance?.getEntriesByType !== "function") {
+        return null;
+      }
+
+      const [entry] = window.performance.getEntriesByType(
+        "navigation"
+      ) as PerformanceNavigationTiming[];
+
+      return entry?.type ?? null;
+    };
+
+    const resetSelectionToAllAccounts = () => {
+      setSelectedAccountIds(allAccountIds);
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || getNavigationType() === "reload") {
+        resetSelectionToAllAccounts();
+      }
+    };
+
+    if (getNavigationType() === "reload") {
+      resetSelectionToAllAccounts();
+    }
+
+    window.addEventListener("pageshow", handlePageShow);
+
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, [allAccountIds]);
+
+  const effectiveSelectedAccountIds = useMemo(
+    () => (selectedAccountIds.length > 0 ? selectedAccountIds : allAccountIds),
+    [allAccountIds, selectedAccountIds]
+  );
+  const selectedAccountIdsSet = useMemo(
+    () => new Set(effectiveSelectedAccountIds),
+    [effectiveSelectedAccountIds]
+  );
+  const selectedAccounts = useMemo(
+    () =>
+      accounts.filter(account => selectedAccountIdsSet.has(account.id)),
+    [accounts, selectedAccountIdsSet]
+  );
+  const areAllAccountsSelected =
+    accounts.length > 0 && effectiveSelectedAccountIds.length === accounts.length;
+  const totalSelectedAccountBalance = useMemo(
+    () =>
+      selectedAccounts.reduce(
+        (acc, account) => acc + account.balance.available,
+        0
+      ),
+    [selectedAccounts]
+  );
+
+  const {
+    transactions: accountTransactions,
+    hasMore: hasMoreAccountTransactions,
+    isLoading: isLoadingAccountTransactions,
+    isFetchingNextPage: isFetchingNextAccountTransactionsPage,
+    error: accountTransactionsError,
+    fetchNextPage: fetchNextAccountTransactionsPage,
+  } = useAccountTransactionsHook(effectiveSelectedAccountIds, {
+    enabled: currentView === "contas" && effectiveSelectedAccountIds.length > 0,
+    limit: 20,
+  });
 
   const {
     splits,
@@ -720,6 +827,30 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
     }, 100);
   };
 
+  const handleAccountClick = (accountId: string) => {
+    setSelectedAccountIds(currentSelectedAccountIds => {
+      const currentIds =
+        currentSelectedAccountIds.length > 0
+          ? currentSelectedAccountIds
+          : allAccountIds;
+      const isCurrentlySelected = currentIds.includes(accountId);
+
+      if (currentIds.length === accounts.length) {
+        return [accountId];
+      }
+
+      if (isCurrentlySelected && currentIds.length === 1) {
+        return currentIds;
+      }
+
+      if (isCurrentlySelected) {
+        return currentIds.filter(id => id !== accountId);
+      }
+
+      return [...currentIds, accountId];
+    });
+  };
+
   const splitModeContextValue = useMemo<SplitModeContextValue>(
     () => ({
       splitsByTransactionId: effectiveSplitsByTransactionId,
@@ -957,61 +1088,120 @@ export function FinancesView({ hooks, monthStartDay }: FinancesViewProps) {
           />
         ) : currentView === "contas" ? (
           <div className="space-y-6">
-            <div className="rounded-lg border p-6">
-              <div className="flex items-center justify-center relative mb-6">
-                <div className="flex flex-col items-center">
-                  <span className="text-lg font-normal pt-2">Saldo total</span>
-                  <span className="text-3xl font-bold">
-                    R${" "}
-                    {accounts
-                      .reduce(
-                        (acc, account) => acc + account.balance.available,
-                        0
-                      )
-                      .toLocaleString("pt-BR", {
+            {isLoadingAccounts ? (
+              <div className="rounded-lg border p-6 space-y-4">
+                <Skeleton className="h-10 w-32 mx-auto" />
+                <Skeleton className="h-20 w-full rounded-lg" />
+                <Skeleton className="h-20 w-full rounded-lg" />
+              </div>
+            ) : errorAccounts ? (
+              <div className="rounded-lg border p-6">
+                <p className="text-center text-muted-foreground">
+                  Não foi possível carregar as contas.
+                </p>
+              </div>
+            ) : accounts.length === 0 ? (
+              <div className="rounded-lg border p-6">
+                <p className="text-center text-muted-foreground">
+                  Nenhuma conta encontrada.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-lg border p-6">
+                <div className="flex items-center justify-center relative mb-6">
+                  <div className="flex flex-col items-center">
+                    <span className="text-lg font-normal pt-2">
+                      Saldo total
+                    </span>
+                    <span className="text-3xl font-bold">
+                      R${" "}
+                      {totalSelectedAccountBalance.toLocaleString("pt-BR", {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}
-                  </span>
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  {accounts.map(account => {
+                    const isSelected = selectedAccountIdsSet.has(account.id);
+
+                    return (
+                      <button
+                        key={account.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => handleAccountClick(account.id)}
+                        className={`flex w-full items-center justify-between rounded-lg border p-4 max-w-[400px] mx-auto transition-colors ${
+                          isSelected
+                            ? "border-primary bg-primary/5"
+                            : "border-border bg-white opacity-70"
+                        }`}
+                      >
+                        <div className="flex items-center space-x-4 text-left">
+                          <BankLogo
+                            logo={account.organization.logo || undefined}
+                            name={account.bankName.shortName}
+                            size="lg"
+                          />
+                          <div>
+                            <p className="font-medium">
+                              {account.bankName.longName}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {account.branch.code} •{" "}
+                              {account.branch.number.replace(/^0+/, "")}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-medium">
+                            R${" "}
+                            {account.balance.available.toLocaleString(
+                              "pt-BR",
+                              {
+                                minimumFractionDigits: 2,
+                              }
+                            )}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {areAllAccountsSelected
+                              ? "Todas selecionadas"
+                              : isSelected
+                                ? "Selecionada"
+                                : "Não selecionada"}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+            )}
 
-              <div className="space-y-4">
-                {accounts.map(account => (
-                  <div
-                    key={account.id}
-                    className="flex items-center justify-between rounded-lg border p-4 bg-white max-w-[400px] mx-auto"
-                  >
-                    <div className="flex items-center space-x-4">
-                      <BankLogo
-                        logo={account.organization.logo || undefined}
-                        name={account.bankName.shortName}
-                        size="lg"
-                      />
-                      <div>
-                        <p className="font-medium">
-                          {account.bankName.longName}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {account.branch.code} •{" "}
-                          {account.branch.number.replace(/^0+/, "")}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-medium">
-                        R${" "}
-                        {account.balance.available.toLocaleString("pt-BR", {
-                          minimumFractionDigits: 2,
-                        })}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <RecentTransactionsList transactions={allTransactions} />
+            {!isLoadingAccounts && !errorAccounts && accounts.length > 0 ? (
+              <AccountTransactionsList
+                transactions={accountTransactions}
+                isInitialLoading={isLoadingAccountTransactions}
+                isFetchingNextPage={isFetchingNextAccountTransactionsPage}
+                hasMore={hasMoreAccountTransactions}
+                onLoadMore={() => {
+                  if (
+                    hasMoreAccountTransactions &&
+                    !isFetchingNextAccountTransactionsPage
+                  ) {
+                    void fetchNextAccountTransactionsPage();
+                  }
+                }}
+                errorMessage={
+                  accountTransactionsError
+                    ? "Não foi possível carregar as transações das contas."
+                    : null
+                }
+                emptyMessage="Nenhuma transação encontrada para as contas selecionadas."
+              />
+            ) : null}
           </div>
         ) : currentView === "receitas" ? (
           <>

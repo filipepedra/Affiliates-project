@@ -30,11 +30,22 @@ export const api = axios.create({
   },
 });
 
-function buildQueryString(params: Record<string, string | number | undefined>) {
+function buildQueryString(
+  params: Record<string, string | number | boolean | string[] | undefined>
+) {
   return queryString.stringify(
     Object.fromEntries(
-      Object.entries(params).filter(([, value]) => value !== undefined)
-    )
+      Object.entries(params).filter(([, value]) => {
+        if (Array.isArray(value)) {
+          return value.length > 0;
+        }
+
+        return value !== undefined;
+      })
+    ),
+    {
+      arrayFormat: "bracket",
+    }
   );
 }
 
@@ -210,6 +221,7 @@ interface AdminUnifiedTransactionsCategoryResponse {
   data: {
     transactions: SerializedTransaction[];
     totalTransactions: number;
+    pagination: UnifiedTransactionsPagination;
   };
   view: Extract<UnifiedTransactionsView, "category" | "transactions">;
 }
@@ -244,20 +256,32 @@ export const getAdminCategoryTransactions = async (params: {
 
 interface AdminUnifiedTransactionsListResponse {
   success: boolean;
-  data: {
-    transactions: SerializedTransaction[];
-    totalTransactions: number;
-  };
+  data: UnifiedTransactionsListPageData;
   view: Extract<UnifiedTransactionsView, "transactions">;
+}
+
+export interface UnifiedTransactionsPagination {
+  nextCursor: string | null;
+  hasMore: boolean;
+  limit: number;
+}
+
+export interface UnifiedTransactionsListPageData {
+  transactions: SerializedTransaction[];
+  totalTransactions: number;
+  pagination: UnifiedTransactionsPagination;
 }
 
 export const getAdminUnifiedTransactionsList = async (params: {
   userId?: string;
   email?: string;
   type?: UnifiedTransactionCreditDebitType;
+  sourceType?: string;
+  accountIds?: string[];
   category?: string;
   limit?: number;
   excludeRegisteredSettlements?: boolean;
+  cursor?: string;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsListResponse>(
     buildAdminEndpoint(
@@ -266,8 +290,11 @@ export const getAdminUnifiedTransactionsList = async (params: {
         userId: params.userId,
         email: params.email,
         type: params.type,
+        sourceType: params.sourceType,
+        accountIds: params.accountIds,
         category: params.category,
         limit: params.limit,
+        cursor: params.cursor,
         view: "transactions",
         excludeRegisteredSettlements:
           params.excludeRegisteredSettlements !== undefined
@@ -277,6 +304,35 @@ export const getAdminUnifiedTransactionsList = async (params: {
             : undefined,
       })
     )
+  );
+
+  return response.data.data;
+};
+
+interface UnifiedTransactionsListResponse {
+  success: boolean;
+  data: UnifiedTransactionsListPageData;
+  view: Extract<UnifiedTransactionsView, "transactions">;
+}
+
+export const getUnifiedTransactionsList = async (params: {
+  type?: UnifiedTransactionCreditDebitType;
+  sourceType?: string;
+  accountIds?: string[];
+  category?: string;
+  limit?: number;
+  cursor?: string;
+}) => {
+  const response = await api.get<UnifiedTransactionsListResponse>(
+    `/unified-transactions?${buildQueryString({
+      type: params.type,
+      sourceType: params.sourceType,
+      accountIds: params.accountIds,
+      category: params.category,
+      limit: params.limit,
+      cursor: params.cursor,
+      view: "transactions",
+    })}`
   );
 
   return response.data.data;

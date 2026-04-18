@@ -22,9 +22,12 @@ jest.mock("@/lib/unified-transactions", () => ({
     ok: true,
     params: {
       creditDebitType: undefined,
+      sourceType: undefined,
+      accountIds: [],
       category: undefined,
       view: undefined,
       limit: undefined,
+      cursor: undefined,
       days: undefined,
       eligibleOnly: false,
       includeInstallments: false,
@@ -83,5 +86,72 @@ describe("GET /api/unified-transactions", () => {
     });
     expect(parseUnifiedTransactionsQuery).toHaveBeenCalled();
     expect(fetchUnifiedTransactions).not.toHaveBeenCalled();
+  });
+
+  it("passes account pagination filters through and returns paginated data", async () => {
+    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
+      ok: true,
+      params: {
+        creditDebitType: undefined,
+        sourceType: "account",
+        accountIds: ["account-1", "account-2"],
+        category: undefined,
+        view: "transactions",
+        limit: 20,
+        cursor: "cursor-1",
+        days: undefined,
+        eligibleOnly: false,
+        includeInstallments: false,
+        groupId: undefined,
+        excludeRegisteredSettlements: false,
+        excludeInternalGroupTransfers: false,
+      },
+    });
+    (requireUser as jest.Mock).mockResolvedValue({
+      user: { id: "user-1" },
+    });
+    (fetchUnifiedTransactions as jest.Mock).mockResolvedValue({
+      view: "transactions",
+      data: {
+        transactions: [{ id: "txn-1", category: "Food" }],
+        totalTransactions: 1,
+        pagination: {
+          nextCursor: "cursor-2",
+          hasMore: true,
+          limit: 20,
+        },
+      },
+    });
+
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/unified-transactions?view=transactions&sourceType=account&accountIds[]=account-1&accountIds[]=account-2&limit=20&cursor=cursor-1"
+      )
+    );
+    const payload = await response.json();
+
+    expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        view: "transactions",
+        sourceType: "account",
+        accountIds: ["account-1", "account-2"],
+        limit: 20,
+        cursor: "cursor-1",
+      })
+    );
+    expect(payload).toEqual({
+      success: true,
+      data: {
+        transactions: [{ id: "txn-1", category: "Food" }],
+        totalTransactions: 1,
+        pagination: {
+          nextCursor: "cursor-2",
+          hasMore: true,
+          limit: 20,
+        },
+      },
+      view: "transactions",
+    });
   });
 });

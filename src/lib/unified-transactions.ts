@@ -27,12 +27,20 @@ type PrismaTransactionSelection = Pick<
   | "transactionDate"
   | "transactionDateTime"
   | "accountId"
+  | "category"
 >;
 
 export const UNIFIED_TRANSACTION_TYPES = ["DEBITO", "CREDITO"] as const;
+export const UNIFIED_TRANSACTION_SOURCE_TYPES = [
+  "account",
+  "credit_card",
+  "manual",
+] as const;
 
 export type UnifiedTransactionCreditDebitType =
   (typeof UNIFIED_TRANSACTION_TYPES)[number];
+export type UnifiedTransactionSourceType =
+  (typeof UNIFIED_TRANSACTION_SOURCE_TYPES)[number];
 
 export const UNIFIED_TRANSACTIONS_VIEWS = [
   "summary",
@@ -57,6 +65,11 @@ export interface UnifiedTransactionsSummaryData {
 export interface UnifiedTransactionsListData {
   transactions: SerializedTransaction[];
   totalTransactions: number;
+  pagination: {
+    nextCursor: string | null;
+    hasMore: boolean;
+    limit: number;
+  };
 }
 
 export type UnifiedTransactionsResult =
@@ -79,11 +92,22 @@ export function isValidUnifiedTransactionType(
   return (UNIFIED_TRANSACTION_TYPES as readonly string[]).includes(value ?? "");
 }
 
+export function isValidUnifiedTransactionSourceType(
+  value: string | null
+): value is UnifiedTransactionSourceType {
+  return (UNIFIED_TRANSACTION_SOURCE_TYPES as readonly string[]).includes(
+    value ?? ""
+  );
+}
+
 export interface UnifiedTransactionsQueryParams {
   creditDebitType?: UnifiedTransactionCreditDebitType;
+  sourceType?: UnifiedTransactionSourceType;
+  accountIds?: string[];
   category?: string | null;
   view?: UnifiedTransactionsView;
   limit?: number;
+  cursor?: string;
   days?: number;
   eligibleOnly?: boolean;
   includeInstallments?: boolean;
@@ -104,9 +128,12 @@ export function parseUnifiedTransactionsQuery(
     { ok: false }
   >;
   const creditDebitTypeParam = searchParams.get("type");
+  const sourceTypeParam = searchParams.get("sourceType");
+  const accountIds = searchParams.getAll("accountIds[]").filter(Boolean);
   const category = searchParams.get("category");
   const viewParam = searchParams.get("view");
   const limitParam = searchParams.get("limit");
+  const cursor = searchParams.get("cursor") ?? undefined;
   const daysParam = searchParams.get("days");
   const eligibleOnlyParam = searchParams.get("eligibleOnly");
   const includeInstallmentsParam = searchParams.get("includeInstallments");
@@ -220,6 +247,19 @@ export function parseUnifiedTransactionsQuery(
 
   const hasTypeParam = creditDebitTypeParam !== null;
   const isTypeValid = isValidUnifiedTransactionType(creditDebitTypeParam);
+  const hasSourceTypeParam = sourceTypeParam !== null;
+  const isSourceTypeValid = isValidUnifiedTransactionSourceType(sourceTypeParam);
+
+  if (hasSourceTypeParam && !isSourceTypeValid) {
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message:
+          "Parâmetro 'sourceType' deve ser 'account', 'credit_card' ou 'manual'",
+      },
+    };
+  }
 
   if (view !== "transactions") {
     if (!isTypeValid) {
@@ -247,9 +287,14 @@ export function parseUnifiedTransactionsQuery(
       params: {
         creditDebitType:
           creditDebitTypeParam as UnifiedTransactionCreditDebitType,
+        sourceType: isSourceTypeValid
+          ? (sourceTypeParam as UnifiedTransactionSourceType)
+          : undefined,
+        accountIds,
         category,
         view,
         limit,
+        cursor,
         days,
         eligibleOnly,
         includeInstallments: includeInstallmentsFlag,
@@ -288,9 +333,14 @@ export function parseUnifiedTransactionsQuery(
     ok: true,
     params: {
       creditDebitType: resolvedCreditDebitType,
+      sourceType: isSourceTypeValid
+        ? (sourceTypeParam as UnifiedTransactionSourceType)
+        : undefined,
+      accountIds,
       category,
       view,
       limit,
+      cursor,
       days,
       eligibleOnly,
       includeInstallments: includeInstallmentsFlag,
@@ -328,6 +378,7 @@ function mapUnifiedTransactionToSerialized(
     brazilianAmount: transaction.brazilianAmount ?? transaction.amount,
     originalAmount,
     originalCurrency,
+    category: transaction.category ?? undefined,
     sourceType: transaction.sourceType,
     isManual: transaction.sourceType === "manual",
     manualTransactionId:
@@ -344,9 +395,12 @@ function mapUnifiedTransactionToSerialized(
 interface FetchUnifiedTransactionsParams {
   userId: string;
   creditDebitType?: UnifiedTransactionCreditDebitType;
+  sourceType?: UnifiedTransactionSourceType;
+  accountIds?: string[];
   category?: string | null;
   view?: UnifiedTransactionsView;
   limit?: number;
+  cursor?: string;
   days?: number;
   eligibleOnly?: boolean;
   includeInstallments?: boolean;
@@ -358,12 +412,83 @@ interface FetchUnifiedTransactionsParams {
 const UNIFIED_TRANSACTIONS_BATCH_SIZE = 500;
 const UNIFIED_TRANSACTIONS_FILTER_SCAN_MULTIPLIER = 5;
 
+type UnifiedTransactionsCursor = {
+  transactionDate: string;
+  id: string;
+};
+
+type TransactionCursorRow = {
+  id: string;
+  transactionDate: Date;
+};
+
+function encodeUnifiedTransactionsCursor(
+  value: UnifiedTransactionsCursor
+): string {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
+function decodeUnifiedTransactionsCursor(
+  cursor: string
+): UnifiedTransactionsCursor {
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(cursor, "base64url").toString("utf8")
+    ) as Partial<UnifiedTransactionsCursor>;
+
+    if (
+      typeof parsed?.id !== "string" ||
+      typeof parsed?.transactionDate !== "string"
+    ) {
+      throw new Error("invalid cursor payload");
+    }
+
+    if (Number.isNaN(new Date(parsed.transactionDate).getTime())) {
+      throw new Error("invalid cursor date");
+    }
+
+    return {
+      id: parsed.id,
+      transactionDate: parsed.transactionDate,
+    };
+  } catch {
+    throw new UnifiedTransactionsError("Cursor inválido", 400);
+  }
+}
+
+function buildTransactionsPagination<T extends TransactionCursorRow>(
+  transactions: T[],
+  limit: number
+) {
+  const hasMore = transactions.length > limit;
+  const pageTransactions = hasMore ? transactions.slice(0, limit) : transactions;
+  const lastTransaction = pageTransactions.at(-1);
+
+  return {
+    pageTransactions,
+    pagination: {
+      hasMore,
+      nextCursor:
+        hasMore && lastTransaction
+          ? encodeUnifiedTransactionsCursor({
+              transactionDate: lastTransaction.transactionDate.toISOString(),
+              id: lastTransaction.id,
+            })
+          : null,
+      limit,
+    },
+  };
+}
+
 export async function fetchUnifiedTransactions({
   userId,
   creditDebitType,
+  sourceType,
+  accountIds,
   category,
   view,
   limit = 100,
+  cursor,
   days,
   eligibleOnly,
   includeInstallments,
@@ -444,6 +569,16 @@ export async function fetchUnifiedTransactions({
       baseWhere.creditDebitType = creditDebitType;
     }
 
+    if (sourceType && isValidUnifiedTransactionSourceType(sourceType)) {
+      baseWhere.sourceType = sourceType;
+    }
+
+    if (accountIds && accountIds.length > 0) {
+      baseWhere.accountId = {
+        in: accountIds,
+      };
+    }
+
     if (categoryFilterWhere) {
       appendAndFilter(baseWhere, categoryFilterWhere);
     }
@@ -471,6 +606,25 @@ export async function fetchUnifiedTransactions({
     }
 
     const safeLimit = Math.min(Math.max(limit, 1), 500);
+    const decodedCursor = cursor
+      ? decodeUnifiedTransactionsCursor(cursor)
+      : undefined;
+
+    if (decodedCursor) {
+      const cursorDate = new Date(decodedCursor.transactionDate);
+      appendAndFilter(baseWhere, {
+        OR: [
+          { transactionDate: { lt: cursorDate } },
+          {
+            AND: [
+              { transactionDate: cursorDate },
+              { id: { lt: decodedCursor.id } },
+            ],
+          },
+        ],
+      });
+    }
+
     const shouldFilterInternalTransfers =
       eligibleOnly &&
       groupId &&
@@ -499,15 +653,21 @@ export async function fetchUnifiedTransactions({
       const transactions = await prisma.unifiedTransactions.findMany({
         where: baseWhere,
         orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
-        take: safeLimit,
+        take: safeLimit + 1,
         select: transactionSelect,
       });
+
+      const { pageTransactions, pagination } = buildTransactionsPagination(
+        transactions,
+        safeLimit
+      );
 
       return {
         view: "transactions",
         data: {
-          transactions: transactions.map(mapUnifiedTransactionToSerialized),
-          totalTransactions: transactions.length,
+          transactions: pageTransactions.map(mapUnifiedTransactionToSerialized),
+          totalTransactions: pageTransactions.length,
+          pagination,
         },
       };
     }
@@ -517,7 +677,7 @@ export async function fetchUnifiedTransactions({
       5000,
       Math.max(
         UNIFIED_TRANSACTIONS_BATCH_SIZE * 2,
-        safeLimit * UNIFIED_TRANSACTIONS_FILTER_SCAN_MULTIPLIER
+        (safeLimit + 1) * UNIFIED_TRANSACTIONS_FILTER_SCAN_MULTIPLIER
       )
     );
     type FilteredTransactionRow = Prisma.UnifiedTransactionsGetPayload<{
@@ -527,7 +687,7 @@ export async function fetchUnifiedTransactions({
     let skip = 0;
 
     while (
-      filteredTransactions.length < safeLimit &&
+      filteredTransactions.length < safeLimit + 1 &&
       skip < preFilterScanLimit
     ) {
       const batchTake = Math.min(
@@ -567,15 +727,20 @@ export async function fetchUnifiedTransactions({
       }
     }
 
-    const eligibleTransactions = filteredTransactions.slice(0, safeLimit);
+    const eligibleTransactions = filteredTransactions.slice(0, safeLimit + 1);
+    const { pageTransactions, pagination } = buildTransactionsPagination(
+      eligibleTransactions,
+      safeLimit
+    );
 
     return {
       view: "transactions",
       data: {
-        transactions: eligibleTransactions.map(
+        transactions: pageTransactions.map(
           mapUnifiedTransactionToSerialized
         ),
-        totalTransactions: eligibleTransactions.length,
+        totalTransactions: pageTransactions.length,
+        pagination,
       },
     };
   }
@@ -644,6 +809,11 @@ export async function fetchUnifiedTransactions({
           mapUnifiedTransactionToSerialized
         ),
         totalTransactions: detailedTransactions.length,
+        pagination: {
+          nextCursor: null,
+          hasMore: false,
+          limit: safeCategoryLimit,
+        },
       },
     };
   }

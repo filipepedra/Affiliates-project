@@ -15,6 +15,10 @@ export async function GET(request: NextRequest) {
     view?: string;
     hasCategoryParam?: boolean;
     creditDebitType?: string;
+    sourceType?: string;
+    accountIdsCount?: number;
+    hasCursor?: boolean;
+    isAdminRoute?: boolean;
     groupId?: string;
     excludeRegisteredSettlements?: boolean;
   } = {};
@@ -47,9 +51,12 @@ export async function GET(request: NextRequest) {
 
     const {
       creditDebitType,
+      sourceType,
+      accountIds,
       category,
       view,
       limit,
+      cursor,
       days,
       eligibleOnly,
       includeInstallments,
@@ -61,6 +68,10 @@ export async function GET(request: NextRequest) {
       view,
       hasCategoryParam: Boolean(category),
       creditDebitType,
+      sourceType,
+      accountIdsCount: accountIds?.length ?? 0,
+      hasCursor: Boolean(cursor),
+      isAdminRoute: false,
       groupId,
       excludeRegisteredSettlements,
     };
@@ -68,9 +79,12 @@ export async function GET(request: NextRequest) {
     const result = await fetchUnifiedTransactions({
       userId,
       creditDebitType,
+      sourceType,
+      accountIds,
       category,
       view,
       limit,
+      cursor,
       days,
       eligibleOnly,
       includeInstallments,
@@ -107,6 +121,10 @@ export async function GET(request: NextRequest) {
             view: filteringContext.view ?? "unknown",
             hasCategoryParam: filteringContext.hasCategoryParam ?? false,
             creditDebitType: filteringContext.creditDebitType ?? null,
+            sourceType: filteringContext.sourceType ?? null,
+            accountIdsCount: filteringContext.accountIdsCount ?? 0,
+            hasCursor: filteringContext.hasCursor ?? false,
+            isAdminRoute: filteringContext.isAdminRoute ?? false,
             groupId:
               typeof filteringContext.groupId === "string" &&
               filteringContext.groupId.length > 0

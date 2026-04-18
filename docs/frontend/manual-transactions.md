@@ -110,7 +110,7 @@ On a successful `POST /api/manual-transactions` response, the frontend:
   - `["eligible-unified-transactions"]`
   - `["group-eligible-add-item-expense-transactions"]`
 
-This refreshes the unified charts, monthly totals, category summaries, and category drilldown data without changing raw account or credit-card lists.
+This refreshes the unified charts, monthly totals, category summaries, and category drilldown data. The `Contas` tab now reads its list from paginated unified account transactions filtered by the currently selected accounts; raw per-account and raw credit-card renderers remain unchanged elsewhere.
 
 ### Validation and API Errors
 
@@ -166,6 +166,5 @@ In scope:
 Out of scope:
 
 - changes to `useAllTransactions()`
-- changes to the `Contas` recent-transactions list
-- changes to raw account transaction rendering
+- changes to raw account transaction rendering outside the paginated `Contas` tab feed
 - changes to raw credit-card transaction rendering
