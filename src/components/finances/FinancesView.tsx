@@ -11,7 +11,7 @@ import {
   DrawerContent,
   DrawerTrigger,
 } from "@/components/ui/drawer";
-import { ChevronsUpDown, X } from "lucide-react";
+import { Check, ChevronsUpDown, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useUnifiedTransactions,
@@ -52,6 +52,7 @@ import {
 } from "@/lib/split-view-utils";
 import { calculateMonthlyAverage } from "@/hooks/unified-transactions-shared";
 import { ManualTransactionDrawer } from "@/components/manual-transaction-drawer";
+import { cn, formatCurrency } from "@/lib/utils";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
@@ -262,9 +263,10 @@ export function FinancesView({
   const [isManualTransactionDrawerOpen, setIsManualTransactionDrawerOpen] =
     useState(false);
 
-  const allAccountIds = useMemo(() => accounts.map(account => account.id), [
-    accounts,
-  ]);
+  const allAccountIds = useMemo(
+    () => accounts.map(account => account.id),
+    [accounts]
+  );
   const selectedAccountsResetKey = useMemo(
     () =>
       `${accountSelectionScopeKey ?? "default"}:${[...allAccountIds]
@@ -324,8 +326,7 @@ export function FinancesView({
     [effectiveSelectedAccountIds]
   );
   const selectedAccounts = useMemo(
-    () =>
-      accounts.filter(account => selectedAccountIdsSet.has(account.id)),
+    () => accounts.filter(account => selectedAccountIdsSet.has(account.id)),
     [accounts, selectedAccountIdsSet]
   );
   const totalSelectedAccountBalance = useMemo(
@@ -1087,83 +1088,80 @@ export function FinancesView({
         ) : currentView === "contas" ? (
           <div className="space-y-6">
             {isLoadingAccounts ? (
-              <div className="rounded-lg border p-6 space-y-4">
+              <div className="space-y-4 rounded-xl border border-[#e9ecf2] bg-white p-6">
                 <Skeleton className="h-10 w-32 mx-auto" />
                 <Skeleton className="h-20 w-full rounded-lg" />
                 <Skeleton className="h-20 w-full rounded-lg" />
               </div>
             ) : errorAccounts ? (
-              <div className="rounded-lg border p-6">
+              <div className="rounded-xl border border-[#e9ecf2] bg-white p-6">
                 <p className="text-center text-muted-foreground">
                   Não foi possível carregar as contas.
                 </p>
               </div>
             ) : accounts.length === 0 ? (
-              <div className="rounded-lg border p-6">
+              <div className="rounded-xl border border-[#e9ecf2] bg-white p-6">
                 <p className="text-center text-muted-foreground">
                   Nenhuma conta encontrada.
                 </p>
               </div>
             ) : (
-              <div className="rounded-lg border p-6">
-                <div className="flex items-center justify-center relative mb-6">
-                  <div className="flex flex-col items-center">
-                    <span className="text-lg font-normal pt-2">
-                      Saldo total
-                    </span>
-                    <span className="text-3xl font-bold">
-                      R${" "}
-                      {totalSelectedAccountBalance.toLocaleString("pt-BR", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </span>
-                  </div>
+              <div className="rounded-xl border border-[#e9ecf2] bg-white px-6 pb-6 pt-6">
+                <div className="mb-6 flex flex-col items-center gap-1 text-center">
+                  <span className="pt-1 text-lg font-normal text-[#020817]">
+                    Saldo total
+                  </span>
+                  <span className="text-[30px] font-bold leading-9 tracking-[-0.03em] text-[#020817]">
+                    {formatCurrency(totalSelectedAccountBalance)}
+                  </span>
                 </div>
 
-                <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
                   {accounts.map(account => {
                     const isSelected = selectedAccountIdsSet.has(account.id);
+                    const formattedBalance = formatCurrency(
+                      account.balance.available
+                    );
 
                     return (
                       <button
                         key={account.id}
                         type="button"
                         aria-pressed={isSelected}
+                        aria-label={`${account.bankName.longName} ${formattedBalance}`}
                         onClick={() => handleAccountClick(account.id)}
-                        className={`flex w-full items-center justify-between rounded-lg border p-4 max-w-[400px] mx-auto transition-colors ${
+                        className={cn(
+                          "min-w-0 rounded-[14px] border p-3.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0630ea] focus-visible:ring-offset-2",
                           isSelected
-                            ? "border-primary bg-primary/5"
-                            : "border-border bg-white opacity-70"
-                        }`}
+                            ? "border-[#d8e1f0] bg-white shadow-[0px_6px_14px_rgba(15,23,42,0.05)]"
+                            : "border-[#e2e8f0] bg-white hover:border-[#cbd5e1]"
+                        )}
                       >
-                        <div className="flex items-center space-x-4 text-left">
-                          <BankLogo
-                            logo={account.organization.logo || undefined}
-                            name={account.bankName.shortName}
-                            size="lg"
-                          />
-                          <div>
-                            <p className="font-medium">
-                              {account.bankName.longName}
-                            </p>
-                            <p className="text-sm text-muted-foreground">
-                              {account.branch.code} •{" "}
-                              {account.branch.number.replace(/^0+/, "")}
-                            </p>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f2f4f7]">
+                            <BankLogo
+                              logo={account.organization.logo || undefined}
+                              name={account.bankName.shortName}
+                              size="md"
+                            />
                           </div>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-medium">
-                            R${" "}
-                            {account.balance.available.toLocaleString(
-                              "pt-BR",
-                              {
-                                minimumFractionDigits: 2,
-                              }
+                          <span
+                            className={cn(
+                              "flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border transition-colors",
+                              isSelected
+                                ? "border-[#0630ea] bg-[#0630ea] text-white"
+                                : "border-[#d5dbe5] bg-white text-transparent"
                             )}
-                          </p>
+                          >
+                            <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                          </span>
                         </div>
+                        <span className="sr-only">
+                          {account.bankName.longName}
+                        </span>
+                        <p className="mt-3 text-[15px] font-bold leading-5 text-[#0f172a]">
+                          {formattedBalance}
+                        </p>
                       </button>
                     );
                   })}

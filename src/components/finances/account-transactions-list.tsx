@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBrazilDate, BRAZIL_TIME_ZONE } from "@/lib/date-utils";
 import type { SerializedTransaction } from "@/lib/serializers/transaction";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 
 interface AccountTransactionsListProps {
   transactions: SerializedTransaction[];
@@ -31,15 +31,19 @@ function DateDivider({ date }: { date: Date }) {
   const showYear = transactionYear !== currentYear;
 
   return (
-    <div className="sticky top-0 z-10 bg-white border-b border-gray-200 py-2">
-      <h3 className="text-sm font-medium text-gray-500">
+    <div className="sticky top-0 z-10 border-b border-[#e5e7eb] bg-white py-2">
+      <h3 className="text-sm font-medium text-[#6b7280]">
         {formatBrazilDate(date, getDividerPattern(showYear))}
       </h3>
     </div>
   );
 }
 
-function TransactionItem({ transaction }: { transaction: SerializedTransaction }) {
+function TransactionItem({
+  transaction,
+}: {
+  transaction: SerializedTransaction;
+}) {
   const date = new Date(transaction.dateTime);
   const formattedAmount = formatCurrency(transaction.amount ?? 0);
   const showOriginalValue =
@@ -61,24 +65,27 @@ function TransactionItem({ transaction }: { transaction: SerializedTransaction }
   };
 
   return (
-    <div className="flex items-center justify-between py-4 border-b border-gray-100 hover:bg-gray-50 transition-colors last:border-b-0">
-      <div className="flex items-center space-x-3">
+    <div className="flex items-start justify-between gap-3 border-b border-[#f3f4f6] py-4 transition-colors last:border-b-0 hover:bg-[#fafafa]">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
         <div
-          className={`p-2 rounded-full ${
+          className={cn(
+            "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
             transaction.creditDebitType === "DEBITO"
-              ? "bg-red-100"
-              : "bg-green-100"
-          }`}
+              ? "bg-red-100 text-red-500"
+              : "bg-green-100 text-green-500"
+          )}
         >
           {transaction.creditDebitType === "DEBITO" ? (
-            <ArrowDown className="h-5 w-5 text-red-500" />
+            <ArrowDown className="h-5 w-5" />
           ) : (
-            <ArrowUp className="h-5 w-5 text-green-500" />
+            <ArrowUp className="h-5 w-5" />
           )}
         </div>
-        <div>
-          <p className="font-medium text-gray-900">{transaction.name}</p>
-          <p className="text-sm text-gray-500">
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-[15px] font-medium leading-6 text-[#111827]">
+            {transaction.name}
+          </p>
+          <p className="mt-1 text-sm text-[#6b7280]">
             {formatBrazilDate(date, TIME_PATTERN)}
             {transaction.paymentType ? (
               <span className="ml-1">
@@ -89,15 +96,16 @@ function TransactionItem({ transaction }: { transaction: SerializedTransaction }
         </div>
       </div>
       <div
-        className={`text-right ${
+        className={cn(
+          "shrink-0 text-right",
           transaction.creditDebitType === "DEBITO"
             ? "text-red-500"
             : "text-green-500"
-        }`}
+        )}
       >
-        <p className="font-medium">{formattedAmount}</p>
+        <p className="text-[15px] font-medium leading-6">{formattedAmount}</p>
         {showOriginalValue ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Orig: {formattedOriginalAmount}
           </p>
         ) : null}
@@ -138,7 +146,13 @@ export function AccountTransactionsList({
     observer.observe(node);
 
     return () => observer.disconnect();
-  }, [hasMore, isFetchingNextPage, isInitialLoading, onLoadMore, transactions.length]);
+  }, [
+    hasMore,
+    isFetchingNextPage,
+    isInitialLoading,
+    onLoadMore,
+    transactions.length,
+  ]);
 
   const groupedItems = useMemo(() => {
     const items: GroupedTransaction[] = [];
@@ -164,7 +178,7 @@ export function AccountTransactionsList({
 
   if (isInitialLoading) {
     return (
-      <div className="rounded-lg border border-gray-200 p-4 space-y-4">
+      <div className="space-y-4 rounded-xl border border-[#e5e7eb] bg-white p-4">
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-24 w-full rounded-lg" />
         <Skeleton className="h-24 w-full rounded-lg" />
@@ -174,7 +188,7 @@ export function AccountTransactionsList({
 
   if (errorMessage && transactions.length === 0) {
     return (
-      <div className="rounded-lg border border-gray-200 p-6">
+      <div className="rounded-xl border border-[#e5e7eb] bg-white p-6">
         <p className="text-center text-muted-foreground">{errorMessage}</p>
       </div>
     );
@@ -182,14 +196,14 @@ export function AccountTransactionsList({
 
   if (transactions.length === 0) {
     return (
-      <div className="rounded-lg border border-gray-200 p-6">
+      <div className="rounded-xl border border-[#e5e7eb] bg-white p-6">
         <p className="text-center text-muted-foreground">{emptyMessage}</p>
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-gray-200">
+    <div className="overflow-hidden rounded-xl border border-[#e5e7eb] bg-white">
       <div className="px-4">
         {groupedItems.map(item =>
           item.type === "divider" ? (
@@ -206,7 +220,10 @@ export function AccountTransactionsList({
         )}
       </div>
 
-      <div ref={loadMoreRef} className="flex flex-col items-center gap-3 p-4">
+      <div
+        ref={loadMoreRef}
+        className="flex flex-col items-center gap-3 border-t border-[#f3f4f6] p-4"
+      >
         {errorMessage ? (
           <p className="text-sm text-muted-foreground">{errorMessage}</p>
         ) : null}
@@ -216,7 +233,12 @@ export function AccountTransactionsList({
             Carregando mais transações...
           </p>
         ) : hasMore ? (
-          <Button type="button" variant="outline" onClick={onLoadMore}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onLoadMore}
+            className="rounded-md border-[#e9ecf2] px-5"
+          >
             Carregar mais
           </Button>
         ) : null}
