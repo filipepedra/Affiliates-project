@@ -328,8 +328,6 @@ export function FinancesView({
       accounts.filter(account => selectedAccountIdsSet.has(account.id)),
     [accounts, selectedAccountIdsSet]
   );
-  const areAllAccountsSelected =
-    accounts.length > 0 && effectiveSelectedAccountIds.length === accounts.length;
   const totalSelectedAccountBalance = useMemo(
     () =>
       selectedAccounts.reduce(
@@ -1123,7 +1121,7 @@ export function FinancesView({
                   </div>
                 </div>
 
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {accounts.map(account => {
                     const isSelected = selectedAccountIdsSet.has(account.id);
 
@@ -1164,13 +1162,6 @@ export function FinancesView({
                                 minimumFractionDigits: 2,
                               }
                             )}
-                          </p>
-                          <p className="text-sm text-muted-foreground">
-                            {areAllAccountsSelected
-                              ? "Todas selecionadas"
-                              : isSelected
-                                ? "Selecionada"
-                                : "Não selecionada"}
                           </p>
                         </div>
                       </button>
