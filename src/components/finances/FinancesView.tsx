@@ -1173,6 +1173,10 @@ export function FinancesView({
                         <p className="mt-3 text-[15px] font-bold leading-5 text-[#0f172a]">
                           {formattedBalance}
                         </p>
+                        <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+                          {account.branch.code} •{" "}
+                          {account.branch.number.replace(/^0+/, "")}
+                        </p>
                       </button>
                     );
                   })}
