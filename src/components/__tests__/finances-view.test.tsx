@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom";
 import React from "react";
 import { render, fireEvent, screen, within, act } from "@testing-library/react";
-import { FinancesView, type FinancesViewHooks } from "@/components/finances/FinancesView";
+import {
+  FinancesView,
+  type FinancesViewHooks,
+} from "@/components/finances/FinancesView";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import type { CategoryTransaction } from "@/hooks/use-category-transactions";
 import type { UserSplitInfo } from "@/lib/api";
@@ -1121,9 +1124,11 @@ describe("FinancesView split transaction merging", () => {
       .map(call => call[0] as Record<string, unknown>)
       .find(call => call.type === "result");
 
-    expect((resultCall?.expenses as Array<{ total: number }> | undefined)?.map(item => item.total)).toEqual([
-      5, 5, 15, 5, -10, 30,
-    ]);
+    expect(
+      (resultCall?.expenses as Array<{ total: number }> | undefined)?.map(
+        item => item.total
+      )
+    ).toEqual([5, 5, 15, 5, -10, 30]);
   });
 
   it("derives result totals by month key when unified series lengths differ", () => {
@@ -1149,9 +1154,11 @@ describe("FinancesView split transaction merging", () => {
       .map(call => call[0] as Record<string, unknown>)
       .find(call => call.type === "result");
 
-    expect((resultCall?.expenses as Array<{ total: number }> | undefined)?.map(item => item.total)).toEqual([
-      -10, -20, -30, 60, 40, 20,
-    ]);
+    expect(
+      (resultCall?.expenses as Array<{ total: number }> | undefined)?.map(
+        item => item.total
+      )
+    ).toEqual([-10, -20, -30, 60, 40, 20]);
   });
 
   it("wires result month selection to the result-specific setter", () => {
