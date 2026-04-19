@@ -29,6 +29,12 @@ export interface HomeFinancialSummary {
 interface GetHomeFinancialSummaryParams {
   userId: string;
   monthStartDay: number;
+  currentPeriod?: {
+    start: Date;
+    end: Date;
+    label: string;
+    key: string;
+  };
 }
 
 function getCurrentPeriodTotals(
@@ -80,6 +86,10 @@ async function getHomeCreditCardTotals(userId: string) {
         },
       },
       bills: {
+        orderBy: {
+          dueDate: "desc",
+        },
+        take: 1,
         select: {
           id: true,
           billId: true,
@@ -155,8 +165,10 @@ async function getHomeCreditCardTotals(userId: string) {
 export async function getHomeFinancialSummary({
   userId,
   monthStartDay,
+  currentPeriod: providedCurrentPeriod,
 }: GetHomeFinancialSummaryParams): Promise<HomeFinancialSummary> {
-  const currentPeriod = getCustomMonthPeriods(1, monthStartDay).at(-1);
+  const currentPeriod =
+    providedCurrentPeriod ?? getCustomMonthPeriods(1, monthStartDay).at(-1);
 
   if (!currentPeriod) {
     throw new Error("Current financial period could not be resolved");

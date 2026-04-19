@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GET } from "./route";
 import { requireUser } from "@/lib/auth-helpers";
 import { getHomeFinancialSummary } from "@/lib/home-financial-summary";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 jest.mock("@/lib/auth-helpers", () => {
   const actual = jest.requireActual("@/lib/auth-helpers");
@@ -25,7 +26,21 @@ jest.mock("@/lib/home-financial-summary", () => ({
   getHomeFinancialSummary: jest.fn(),
 }));
 
+jest.mock("@/lib/telemetry/server-exception", () => ({
+  captureServerException: jest.fn(),
+}));
+
 const { prisma } = jest.requireMock("@/lib/prisma");
+
+function getHeaderValue(response: NextResponse, name: string) {
+  const headers = response.headers as Headers | Record<string, string>;
+
+  if (typeof (headers as Headers).get === "function") {
+    return (headers as Headers).get(name);
+  }
+
+  return headers[name] ?? headers[name.toLowerCase()] ?? null;
+}
 
 describe("GET /api/home/financial-summary", () => {
   beforeEach(() => {
@@ -76,10 +91,12 @@ describe("GET /api/home/financial-summary", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(getHomeFinancialSummary).toHaveBeenCalledWith({
-      userId: "user-1",
-      monthStartDay: 5,
-    });
+    expect(getHomeFinancialSummary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        monthStartDay: 5,
+      })
+    );
     expect(payload).toEqual({
       totalBalance: 1500,
       income: { currentPeriodTotal: 2000 },
@@ -94,5 +111,39 @@ describe("GET /api/home/financial-summary", () => {
         label: "abril",
       },
     });
+    expect(getHeaderValue(response, "Cache-Control")).toBe(
+      "no-store, no-cache, must-revalidate, private"
+    );
+  });
+
+  it("returns 500 JSON envelope when summary aggregation fails", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      user: { id: "user-1" },
+    });
+    (getHomeFinancialSummary as jest.Mock).mockRejectedValue(
+      new Error("summary failed")
+    );
+
+    const response = await GET(
+      new NextRequest("http://localhost/api/home/financial-summary")
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(getHeaderValue(response, "Cache-Control")).toBe(
+      "no-store, no-cache, must-revalidate, private"
+    );
+    expect(payload).toEqual({
+      success: false,
+      error: "Erro interno do servidor",
+    });
+    expect(captureServerException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        userId: "user-1",
+        route: "/api/home/financial-summary",
+        feature: "home-financial-summary",
+      })
+    );
   });
 });

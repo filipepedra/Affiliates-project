@@ -16,11 +16,12 @@ export function useHomeFinancialSummary() {
     ],
     queryFn: getHomeFinancialSummary,
     enabled: isCurrentUserFetched && !!user,
+    staleTime: 5 * 60 * 1000,
   });
 
   return {
     homeFinancialSummary: query.data ?? null,
-    isLoadingHomeFinancialSummary: query.isLoading,
+    isLoadingHomeFinancialSummary: !isCurrentUserFetched || query.isPending,
     errorHomeFinancialSummary: query.error,
   };
 }

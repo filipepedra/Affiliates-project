@@ -7,6 +7,10 @@ import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 
 export const dynamic = "force-dynamic";
 
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, private",
+};
+
 export async function GET(request: NextRequest) {
   let userId: string | undefined;
   let monthStartDay = 1;
@@ -49,9 +53,12 @@ export async function GET(request: NextRequest) {
     const summary = await getHomeFinancialSummary({
       userId,
       monthStartDay,
+      currentPeriod,
     });
 
-    return NextResponse.json(summary);
+    return NextResponse.json(summary, {
+      headers: NO_STORE_HEADERS,
+    });
   } catch (error) {
     await captureServerException(error, {
       distinctId: userId,
@@ -64,7 +71,6 @@ export async function GET(request: NextRequest) {
           action: "home_financial_summary",
         },
         extra: {
-          message: error instanceof Error ? error.message : String(error),
           periodStart: currentPeriod?.start.toISOString(),
           periodEnd: currentPeriod?.end.toISOString(),
           hasMonthStartDay,
@@ -77,7 +83,10 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
-      { status: 500 }
+      {
+        status: 500,
+        headers: NO_STORE_HEADERS,
+      }
     );
   }
 }

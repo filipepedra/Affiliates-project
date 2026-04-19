@@ -145,5 +145,56 @@ describe("getHomeFinancialSummary", () => {
         },
       },
     });
+
+    expect(prisma.creditCard.findMany).toHaveBeenCalledWith({
+      where: {
+        userId: "user-1",
+        consent: { status: "AUTHORISED" },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        paymentMethod: {
+          select: {
+            identificationNumber: true,
+          },
+        },
+        bills: {
+          orderBy: {
+            dueDate: "desc",
+          },
+          take: 1,
+          select: {
+            id: true,
+            billId: true,
+            dueDate: true,
+            billTotalAmount: true,
+            billTotalAmountCurrency: true,
+            billMinimumAmount: true,
+            billMinimumAmountCurrency: true,
+            isInstalment: true,
+          },
+        },
+        limits: {
+          select: {
+            id: true,
+            identificationNumber: true,
+            creditLineLimitType: true,
+            consolidationType: true,
+            lineName: true,
+            lineNameAdditionalInfo: true,
+            isLimitFlexible: true,
+            limitAmount: true,
+            limitAmountCurrency: true,
+            limitAmountReason: true,
+            usedAmount: true,
+            usedAmountCurrency: true,
+            availableAmount: true,
+            availableAmountCurrency: true,
+            customizedLimitAmount: true,
+            customizedLimitAmountCurrency: true,
+          },
+        },
+      },
+    });
   });
 });

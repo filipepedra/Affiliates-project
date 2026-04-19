@@ -28,7 +28,8 @@ This endpoint centralizes the totals shown in the `BankAccountsOverview` card so
 
 - The endpoint resolves the authenticated user's `monthStartDay`.
 - `income.currentPeriodTotal` and `expenses.currentPeriodTotal` preserve the same filtering and amount rules used by `/financas`, but the home computes them from a dedicated current-period query instead of the generic unified-transactions summary path.
-- Expense totals keep `excludeRegisteredSettlements=true`, matching the expense-side split behavior from `/financas`.
+- Expense totals exclude `DEBITO` transactions that already have a registered split settlement (`splitSettlement !== null`).
+- Income totals include all `CREDITO` transactions regardless of split settlement status.
 - `period.start`, `period.end`, and `period.label` always reflect the active custom month that the home summary is using.
 
 ## Scope

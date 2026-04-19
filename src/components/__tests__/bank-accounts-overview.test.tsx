@@ -90,7 +90,7 @@ describe("BankAccountsOverview", () => {
 
     render(<BankAccountsOverview />);
 
-    expect(screen.getAllByText("Em breve")).toHaveLength(5);
-    expect(screen.queryByText("R$ 0,00")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Em breve")).toHaveLength(4);
+    expect(screen.getAllByText("R$ 1.500,00")).toHaveLength(2);
   });
 });

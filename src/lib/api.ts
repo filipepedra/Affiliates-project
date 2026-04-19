@@ -20,6 +20,7 @@ import type {
   UnifiedTransactionCreditDebitType,
   UnifiedTransactionsView,
 } from "./unified-transactions";
+import type { HomeFinancialSummary } from "@/lib/home-financial-summary";
 import { AdminBannerUserRecord } from "@/lib/admin/banner-users";
 import { Group, TransactionSplit } from "@/lib/expense-splitting/types";
 
@@ -742,25 +743,6 @@ export interface SyncUnifiedTransactionsResponse {
     uncategorizedCount?: number;
   };
   error?: string;
-}
-
-export interface HomeFinancialSummary {
-  totalBalance: number;
-  income: {
-    currentPeriodTotal: number;
-  };
-  expenses: {
-    currentPeriodTotal: number;
-  };
-  creditCards: {
-    totalBill: number;
-    totalLimit: number;
-  };
-  period: {
-    start: string;
-    end: string;
-    label: string;
-  };
 }
 
 export const getHomeFinancialSummary = async (): Promise<HomeFinancialSummary> => {
