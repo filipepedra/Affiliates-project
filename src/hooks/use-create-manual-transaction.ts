@@ -20,6 +20,9 @@ export function useCreateManualTransaction() {
         queryKey: ["eligible-unified-transactions"],
       });
       queryClient.invalidateQueries({
+        queryKey: ["account-transactions"],
+      });
+      queryClient.invalidateQueries({
         queryKey: ["group-eligible-add-item-expense-transactions"],
       });
     },

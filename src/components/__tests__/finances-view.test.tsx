@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { render, fireEvent, screen } from "@testing-library/react";
+import { render, fireEvent, screen, within, act } from "@testing-library/react";
 import {
   FinancesView,
   type FinancesViewHooks,
@@ -11,6 +11,7 @@ import type { CategoryTransaction } from "@/hooks/use-category-transactions";
 import type { UserSplitInfo } from "@/lib/api";
 
 const categoryTransactionListSpy = jest.fn();
+const accountTransactionsListSpy = jest.fn();
 const monthlyAnalysisSpy = jest.fn();
 const manualTransactionDrawerSpy = jest.fn();
 let expenseMonthSetter = jest.fn();
@@ -21,6 +22,13 @@ jest.mock("@/components/category-transaction-list", () => ({
   CategoryTransactionList: (props: { transactions: CategoryTransaction[] }) => {
     categoryTransactionListSpy(props);
     return <div data-testid="category-transaction-list" />;
+  },
+}));
+
+jest.mock("@/components/finances/account-transactions-list", () => ({
+  AccountTransactionsList: (props: Record<string, unknown>) => {
+    accountTransactionsListSpy(props);
+    return <div data-testid="account-transactions-list" />;
   },
 }));
 
@@ -98,10 +106,6 @@ jest.mock("@/components/credit-cards-overview", () => ({
   CreditCardsOverview: () => <div data-testid="credit-cards-overview" />,
 }));
 
-jest.mock("@/components/recent-transactions-list", () => ({
-  RecentTransactionsList: () => <div data-testid="recent-transactions" />,
-}));
-
 jest.mock("@/components/bank-logo", () => ({
   BankLogo: () => <div data-testid="bank-logo" />,
 }));
@@ -146,6 +150,22 @@ const buildTransaction = (
 
 describe("FinancesView split transaction merging", () => {
   let splits: UserSplitInfo[] = [];
+  let accounts = [
+    {
+      id: "account-1",
+      balance: { available: 100 },
+      organization: { logo: null },
+      bankName: { shortName: "Banco 1", longName: "Banco 1" },
+      branch: { code: "0001", number: "000123" },
+    },
+    {
+      id: "account-2",
+      balance: { available: 200 },
+      organization: { logo: null },
+      bankName: { shortName: "Banco 2", longName: "Banco 2" },
+      branch: { code: "0002", number: "000456" },
+    },
+  ];
   let rawExpenseCategoryTransactions: CategoryTransaction[] = [];
   let rawIncomeCategoryTransactions: CategoryTransaction[] = [];
   let rawSelectedExpenseCategories: Array<{
@@ -179,13 +199,19 @@ describe("FinancesView split transaction merging", () => {
   let expenseIsError = false;
   let incomeIsLoading = false;
   let incomeIsError = false;
+  let useAccountTransactionsCalls: Array<{
+    accountIds: string[];
+    options?: Record<string, unknown>;
+  }> = [];
   let splitsIsLoading = false;
   let splitsIsError = false;
 
   const hooks: Partial<FinancesViewHooks> = {
     useAccounts: () =>
       ({
-        accounts: [],
+        accounts,
+        isLoadingAccounts: false,
+        errorAccounts: null,
       }) as unknown as ReturnType<FinancesViewHooks["useAccounts"]>,
     useCreditCards: () =>
       ({
@@ -216,6 +242,26 @@ describe("FinancesView split transaction merging", () => {
       }) as unknown as ReturnType<
         FinancesViewHooks["useUnifiedTransactionsForMonth"]
       >,
+    useAccountTransactions: (accountIds, options) => {
+      useAccountTransactionsCalls.push({
+        accountIds: [...accountIds],
+        options: options as Record<string, unknown> | undefined,
+      });
+      return {
+        transactions: [],
+        pagination: {
+          nextCursor: null,
+          hasMore: false,
+          limit: 20,
+        },
+        hasMore: false,
+        isLoading: false,
+        isFetchingNextPage: false,
+        error: null,
+        fetchNextPage: jest.fn(),
+        refetch: jest.fn(),
+      } as unknown as ReturnType<FinancesViewHooks["useAccountTransactions"]>;
+    },
     useCategoryTransactions: (type: "expenses" | "income") =>
       ({
         transactions:
@@ -255,6 +301,7 @@ describe("FinancesView split transaction merging", () => {
 
   beforeEach(() => {
     categoryTransactionListSpy.mockClear();
+    accountTransactionsListSpy.mockClear();
     monthlyAnalysisSpy.mockClear();
     manualTransactionDrawerSpy.mockClear();
     expenseMonthSetter = jest.fn();
@@ -286,6 +333,23 @@ describe("FinancesView split transaction merging", () => {
     expenseIsError = false;
     incomeIsLoading = false;
     incomeIsError = false;
+    accounts = [
+      {
+        id: "account-1",
+        balance: { available: 100 },
+        organization: { logo: null },
+        bankName: { shortName: "Banco 1", longName: "Banco 1" },
+        branch: { code: "0001", number: "000123" },
+      },
+      {
+        id: "account-2",
+        balance: { available: 200 },
+        organization: { logo: null },
+        bankName: { shortName: "Banco 2", longName: "Banco 2" },
+        branch: { code: "0002", number: "000456" },
+      },
+    ];
+    useAccountTransactionsCalls = [];
     splitsIsLoading = false;
     splitsIsError = false;
   });
@@ -789,6 +853,167 @@ describe("FinancesView split transaction merging", () => {
     expect(manualTransactionDrawerSpy.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({ open: true })
     );
+  });
+
+  it("initializes the Contas tab with all accounts selected", () => {
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Contas"));
+
+    expect(useAccountTransactionsCalls.at(-1)).toEqual(
+      expect.objectContaining({
+        accountIds: ["account-1", "account-2"],
+        options: expect.objectContaining({
+          enabled: true,
+          limit: 20,
+        }),
+      })
+    );
+    expect(screen.getByText(/300,00/)).toBeInTheDocument();
+  });
+
+  it("isolates one account when clicked while all accounts are selected", () => {
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Contas"));
+    fireEvent.click(screen.getByRole("button", { name: /Banco 1/i }));
+
+    expect(useAccountTransactionsCalls.at(-1)).toEqual(
+      expect.objectContaining({
+        accountIds: ["account-1"],
+      })
+    );
+    expect(
+      within(screen.getByText("Saldo total").parentElement!).getByText(/100,00/)
+    ).toBeInTheDocument();
+  });
+
+  it("does not allow deselecting the last selected account", () => {
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Contas"));
+    fireEvent.click(screen.getByRole("button", { name: /Banco 1/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Banco 1/i }));
+
+    expect(useAccountTransactionsCalls.at(-1)).toEqual(
+      expect.objectContaining({
+        accountIds: ["account-1"],
+      })
+    );
+  });
+
+  it("resets Contas selection when the admin scope changes", () => {
+    const { rerender } = render(
+      <FinancesView hooks={hooks} accountSelectionScopeKey="user-a" />
+    );
+
+    fireEvent.click(screen.getByText("Contas"));
+    fireEvent.click(screen.getByRole("button", { name: /Banco 1/i }));
+
+    accounts = [
+      {
+        id: "account-3",
+        balance: { available: 50 },
+        organization: { logo: null },
+        bankName: { shortName: "Banco 3", longName: "Banco 3" },
+        branch: { code: "0003", number: "000789" },
+      },
+      {
+        id: "account-4",
+        balance: { available: 70 },
+        organization: { logo: null },
+        bankName: { shortName: "Banco 4", longName: "Banco 4" },
+        branch: { code: "0004", number: "000987" },
+      },
+    ];
+
+    rerender(<FinancesView hooks={hooks} accountSelectionScopeKey="user-b" />);
+
+    expect(useAccountTransactionsCalls.at(-1)).toEqual(
+      expect.objectContaining({
+        accountIds: ["account-3", "account-4"],
+      })
+    );
+    expect(screen.getByText(/120,00/)).toBeInTheDocument();
+  });
+
+  it("preserves the Contas selection when accounts refetch with the same ids", () => {
+    const { rerender } = render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Contas"));
+    fireEvent.click(screen.getByRole("button", { name: /Banco 1/i }));
+
+    accounts = [
+      {
+        id: "account-1",
+        balance: { available: 100 },
+        organization: { logo: null },
+        bankName: { shortName: "Banco 1", longName: "Banco 1" },
+        branch: { code: "0001", number: "000123" },
+      },
+      {
+        id: "account-2",
+        balance: { available: 200 },
+        organization: { logo: null },
+        bankName: { shortName: "Banco 2", longName: "Banco 2" },
+        branch: { code: "0002", number: "000456" },
+      },
+    ];
+
+    rerender(<FinancesView hooks={hooks} />);
+
+    expect(useAccountTransactionsCalls.at(-1)).toEqual(
+      expect.objectContaining({
+        accountIds: ["account-1"],
+      })
+    );
+    expect(
+      within(screen.getByText("Saldo total").parentElement!).getByText(/100,00/)
+    ).toBeInTheDocument();
+  });
+
+  it("resets Contas selection when the page is shown after a reload", () => {
+    const originalGetEntriesByType = window.performance.getEntriesByType;
+
+    Object.defineProperty(window.performance, "getEntriesByType", {
+      configurable: true,
+      value: (type: string) => {
+        if (type === "navigation") {
+          return [{ type: "reload" }] as unknown as PerformanceEntryList;
+        }
+
+        return [];
+      },
+    });
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Contas"));
+    fireEvent.click(screen.getByRole("button", { name: /Banco 1/i }));
+
+    expect(useAccountTransactionsCalls.at(-1)).toEqual(
+      expect.objectContaining({
+        accountIds: ["account-1"],
+      })
+    );
+
+    act(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true })
+      );
+    });
+
+    expect(useAccountTransactionsCalls.at(-1)).toEqual(
+      expect.objectContaining({
+        accountIds: ["account-1", "account-2"],
+      })
+    );
+    expect(screen.getByText(/300,00/)).toBeInTheDocument();
+
+    Object.defineProperty(window.performance, "getEntriesByType", {
+      configurable: true,
+      value: originalGetEntriesByType,
+    });
   });
 
   it("passes result month selection props to MonthlyAnalysis", () => {

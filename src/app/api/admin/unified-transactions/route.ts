@@ -6,10 +6,23 @@ import {
   parseUnifiedTransactionsQuery,
   UnifiedTransactionsError,
 } from "@/lib/unified-transactions";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
+  let filteringContext: {
+    view?: string;
+    hasCategoryParam?: boolean;
+    creditDebitType?: string;
+    sourceType?: string;
+    accountIdsCount?: number;
+    hasCursor?: boolean;
+    isAdminRoute?: boolean;
+  } = {
+    isAdminRoute: true,
+  };
+
   const adminResult = await requireAdmin();
   if ("error" in adminResult) {
     return adminResult.error;
@@ -20,6 +33,7 @@ export async function GET(request: NextRequest) {
   if ("error" in targetResult) {
     return targetResult.error;
   }
+  const targetUserId = targetResult.user.id;
 
   const parsedQuery = parseUnifiedTransactionsQuery(searchParams);
   if (!parsedQuery.ok) {
@@ -32,9 +46,12 @@ export async function GET(request: NextRequest) {
   try {
     const {
       creditDebitType,
+      sourceType,
+      accountIds,
       category,
       view,
       limit,
+      cursor,
       days,
       eligibleOnly,
       includeInstallments,
@@ -42,6 +59,15 @@ export async function GET(request: NextRequest) {
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
     } = parsedQuery.params;
+    filteringContext = {
+      view,
+      hasCategoryParam: Boolean(category),
+      creditDebitType,
+      sourceType,
+      accountIdsCount: accountIds?.length ?? 0,
+      hasCursor: Boolean(cursor),
+      isAdminRoute: true,
+    };
 
     const shouldValidateGroupMembership =
       view === "transactions" && eligibleOnly && !!groupId;
@@ -65,11 +91,14 @@ export async function GET(request: NextRequest) {
     }
 
     const result = await fetchUnifiedTransactions({
-      userId: targetResult.user.id,
+      userId: targetUserId,
       creditDebitType,
+      sourceType,
+      accountIds,
       category,
       view,
       limit,
+      cursor,
       days,
       eligibleOnly,
       includeInstallments,
@@ -91,6 +120,23 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    await captureServerException(error, {
+      distinctId: targetUserId,
+      userId: targetUserId,
+      source: "api-route",
+      feature: "unified-transactions",
+      route: "/api/admin/unified-transactions",
+      sentry: {
+        tags: {
+          action: "unified_transactions_filtering",
+          admin_route: "true",
+        },
+        extra: {
+          message: error instanceof Error ? error.message : String(error),
+          ...filteringContext,
+        },
+      },
+    });
     console.error("Error fetching unified transactions (admin):", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },

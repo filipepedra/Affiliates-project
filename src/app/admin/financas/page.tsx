@@ -78,6 +78,7 @@ export default function AdminFinancasPage() {
           <FinancesView
             hooks={financesHooks}
             monthStartDay={selectedUserMonthStartDay}
+            accountSelectionScopeKey={selectedUserId}
           />
         ) : null}
       </div>

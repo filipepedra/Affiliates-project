@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { type FinancesViewHooks } from "@/components/finances/FinancesView";
 import { useAdminAccounts } from "@/hooks/use-admin-accounts";
 import { useAdminAllTransactions } from "@/hooks/use-admin-all-transactions";
+import { useAdminAccountTransactions } from "@/hooks/use-admin-account-transactions";
 import { useAdminCategoryTransactions } from "@/hooks/use-admin-category-transactions";
 import { useAdminCreditCards } from "@/hooks/use-admin-credit-cards";
 import { useAdminUserSplits } from "@/hooks/use-admin-user-splits";
@@ -81,6 +82,8 @@ export function useAdminFinancesHooks(
         useAdminUnifiedTransactions(type, selectedUserId),
       useUnifiedTransactionsForMonth: (type, monthIndex) =>
         useAdminUnifiedTransactionsForMonth(type, monthIndex, selectedUserId),
+      useAccountTransactions: (accountIds, options) =>
+        useAdminAccountTransactions(accountIds, selectedUserId, options),
       useCategoryTransactions: (type, monthIndex, categoryName) =>
         useAdminCategoryTransactions(
           type,
