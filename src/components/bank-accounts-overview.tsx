@@ -70,7 +70,7 @@ export function BankAccountsOverview() {
         className="shadow-none cursor-pointer lg:hover:bg-muted/80 transition-colors group rounded-3xl overflow-hidden"
         onClick={handleCardClick}
       >
-          <CardHeader className="pb-8">
+        <CardHeader className="pb-8">
           <CardTitle className="flex items-center justify-center relative">
             <div className="flex flex-col items-center">
               <span className="text-lg font-normal pt-8">Saldo total</span>

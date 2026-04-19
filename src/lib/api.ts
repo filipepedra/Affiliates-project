@@ -745,10 +745,13 @@ export interface SyncUnifiedTransactionsResponse {
   error?: string;
 }
 
-export const getHomeFinancialSummary = async (): Promise<HomeFinancialSummary> => {
-  const response = await api.get<HomeFinancialSummary>("/home/financial-summary");
-  return response.data;
-};
+export const getHomeFinancialSummary =
+  async (): Promise<HomeFinancialSummary> => {
+    const response = await api.get<HomeFinancialSummary>(
+      "/home/financial-summary"
+    );
+    return response.data;
+  };
 
 interface GroupsResponse {
   success: boolean;

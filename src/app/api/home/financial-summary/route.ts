@@ -46,7 +46,8 @@ export async function GET(request: NextRequest) {
       select: { monthStartDay: true },
     });
 
-    hasMonthStartDay = user?.monthStartDay !== null && user?.monthStartDay !== undefined;
+    hasMonthStartDay =
+      user?.monthStartDay !== null && user?.monthStartDay !== undefined;
     monthStartDay = user?.monthStartDay ?? 1;
     currentPeriod = getCustomMonthPeriods(1, monthStartDay).at(-1);
 

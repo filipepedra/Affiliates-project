@@ -78,7 +78,9 @@ describe("BankAccountsOverview", () => {
 
     const { container } = render(<BankAccountsOverview />);
 
-    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(
+      0
+    );
   });
 
   it("keeps summary totals in an unknown state when the summary query fails", () => {
