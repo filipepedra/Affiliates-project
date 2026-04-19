@@ -39,8 +39,7 @@ export function useAccountTransactions(
       }),
     getNextPageParam: lastPage =>
       lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
-    enabled:
-      normalizedAccountIds.length > 0 && (options?.enabled ?? true),
+    enabled: normalizedAccountIds.length > 0 && (options?.enabled ?? true),
     initialPageParam: undefined as string | undefined,
     staleTime: 5 * 60 * 1000,
     retry: 2,
