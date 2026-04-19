@@ -248,13 +248,9 @@ export function CreditCardsOverview({
       <CreditCardSection totalBillAmount={totalBillAmount}>
         <div className="space-y-4">
           <div
+            data-testid="credit-card-selector-list"
             className={cn(
-              "grid gap-3",
-              sortedCreditCards.length === 1
-                ? "grid-cols-1"
-                : sortedCreditCards.length === 2
-                  ? "grid-cols-1 md:grid-cols-2"
-                  : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
+              "mx-auto grid w-full max-w-[400px] grid-cols-1 gap-3"
             )}
           >
             {sortedCreditCards.map(card => (

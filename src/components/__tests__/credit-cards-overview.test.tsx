@@ -233,6 +233,39 @@ describe("CreditCardsOverview", () => {
     expect(screen.queryByText("Na")).not.toBeInTheDocument();
   });
 
+  it("renders the selector cards in a single column layout", () => {
+    render(
+      <CreditCardsOverview
+        creditCards={[
+          buildCreditCard({
+            id: "card-1",
+            creditCardNetwork: "MASTERCARD",
+          }),
+          buildCreditCard({
+            id: "card-2",
+            creditCardNetwork: "VISA",
+          }),
+          buildCreditCard({
+            id: "card-3",
+            creditCardNetwork: "ELO",
+          }),
+        ]}
+        isLoadingCreditCards={false}
+        showTransactions={false}
+      />
+    );
+
+    expect(screen.getByTestId("credit-card-selector-list")).toHaveClass(
+      "grid-cols-1"
+    );
+    expect(screen.getByTestId("credit-card-selector-list")).not.toHaveClass(
+      "md:grid-cols-2"
+    );
+    expect(screen.getByTestId("credit-card-selector-list")).not.toHaveClass(
+      "xl:grid-cols-3"
+    );
+  });
+
   it('renders "N/A" for bill amount and due date when selectedBill is null', () => {
     render(
       <CreditCardsOverview
