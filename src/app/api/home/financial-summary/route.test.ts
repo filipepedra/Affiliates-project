@@ -33,13 +33,7 @@ jest.mock("@/lib/telemetry/server-exception", () => ({
 const { prisma } = jest.requireMock("@/lib/prisma");
 
 function getHeaderValue(response: NextResponse, name: string) {
-  const headers = response.headers as Headers | Record<string, string>;
-
-  if (typeof (headers as Headers).get === "function") {
-    return (headers as Headers).get(name);
-  }
-
-  return headers[name] ?? headers[name.toLowerCase()] ?? null;
+  return response.headers.get(name);
 }
 
 describe("GET /api/home/financial-summary", () => {

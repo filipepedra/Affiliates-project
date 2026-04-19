@@ -1,9 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  getHomeFinancialSummary,
-  type HomeFinancialSummary,
-} from "@/lib/api";
+import { getHomeFinancialSummary } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import type { HomeFinancialSummary } from "@/lib/home-financial-summary";
 
 export function useHomeFinancialSummary() {
   const { user, isFetched: isCurrentUserFetched } = useCurrentUser();
