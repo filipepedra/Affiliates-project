@@ -169,6 +169,47 @@ If you want scheduler execution through Inngest locally, start the worker too:
 npx inngest-cli@latest dev -u http://localhost:3000/api/inngest
 ```
 
+## E2E Operational Automation (Step 1 + Step 3)
+
+Single-command operator flow (local first, production second):
+
+```bash
+npm run notifications:execute-weekly-digest-e2e -- \
+  --email paiva240@gmail.com \
+  --target both \
+  --meta-api-version v25.0 \
+  --meta-phone-number-id <meta_phone_number_id> \
+  --meta-access-token <meta_access_token> \
+  --template-name <approved_template_name> \
+  --production-base-url https://<your-production-host> \
+  --production-admin-bearer-token <admin_auth_token>
+```
+
+Optional:
+
+- `--week-ref YYYY-MM-DD` (defaults to the last complete week in `America/Sao_Paulo`)
+- `--target local|production|both` (default `both`)
+- `--production-admin-cookie <cookie_header_value>` (alternative to bearer token)
+- `--production-user-id <id>` (explicit override if production user id differs from local)
+
+Execution guarantees:
+
+- Meta config preflight runs before any trigger.
+- Eligibility is read-only (`whatsappOptIn=true` and resolvable phone).
+- If `target=both`, production is blocked when local fails.
+- Local and production execute `dry_run` then `live`.
+- Final verification requires operational evidence (`NotificationRun` + `NotificationDelivery`) and `providerMessageId` for accepted live deliveries.
+
+### E2E Failure Matrix
+
+| Failure                                 | How it appears                                                                                    | Action                                                |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| invalid/missing Meta config             | `weekly_digest_e2e_error[PREFLIGHT_CONFIG_INVALID]`                                               | Fix the 4 required vars and rerun                     |
+| user not eligible                       | `weekly_digest_e2e_error[USER_NOT_ELIGIBLE]`                                                      | Ensure `whatsappOptIn=true` and resolvable phone      |
+| dedupe live blocked                     | `weekly_digest_e2e_error[DEDUPE_LIVE_BLOCKED]`                                                    | Rerun with another valid closed week via `--week-ref` |
+| provider rejection or live failure      | `weekly_digest_e2e_error[LOCAL_LIVE_FAILED]` or `weekly_digest_e2e_error[PRODUCTION_LIVE_FAILED]` | Inspect runtime reason codes and provider metadata    |
+| missing production auth/project context | `weekly_digest_e2e_error[PRODUCTION_ENV_UPSERT_FAILED]` with Vercel login/link hints              | Run `vercel login` and `vercel link`, then rerun      |
+
 ## Operational Sequence (Meta Setup to Rollback)
 
 Use this sequence for MVP operation in production-like environments: validate one user manually first, then enable/keep scheduler.
@@ -259,6 +300,7 @@ How to read outcomes:
 - `queued`: provider accepted the request and returned a provider id
 - `sent`: simulated non-production scheduler path or future direct-sent transports
 - `failed`: unexpected runtime or provider failure
+- `skipped` + `no_weekly_transactions_in_period`: sem entradas/saídas no período; para análise manual, a resposta inclui `analysisSummary` com mensagem explícita ao usuário
 
 ### Read-Only Monitoring Query (GET)
 

@@ -196,7 +196,7 @@ describe("generateWeeklyDigestCandidate", () => {
     ]);
   });
 
-  it("sets eligible=false with suppression reason when there is no meaningful weekly signal", () => {
+  it("sets eligible=false with suppression reason when there are no transactions in the week", () => {
     const candidate = generateWeeklyDigestCandidate({
       input: buildInput(),
       snapshot: buildSnapshot({
@@ -249,7 +249,7 @@ describe("generateWeeklyDigestCandidate", () => {
 
     expect(candidate.eligible).toBe(false);
     expect(candidate.suppressionReasons).toEqual(
-      expect.arrayContaining(["no_meaningful_weekly_signal"])
+      expect.arrayContaining(["no_weekly_transactions_in_period"])
     );
     expect(candidate.contentBrief.keyFacts).toEqual([]);
     expect(candidate.evidence).toEqual([]);
