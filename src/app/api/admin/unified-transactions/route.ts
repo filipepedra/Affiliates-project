@@ -22,7 +22,6 @@ export async function GET(request: NextRequest) {
   } = {
     isAdminRoute: true,
   };
-  let targetUserId: string | undefined;
 
   const adminResult = await requireAdmin();
   if ("error" in adminResult) {
@@ -34,6 +33,7 @@ export async function GET(request: NextRequest) {
   if ("error" in targetResult) {
     return targetResult.error;
   }
+  const targetUserId = targetResult.user.id;
 
   const parsedQuery = parseUnifiedTransactionsQuery(searchParams);
   if (!parsedQuery.ok) {
@@ -59,7 +59,6 @@ export async function GET(request: NextRequest) {
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
     } = parsedQuery.params;
-    targetUserId = targetResult.user.id;
     filteringContext = {
       view,
       hasCategoryParam: Boolean(category),

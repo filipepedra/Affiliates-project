@@ -1,12 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import {
-  render,
-  fireEvent,
-  screen,
-  within,
-  act,
-} from "@testing-library/react";
+import { render, fireEvent, screen, within, act } from "@testing-library/react";
 import {
   FinancesView,
   type FinancesViewHooks,
@@ -943,6 +937,41 @@ describe("FinancesView split transaction merging", () => {
     expect(screen.getByText(/120,00/)).toBeInTheDocument();
   });
 
+  it("preserves the Contas selection when accounts refetch with the same ids", () => {
+    const { rerender } = render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Contas"));
+    fireEvent.click(screen.getByRole("button", { name: /Banco 1/i }));
+
+    accounts = [
+      {
+        id: "account-1",
+        balance: { available: 100 },
+        organization: { logo: null },
+        bankName: { shortName: "Banco 1", longName: "Banco 1" },
+        branch: { code: "0001", number: "000123" },
+      },
+      {
+        id: "account-2",
+        balance: { available: 200 },
+        organization: { logo: null },
+        bankName: { shortName: "Banco 2", longName: "Banco 2" },
+        branch: { code: "0002", number: "000456" },
+      },
+    ];
+
+    rerender(<FinancesView hooks={hooks} />);
+
+    expect(useAccountTransactionsCalls.at(-1)).toEqual(
+      expect.objectContaining({
+        accountIds: ["account-1"],
+      })
+    );
+    expect(
+      within(screen.getByText("Saldo total").parentElement!).getByText(/100,00/)
+    ).toBeInTheDocument();
+  });
+
   it("resets Contas selection when the page is shown after a reload", () => {
     const originalGetEntriesByType = window.performance.getEntriesByType;
 
@@ -950,7 +979,7 @@ describe("FinancesView split transaction merging", () => {
       configurable: true,
       value: (type: string) => {
         if (type === "navigation") {
-          return [{ type: "reload" }] as PerformanceEntryList;
+          return [{ type: "reload" }] as unknown as PerformanceEntryList;
         }
 
         return [];

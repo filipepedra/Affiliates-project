@@ -186,6 +186,71 @@ describe("GET /api/admin/unified-transactions", () => {
     expect(fetchUnifiedTransactions).toHaveBeenCalled();
   });
 
+  it("passes account pagination filters through for admin requests", async () => {
+    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
+      ok: true,
+      params: {
+        creditDebitType: undefined,
+        sourceType: "account",
+        accountIds: ["account-1", "account-2"],
+        category: undefined,
+        view: "transactions",
+        limit: 20,
+        cursor: "cursor-1",
+        days: undefined,
+        eligibleOnly: false,
+        includeInstallments: false,
+        groupId: undefined,
+        excludeRegisteredSettlements: false,
+        excludeInternalGroupTransfers: false,
+      },
+    });
+    (fetchUnifiedTransactions as jest.Mock).mockResolvedValue({
+      success: true,
+      view: "transactions",
+      data: {
+        transactions: [{ id: "txn-1" }],
+        totalTransactions: 1,
+        pagination: {
+          nextCursor: "cursor-2",
+          hasMore: true,
+          limit: 20,
+        },
+      },
+    });
+
+    const response = (await GET(
+      new NextRequest(
+        "http://localhost/api/admin/unified-transactions?userId=user-1&view=transactions&sourceType=account&accountIds[]=account-1&accountIds[]=account-2&limit=20&cursor=cursor-1"
+      )
+    ))!;
+    const payload = await response.json();
+
+    expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        view: "transactions",
+        sourceType: "account",
+        accountIds: ["account-1", "account-2"],
+        limit: 20,
+        cursor: "cursor-1",
+      })
+    );
+    expect(payload).toEqual({
+      success: true,
+      data: {
+        transactions: [{ id: "txn-1" }],
+        totalTransactions: 1,
+        pagination: {
+          nextCursor: "cursor-2",
+          hasMore: true,
+          limit: 20,
+        },
+      },
+      view: "transactions",
+    });
+  });
+
   it("ignores stale groupId for non-eligible transaction requests", async () => {
     (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
       ok: true,

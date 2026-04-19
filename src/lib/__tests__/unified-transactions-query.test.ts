@@ -15,6 +15,7 @@ jest.mock("@/lib/prisma", () => {
     prisma: {
       user: { findUnique },
       unifiedTransactions: { findMany },
+      userAccountAccess: { findMany: jest.fn() },
       splitBalanceCheckpoint: { findFirst: findFirstSplitBalanceCheckpoint },
     },
   };
@@ -28,6 +29,7 @@ jest.mock("@/lib/expense-splitting/internal-group-transfer", () => ({
 const mockPrisma = prisma as unknown as {
   user: { findUnique: jest.Mock };
   unifiedTransactions: { findMany: jest.Mock };
+  userAccountAccess: { findMany: jest.Mock };
   splitBalanceCheckpoint: { findFirst: jest.Mock };
 };
 
@@ -165,6 +167,25 @@ describe("parseUnifiedTransactionsQuery", () => {
       expect(result.params.cursor).toBe("cursor-1");
     }
   });
+
+  it("returns error when accountIds[] exceeds the hard limit", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+    });
+
+    Array.from({ length: 51 }, (_, index) => {
+      searchParams.append("accountIds[]", `account-${index + 1}`);
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(400);
+      expect(result.error.message).toContain("accountIds[]");
+      expect(result.error.message).toContain("50");
+    }
+  });
 });
 
 describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
@@ -173,6 +194,10 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2025-12-21T12:00:00.000Z"));
     mockPrisma.splitBalanceCheckpoint.findFirst.mockResolvedValue(null);
+    mockPrisma.userAccountAccess.findMany.mockImplementation(
+      async ({ where }: { where?: { accountId?: { in?: string[] } } }) =>
+        (where?.accountId?.in ?? []).map(accountId => ({ accountId }))
+    );
     (
       internalGroupTransfer.buildActiveGroupMembersByCpf as jest.Mock
     ).mockResolvedValue(new Map());
@@ -393,6 +418,43 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     expect(page2.data.transactions).toHaveLength(1);
     expect(page2.data.pagination.hasMore).toBe(false);
     expect(page2.data.pagination.nextCursor).toBeNull();
+  });
+
+  it("intersects requested account ids with accessible account ids", async () => {
+    mockPrisma.userAccountAccess.findMany.mockResolvedValue([
+      { accountId: "account-1" },
+    ]);
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      sourceType: "account",
+      accountIds: ["account-1", "account-2"],
+      limit: 10,
+    });
+
+    expect(mockPrisma.userAccountAccess.findMany).toHaveBeenCalledWith({
+      where: {
+        userId: "user-1",
+        accountId: {
+          in: ["account-1", "account-2"],
+        },
+        consent: {
+          status: "AUTHORISED",
+        },
+      },
+      select: {
+        accountId: true,
+      },
+    });
+    expect(
+      mockPrisma.unifiedTransactions.findMany.mock.calls[0][0].where
+    ).toEqual(
+      expect.objectContaining({
+        accountId: { in: ["account-1"] },
+      })
+    );
   });
 
   it("returns a 400 error for malformed cursors", async () => {

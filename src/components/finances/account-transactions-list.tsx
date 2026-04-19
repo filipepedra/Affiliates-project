@@ -19,11 +19,15 @@ interface AccountTransactionsListProps {
   emptyMessage?: string;
 }
 
-interface GroupedTransaction {
-  type: "divider" | "transaction";
-  date?: Date;
-  transaction?: SerializedTransaction;
-}
+type GroupedTransaction =
+  | {
+      type: "divider";
+      date: Date;
+    }
+  | {
+      type: "transaction";
+      transaction: SerializedTransaction;
+    };
 
 function DateDivider({ date }: { date: Date }) {
   const currentYear = toZonedTime(new Date(), BRAZIL_TIME_ZONE).getFullYear();
@@ -54,7 +58,7 @@ function TransactionItem({
     ? new Intl.NumberFormat("pt-BR", {
         style: "currency",
         currency: transaction.originalCurrency,
-      }).format(transaction.originalAmount)
+      }).format(transaction.originalAmount ?? 0)
     : null;
 
   const formatPaymentType = (paymentType: string): string => {
@@ -146,13 +150,7 @@ export function AccountTransactionsList({
     observer.observe(node);
 
     return () => observer.disconnect();
-  }, [
-    hasMore,
-    isFetchingNextPage,
-    isInitialLoading,
-    onLoadMore,
-    transactions.length,
-  ]);
+  }, [hasMore, isFetchingNextPage, isInitialLoading, onLoadMore]);
 
   const groupedItems = useMemo(() => {
     const items: GroupedTransaction[] = [];
@@ -208,13 +206,13 @@ export function AccountTransactionsList({
         {groupedItems.map(item =>
           item.type === "divider" ? (
             <DateDivider
-              key={`divider-${item.date?.toISOString()}`}
-              date={item.date!}
+              key={`divider-${item.date.toISOString()}`}
+              date={item.date}
             />
           ) : (
             <TransactionItem
-              key={`transaction-${item.transaction?.id}`}
-              transaction={item.transaction!}
+              key={`transaction-${item.transaction.id}`}
+              transaction={item.transaction}
             />
           )
         )}

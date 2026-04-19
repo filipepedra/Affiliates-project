@@ -80,6 +80,9 @@ describe("useCreateManualTransaction", () => {
       queryKey: ["eligible-unified-transactions"],
     });
     expect(invalidateQueriesSpy).toHaveBeenCalledWith({
+      queryKey: ["account-transactions"],
+    });
+    expect(invalidateQueriesSpy).toHaveBeenCalledWith({
       queryKey: ["group-eligible-add-item-expense-transactions"],
     });
   });

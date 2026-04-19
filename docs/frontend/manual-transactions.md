@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the frontend creation flows for manual transactions. On `/financas`, the reusable drawer creates manual expense and income entries through `POST /api/manual-transactions`, refreshes unified finance queries, and exposes manual metadata in category drilldown rows. The split add-item drawer at `/split-group/[groupId]/items` reuses the same manual field rules but persists only on final split confirmation through `POST /api/transaction-splits` with `source: "manual"`. Raw account and credit-card transaction lists remain unchanged in this iteration.
+This document describes the frontend creation flows for manual transactions. On `/financas`, the reusable drawer creates manual expense and income entries through `POST /api/manual-transactions`, refreshes unified finance queries, and exposes manual metadata in category drilldown rows. The split add-item drawer at `/split-group/[groupId]/items` reuses the same manual field rules but persists only on final split confirmation through `POST /api/transaction-splits` with `source: "manual"`. The `Contas` tab now reads from paginated unified account transactions filtered by the selected accounts, while the raw credit-card list remains unchanged in this iteration.
 
 ## Diagram
 
@@ -17,7 +17,7 @@ flowchart TD
   API -->|success| Refresh["Refresh charts, totals, and category drilldown"]
   API -->|error| Inline
   Refresh --> Badge["Manual badge on manual drilldown rows"]
-  Refresh --> Raw["Contas recent transactions remain raw and unchanged"]
+  Refresh --> Raw["Contas feed refreshes via paginated unified account transactions"]
   SplitHeader["Split + Adicionar item"] --> SplitManual["Manual mode"]
   SplitManual --> SplitValidate["Same field validation"]
   SplitValidate --> SplitHistory{"Data <= latest checkpoint?"}
@@ -108,6 +108,7 @@ On a successful `POST /api/manual-transactions` response, the frontend:
   - `["unified-transactions"]`
   - `["category-transactions"]`
   - `["eligible-unified-transactions"]`
+  - `["account-transactions"]`
   - `["group-eligible-add-item-expense-transactions"]`
 
 This refreshes the unified charts, monthly totals, category summaries, and category drilldown data. The `Contas` tab now reads its list from paginated unified account transactions filtered by the currently selected accounts; raw per-account and raw credit-card renderers remain unchanged elsewhere.

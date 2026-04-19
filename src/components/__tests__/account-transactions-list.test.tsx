@@ -130,4 +130,40 @@ describe("AccountTransactionsList", () => {
 
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the same observer alive when only the transaction list grows", () => {
+    const onLoadMore = jest.fn();
+    const { rerender, unmount } = render(
+      <AccountTransactionsList
+        transactions={[buildTransaction({ id: "tx-1" })]}
+        isInitialLoading={false}
+        isFetchingNextPage={false}
+        hasMore
+        onLoadMore={onLoadMore}
+      />
+    );
+
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(disconnect).not.toHaveBeenCalled();
+
+    rerender(
+      <AccountTransactionsList
+        transactions={[
+          buildTransaction({ id: "tx-1" }),
+          buildTransaction({ id: "tx-2" }),
+        ]}
+        isInitialLoading={false}
+        isFetchingNextPage={false}
+        hasMore
+        onLoadMore={onLoadMore}
+      />
+    );
+
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(disconnect).not.toHaveBeenCalled();
+
+    unmount();
+
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
 });

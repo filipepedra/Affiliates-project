@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { MonthlyAnalysis } from "@/components/monthly-analysis";
 import { CategoryTransactionList } from "@/components/category-transaction-list";
 import { CategoryList } from "@/components/category-list";
@@ -276,9 +282,23 @@ export function FinancesView({
         .join(",")}`,
     [accountSelectionScopeKey, allAccountIds]
   );
+  const previousSelectedAccountsResetKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setSelectedAccountIds(allAccountIds);
+    setSelectedAccountIds(currentSelectedAccountIds => {
+      const previousResetKey = previousSelectedAccountsResetKeyRef.current;
+      previousSelectedAccountsResetKeyRef.current = selectedAccountsResetKey;
+
+      if (
+        previousResetKey === null ||
+        previousResetKey !== selectedAccountsResetKey ||
+        currentSelectedAccountIds.length === 0
+      ) {
+        return allAccountIds;
+      }
+
+      return currentSelectedAccountIds;
+    });
   }, [allAccountIds, selectedAccountsResetKey]);
 
   useEffect(() => {
@@ -836,7 +856,7 @@ export function FinancesView({
           : allAccountIds;
       const isCurrentlySelected = currentIds.includes(accountId);
 
-      if (currentIds.length === accounts.length) {
+      if (currentIds.length === allAccountIds.length) {
         return [accountId];
       }
 
@@ -851,6 +871,16 @@ export function FinancesView({
       return [...currentIds, accountId];
     });
   };
+
+  const handleLoadMoreAccountTransactions = useCallback(() => {
+    if (hasMoreAccountTransactions && !isFetchingNextAccountTransactionsPage) {
+      void fetchNextAccountTransactionsPage();
+    }
+  }, [
+    fetchNextAccountTransactionsPage,
+    hasMoreAccountTransactions,
+    isFetchingNextAccountTransactionsPage,
+  ]);
 
   const splitModeContextValue = useMemo<SplitModeContextValue>(
     () => ({
@@ -1190,14 +1220,7 @@ export function FinancesView({
                 isInitialLoading={isLoadingAccountTransactions}
                 isFetchingNextPage={isFetchingNextAccountTransactionsPage}
                 hasMore={hasMoreAccountTransactions}
-                onLoadMore={() => {
-                  if (
-                    hasMoreAccountTransactions &&
-                    !isFetchingNextAccountTransactionsPage
-                  ) {
-                    void fetchNextAccountTransactionsPage();
-                  }
-                }}
+                onLoadMore={handleLoadMoreAccountTransactions}
                 errorMessage={
                   accountTransactionsError
                     ? "Não foi possível carregar as transações das contas."

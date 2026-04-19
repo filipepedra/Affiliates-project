@@ -1,5 +1,5 @@
 import { subDays, subMonths } from "date-fns";
-import type { Prisma } from "@prisma/client";
+import { ConsentStatus, type Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { SerializedTransaction } from "@/lib/serializers/transaction";
 import {
@@ -47,6 +47,7 @@ export const UNIFIED_TRANSACTIONS_VIEWS = [
   "category",
   "transactions",
 ] as const;
+const MAX_ACCOUNT_IDS_FILTER_COUNT = 50;
 
 export type UnifiedTransactionsView =
   (typeof UNIFIED_TRANSACTIONS_VIEWS)[number];
@@ -129,7 +130,9 @@ export function parseUnifiedTransactionsQuery(
   >;
   const creditDebitTypeParam = searchParams.get("type");
   const sourceTypeParam = searchParams.get("sourceType");
-  const accountIds = searchParams.getAll("accountIds[]").filter(Boolean);
+  const accountIds = [
+    ...new Set(searchParams.getAll("accountIds[]").filter(Boolean)),
+  ];
   const category = searchParams.get("category");
   const viewParam = searchParams.get("view");
   const limitParam = searchParams.get("limit");
@@ -173,6 +176,16 @@ export function parseUnifiedTransactionsQuery(
       error: {
         status: 400,
         message: "Parâmetro 'days' deve ser um número positivo",
+      },
+    };
+  }
+
+  if (accountIds.length > MAX_ACCOUNT_IDS_FILTER_COUNT) {
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message: `Parâmetro 'accountIds[]' suporta no máximo ${MAX_ACCOUNT_IDS_FILTER_COUNT} contas`,
       },
     };
   }
@@ -248,7 +261,8 @@ export function parseUnifiedTransactionsQuery(
   const hasTypeParam = creditDebitTypeParam !== null;
   const isTypeValid = isValidUnifiedTransactionType(creditDebitTypeParam);
   const hasSourceTypeParam = sourceTypeParam !== null;
-  const isSourceTypeValid = isValidUnifiedTransactionSourceType(sourceTypeParam);
+  const isSourceTypeValid =
+    isValidUnifiedTransactionSourceType(sourceTypeParam);
 
   if (hasSourceTypeParam && !isSourceTypeValid) {
     return {
@@ -422,6 +436,36 @@ type TransactionCursorRow = {
   transactionDate: Date;
 };
 
+async function resolveAccessibleAccountIds(
+  userId: string,
+  accountIds: string[] | undefined
+) {
+  if (!accountIds || accountIds.length === 0) {
+    return accountIds;
+  }
+
+  const accessibleAccounts = await prisma.userAccountAccess.findMany({
+    where: {
+      userId,
+      accountId: {
+        in: accountIds,
+      },
+      consent: {
+        status: ConsentStatus.AUTHORISED,
+      },
+    },
+    select: {
+      accountId: true,
+    },
+  });
+
+  const accessibleAccountIds = new Set(
+    accessibleAccounts.map(access => access.accountId)
+  );
+
+  return accountIds.filter(accountId => accessibleAccountIds.has(accountId));
+}
+
 function encodeUnifiedTransactionsCursor(
   value: UnifiedTransactionsCursor
 ): string {
@@ -461,7 +505,9 @@ function buildTransactionsPagination<T extends TransactionCursorRow>(
   limit: number
 ) {
   const hasMore = transactions.length > limit;
-  const pageTransactions = hasMore ? transactions.slice(0, limit) : transactions;
+  const pageTransactions = hasMore
+    ? transactions.slice(0, limit)
+    : transactions;
   const lastTransaction = pageTransactions.at(-1);
 
   return {
@@ -499,6 +545,10 @@ export async function fetchUnifiedTransactions({
   const categoryFilterLabels = category
     ? getCategoryFilterLabels(category)
     : null;
+  const accessibleAccountIds = await resolveAccessibleAccountIds(
+    userId,
+    accountIds
+  );
   const shouldIncludePendingUncategorized =
     category !== null &&
     category !== undefined &&
@@ -573,9 +623,9 @@ export async function fetchUnifiedTransactions({
       baseWhere.sourceType = sourceType;
     }
 
-    if (accountIds && accountIds.length > 0) {
+    if (accessibleAccountIds && accessibleAccountIds.length > 0) {
       baseWhere.accountId = {
-        in: accountIds,
+        in: accessibleAccountIds,
       };
     }
 
@@ -736,9 +786,7 @@ export async function fetchUnifiedTransactions({
     return {
       view: "transactions",
       data: {
-        transactions: pageTransactions.map(
-          mapUnifiedTransactionToSerialized
-        ),
+        transactions: pageTransactions.map(mapUnifiedTransactionToSerialized),
         totalTransactions: pageTransactions.length,
         pagination,
       },
