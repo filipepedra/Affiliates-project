@@ -62,7 +62,7 @@ O sistema não pode implicar:
 
 - entrar na lista
 - pedir para testar
-- pedir para ser avisado quando abrir
+- convidar a conhecer a Teller
 
 ### Famílias proibidas
 

@@ -53,6 +53,10 @@ A banking service built on top of Open Finance APIs to centralize user financial
 
 ### GTM
 
+- [`../company/canon/company-facts.md`](../company/canon/company-facts.md) - Canonical Teller product truth for public content framing, preferred descriptions, and forbidden positioning
+- [`../initiatives/gtm/canon/brand-profile.md`](../initiatives/gtm/canon/brand-profile.md) - GTM canon for content jobs, differentiators, safe outcome framing, and CTA policy
+- [`../initiatives/gtm/canon/icp.md`](../initiatives/gtm/canon/icp.md) - GTM canon for default audience, secondary audiences, pains, safe outcomes, and topic territory
+- [`../initiatives/gtm/canon/style.md`](../initiatives/gtm/canon/style.md) - GTM canon for editorial voice, claims policy, abstention rules, and draft-validity checklist
 - [`gtm/content-system-brief-inputs-and-guardrails.md`](./gtm/content-system-brief-inputs-and-guardrails.md) - Operational guide for Teller content canon, brief defaults, draft contract, fail-fast checks, and review rubric for issues #638, #639, #640, and #642
 
 ### Project Structure

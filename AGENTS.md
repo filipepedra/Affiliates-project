@@ -181,3 +181,10 @@ docs/
 │   ├── expo-webview-foundation.md              # Expo shell baseline for profiles, runtime guard, and resilient WebView (#511)
 │   └── native-login-local-debug.md             # Local iOS runbook for native login debugging (release, deeplink, logs)
 ```
+
+Additional canonical content sources outside `docs/`:
+
+- `company/canon/company-facts.md`             # Teller product truth for content framing and forbidden positioning
+- `initiatives/gtm/canon/brand-profile.md`     # GTM canon for jobs, differentiators, safe outcomes, and CTA policy
+- `initiatives/gtm/canon/icp.md`               # GTM canon for default audience, pains, outcomes, and topic territory
+- `initiatives/gtm/canon/style.md`             # GTM canon for editorial voice, claims policy, abstention, and draft validity
