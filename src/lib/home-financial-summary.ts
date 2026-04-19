@@ -81,9 +81,14 @@ async function getHomeCreditCardTotals(userId: string) {
       },
       bills: {
         select: {
+          id: true,
+          billId: true,
           dueDate: true,
           billTotalAmount: true,
           billTotalAmountCurrency: true,
+          billMinimumAmount: true,
+          billMinimumAmountCurrency: true,
+          isInstalment: true,
         },
       },
       limits: {

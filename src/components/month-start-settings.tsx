@@ -41,6 +41,7 @@ export function MonthStartSettings({
     onSuccess: updatedUser => {
       queryClient.setQueryData(["user"], updatedUser);
       queryClient.invalidateQueries({ queryKey: ["unified-transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["home-financial-summary"] });
       toast({
         variant: "success",
         description: "Configuração salva com sucesso!",

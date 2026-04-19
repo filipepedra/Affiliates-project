@@ -3,11 +3,19 @@ import {
   getHomeFinancialSummary,
   type HomeFinancialSummary,
 } from "@/lib/api";
+import { useCurrentUser } from "@/hooks/use-current-user";
 
 export function useHomeFinancialSummary() {
+  const { user, isFetched: isCurrentUserFetched } = useCurrentUser();
+
   const query = useQuery<HomeFinancialSummary>({
-    queryKey: ["home-financial-summary"],
+    queryKey: [
+      "home-financial-summary",
+      user?.id ?? null,
+      user?.monthStartDay ?? 1,
+    ],
     queryFn: getHomeFinancialSummary,
+    enabled: isCurrentUserFetched && !!user,
   });
 
   return {
