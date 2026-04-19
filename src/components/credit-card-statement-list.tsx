@@ -15,11 +15,9 @@ interface CreditCardStatementListProps {
   fetchNextPage: () => Promise<unknown>;
 }
 
-interface GroupedTransaction {
-  type: "divider" | "transaction";
-  date?: Date;
-  transaction?: SerializedTransaction;
-}
+type GroupedTransaction =
+  | { type: "divider"; date: Date }
+  | { type: "transaction"; transaction: SerializedTransaction };
 
 function CreditCardStatementItem({
   transaction,
@@ -153,20 +151,20 @@ export function CreditCardStatementList({
 
     observer.observe(sentinelRef.current);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasMore, isFetchingNextPage, transactions.length]);
+  }, [fetchNextPage, hasMore, isFetchingNextPage]);
 
   return (
     <div className="rounded-lg border border-gray-200 px-4">
       {groupedItems.map(item =>
         item.type === "divider" ? (
           <DateDivider
-            key={`divider-${item.date?.toISOString()}`}
-            date={item.date!}
+            key={`divider-${item.date.toISOString()}`}
+            date={item.date}
           />
         ) : (
           <CreditCardStatementItem
-            key={`transaction-${item.transaction?.id}`}
-            transaction={item.transaction!}
+            key={`transaction-${item.transaction.id}`}
+            transaction={item.transaction}
           />
         )
       )}

@@ -8,6 +8,7 @@ import {
   EMPTY_UNIFIED_TRANSACTIONS_SUMMARY,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
+import { CREDIT_CARD_STATEMENT_PAGE_SIZE } from "@/lib/unified-transactions-constants";
 import type { CreditCardStatementTransactionsHookResult } from "./use-unified-transactions";
 
 const {
@@ -45,8 +46,6 @@ export const useAdminUnifiedTransactions = baseUseAdminUnifiedTransactions;
 
 export const useAdminUnifiedTransactionsForMonth =
   baseUseAdminUnifiedTransactionsForMonth;
-
-const CREDIT_CARD_STATEMENT_PAGE_SIZE = 20;
 
 export function useAdminCreditCardStatementTransactions(
   cardIds: string[],

@@ -12,6 +12,10 @@ import {
   buildActiveGroupMembersByCpf,
   findInternalGroupTransferMatches,
 } from "@/lib/expense-splitting/internal-group-transfer";
+import {
+  MAX_ACCOUNT_IDS_FILTER_COUNT,
+  MAX_CREDIT_CARD_ACCOUNT_IDS_FILTER_COUNT,
+} from "@/lib/unified-transactions-constants";
 import { getCustomMonthPeriods } from "./transactions/date-utils";
 
 type PrismaTransactionSelection = Pick<
@@ -51,7 +55,6 @@ export const UNIFIED_TRANSACTIONS_VIEWS = [
   "category",
   "transactions",
 ] as const;
-const MAX_ACCOUNT_IDS_FILTER_COUNT = 50;
 
 export type UnifiedTransactionsView =
   (typeof UNIFIED_TRANSACTIONS_VIEWS)[number];
@@ -199,6 +202,16 @@ export function parseUnifiedTransactionsQuery(
       error: {
         status: 400,
         message: `Parâmetro 'accountIds[]' suporta no máximo ${MAX_ACCOUNT_IDS_FILTER_COUNT} contas`,
+      },
+    };
+  }
+
+  if (creditCardAccountIds.length > MAX_CREDIT_CARD_ACCOUNT_IDS_FILTER_COUNT) {
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message: `Parâmetro 'creditCardAccountIds[]' suporta no máximo ${MAX_CREDIT_CARD_ACCOUNT_IDS_FILTER_COUNT} contas`,
       },
     };
   }
@@ -421,6 +434,76 @@ function getInstallmentSummaryKey(
   return `${accountId}:${chargeIdentificator}`;
 }
 
+async function buildInstallmentSummaryByKey(
+  userId: string,
+  transactions: Array<
+    Prisma.UnifiedTransactionsGetPayload<{
+      select: PrismaTransactionSelection;
+    }>
+  >
+): Promise<InstallmentSummaryMap> {
+  const keys = transactions
+    .filter(
+      transaction =>
+        transaction.accountId !== null &&
+        transaction.accountId !== undefined &&
+        transaction.chargeIdentificator !== null &&
+        transaction.chargeIdentificator !== undefined &&
+        transaction.chargeNumber !== null &&
+        transaction.chargeNumber !== undefined
+    )
+    .map(transaction => ({
+      accountId: transaction.accountId!,
+      chargeIdentificator: transaction.chargeIdentificator!,
+    }));
+
+  if (keys.length === 0) {
+    return new Map();
+  }
+
+  const accountIds = [...new Set(keys.map(key => key.accountId))];
+  const chargeIdentificators = [
+    ...new Set(keys.map(key => key.chargeIdentificator)),
+  ];
+
+  const groupedInstallments = await prisma.unifiedTransactions.groupBy({
+    by: ["accountId", "chargeIdentificator"],
+    where: {
+      userId,
+      sourceType: "credit_card",
+      accountId: { in: accountIds },
+      chargeIdentificator: { in: chargeIdentificators },
+      chargeNumber: { not: null },
+    },
+    _count: { id: true },
+    _max: { chargeNumber: true },
+  });
+
+  const summaryByKey: InstallmentSummaryMap = new Map();
+  for (const groupedInstallment of groupedInstallments) {
+    if (
+      groupedInstallment.accountId === null ||
+      groupedInstallment.chargeIdentificator === null ||
+      groupedInstallment._max.chargeNumber === null
+    ) {
+      continue;
+    }
+
+    summaryByKey.set(
+      getInstallmentSummaryKey(
+        groupedInstallment.accountId,
+        groupedInstallment.chargeIdentificator
+      ),
+      {
+        count: groupedInstallment._count.id,
+        total: groupedInstallment._max.chargeNumber,
+      }
+    );
+  }
+
+  return summaryByKey;
+}
+
 function buildInstallmentMetadata(
   transaction: Prisma.UnifiedTransactionsGetPayload<{
     select: PrismaTransactionSelection;
@@ -429,16 +512,25 @@ function buildInstallmentMetadata(
 ): SerializedTransaction["installment"] {
   if (
     transaction.chargeNumber === null ||
-    transaction.chargeNumber === undefined ||
-    transaction.accountId === null ||
-    transaction.accountId === undefined ||
-    transaction.chargeIdentificator === null ||
-    transaction.chargeIdentificator === undefined
+    transaction.chargeNumber === undefined
   ) {
     return null;
   }
 
   const current = transaction.chargeNumber;
+  if (
+    transaction.accountId === null ||
+    transaction.accountId === undefined ||
+    transaction.chargeIdentificator === null ||
+    transaction.chargeIdentificator === undefined
+  ) {
+    return {
+      current,
+      total: null,
+      label: `Parcela ${current}`,
+    };
+  }
+
   const summary = installmentSummaryByKey.get(
     getInstallmentSummaryKey(
       transaction.accountId,
@@ -786,7 +878,11 @@ export async function fetchUnifiedTransactions({
       baseWhere.sourceType = sourceType;
     }
 
-    if (!statementMode && accessibleAccountIds && accessibleAccountIds.length > 0) {
+    if (
+      !statementMode &&
+      accessibleAccountIds &&
+      accessibleAccountIds.length > 0
+    ) {
       baseWhere.accountId = {
         in: accessibleAccountIds,
       };
@@ -881,75 +977,6 @@ export async function fetchUnifiedTransactions({
       chargeIdentificator: true,
     } satisfies Prisma.UnifiedTransactionsSelect;
 
-    const buildInstallmentSummaryByKey = async (
-      transactions: Array<
-        Prisma.UnifiedTransactionsGetPayload<{
-          select: typeof transactionSelect;
-        }>
-      >
-    ): Promise<InstallmentSummaryMap> => {
-      const keys = transactions
-        .filter(
-          transaction =>
-            transaction.accountId !== null &&
-            transaction.accountId !== undefined &&
-            transaction.chargeIdentificator !== null &&
-            transaction.chargeIdentificator !== undefined &&
-            transaction.chargeNumber !== null &&
-            transaction.chargeNumber !== undefined
-        )
-        .map(transaction => ({
-          accountId: transaction.accountId!,
-          chargeIdentificator: transaction.chargeIdentificator!,
-        }));
-
-      if (keys.length === 0) {
-        return new Map();
-      }
-
-      const accountIds = [...new Set(keys.map(key => key.accountId))];
-      const chargeIdentificators = [
-        ...new Set(keys.map(key => key.chargeIdentificator)),
-      ];
-
-      const groupedInstallments = await prisma.unifiedTransactions.groupBy({
-        by: ["accountId", "chargeIdentificator"],
-        where: {
-          userId,
-          sourceType: "credit_card",
-          accountId: { in: accountIds },
-          chargeIdentificator: { in: chargeIdentificators },
-          chargeNumber: { not: null },
-        },
-        _count: { id: true },
-        _max: { chargeNumber: true },
-      });
-
-      const summaryByKey: InstallmentSummaryMap = new Map();
-      for (const groupedInstallment of groupedInstallments) {
-        if (
-          groupedInstallment.accountId === null ||
-          groupedInstallment.chargeIdentificator === null ||
-          groupedInstallment._max.chargeNumber === null
-        ) {
-          continue;
-        }
-
-        summaryByKey.set(
-          getInstallmentSummaryKey(
-            groupedInstallment.accountId,
-            groupedInstallment.chargeIdentificator
-          ),
-          {
-            count: groupedInstallment._count.id,
-            total: groupedInstallment._max.chargeNumber,
-          }
-        );
-      }
-
-      return summaryByKey;
-    };
-
     if (!shouldFilterInternalTransfers) {
       const [transactionsWithLookahead, totalTransactions] = await Promise.all([
         prisma.unifiedTransactions.findMany({
@@ -964,8 +991,10 @@ export async function fetchUnifiedTransactions({
         transactionsWithLookahead,
         safeLimit
       );
-      const installmentSummaryByKey =
-        await buildInstallmentSummaryByKey(pageTransactions);
+      const installmentSummaryByKey = await buildInstallmentSummaryByKey(
+        userId,
+        pageTransactions
+      );
 
       return {
         view: "transactions",
@@ -1042,8 +1071,10 @@ export async function fetchUnifiedTransactions({
       eligibleTransactions,
       safeLimit
     );
-    const installmentSummaryByKey =
-      await buildInstallmentSummaryByKey(pageTransactions);
+    const installmentSummaryByKey = await buildInstallmentSummaryByKey(
+      userId,
+      pageTransactions
+    );
 
     return {
       view: "transactions",
@@ -1118,12 +1149,19 @@ export async function fetchUnifiedTransactions({
       orderBy: { transactionDate: "desc" },
       take: safeCategoryLimit,
     });
+    const installmentSummaryByKey = await buildInstallmentSummaryByKey(
+      userId,
+      detailedTransactions
+    );
 
     return {
       view: "category",
       data: {
         transactions: detailedTransactions.map(transaction =>
-          mapUnifiedTransactionToSerialized(transaction)
+          mapUnifiedTransactionToSerialized(
+            transaction,
+            installmentSummaryByKey
+          )
         ),
         totalTransactions: detailedTransactions.length,
         pagination: {

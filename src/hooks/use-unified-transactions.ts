@@ -7,6 +7,7 @@ import {
 import { normalizeCategoryCollection } from "@/lib/categories/category-summary";
 import { UnifiedTransactionsView } from "@/lib/unified-transactions";
 import { getUnifiedTransactionsList } from "@/lib/api";
+import { CREDIT_CARD_STATEMENT_PAGE_SIZE } from "@/lib/unified-transactions-constants";
 
 interface ApiResponse {
   success: boolean;
@@ -56,8 +57,6 @@ export const useUnifiedTransactions = baseUseUnifiedTransactions;
  */
 export const useUnifiedTransactionsForMonth =
   baseUseUnifiedTransactionsForMonth;
-
-const CREDIT_CARD_STATEMENT_PAGE_SIZE = 20;
 
 export interface CreditCardStatementTransactionsHookResult {
   transactions: Awaited<

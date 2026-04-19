@@ -12,9 +12,10 @@ The statement list continues to use unified transactions, hides future-dated row
 
 ```mermaid
 flowchart LR
-  Selector[Shared multi-select credit card list] --> Hook[Statement hook]
-  Hook --> UserApi[/api/unified-transactions view=transactions statementMode=1]
-  Hook --> AdminApi[/api/admin/unified-transactions view=transactions statementMode=1]
+  Selector[Shared multi-select credit card list] --> UserHook[/cartoes statement hook]
+  Selector --> AdminHook[/admin/financas statement hook]
+  UserHook --> UserApi[/api/unified-transactions view=transactions statementMode=1]
+  AdminHook --> AdminApi[/api/admin/unified-transactions view=transactions statementMode=1]
   UserApi --> Unified[UnifiedTransactions query]
   AdminApi --> Unified
   Unified --> Serializer[SerializedTransaction]
@@ -25,7 +26,7 @@ flowchart LR
 
 - The selector still uses the existing credit-card endpoints and card serializers.
 - The statement list uses unified transactions with `view=transactions`, `statementMode=1`, `creditCardAccountIds[]=<selected-card-id>`, `limit=20`, and cursor pagination. Single-card callers may still send `creditCardAccountId` for backward compatibility.
-- The admin finances view injects the same statement-list hook shape used by `/cartoes`, so both contexts render the same list behavior for the selected cards.
+- The admin finances view uses the same statement-list component shape as `/cartoes`, but its hook targets `/api/admin/unified-transactions` instead of the public `/api/unified-transactions` route.
 - When multiple cards are selected, the top summary sums only the selected cards' `selectedBill.billTotalAmount`.
 
 ## Statement behavior

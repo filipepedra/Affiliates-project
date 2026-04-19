@@ -218,6 +218,26 @@ describe("parseUnifiedTransactionsQuery", () => {
     }
   });
 
+  it("returns error when creditCardAccountIds[] exceeds the hard limit", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      statementMode: "1",
+    });
+
+    Array.from({ length: 51 }, (_, index) => {
+      searchParams.append("creditCardAccountIds[]", `card-${index + 1}`);
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(400);
+      expect(result.error.message).toContain("creditCardAccountIds[]");
+      expect(result.error.message).toContain("50");
+    }
+  });
+
   it("keeps backward compatibility for statementMode and creditCardAccountId", () => {
     const searchParams = new URLSearchParams({
       view: "transactions",
@@ -1029,6 +1049,24 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     });
   });
 
+  it("returns 400 when all requested statement card ids are filtered out by access control", async () => {
+    mockPrisma.creditCard.findMany.mockResolvedValue([]);
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await expect(
+      fetchUnifiedTransactions({
+        userId: "user-1",
+        view: "transactions",
+        statementMode: true,
+        creditCardAccountIds: ["card-123"],
+        limit: 10,
+      })
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("creditCardAccountId"),
+    });
+  });
+
   it("returns reliable installment labels only when grouped evidence is strong", async () => {
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
       {
@@ -1131,6 +1169,100 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       current: 5,
       total: null,
       label: "Parcela 5",
+    });
+  });
+
+  it("falls back to Parcela N when chargeIdentificator is missing", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      {
+        id: "tx-installment-no-group",
+        transactionId: "source-no-group",
+        userId: "user-1",
+        transactionName: "Compra parcelada",
+        amount: 100,
+        brazilianAmount: 100,
+        transactionDate: new Date("2025-12-12T00:00:00.000Z"),
+        transactionDateTime: new Date("2025-10-12T12:00:00.000Z"),
+        category: "Compras",
+        creditDebitType: "DEBITO",
+        transactionType: "COMPRA",
+        sourceType: "credit_card",
+        paymentType: "A_PRAZO",
+        currency: "BRL",
+        accountId: "card-1",
+        partieCnpjCpf: null,
+        chargeNumber: 3,
+        chargeIdentificator: null,
+      },
+    ]);
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      statementMode: true,
+      creditCardAccountId: "card-1",
+      limit: 10,
+    });
+
+    if (result.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
+
+    expect(mockPrisma.unifiedTransactions.groupBy).not.toHaveBeenCalled();
+    expect(result.data.transactions[0].installment).toEqual({
+      current: 3,
+      total: null,
+      label: "Parcela 3",
+    });
+  });
+
+  it("keeps installment labels consistent in category view", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      {
+        id: "tx-installment-category",
+        transactionId: "source-category",
+        userId: "user-1",
+        transactionName: "Compra parcelada",
+        amount: 100,
+        brazilianAmount: 100,
+        transactionDate: new Date("2025-12-12T00:00:00.000Z"),
+        transactionDateTime: new Date("2025-10-12T12:00:00.000Z"),
+        category: "Compras",
+        creditDebitType: "DEBITO",
+        transactionType: "COMPRA",
+        sourceType: "credit_card",
+        paymentType: "A_PRAZO",
+        currency: "BRL",
+        accountId: "card-1",
+        partieCnpjCpf: null,
+        chargeNumber: 2,
+        chargeIdentificator: 999,
+      },
+    ]);
+    mockPrisma.unifiedTransactions.groupBy.mockResolvedValue([
+      {
+        accountId: "card-1",
+        chargeIdentificator: 999,
+        _count: { id: 3 },
+        _max: { chargeNumber: 6 },
+      },
+    ]);
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      category: "Compras",
+      creditDebitType: "DEBITO",
+      limit: 10,
+    });
+
+    if (result.view !== "category") {
+      throw new Error("Expected category view");
+    }
+
+    expect(result.data.transactions[0].installment).toEqual({
+      current: 2,
+      total: 6,
+      label: "2/6",
     });
   });
 

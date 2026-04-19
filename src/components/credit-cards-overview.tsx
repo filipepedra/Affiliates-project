@@ -14,15 +14,14 @@ import type { SerializedCreditCard } from "@/lib/serializers/credit-card";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CREDIT_CARD_STATEMENT_PAGE_SIZE } from "@/lib/unified-transactions-constants";
 import { cn, formatCurrency } from "@/lib/utils";
-
-const CREDIT_CARD_STATEMENT_PAGE_SIZE = 20;
 
 function formatCreditCardNetworkLabel(card: SerializedCreditCard) {
   const preferredLabel = card.creditCardNetwork;
 
   if (!preferredLabel) {
-    return "Cartao de credito";
+    return "Cartão de crédito";
   }
 
   return preferredLabel
@@ -70,7 +69,8 @@ export function CreditCardsOverview({
     () =>
       [...creditCards].sort((leftCard, rightCard) => {
         const amountDifference =
-          getCreditCardSortAmount(rightCard) - getCreditCardSortAmount(leftCard);
+          getCreditCardSortAmount(rightCard) -
+          getCreditCardSortAmount(leftCard);
 
         if (amountDifference !== 0) {
           return amountDifference;
@@ -152,9 +152,14 @@ export function CreditCardsOverview({
     };
   }, [allCardIds]);
 
-  const effectiveSelectedCardIds = useMemo(
-    () => (selectedCardIds.length > 0 ? selectedCardIds : allCardIds),
+  const visibleSelectedCardIds = useMemo(
+    () => selectedCardIds.filter(cardId => allCardIds.includes(cardId)),
     [allCardIds, selectedCardIds]
+  );
+  const effectiveSelectedCardIds = useMemo(
+    () =>
+      visibleSelectedCardIds.length > 0 ? visibleSelectedCardIds : allCardIds,
+    [allCardIds, visibleSelectedCardIds]
   );
   const selectedCardIdsSet = useMemo(
     () => new Set(effectiveSelectedCardIds),

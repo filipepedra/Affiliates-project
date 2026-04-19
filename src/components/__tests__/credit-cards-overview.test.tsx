@@ -233,6 +233,69 @@ describe("CreditCardsOverview", () => {
     expect(screen.queryByText("Na")).not.toBeInTheDocument();
   });
 
+  it("falls back to the visible card set when the selected ids are stale after a scope change", () => {
+    const hookSpy = jest.fn((cardIds: string[]) =>
+      buildStatementHookResult({
+        transactions: cardIds.map(cardId =>
+          buildTransaction({
+            id: `tx-${cardId}`,
+            name: `Compra ${cardId}`,
+            accountId: cardId,
+          })
+        ),
+      })
+    );
+
+    const { rerender } = render(
+      <CreditCardsOverview
+        creditCards={[
+          buildCreditCard({ id: "old-1", name: "Old 1" }),
+          buildCreditCard({ id: "old-2", name: "Old 2" }),
+        ]}
+        accountSelectionScopeKey="scope-a"
+        isLoadingCreditCards={false}
+        useCreditCardStatementTransactionsHook={hookSpy}
+      />
+    );
+
+    rerender(
+      <CreditCardsOverview
+        creditCards={[
+          buildCreditCard({ id: "new-1", name: "New 1" }),
+          buildCreditCard({ id: "new-2", name: "New 2" }),
+        ]}
+        accountSelectionScopeKey="scope-b"
+        isLoadingCreditCards={false}
+        useCreditCardStatementTransactionsHook={hookSpy}
+      />
+    );
+
+    expect(hookSpy).toHaveBeenLastCalledWith(["new-1", "new-2"], {
+      enabled: true,
+      limit: 20,
+    });
+  });
+
+  it("renders the fallback label with the proper accent when the network is missing", () => {
+    render(
+      <CreditCardsOverview
+        creditCards={[
+          buildCreditCard({
+            id: "card-1",
+            creditCardNetwork: "",
+          }),
+        ]}
+        isLoadingCreditCards={false}
+        showTransactions={false}
+      />
+    );
+
+    expect(
+      screen.getByRole("button", { name: /Cartão de crédito/ })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Cartão de crédito")).toBeInTheDocument();
+  });
+
   it("renders the selector cards in a single column layout", () => {
     render(
       <CreditCardsOverview
@@ -456,9 +519,18 @@ describe("CreditCardsOverview", () => {
 
     const buttons = screen.getAllByRole("button");
 
-    expect(buttons[0]).toHaveAttribute("aria-label", expect.stringMatching(/Mastercard/));
-    expect(buttons[1]).toHaveAttribute("aria-label", expect.stringMatching(/Elo/));
-    expect(buttons[2]).toHaveAttribute("aria-label", expect.stringMatching(/Visa/));
+    expect(buttons[0]).toHaveAttribute(
+      "aria-label",
+      expect.stringMatching(/Mastercard/)
+    );
+    expect(buttons[1]).toHaveAttribute(
+      "aria-label",
+      expect.stringMatching(/Elo/)
+    );
+    expect(buttons[2]).toHaveAttribute(
+      "aria-label",
+      expect.stringMatching(/Visa/)
+    );
   });
 
   it("surfaces loading, empty, error and success states from the injected statement hook", () => {
