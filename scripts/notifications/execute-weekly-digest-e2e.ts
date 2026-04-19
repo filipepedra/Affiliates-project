@@ -144,6 +144,11 @@ function runVercelCommand(
   }
 ): VercelCommandResult {
   const invocation = resolveVercelInvocation();
+  const commandWithArgs = [
+    invocation.command,
+    ...invocation.prefixArgs,
+    ...args,
+  ];
   const result = spawnSync(
     invocation.command,
     [...invocation.prefixArgs, ...args],
@@ -165,6 +170,9 @@ function runVercelCommand(
 
   if (status !== 0 && !params?.allowFailure) {
     const combined = `${stdout}\n${stderr}`.trim();
+    const commandForError = params?.tokenToRedact
+      ? sanitizeCommandOutput(commandWithArgs.join(" "), params.tokenToRedact)
+      : commandWithArgs.join(" ");
 
     if (
       /log in|login|No existing credentials|not authenticated|Please login/i.test(
@@ -185,7 +193,7 @@ function runVercelCommand(
     }
 
     throw new Error(
-      `Vercel command failed: ${invocation.command} ${[...invocation.prefixArgs, ...args].join(" ")} (${combined || "no output"})`
+      `Vercel command failed: ${commandForError} (${combined || "no output"})`
     );
   }
 
@@ -372,7 +380,7 @@ async function verifyProductionReadback(params: {
     );
   }
 
-  const payload = (await response.json()) as {
+  let payload: {
     success?: boolean;
     data?: Array<{
       run?: { id?: string };
@@ -382,7 +390,25 @@ async function verifyProductionReadback(params: {
         providerMessageId?: string | null;
       }>;
     }>;
-  };
+  } | null = null;
+
+  try {
+    payload = (await response.json()) as {
+      success?: boolean;
+      data?: Array<{
+        run?: { id?: string };
+        deliveries?: Array<{
+          id?: string;
+          status?: "PENDING" | "QUEUED" | "SENT" | "FAILED" | "SKIPPED";
+          providerMessageId?: string | null;
+        }>;
+      }>;
+    };
+  } catch {
+    throw new Error(
+      `Production monitoring readback returned invalid JSON (HTTP ${response.status})`
+    );
+  }
 
   const entry =
     payload.data?.find(item => item.run?.id === params.runId) ?? null;
