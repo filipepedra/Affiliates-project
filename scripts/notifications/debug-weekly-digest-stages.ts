@@ -166,7 +166,7 @@ function buildMask(value: string | null): string | null {
       suppressionReasons: candidate.suppressionReasons ?? [],
       theme: candidate.theme,
       score: candidate.score,
-      keyFacts: candidate.keyFacts,
+      keyFacts: candidate.contentBrief.keyFacts,
       contentBrief: candidate.contentBrief,
       evidenceCount: candidate.evidence.length,
     },

@@ -1,9 +1,12 @@
-import { parsePhoneNumberFromString } from "libphonenumber-js/core";
+import {
+  parsePhoneNumberFromString,
+  type MetadataJson,
+} from "libphonenumber-js/core";
 import metadataMin from "libphonenumber-js/metadata.min.json";
 import type { NormalizePhoneResult } from "./types";
 
-const LIBPHONE_METADATA =
-  (metadataMin as { default?: unknown }).default ?? metadataMin;
+const LIBPHONE_METADATA = ((metadataMin as { default?: MetadataJson })
+  .default ?? metadataMin) as MetadataJson;
 
 export function normalizePhone(raw: string | null): NormalizePhoneResult {
   if (!raw || raw.trim().length === 0) {
