@@ -66,8 +66,6 @@ export function CreditCardsOverview({
   const isLoadingCreditCards =
     propIsLoadingCreditCards ?? hookIsLoadingCreditCards;
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
-  const statementListRef = useRef<HTMLDivElement>(null);
-  const previousStatementSelectionRef = useRef<string | null>(null);
   const sortedCreditCards = useMemo(
     () =>
       [...creditCards].sort((leftCard, rightCard) => {
@@ -195,21 +193,6 @@ export function CreditCardsOverview({
     limit: CREDIT_CARD_STATEMENT_PAGE_SIZE,
   });
 
-  useEffect(() => {
-    const currentSelectionSignature = effectiveSelectedCardIds.join(",");
-    if (
-      previousStatementSelectionRef.current &&
-      previousStatementSelectionRef.current !== currentSelectionSignature
-    ) {
-      statementListRef.current?.scrollIntoView({
-        block: "start",
-        behavior: "auto",
-      });
-    }
-
-    previousStatementSelectionRef.current = currentSelectionSignature;
-  }, [effectiveSelectedCardIds]);
-
   const handleCardClick = (cardId: string) => {
     setSelectedCardIds(currentSelectedCardIds => {
       const currentIds =
@@ -307,14 +290,12 @@ export function CreditCardsOverview({
               </p>
             </div>
           ) : (
-            <div ref={statementListRef}>
-              <CreditCardStatementList
-                transactions={statementTransactions}
-                hasMore={hasMore}
-                isFetchingNextPage={isFetchingNextPage}
-                fetchNextPage={fetchNextPage}
-              />
-            </div>
+            <CreditCardStatementList
+              transactions={statementTransactions}
+              hasMore={hasMore}
+              isFetchingNextPage={isFetchingNextPage}
+              fetchNextPage={fetchNextPage}
+            />
           )}
         </>
       )}

@@ -5,6 +5,8 @@ import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import type { SerializedCreditCard } from "@/lib/serializers/credit-card";
 import type { SerializedTransaction } from "@/lib/serializers/transaction";
 
+const scrollIntoViewMock = jest.fn();
+
 jest.mock("@/components/ui/card", () => ({
   Card: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   CardContent: ({ children }: { children: React.ReactNode }) => (
@@ -135,9 +137,13 @@ const buildTransaction = (
 describe("CreditCardsOverview", () => {
   beforeAll(() => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-      value: jest.fn(),
+      value: scrollIntoViewMock,
       configurable: true,
     });
+  });
+
+  beforeEach(() => {
+    scrollIntoViewMock.mockClear();
   });
 
   it("uses canonical selected bill and normalized limit values", () => {
@@ -326,6 +332,7 @@ describe("CreditCardsOverview", () => {
         "Statement list: Compra card-1, Compra card-2 / hasMore:false"
       )
     ).toBeInTheDocument();
+    expect(scrollIntoViewMock).not.toHaveBeenCalled();
 
     fireEvent.click(card2);
 
@@ -352,6 +359,7 @@ describe("CreditCardsOverview", () => {
       enabled: true,
       limit: 20,
     });
+    expect(scrollIntoViewMock).not.toHaveBeenCalled();
   });
 
   it("orders cards by descending bill amount and keeps cards without a bill at the end", () => {
