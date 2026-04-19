@@ -395,44 +395,6 @@ export function parseUnifiedTransactionsQuery(
 
 type InstallmentSummaryMap = Map<string, { count: number; total: number }>;
 
-interface UnifiedTransactionsCursorPayload {
-  transactionDate: string;
-  id: string;
-}
-
-function encodeUnifiedTransactionsCursor(
-  payload: UnifiedTransactionsCursorPayload
-) {
-  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
-}
-
-function decodeUnifiedTransactionsCursor(cursor: string) {
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(cursor, "base64").toString("utf8")
-    ) as UnifiedTransactionsCursorPayload;
-
-    if (
-      typeof parsed?.transactionDate !== "string" ||
-      typeof parsed?.id !== "string"
-    ) {
-      return null;
-    }
-
-    const transactionDate = new Date(parsed.transactionDate);
-    if (Number.isNaN(transactionDate.getTime())) {
-      return null;
-    }
-
-    return {
-      transactionDate,
-      id: parsed.id,
-    };
-  } catch {
-    return null;
-  }
-}
-
 function getStatementCutoffInBrazil(now: Date = new Date()) {
   const nowInBrazil = toZonedTime(now, BRAZIL_TIME_ZONE);
   return fromZonedTime(endOfDay(nowInBrazil), BRAZIL_TIME_ZONE);
@@ -508,7 +470,6 @@ function mapUnifiedTransactionToSerialized(
     brazilianAmount: transaction.brazilianAmount ?? transaction.amount,
     originalAmount,
     originalCurrency,
-    category: transaction.category ?? undefined,
     sourceType: transaction.sourceType,
     isManual: transaction.sourceType === "manual",
     manualTransactionId:

@@ -68,10 +68,6 @@ export function useAdminFinancesHooks(
         useAdminAccountTransactions(accountIds, selectedUserId, options),
       useCreditCardStatementTransactions: (cardId?: string) =>
         useAdminCreditCardStatementTransactions(cardId, selectedUserId),
-      useAccountTransactions: (accountIds, options) =>
-        useAdminAccountTransactions(accountIds, selectedUserId, options),
-      useCreditCardStatementTransactions: (cardId?: string) =>
-        useAdminCreditCardStatementTransactions(cardId, selectedUserId),
       useCategoryTransactions: (type, monthIndex, categoryName) =>
         useAdminCategoryTransactions(
           type,

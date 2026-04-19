@@ -29,6 +29,7 @@ const buildTransaction = (
   sourceType: overrides.sourceType,
   isManual: overrides.isManual,
   manualTransactionId: overrides.manualTransactionId,
+  installment: overrides.installment ?? null,
   creditDebitType: overrides.creditDebitType ?? "DEBITO",
   dateTime: overrides.dateTime ?? "2025-12-01T12:00:00Z",
   counterparty: overrides.counterparty,

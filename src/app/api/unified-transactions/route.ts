@@ -21,7 +21,6 @@ export async function GET(request: NextRequest) {
     isAdminRoute?: boolean;
     groupId?: string;
     limit?: number;
-    hasCursor?: boolean;
     excludeRegisteredSettlements?: boolean;
     statementMode?: boolean;
     hasCreditCardAccountId?: boolean;
@@ -80,7 +79,6 @@ export async function GET(request: NextRequest) {
       isAdminRoute: false,
       groupId,
       limit,
-      hasCursor: Boolean(cursor),
       excludeRegisteredSettlements,
       statementMode,
       hasCreditCardAccountId: Boolean(creditCardAccountId),
