@@ -19,6 +19,8 @@ The shared Codex config template for this repo lives at `.codex/config/config.to
 2. Update the directory paths in `~/.codex/config.toml`.
 3. Restart Codex.
 
+Project-scoped custom subagents also live in `.codex/agents/` and are shared through the repository. Keep the project trusted so Codex can load project-scoped configuration and agent files.
+
 ## How to use skills
 
 Press `$`, type the skill name, and press Enter.
@@ -62,6 +64,13 @@ Codex reloads skills on startup, so disabling in the UI is session-only. To disa
 - `worktree-create` — Create a new git worktree from a chosen base branch, prepare it, and open a dedicated `cmux` workspace for it. Trigger when the user asks to create a new worktree.
 - `worktree-list` — List git worktrees exactly as `git worktree list` prints them. Trigger when the user asks to list worktrees.
 - `worktree-remove` — Remove a git worktree, delete its local branch, and close a matching `cmux` workspace when present. Trigger when the user asks to remove/delete a worktree and its branch.
+
+## Shared custom subagents
+
+Project-scoped custom subagents live in `.codex/agents/` and are shared through the repository.
+
+- `plan_executor` — Shared project-scoped execution agent used by `$subagent-plan-execute`.
+- `pr_review_fixer` — Shared project-scoped PR review-fix agent used by `$subagent-pr-review-fix`.
 
 ### Disabled skills
 
