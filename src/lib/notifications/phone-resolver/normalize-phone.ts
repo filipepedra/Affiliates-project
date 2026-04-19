@@ -1,5 +1,9 @@
-import { parsePhoneNumberFromString } from "libphonenumber-js/min";
+import { parsePhoneNumberFromString } from "libphonenumber-js/core";
+import metadataMin from "libphonenumber-js/metadata.min.json";
 import type { NormalizePhoneResult } from "./types";
+
+const LIBPHONE_METADATA =
+  (metadataMin as { default?: unknown }).default ?? metadataMin;
 
 export function normalizePhone(raw: string | null): NormalizePhoneResult {
   if (!raw || raw.trim().length === 0) {
@@ -10,8 +14,8 @@ export function normalizePhone(raw: string | null): NormalizePhoneResult {
 
   try {
     const parsed = trimmed.startsWith("+")
-      ? parsePhoneNumberFromString(trimmed)
-      : parsePhoneNumberFromString(trimmed, "BR");
+      ? parsePhoneNumberFromString(trimmed, LIBPHONE_METADATA)
+      : parsePhoneNumberFromString(trimmed, "BR", LIBPHONE_METADATA);
 
     if (!parsed || !parsed.isValid()) {
       return { status: "invalid" };

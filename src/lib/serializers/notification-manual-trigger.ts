@@ -29,6 +29,10 @@ export type ManualWeeklyDigestTriggerResponse = {
   };
   runtimeOutcome: "skipped" | "queued" | "sent" | "failed";
   reasonCodes: string[];
+  analysisSummary?: {
+    code: "NO_WEEKLY_TRANSACTIONS" | "NO_MEANINGFUL_WEEKLY_SIGNAL";
+    message: string;
+  };
   run: {
     id: string;
     status: "PROCESSING" | "COMPLETED" | "FAILED";
@@ -127,6 +131,33 @@ function dedupeReasonCodes(reasonCodes: string[]): string[] {
   return Array.from(new Set(reasonCodes.filter(Boolean)));
 }
 
+function buildAnalysisSummary(params: {
+  runtimeOutcome: NotificationsEngineRunResult["outcome"];
+  reasonCodes: string[];
+}): ManualWeeklyDigestTriggerResponse["analysisSummary"] {
+  if (params.runtimeOutcome !== "skipped") {
+    return undefined;
+  }
+
+  if (params.reasonCodes.includes("no_weekly_transactions_in_period")) {
+    return {
+      code: "NO_WEEKLY_TRANSACTIONS",
+      message:
+        "Não identificamos movimentações de entrada ou saída nas suas contas no período selecionado.",
+    };
+  }
+
+  if (params.reasonCodes.includes("no_meaningful_weekly_signal")) {
+    return {
+      code: "NO_MEANINGFUL_WEEKLY_SIGNAL",
+      message:
+        "Não identificamos sinais financeiros relevantes no período selecionado para gerar uma análise semanal útil.",
+    };
+  }
+
+  return undefined;
+}
+
 function toPublicRunStatus(
   status: NotificationsEngineRunResult["run"]["status"]
 ): "PROCESSING" | "COMPLETED" | "FAILED" {
@@ -166,6 +197,10 @@ export function serializeManualWeeklyDigestTriggerResponse(
   const policyAllowed = getPolicyAllowedValue(params.runtime);
   const reasonCodes = dedupeReasonCodes(params.runtime.skipReasonCodes);
   const outcome = params.runtime.outcome;
+  const analysisSummary = buildAnalysisSummary({
+    runtimeOutcome: outcome,
+    reasonCodes,
+  });
 
   return {
     success: true,
@@ -181,6 +216,7 @@ export function serializeManualWeeklyDigestTriggerResponse(
     },
     runtimeOutcome: outcome,
     reasonCodes,
+    ...(analysisSummary ? { analysisSummary } : {}),
     run: params.runtime.run
       ? {
           id: params.runtime.run.id,

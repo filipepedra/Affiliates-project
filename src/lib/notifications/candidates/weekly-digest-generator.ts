@@ -9,6 +9,7 @@ import type { CandidateGenerator, CandidateGeneratorParams } from "./types";
 const WEEKLY_DIGEST_NOTIFICATION_KIND = "weekly_digest";
 const MIN_MEANINGFUL_DELTA_CENTS = 1000;
 const MIN_MEANINGFUL_ABSOLUTE_CENTS = 1000;
+const NO_WEEKLY_TRANSACTIONS_REASON = "no_weekly_transactions_in_period";
 const EXPENSES_DOMINANT_RATIO = 1.05;
 const INCOME_DOMINANT_RATIO = 1.2;
 const BASE_RELEVANCE_ELIGIBLE = 0.55;
@@ -83,6 +84,11 @@ function buildSuppressionReasons(params: {
     Math.abs(expensesDelta) >= MIN_MEANINGFUL_DELTA_CENTS;
   const hasCategorySignal =
     Math.abs(largestCategory?.amount ?? 0) >= MIN_MEANINGFUL_ABSOLUTE_CENTS;
+  const hasNoWeeklyTransactions = incomeValue === 0 && expensesValue === 0;
+
+  if (reasons.length === 0 && hasNoWeeklyTransactions) {
+    reasons.push(NO_WEEKLY_TRANSACTIONS_REASON);
+  }
 
   if (
     reasons.length === 0 &&

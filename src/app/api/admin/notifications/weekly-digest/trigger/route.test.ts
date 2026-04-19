@@ -848,6 +848,37 @@ describe("POST /api/admin/notifications/weekly-digest/trigger", () => {
     });
   });
 
+  it("returns explicit no-transactions analysis summary for skipped manual analysis", async () => {
+    mockRunWeeklyDigestManualTrigger.mockResolvedValue(
+      buildRuntimeResult({
+        outcome: "skipped",
+        deliveryStatus: "SKIPPED",
+        reasonCodes: ["no_weekly_transactions_in_period"],
+        policyAllowed: true,
+      })
+    );
+
+    const response = assertResponse(
+      await POST(
+        buildRequest({
+          userId: "user-target",
+          mode: "live",
+          weekRef: "2026-02-16",
+        })
+      )
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.runtimeOutcome).toBe("skipped");
+    expect(payload.reasonCodes).toEqual(["no_weekly_transactions_in_period"]);
+    expect(payload.analysisSummary).toEqual({
+      code: "NO_WEEKLY_TRANSACTIONS",
+      message:
+        "Não identificamos movimentações de entrada ou saída nas suas contas no período selecionado.",
+    });
+  });
+
   it("returns structured queued status for live queued outcome", async () => {
     mockRunWeeklyDigestManualTrigger.mockResolvedValue(
       buildRuntimeResult({
