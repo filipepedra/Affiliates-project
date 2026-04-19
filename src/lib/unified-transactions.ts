@@ -778,11 +778,15 @@ export async function fetchUnifiedTransactions({
       baseWhere.creditDebitType = creditDebitType;
     }
 
-    if (sourceType && isValidUnifiedTransactionSourceType(sourceType)) {
+    if (
+      !statementMode &&
+      sourceType &&
+      isValidUnifiedTransactionSourceType(sourceType)
+    ) {
       baseWhere.sourceType = sourceType;
     }
 
-    if (accessibleAccountIds && accessibleAccountIds.length > 0) {
+    if (!statementMode && accessibleAccountIds && accessibleAccountIds.length > 0) {
       baseWhere.accountId = {
         in: accessibleAccountIds,
       };
@@ -831,6 +835,10 @@ export async function fetchUnifiedTransactions({
     const decodedCursor = cursor
       ? decodeUnifiedTransactionsCursor(cursor)
       : undefined;
+    const countWhere: Prisma.UnifiedTransactionsWhereInput = {
+      ...baseWhere,
+      ...(Array.isArray(baseWhere.AND) ? { AND: [...baseWhere.AND] } : {}),
+    };
 
     if (decodedCursor) {
       const cursorDate = new Date(decodedCursor.transactionDate);
@@ -950,7 +958,7 @@ export async function fetchUnifiedTransactions({
           take: safeLimit + 1,
           select: transactionSelect,
         }),
-        prisma.unifiedTransactions.count({ where: baseWhere }),
+        prisma.unifiedTransactions.count({ where: countWhere }),
       ]);
       const { pageTransactions, pagination } = buildTransactionsPagination(
         transactionsWithLookahead,

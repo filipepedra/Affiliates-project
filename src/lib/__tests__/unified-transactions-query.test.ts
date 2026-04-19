@@ -425,6 +425,27 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     }
   });
 
+  it("keeps statement-mode filters even when generic transaction filters are provided", async () => {
+    mockPrisma.unifiedTransactions.count.mockResolvedValue(0);
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      statementMode: true,
+      creditCardAccountIds: ["card-123", "card-456"],
+      sourceType: "account",
+      accountIds: ["account-1", "account-2"],
+      limit: 10,
+    });
+
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    expect(call.where.sourceType).toBe("credit_card");
+    expect(call.where.accountId).toEqual({
+      in: ["card-123", "card-456"],
+    });
+  });
+
   it("returns 400 when cursor is malformed", async () => {
     await expect(
       fetchUnifiedTransactions({
@@ -516,6 +537,9 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
   });
 
   it("filters transactions by account ids and returns paginated cursors", async () => {
+    mockPrisma.unifiedTransactions.count
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(3);
     mockPrisma.unifiedTransactions.findMany
       .mockResolvedValueOnce([
         buildUnifiedTransactionRow({
@@ -576,6 +600,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
 
     expect(page1.data.transactions).toHaveLength(2);
     expect(page1.data.transactions[0]?.category).toBe("Food");
+    expect(page1.data.totalTransactions).toBe(3);
     expect(page1.data.pagination.hasMore).toBe(true);
     expect(page1.data.pagination.nextCursor).toEqual(expect.any(String));
 
@@ -602,8 +627,12 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       throw new Error("Expected transactions view");
     }
     expect(page2.data.transactions).toHaveLength(1);
+    expect(page2.data.totalTransactions).toBe(3);
     expect(page2.data.pagination.hasMore).toBe(false);
     expect(page2.data.pagination.nextCursor).toBeNull();
+    expect(
+      mockPrisma.unifiedTransactions.count.mock.calls[1][0].where.AND
+    ).toBeUndefined();
   });
 
   it("intersects requested account ids with accessible account ids", async () => {
