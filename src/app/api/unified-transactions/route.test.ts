@@ -35,6 +35,7 @@ jest.mock("@/lib/unified-transactions", () => ({
       excludeRegisteredSettlements: false,
       excludeInternalGroupTransfers: false,
       creditCardAccountId: undefined,
+      creditCardAccountIds: undefined,
       statementMode: false,
     },
   })),
@@ -108,6 +109,7 @@ describe("GET /api/unified-transactions", () => {
         excludeRegisteredSettlements: false,
         excludeInternalGroupTransfers: false,
         creditCardAccountId: undefined,
+        creditCardAccountIds: undefined,
         statementMode: false,
       },
     });
@@ -177,6 +179,7 @@ describe("GET /api/unified-transactions", () => {
         excludeRegisteredSettlements: false,
         excludeInternalGroupTransfers: false,
         creditCardAccountId: "card-1",
+        creditCardAccountIds: ["card-1", "card-2"],
         statementMode: true,
       },
     });
@@ -198,7 +201,7 @@ describe("GET /api/unified-transactions", () => {
 
     const response = await GET(
       new NextRequest(
-        "http://localhost/api/unified-transactions?view=transactions&statementMode=1&creditCardAccountId=card-1&limit=20&cursor=cursor-1"
+        "http://localhost/api/unified-transactions?view=transactions&statementMode=1&creditCardAccountIds[]=card-1&creditCardAccountIds[]=card-2&limit=20&cursor=cursor-1"
       )
     );
     const payload = await response.json();
@@ -211,6 +214,7 @@ describe("GET /api/unified-transactions", () => {
         limit: 20,
         cursor: "cursor-1",
         creditCardAccountId: "card-1",
+        creditCardAccountIds: ["card-1", "card-2"],
         statementMode: true,
       })
     );

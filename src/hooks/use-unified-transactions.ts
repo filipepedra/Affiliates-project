@@ -72,29 +72,37 @@ export interface CreditCardStatementTransactionsHookResult {
 }
 
 export function useCreditCardStatementTransactions(
-  cardId?: string
+  cardIds: string[],
+  options?: {
+    enabled?: boolean;
+    limit?: number;
+  }
 ): CreditCardStatementTransactionsHookResult {
+  const selectedCardIds = [...new Set(cardIds)].filter(Boolean);
+  const limit = options?.limit ?? CREDIT_CARD_STATEMENT_PAGE_SIZE;
+  const enabled = (options?.enabled ?? true) && selectedCardIds.length > 0;
+
   const query = useInfiniteQuery({
     queryKey: [
       "credit-card-statement-transactions",
-      cardId ?? "",
-      CREDIT_CARD_STATEMENT_PAGE_SIZE,
+      [...selectedCardIds].sort().join(","),
+      limit,
     ],
     queryFn: async ({ pageParam }) => {
-      if (!cardId) {
+      if (selectedCardIds.length === 0) {
         throw new Error("Cartão inválido");
       }
 
       return getUnifiedTransactionsList({
-        creditCardAccountId: cardId,
+        creditCardAccountIds: selectedCardIds,
         statementMode: true,
-        limit: CREDIT_CARD_STATEMENT_PAGE_SIZE,
+        limit,
         cursor: pageParam,
       });
     },
     getNextPageParam: lastPage =>
       lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
-    enabled: !!cardId,
+    enabled,
     staleTime: 5 * 60 * 1000,
     retry: 2,
     initialPageParam: undefined as string | undefined,

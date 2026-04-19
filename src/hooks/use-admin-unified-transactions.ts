@@ -49,33 +49,41 @@ export const useAdminUnifiedTransactionsForMonth =
 const CREDIT_CARD_STATEMENT_PAGE_SIZE = 20;
 
 export function useAdminCreditCardStatementTransactions(
-  cardId?: string,
-  userId?: string
+  cardIds: string[],
+  userId?: string,
+  options?: {
+    enabled?: boolean;
+    limit?: number;
+  }
 ): CreditCardStatementTransactionsHookResult {
+  const selectedCardIds = [...new Set(cardIds)].filter(Boolean);
+  const limit = options?.limit ?? CREDIT_CARD_STATEMENT_PAGE_SIZE;
+  const enabled = (options?.enabled ?? true) && selectedCardIds.length > 0;
+
   const query = useInfiniteQuery({
     queryKey: [
       "admin",
       "credit-card-statement-transactions",
       userId ?? "",
-      cardId ?? "",
-      CREDIT_CARD_STATEMENT_PAGE_SIZE,
+      [...selectedCardIds].sort().join(","),
+      limit,
     ],
     queryFn: async ({ pageParam }) => {
-      if (!cardId || !userId) {
+      if (selectedCardIds.length === 0 || !userId) {
         throw new Error("Cartão inválido");
       }
 
       return getAdminUnifiedTransactionsList({
         userId,
-        creditCardAccountId: cardId,
+        creditCardAccountIds: selectedCardIds,
         statementMode: true,
-        limit: CREDIT_CARD_STATEMENT_PAGE_SIZE,
+        limit,
         cursor: pageParam,
       });
     },
     getNextPageParam: lastPage =>
       lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
-    enabled: !!cardId && !!userId,
+    enabled,
     staleTime: 5 * 60 * 1000,
     retry: 2,
     initialPageParam: undefined as string | undefined,

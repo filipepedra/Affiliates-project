@@ -284,6 +284,7 @@ export const getAdminUnifiedTransactionsList = async (params: {
   excludeRegisteredSettlements?: boolean;
   cursor?: string;
   creditCardAccountId?: string;
+  creditCardAccountIds?: string[];
   statementMode?: boolean;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsListResponse>(
@@ -306,6 +307,7 @@ export const getAdminUnifiedTransactionsList = async (params: {
               : 0
             : undefined,
         creditCardAccountId: params.creditCardAccountId,
+        creditCardAccountIds: params.creditCardAccountIds,
         statementMode: params.statementMode ? 1 : undefined,
       })
     )
@@ -328,6 +330,7 @@ export const getUnifiedTransactionsList = async (params: {
   limit?: number;
   cursor?: string;
   creditCardAccountId?: string;
+  creditCardAccountIds?: string[];
   statementMode?: boolean;
 }) => {
   const response = await api.get<UnifiedTransactionsListResponse>(
@@ -342,6 +345,7 @@ export const getUnifiedTransactionsList = async (params: {
         cursor: params.cursor,
         view: "transactions",
         creditCardAccountId: params.creditCardAccountId,
+        creditCardAccountIds: params.creditCardAccountIds,
         statementMode: params.statementMode ? 1 : undefined,
       })
     )

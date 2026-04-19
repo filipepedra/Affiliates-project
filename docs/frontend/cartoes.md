@@ -2,13 +2,15 @@
 
 ## Overview
 
-The `/cartoes` page keeps its existing credit-card header and carousel data source, but the statement list below the carousel now reads from unified transactions. This makes the user page and the admin finances view render the same card statement contract for the selected card. The statement list hides future-dated rows based on the Brazil timezone, so installment rows only appear once their financial date is on or before today in `America/Sao_Paulo`. Installment badges use a strict fallback: show `N/TOTAL` only when the persisted unified data proves a reliable denominator; otherwise show `Parcela N`.
+The `/cartoes` page now uses the shared compact credit-card selector that also powers `/financas` and `/admin/financas`. Instead of a carousel, it renders a multi-select list of credit-card rows where all visible cards start selected, clicking a card while all are selected isolates that card, clicking a selected card in a subset deselects it, and the last selected card stays selected. The summary total and the statement list both reflect only the selected subset.
+
+The statement list continues to use unified transactions, hides future-dated rows based on the Brazil timezone, and keeps the installment label fallback rules unchanged: show `N/TOTAL` only when persisted unified data proves a reliable denominator; otherwise show `Parcela N`.
 
 ## Diagram
 
 ```mermaid
 flowchart LR
-  Carousel[Selected credit card in carousel] --> Hook[Statement hook]
+  Selector[Shared multi-select credit card list] --> Hook[Statement hook]
   Hook --> UserApi[/api/unified-transactions view=transactions statementMode=1]
   Hook --> AdminApi[/api/admin/unified-transactions view=transactions statementMode=1]
   UserApi --> Unified[UnifiedTransactions query]
@@ -19,17 +21,18 @@ flowchart LR
 
 ## Data flow
 
-- The carousel still uses the existing credit-card endpoints and card serializers.
-- The statement list uses unified transactions with `view=transactions`, `statementMode=1`, `creditCardAccountId=<selected-card-id>`, `limit=20`, and cursor pagination.
-- The admin finances view injects the same statement-list hook shape used by `/cartoes`, so both contexts render the same list behavior for the selected card.
+- The selector still uses the existing credit-card endpoints and card serializers.
+- The statement list uses unified transactions with `view=transactions`, `statementMode=1`, `creditCardAccountIds[]=<selected-card-id>`, `limit=20`, and cursor pagination. Single-card callers may still send `creditCardAccountId` for backward compatibility.
+- The admin finances view injects the same statement-list hook shape used by `/cartoes`, so both contexts render the same list behavior for the selected cards.
+- When multiple cards are selected, the top summary sums only the selected cards' `selectedBill.billTotalAmount`.
 
 ## Statement behavior
 
-- `statementMode=1` forces the unified query to read only `sourceType="credit_card"` rows for the selected `creditCardAccountId`.
+- `statementMode=1` forces the unified query to read only `sourceType="credit_card"` rows for the selected credit-card ids.
 - Statement rows are ordered by `transactionDate DESC, id DESC`.
 - The list loads the first page eagerly, then fetches additional pages as the footer sentinel approaches the viewport.
 - When auto-load does not trigger, the footer shows `Carregar mais` as a manual fallback.
-- Switching the selected card resets pagination to page 1 and scrolls the statement section back to the top.
+- Switching the selected cards resets pagination to page 1 and scrolls the statement section back to the top.
 - The server excludes rows whose financial date is after the end of the current Brazil day.
 - The list can include both debit and credit rows, which keeps posted refunds and reversals visible.
 
@@ -47,7 +50,7 @@ flowchart LR
 
 ## UI states
 
-- Loading: render a skeleton block below the carousel.
-- Empty: render `Nenhuma transação visível até hoje para este cartão.`
-- Error: render `Não foi possível carregar o extrato deste cartão.`
+- Loading: render a skeleton block below the selector.
+- Empty: render `Nenhuma transação visível até hoje para o cartão selecionado.` or `... para os cartões selecionados.` depending on the active subset.
+- Error: render `Não foi possível carregar o extrato do cartão selecionado.` or `... dos cartões selecionados.` depending on the active subset.
 - Loading more: keep already-rendered rows visible and show `Carregando mais transações...` in the footer.

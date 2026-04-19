@@ -74,7 +74,11 @@ type UseAccountTransactionsHook = (
   options?: Parameters<typeof useAccountTransactions>[1]
 ) => ReturnType<typeof useAccountTransactions>;
 type UseCreditCardStatementTransactionsHook = (
-  cardId?: string
+  cardIds: string[],
+  options?: {
+    enabled?: boolean;
+    limit?: number;
+  }
 ) => ReturnType<typeof useCreditCardStatementTransactions>;
 type UseCategoryTransactionsHook = (
   type: Parameters<typeof useCategoryTransactions>[0],
@@ -1082,6 +1086,7 @@ export function FinancesView({
           <CreditCardsOverview
             creditCards={creditCards}
             isLoadingCreditCards={isLoadingCreditCards}
+            accountSelectionScopeKey={accountSelectionScopeKey}
             useCreditCardStatementTransactionsHook={
               useCreditCardStatementTransactionsHook
             }

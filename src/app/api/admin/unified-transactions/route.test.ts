@@ -426,6 +426,7 @@ describe("GET /api/admin/unified-transactions", () => {
         excludeRegisteredSettlements: false,
         excludeInternalGroupTransfers: false,
         creditCardAccountId: "card-1",
+        creditCardAccountIds: ["card-1", "card-2"],
         statementMode: true,
       },
     });
@@ -443,7 +444,7 @@ describe("GET /api/admin/unified-transactions", () => {
 
     const response = await GET(
       new NextRequest(
-        "http://localhost/api/admin/unified-transactions?userId=user-42&view=transactions&statementMode=1&creditCardAccountId=card-1&limit=20&cursor=cursor-1"
+        "http://localhost/api/admin/unified-transactions?userId=user-42&view=transactions&statementMode=1&creditCardAccountIds[]=card-1&creditCardAccountIds[]=card-2&limit=20&cursor=cursor-1"
       )
     );
 
@@ -462,6 +463,7 @@ describe("GET /api/admin/unified-transactions", () => {
         limit: 20,
         cursor: "cursor-1",
         creditCardAccountId: "card-1",
+        creditCardAccountIds: ["card-1", "card-2"],
         statementMode: true,
       })
     );

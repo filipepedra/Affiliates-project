@@ -12,6 +12,7 @@ jest.mock("@/lib/prisma", () => {
   const findUnique = jest.fn();
   const groupBy = jest.fn();
   const findManyUserAccountAccess = jest.fn();
+  const findManyCreditCard = jest.fn();
   const count = jest.fn();
   const findFirstSplitBalanceCheckpoint = jest.fn();
   return {
@@ -19,6 +20,7 @@ jest.mock("@/lib/prisma", () => {
       user: { findUnique },
       unifiedTransactions: { findMany, groupBy, count },
       userAccountAccess: { findMany: findManyUserAccountAccess },
+      creditCard: { findMany: findManyCreditCard },
       splitBalanceCheckpoint: { findFirst: findFirstSplitBalanceCheckpoint },
     },
   };
@@ -37,6 +39,7 @@ const mockPrisma = prisma as unknown as {
     count: jest.Mock;
   };
   userAccountAccess: { findMany: jest.Mock };
+  creditCard: { findMany: jest.Mock };
   splitBalanceCheckpoint: { findFirst: jest.Mock };
 };
 
@@ -194,7 +197,28 @@ describe("parseUnifiedTransactionsQuery", () => {
     }
   });
 
-  it("parses statementMode and creditCardAccountId", () => {
+  it("parses statementMode with creditCardAccountIds[]", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      statementMode: "1",
+    });
+    searchParams.append("creditCardAccountIds[]", "card-123");
+    searchParams.append("creditCardAccountIds[]", "card-456");
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.params.statementMode).toBe(true);
+      expect(result.params.creditCardAccountId).toBe("card-123");
+      expect(result.params.creditCardAccountIds).toEqual([
+        "card-123",
+        "card-456",
+      ]);
+    }
+  });
+
+  it("keeps backward compatibility for statementMode and creditCardAccountId", () => {
     const searchParams = new URLSearchParams({
       view: "transactions",
       statementMode: "1",
@@ -207,10 +231,11 @@ describe("parseUnifiedTransactionsQuery", () => {
     if (result.ok) {
       expect(result.params.statementMode).toBe(true);
       expect(result.params.creditCardAccountId).toBe("card-123");
+      expect(result.params.creditCardAccountIds).toEqual(["card-123"]);
     }
   });
 
-  it("returns error when statementMode is set without creditCardAccountId", () => {
+  it("returns error when statementMode is set without card ids", () => {
     const searchParams = new URLSearchParams({
       view: "transactions",
       statementMode: "1",
@@ -248,6 +273,16 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     mockPrisma.unifiedTransactions.groupBy.mockResolvedValue([]);
     mockPrisma.unifiedTransactions.count.mockResolvedValue(0);
     mockPrisma.splitBalanceCheckpoint.findFirst.mockResolvedValue(null);
+    mockPrisma.creditCard.findMany.mockImplementation(
+      async ({
+        where,
+      }: {
+        where?: { creditCardAccountId?: { in?: string[] } };
+      }) =>
+        (where?.creditCardAccountId?.in ?? []).map(creditCardAccountId => ({
+          creditCardAccountId,
+        }))
+    );
     mockPrisma.userAccountAccess.findMany.mockImplementation(
       async ({ where }: { where?: { accountId?: { in?: string[] } } }) =>
         (where?.accountId?.in ?? []).map(accountId => ({ accountId }))
@@ -308,7 +343,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     expect(where.isInvestment).toBe(false);
   });
 
-  it("returns pagination data for statement transactions", async () => {
+  it("returns pagination data for multi-card statement transactions", async () => {
     mockPrisma.unifiedTransactions.count.mockResolvedValue(3);
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
       {
@@ -326,7 +361,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
         sourceType: "credit_card",
         paymentType: "A_VISTA",
         currency: "BRL",
-        accountId: "card-1",
+        accountId: "card-2",
         partieCnpjCpf: null,
         chargeNumber: null,
         chargeIdentificator: null,
@@ -376,7 +411,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     const result = await fetchUnifiedTransactions({
       userId: "user-1",
       view: "transactions",
-      creditCardAccountId: "card-1",
+      creditCardAccountIds: ["card-1", "card-2"],
       statementMode: true,
       limit: 2,
     });
@@ -930,17 +965,39 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       userId: "user-1",
       view: "transactions",
       statementMode: true,
-      creditCardAccountId: "card-123",
+      creditCardAccountIds: ["card-123", "card-456"],
       limit: 10,
     });
 
     const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
     expect(call.where.sourceType).toBe("credit_card");
-    expect(call.where.accountId).toBe("card-123");
+    expect(call.where.accountId).toEqual({
+      in: ["card-123", "card-456"],
+    });
     expect(call.where.transactionDate?.lte).toEqual(
       new Date("2025-12-22T02:59:59.999Z")
     );
     expect(call.orderBy).toEqual([{ transactionDate: "desc" }, { id: "desc" }]);
+  });
+
+  it("filters statement-mode card ids to the accessible credit-card set", async () => {
+    mockPrisma.creditCard.findMany.mockResolvedValue([
+      { creditCardAccountId: "card-456" },
+    ]);
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      statementMode: true,
+      creditCardAccountIds: ["card-123", "card-456"],
+      limit: 10,
+    });
+
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    expect(call.where.accountId).toEqual({
+      in: ["card-456"],
+    });
   });
 
   it("returns reliable installment labels only when grouped evidence is strong", async () => {

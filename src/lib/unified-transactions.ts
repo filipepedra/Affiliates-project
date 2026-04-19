@@ -120,6 +120,7 @@ export interface UnifiedTransactionsQueryParams {
   excludeRegisteredSettlements?: boolean;
   excludeInternalGroupTransfers?: boolean;
   creditCardAccountId?: string;
+  creditCardAccountIds?: string[];
   statementMode?: boolean;
 }
 
@@ -155,6 +156,9 @@ export function parseUnifiedTransactionsQuery(
   );
   const creditCardAccountId =
     searchParams.get("creditCardAccountId") ?? undefined;
+  const creditCardAccountIds = [
+    ...new Set(searchParams.getAll("creditCardAccountIds[]").filter(Boolean)),
+  ];
   const statementModeParam = searchParams.get("statementMode");
 
   const parsedLimit =
@@ -358,13 +362,22 @@ export function parseUnifiedTransactionsQuery(
     };
   }
 
-  if (statementModeFlag && !creditCardAccountId) {
+  const resolvedCreditCardAccountIds =
+    creditCardAccountIds.length > 0
+      ? creditCardAccountIds
+      : creditCardAccountId
+        ? [creditCardAccountId]
+        : [];
+  const resolvedCreditCardAccountId =
+    resolvedCreditCardAccountIds[0] ?? creditCardAccountId;
+
+  if (statementModeFlag && resolvedCreditCardAccountIds.length === 0) {
     return {
       ok: false,
       error: {
         status: 400,
         message:
-          "Parâmetro 'creditCardAccountId' é obrigatório quando statementMode=1",
+          "Parâmetro 'creditCardAccountId' ou 'creditCardAccountIds[]' é obrigatório quando statementMode=1",
       },
     };
   }
@@ -387,7 +400,8 @@ export function parseUnifiedTransactionsQuery(
       groupId,
       excludeRegisteredSettlements: excludeRegisteredSettlementsFlag,
       excludeInternalGroupTransfers: excludeInternalGroupTransfersFlag,
-      creditCardAccountId,
+      creditCardAccountId: resolvedCreditCardAccountId,
+      creditCardAccountIds: resolvedCreditCardAccountIds,
       statementMode: statementModeFlag,
     },
   };
@@ -501,6 +515,7 @@ interface FetchUnifiedTransactionsParams {
   excludeRegisteredSettlements?: boolean;
   excludeInternalGroupTransfers?: boolean;
   creditCardAccountId?: string;
+  creditCardAccountIds?: string[];
   statementMode?: boolean;
 }
 
@@ -545,6 +560,38 @@ async function resolveAccessibleAccountIds(
   );
 
   return accountIds.filter(accountId => accessibleAccountIds.has(accountId));
+}
+
+async function resolveAccessibleCreditCardAccountIds(
+  userId: string,
+  creditCardAccountIds: string[] | undefined
+) {
+  if (!creditCardAccountIds || creditCardAccountIds.length === 0) {
+    return creditCardAccountIds;
+  }
+
+  const accessibleCreditCards = await prisma.creditCard.findMany({
+    where: {
+      userId,
+      creditCardAccountId: {
+        in: creditCardAccountIds,
+      },
+      consent: {
+        status: ConsentStatus.AUTHORISED,
+      },
+    },
+    select: {
+      creditCardAccountId: true,
+    },
+  });
+
+  const accessibleCreditCardIds = new Set(
+    accessibleCreditCards.map(card => card.creditCardAccountId)
+  );
+
+  return creditCardAccountIds.filter(creditCardAccountId =>
+    accessibleCreditCardIds.has(creditCardAccountId)
+  );
 }
 
 function encodeUnifiedTransactionsCursor(
@@ -623,6 +670,7 @@ export async function fetchUnifiedTransactions({
   excludeRegisteredSettlements,
   excludeInternalGroupTransfers,
   creditCardAccountId,
+  creditCardAccountIds,
   statementMode,
 }: FetchUnifiedTransactionsParams): Promise<UnifiedTransactionsResult> {
   const categoryFilterLabels = category
@@ -632,6 +680,17 @@ export async function fetchUnifiedTransactions({
     userId,
     accountIds
   );
+  const requestedCreditCardAccountIds =
+    creditCardAccountIds && creditCardAccountIds.length > 0
+      ? creditCardAccountIds
+      : creditCardAccountId
+        ? [creditCardAccountId]
+        : undefined;
+  const accessibleCreditCardAccountIds =
+    await resolveAccessibleCreditCardAccountIds(
+      userId,
+      requestedCreditCardAccountIds
+    );
   const shouldIncludePendingUncategorized =
     category !== null &&
     category !== undefined &&
@@ -699,15 +758,20 @@ export async function fetchUnifiedTransactions({
     }
 
     if (statementMode) {
-      if (!creditCardAccountId) {
+      if (
+        !accessibleCreditCardAccountIds ||
+        accessibleCreditCardAccountIds.length === 0
+      ) {
         throw new UnifiedTransactionsError(
-          "Parâmetro 'creditCardAccountId' é obrigatório quando statementMode=1",
+          "Parâmetro 'creditCardAccountId' ou 'creditCardAccountIds[]' é obrigatório quando statementMode=1",
           400
         );
       }
 
       baseWhere.sourceType = "credit_card";
-      baseWhere.accountId = creditCardAccountId;
+      baseWhere.accountId = {
+        in: accessibleCreditCardAccountIds,
+      };
     }
 
     if (creditDebitType && isValidUnifiedTransactionType(creditDebitType)) {

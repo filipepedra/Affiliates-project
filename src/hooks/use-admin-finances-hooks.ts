@@ -66,8 +66,18 @@ export function useAdminFinancesHooks(
         useAdminUnifiedTransactionsForMonth(type, monthIndex, selectedUserId),
       useAccountTransactions: (accountIds, options) =>
         useAdminAccountTransactions(accountIds, selectedUserId, options),
-      useCreditCardStatementTransactions: (cardId?: string) =>
-        useAdminCreditCardStatementTransactions(cardId, selectedUserId),
+      useCreditCardStatementTransactions: (
+        cardIds: string[],
+        options?: {
+          enabled?: boolean;
+          limit?: number;
+        }
+      ) =>
+        useAdminCreditCardStatementTransactions(
+          cardIds,
+          selectedUserId,
+          options
+        ),
       useCategoryTransactions: (type, monthIndex, categoryName) =>
         useAdminCategoryTransactions(
           type,

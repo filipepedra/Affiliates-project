@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import type { SerializedCreditCard } from "@/lib/serializers/credit-card";
 import type { SerializedTransaction } from "@/lib/serializers/transaction";
@@ -41,10 +41,6 @@ jest.mock("@/components/bank-logo", () => ({
   BankLogo: () => <div data-testid="bank-logo" />,
 }));
 
-jest.mock("@/components/credit-card-network-logo", () => ({
-  CreditCardNetworkLogo: () => <div data-testid="network-logo" />,
-}));
-
 jest.mock("@/components/ui/skeleton", () => ({
   Skeleton: () => <div data-testid="skeleton" />,
 }));
@@ -61,45 +57,6 @@ jest.mock("@/components/credit-card-statement-list", () => ({
       Statement list: {transactions.map(tx => tx.name).join(", ")} / hasMore:
       {String(hasMore)}
     </div>
-  ),
-}));
-
-jest.mock("@/components/ui/carousel", () => ({
-  Carousel: ({
-    children,
-    setApi,
-  }: {
-    children: React.ReactNode;
-    setApi?: (api: {
-      selectedScrollSnap: () => number;
-      on: (event: string, cb: () => void) => void;
-      off: (event: string, cb: () => void) => void;
-    }) => void;
-  }) => {
-    React.useEffect(() => {
-      setApi?.({
-        selectedScrollSnap: () => 0,
-        on: () => undefined,
-        off: () => undefined,
-      });
-    }, [setApi]);
-    return <div>{children}</div>;
-  },
-  CarouselContent: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
-  CarouselItem: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
-  CarouselPrevious: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-    <button type="button" {...props}>
-      Previous
-    </button>
-  ),
-  CarouselNext: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-    <button type="button" {...props}>
-      Next
-    </button>
   ),
 }));
 
@@ -176,6 +133,13 @@ const buildTransaction = (
 });
 
 describe("CreditCardsOverview", () => {
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      value: jest.fn(),
+      configurable: true,
+    });
+  });
+
   it("uses canonical selected bill and normalized limit values", () => {
     render(
       <CreditCardsOverview
@@ -217,9 +181,11 @@ describe("CreditCardsOverview", () => {
     );
 
     expect(screen.getByText("Fatura total")).toBeInTheDocument();
-    expect(screen.getByText("R$ 1.500,00")).toBeInTheDocument();
-    expect(screen.getByText("R$ 37.176,43")).toBeInTheDocument();
-    expect(screen.getByText("20/04/2026")).toBeInTheDocument();
+    expect(
+      screen.getByText("R$ 1.500,00", { selector: "span.text-3xl" })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Vence\s+20\/04/)).toBeInTheDocument();
+    expect(screen.getByText(/Limite\s+R\$\s?37\.176,43/)).toBeInTheDocument();
   });
 
   it('renders "N/A" for bill amount and due date when selectedBill is null', () => {
@@ -241,11 +207,145 @@ describe("CreditCardsOverview", () => {
       />
     );
 
-    expect(screen.getAllByText("N/A")).toHaveLength(2);
-    expect(screen.getByText("R$ 2.500,00")).toBeInTheDocument();
+    expect(screen.getAllByText("N/A")).toHaveLength(1);
+    expect(screen.getByText(/Vence\s+N\/A/)).toBeInTheDocument();
+    expect(screen.getByText(/Limite\s+R\$\s?2\.500,00/)).toBeInTheDocument();
   });
 
-  it("renders loading, empty, error and success states from the injected statement hook", () => {
+  it("keeps all cards selected by default and toggles selection like the accounts selector", () => {
+    const cards = [
+      buildCreditCard({
+        id: "card-1",
+        name: "Card 1",
+        selectedBill: {
+          dueDate: new Date("2026-04-20T12:00:00.000Z"),
+          billTotalAmount: 1200,
+          billTotalAmountCurrency: "BRL",
+        },
+      }),
+      buildCreditCard({
+        id: "card-2",
+        name: "Card 2",
+        selectedBill: {
+          dueDate: new Date("2026-04-22T12:00:00.000Z"),
+          billTotalAmount: 300,
+          billTotalAmountCurrency: "BRL",
+        },
+      }),
+      buildCreditCard({
+        id: "card-3",
+        name: "Card 3",
+        selectedBill: {
+          dueDate: new Date("2026-04-25T12:00:00.000Z"),
+          billTotalAmount: 150,
+          billTotalAmountCurrency: "BRL",
+        },
+      }),
+    ];
+
+    const hookSpy = jest.fn((cardIds: string[]) =>
+      buildStatementHookResult({
+        transactions: cardIds.map(cardId =>
+          buildTransaction({
+            id: `tx-${cardId}`,
+            name: `Compra ${cardId}`,
+            accountId: cardId,
+          })
+        ),
+      })
+    );
+
+    render(
+      <CreditCardsOverview
+        creditCards={cards}
+        isLoadingCreditCards={false}
+        useCreditCardStatementTransactionsHook={hookSpy}
+      />
+    );
+
+    expect(
+      screen.getByText("R$ 1.650,00", { selector: "span.text-3xl" })
+    ).toBeInTheDocument();
+    expect(hookSpy).toHaveBeenLastCalledWith(["card-1", "card-2", "card-3"], {
+      enabled: true,
+      limit: 20,
+    });
+
+    const card1 = screen.getByRole("button", { name: /Card 1/ });
+    const card2 = screen.getByRole("button", { name: /Card 2/ });
+    const card3 = screen.getByRole("button", { name: /Card 3/ });
+
+    expect(card1).toHaveAttribute("aria-pressed", "true");
+    expect(card2).toHaveAttribute("aria-pressed", "true");
+    expect(card3).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByText(
+        "Statement list: Compra card-1, Compra card-2, Compra card-3 / hasMore:false"
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.click(card1);
+
+    expect(
+      screen.getByText("R$ 1.200,00", { selector: "span.text-3xl" })
+    ).toBeInTheDocument();
+    expect(card1).toHaveAttribute("aria-pressed", "true");
+    expect(card2).toHaveAttribute("aria-pressed", "false");
+    expect(card3).toHaveAttribute("aria-pressed", "false");
+    expect(hookSpy).toHaveBeenLastCalledWith(["card-1"], {
+      enabled: true,
+      limit: 20,
+    });
+    expect(
+      screen.getByText("Statement list: Compra card-1 / hasMore:false")
+    ).toBeInTheDocument();
+
+    fireEvent.click(card2);
+
+    expect(
+      screen.getByText("R$ 1.500,00", { selector: "span.text-3xl" })
+    ).toBeInTheDocument();
+    expect(card1).toHaveAttribute("aria-pressed", "true");
+    expect(card2).toHaveAttribute("aria-pressed", "true");
+    expect(card3).toHaveAttribute("aria-pressed", "false");
+    expect(hookSpy).toHaveBeenLastCalledWith(["card-1", "card-2"], {
+      enabled: true,
+      limit: 20,
+    });
+    expect(
+      screen.getByText(
+        "Statement list: Compra card-1, Compra card-2 / hasMore:false"
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.click(card2);
+
+    expect(
+      screen.getByText("R$ 1.200,00", { selector: "span.text-3xl" })
+    ).toBeInTheDocument();
+    expect(card1).toHaveAttribute("aria-pressed", "true");
+    expect(card2).toHaveAttribute("aria-pressed", "false");
+    expect(card3).toHaveAttribute("aria-pressed", "false");
+    expect(hookSpy).toHaveBeenLastCalledWith(["card-1"], {
+      enabled: true,
+      limit: 20,
+    });
+
+    fireEvent.click(card1);
+
+    expect(
+      screen.getByText("R$ 1.200,00", { selector: "span.text-3xl" })
+    ).toBeInTheDocument();
+    expect(card1).toHaveAttribute("aria-pressed", "true");
+    expect(card2).toHaveAttribute("aria-pressed", "false");
+    expect(card3).toHaveAttribute("aria-pressed", "false");
+    expect(hookSpy).toHaveBeenLastCalledWith(["card-1"], {
+      enabled: true,
+      limit: 20,
+    });
+  });
+
+  it("surfaces loading, empty, error and success states from the injected statement hook", () => {
     const creditCards = [buildCreditCard()];
 
     const { rerender } = render(
@@ -276,7 +376,9 @@ describe("CreditCardsOverview", () => {
     );
 
     expect(
-      screen.getByText("Não foi possível carregar o extrato deste cartão.")
+      screen.getByText(
+        "Não foi possível carregar o extrato do cartão selecionado."
+      )
     ).toBeInTheDocument();
 
     rerender(
@@ -290,7 +392,9 @@ describe("CreditCardsOverview", () => {
     );
 
     expect(
-      screen.getByText("Nenhuma transação visível até hoje para este cartão.")
+      screen.getByText(
+        "Nenhuma transação visível até hoje para o cartão selecionado."
+      )
     ).toBeInTheDocument();
 
     rerender(
@@ -311,17 +415,88 @@ describe("CreditCardsOverview", () => {
     ).toBeInTheDocument();
   });
 
-  it("uses the selected card id when invoking the injected statement hook", () => {
-    const hookSpy = jest.fn(() => buildStatementHookResult());
+  it("resets to all visible cards when the selection scope changes", () => {
+    const hookSpy = jest.fn((cardIds: string[]) =>
+      buildStatementHookResult({
+        transactions: cardIds.map(cardId =>
+          buildTransaction({
+            id: `tx-${cardId}`,
+            name: `Compra ${cardId}`,
+            accountId: cardId,
+          })
+        ),
+      })
+    );
 
-    render(
+    const { rerender } = render(
       <CreditCardsOverview
-        creditCards={[buildCreditCard({ id: "selected-card" })]}
+        creditCards={[
+          buildCreditCard({
+            id: "card-1",
+            name: "Card 1",
+            selectedBill: {
+              dueDate: new Date("2026-04-20T12:00:00.000Z"),
+              billTotalAmount: 1200,
+              billTotalAmountCurrency: "BRL",
+            },
+          }),
+          buildCreditCard({
+            id: "card-2",
+            name: "Card 2",
+            selectedBill: {
+              dueDate: new Date("2026-04-22T12:00:00.000Z"),
+              billTotalAmount: 300,
+              billTotalAmountCurrency: "BRL",
+            },
+          }),
+        ]}
         isLoadingCreditCards={false}
+        accountSelectionScopeKey="user-a"
         useCreditCardStatementTransactionsHook={hookSpy}
       />
     );
 
-    expect(hookSpy).toHaveBeenCalledWith("selected-card");
+    fireEvent.click(screen.getByRole("button", { name: /Card 1/ }));
+
+    expect(hookSpy).toHaveBeenLastCalledWith(["card-1"], {
+      enabled: true,
+      limit: 20,
+    });
+
+    rerender(
+      <CreditCardsOverview
+        creditCards={[
+          buildCreditCard({
+            id: "card-3",
+            name: "Card 3",
+            selectedBill: {
+              dueDate: new Date("2026-04-25T12:00:00.000Z"),
+              billTotalAmount: 500,
+              billTotalAmountCurrency: "BRL",
+            },
+          }),
+          buildCreditCard({
+            id: "card-4",
+            name: "Card 4",
+            selectedBill: {
+              dueDate: new Date("2026-04-27T12:00:00.000Z"),
+              billTotalAmount: 700,
+              billTotalAmountCurrency: "BRL",
+            },
+          }),
+        ]}
+        isLoadingCreditCards={false}
+        accountSelectionScopeKey="user-b"
+        useCreditCardStatementTransactionsHook={hookSpy}
+      />
+    );
+
+    expect(hookSpy).toHaveBeenLastCalledWith(["card-3", "card-4"], {
+      enabled: true,
+      limit: 20,
+    });
+    expect(
+      screen.getByText("R$ 1.200,00", { selector: "span.text-3xl" })
+    ).toBeInTheDocument();
   });
 });

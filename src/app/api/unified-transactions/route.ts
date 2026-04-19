@@ -24,6 +24,8 @@ export async function GET(request: NextRequest) {
     excludeRegisteredSettlements?: boolean;
     statementMode?: boolean;
     hasCreditCardAccountId?: boolean;
+    hasCreditCardAccountIds?: boolean;
+    creditCardAccountIdsCount?: number;
   } = {};
   let userId: string | undefined;
 
@@ -67,6 +69,7 @@ export async function GET(request: NextRequest) {
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
       creditCardAccountId,
+      creditCardAccountIds,
       statementMode,
     } = parsedQuery.params;
     filteringContext = {
@@ -82,6 +85,8 @@ export async function GET(request: NextRequest) {
       excludeRegisteredSettlements,
       statementMode,
       hasCreditCardAccountId: Boolean(creditCardAccountId),
+      hasCreditCardAccountIds: (creditCardAccountIds?.length ?? 0) > 0,
+      creditCardAccountIdsCount: creditCardAccountIds?.length ?? 0,
     };
 
     const result = await fetchUnifiedTransactions({
@@ -100,6 +105,7 @@ export async function GET(request: NextRequest) {
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
       creditCardAccountId,
+      creditCardAccountIds,
       statementMode,
     });
 
@@ -175,6 +181,10 @@ export async function GET(request: NextRequest) {
             statementMode: filteringContext.statementMode ?? false,
             hasCreditCardAccountId:
               filteringContext.hasCreditCardAccountId ?? false,
+            hasCreditCardAccountIds:
+              filteringContext.hasCreditCardAccountIds ?? false,
+            creditCardAccountIdsCount:
+              filteringContext.creditCardAccountIdsCount ?? 0,
           },
         },
       });
