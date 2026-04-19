@@ -107,6 +107,8 @@ export function CreditCardStatementList({
   fetchNextPage,
 }: CreditCardStatementListProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const fetchNextPageRef = useRef(fetchNextPage);
+  const isFetchingNextPageRef = useRef(isFetchingNextPage);
 
   const groupedItems = useMemo(() => {
     const items: GroupedTransaction[] = [];
@@ -131,9 +133,16 @@ export function CreditCardStatementList({
   }, [transactions]);
 
   useEffect(() => {
+    fetchNextPageRef.current = fetchNextPage;
+  }, [fetchNextPage]);
+
+  useEffect(() => {
+    isFetchingNextPageRef.current = isFetchingNextPage;
+  }, [isFetchingNextPage]);
+
+  useEffect(() => {
     if (
       !hasMore ||
-      isFetchingNextPage ||
       !sentinelRef.current ||
       typeof IntersectionObserver === "undefined"
     ) {
@@ -142,8 +151,11 @@ export function CreditCardStatementList({
 
     const observer = new IntersectionObserver(
       entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          void fetchNextPage();
+        if (
+          entries.some(entry => entry.isIntersecting) &&
+          !isFetchingNextPageRef.current
+        ) {
+          void fetchNextPageRef.current();
         }
       },
       { rootMargin: "320px 0px" }
@@ -151,7 +163,7 @@ export function CreditCardStatementList({
 
     observer.observe(sentinelRef.current);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasMore, isFetchingNextPage]);
+  }, [hasMore]);
 
   return (
     <div className="rounded-lg border border-gray-200 px-4">

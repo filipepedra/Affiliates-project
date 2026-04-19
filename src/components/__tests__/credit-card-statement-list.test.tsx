@@ -134,4 +134,31 @@ describe("CreditCardStatementList", () => {
       screen.getByText("Carregando mais transações...")
     ).toBeInTheDocument();
   });
+
+  it("does not recreate the observer just because pagination enters a loading state", () => {
+    const fetchNextPage = jest.fn().mockResolvedValue(undefined);
+    const { rerender } = render(
+      <CreditCardStatementList
+        transactions={[buildTransaction({ name: "Compra contínua" })]}
+        hasMore
+        isFetchingNextPage={false}
+        fetchNextPage={fetchNextPage}
+      />
+    );
+
+    expect(observeMock).toHaveBeenCalledTimes(1);
+    expect(disconnectMock).not.toHaveBeenCalled();
+
+    rerender(
+      <CreditCardStatementList
+        transactions={[buildTransaction({ name: "Compra contínua" })]}
+        hasMore
+        isFetchingNextPage
+        fetchNextPage={fetchNextPage}
+      />
+    );
+
+    expect(observeMock).toHaveBeenCalledTimes(1);
+    expect(disconnectMock).not.toHaveBeenCalled();
+  });
 });

@@ -612,7 +612,6 @@ interface FetchUnifiedTransactionsParams {
 }
 
 const UNIFIED_TRANSACTIONS_BATCH_SIZE = 500;
-const UNIFIED_TRANSACTIONS_FILTER_SCAN_MULTIPLIER = 5;
 
 type UnifiedTransactionsCursor = {
   transactionDate: string;
@@ -1012,63 +1011,86 @@ export async function fetchUnifiedTransactions({
     }
 
     const activeMembersByCpf = await buildActiveGroupMembersByCpf(groupId);
-    const preFilterScanLimit = Math.min(
-      5000,
-      Math.max(
-        UNIFIED_TRANSACTIONS_BATCH_SIZE * 2,
-        (safeLimit + 1) * UNIFIED_TRANSACTIONS_FILTER_SCAN_MULTIPLIER
-      )
-    );
     type FilteredTransactionRow = Prisma.UnifiedTransactionsGetPayload<{
       select: typeof transactionSelect;
     }>;
-    const filteredTransactions: FilteredTransactionRow[] = [];
-    let skip = 0;
-
-    while (
-      filteredTransactions.length < safeLimit + 1 &&
-      skip < preFilterScanLimit
-    ) {
-      const batchTake = Math.min(
-        UNIFIED_TRANSACTIONS_BATCH_SIZE,
-        preFilterScanLimit - skip
-      );
-      if (batchTake <= 0) {
-        break;
-      }
-
-      const batch = await prisma.unifiedTransactions.findMany({
-        where: baseWhere,
-        orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
-        skip,
-        take: batchTake,
-        select: transactionSelect,
-      });
-
-      if (batch.length === 0) {
-        break;
-      }
-
+    const getEligibleBatch = (batch: FilteredTransactionRow[]) => {
       const internalTransferMatches = findInternalGroupTransferMatches({
         transactions: batch,
         currentUserId: userId,
         activeMembersByCpf,
       });
 
-      const eligibleBatch = batch.filter(
+      return batch.filter(
         transaction => !internalTransferMatches.has(transaction.id)
       );
-      filteredTransactions.push(...eligibleBatch);
-      skip += batch.length;
+    };
 
-      if (batch.length < batchTake) {
-        break;
+    const collectEligibleTransactions = async ({
+      where,
+      stopAfter,
+    }: {
+      where: Prisma.UnifiedTransactionsWhereInput;
+      stopAfter?: number;
+    }) => {
+      const collectedTransactions: FilteredTransactionRow[] = [];
+      let totalEligibleTransactions = 0;
+      let skip = 0;
+
+      while (
+        stopAfter === undefined ||
+        collectedTransactions.length < stopAfter
+      ) {
+        const batch = await prisma.unifiedTransactions.findMany({
+          where,
+          orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
+          skip,
+          take: UNIFIED_TRANSACTIONS_BATCH_SIZE,
+          select: transactionSelect,
+        });
+
+        if (batch.length === 0) {
+          break;
+        }
+
+        const eligibleBatch = getEligibleBatch(batch);
+        totalEligibleTransactions += eligibleBatch.length;
+
+        if (stopAfter !== undefined) {
+          const remainingTransactions =
+            stopAfter - collectedTransactions.length;
+          if (remainingTransactions > 0) {
+            collectedTransactions.push(
+              ...eligibleBatch.slice(0, remainingTransactions)
+            );
+          }
+        }
+
+        skip += batch.length;
+
+        if (batch.length < UNIFIED_TRANSACTIONS_BATCH_SIZE) {
+          break;
+        }
       }
-    }
 
-    const eligibleTransactions = filteredTransactions.slice(0, safeLimit + 1);
+      return {
+        transactions: collectedTransactions,
+        totalTransactions: totalEligibleTransactions,
+      };
+    };
+
+    const [pageCandidateTransactions, countResult] = await Promise.all([
+      collectEligibleTransactions({
+        where: baseWhere,
+        stopAfter: safeLimit + 1,
+      }),
+      collectEligibleTransactions({
+        where: countWhere,
+      }),
+    ]);
+
     const { pageTransactions, pagination } = buildTransactionsPagination(
-      eligibleTransactions,
+      pageCandidateTransactions.transactions,
       safeLimit
     );
     const installmentSummaryByKey = await buildInstallmentSummaryByKey(
@@ -1085,7 +1107,7 @@ export async function fetchUnifiedTransactions({
             installmentSummaryByKey
           )
         ),
-        totalTransactions: pageTransactions.length,
+        totalTransactions: countResult.totalTransactions,
         pagination,
       },
     };

@@ -287,7 +287,7 @@ describe("parseUnifiedTransactionsQuery", () => {
 
 describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2025-12-21T12:00:00.000Z"));
     mockPrisma.unifiedTransactions.groupBy.mockResolvedValue([]);
@@ -774,6 +774,205 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     }
   });
 
+  it("keeps totalTransactions stable across paginated internal-transfer-filtered responses", async () => {
+    mockPrisma.unifiedTransactions.findMany
+      .mockResolvedValueOnce([
+        buildUnifiedTransactionRow({
+          id: "tx-internal-page",
+          transactionId: "tx-internal-page",
+          transactionDate: new Date("2025-12-12T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-12T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "11111111111",
+        }),
+        buildUnifiedTransactionRow({
+          id: "tx-page-1",
+          transactionId: "tx-page-1",
+          transactionDate: new Date("2025-12-11T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-11T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "22222222222",
+        }),
+        buildUnifiedTransactionRow({
+          id: "tx-page-2",
+          transactionId: "tx-page-2",
+          transactionDate: new Date("2025-12-10T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-10T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "33333333333",
+        }),
+        buildUnifiedTransactionRow({
+          id: "tx-page-3",
+          transactionId: "tx-page-3",
+          transactionDate: new Date("2025-12-09T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-09T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "44444444444",
+        }),
+      ])
+      .mockResolvedValueOnce([
+        buildUnifiedTransactionRow({
+          id: "tx-internal-page",
+          transactionId: "tx-internal-page",
+          transactionDate: new Date("2025-12-12T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-12T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "11111111111",
+        }),
+        buildUnifiedTransactionRow({
+          id: "tx-page-1",
+          transactionId: "tx-page-1",
+          transactionDate: new Date("2025-12-11T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-11T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "22222222222",
+        }),
+        buildUnifiedTransactionRow({
+          id: "tx-page-2",
+          transactionId: "tx-page-2",
+          transactionDate: new Date("2025-12-10T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-10T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "33333333333",
+        }),
+        buildUnifiedTransactionRow({
+          id: "tx-page-3",
+          transactionId: "tx-page-3",
+          transactionDate: new Date("2025-12-09T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-09T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "44444444444",
+        }),
+      ])
+      .mockResolvedValueOnce([
+        buildUnifiedTransactionRow({
+          id: "tx-page-3",
+          transactionId: "tx-page-3",
+          transactionDate: new Date("2025-12-09T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-09T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "44444444444",
+        }),
+      ])
+      .mockResolvedValueOnce([
+        buildUnifiedTransactionRow({
+          id: "tx-internal-page",
+          transactionId: "tx-internal-page",
+          transactionDate: new Date("2025-12-12T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-12T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "11111111111",
+        }),
+        buildUnifiedTransactionRow({
+          id: "tx-page-1",
+          transactionId: "tx-page-1",
+          transactionDate: new Date("2025-12-11T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-11T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "22222222222",
+        }),
+        buildUnifiedTransactionRow({
+          id: "tx-page-2",
+          transactionId: "tx-page-2",
+          transactionDate: new Date("2025-12-10T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-10T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "33333333333",
+        }),
+        buildUnifiedTransactionRow({
+          id: "tx-page-3",
+          transactionId: "tx-page-3",
+          transactionDate: new Date("2025-12-09T00:00:00.000Z"),
+          transactionDateTime: new Date("2025-12-09T12:00:00.000Z"),
+          creditDebitType: "DEBITO",
+          sourceType: "account",
+          paymentType: "PIX",
+          partieCnpjCpf: "44444444444",
+        }),
+      ]);
+    (
+      internalGroupTransfer.buildActiveGroupMembersByCpf as jest.Mock
+    ).mockResolvedValue(new Map([["11111111111", [{ userId: "member-1" }]]]));
+    (
+      internalGroupTransfer.findInternalGroupTransferMatches as jest.Mock
+    ).mockImplementation(
+      ({ transactions }: { transactions: Array<{ id: string }> }) =>
+        new Map(
+          transactions
+            .filter(transaction => transaction.id === "tx-internal-page")
+            .map(transaction => [transaction.id, { userId: "member-1" }])
+        )
+    );
+
+    const page1 = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      groupId: "group-1",
+      excludeInternalGroupTransfers: true,
+      limit: 2,
+    });
+
+    expect(page1.view).toBe("transactions");
+    if (page1.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
+
+    expect(page1.data.transactions.map(transaction => transaction.id)).toEqual([
+      "tx-page-1",
+      "tx-page-2",
+    ]);
+    expect(page1.data.totalTransactions).toBe(3);
+    expect(page1.data.pagination.hasMore).toBe(true);
+
+    const page2 = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      groupId: "group-1",
+      excludeInternalGroupTransfers: true,
+      limit: 2,
+      cursor: page1.data.pagination.nextCursor ?? undefined,
+    });
+
+    expect(page2.view).toBe("transactions");
+    if (page2.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
+
+    expect(page2.data.transactions.map(transaction => transaction.id)).toEqual([
+      "tx-page-3",
+    ]);
+    expect(page2.data.totalTransactions).toBe(3);
+    expect(page2.data.pagination.hasMore).toBe(false);
+  });
+
   it("does not invoke internal-transfer matcher when exclusion flag is not requested", async () => {
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
       {
@@ -927,6 +1126,8 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
 
     mockPrisma.unifiedTransactions.findMany
       .mockResolvedValueOnce(internalBatch)
+      .mockResolvedValueOnce(internalBatch)
+      .mockResolvedValueOnce(externalBatch)
       .mockResolvedValueOnce(externalBatch);
     (
       internalGroupTransfer.buildActiveGroupMembersByCpf as jest.Mock
@@ -954,7 +1155,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       limit: 2,
     });
 
-    expect(mockPrisma.unifiedTransactions.findMany).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.unifiedTransactions.findMany).toHaveBeenCalledTimes(4);
     expect(
       mockPrisma.unifiedTransactions.findMany.mock.calls[0][0]
     ).toMatchObject({
@@ -964,13 +1165,24 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
       mockPrisma.unifiedTransactions.findMany.mock.calls[1][0]
     ).toMatchObject({
       orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
+    });
+    expect(
+      mockPrisma.unifiedTransactions.findMany.mock.calls[2][0]
+    ).toMatchObject({
+      orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
+      skip: 500,
+    });
+    expect(
+      mockPrisma.unifiedTransactions.findMany.mock.calls[3][0]
+    ).toMatchObject({
+      orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
       skip: 500,
     });
     if (result.view === "transactions") {
       expect(result.data.transactions).toHaveLength(2);
       expect(result.data.transactions[0].id).toBe("tx-external-0");
       expect(result.data.transactions[1].id).toBe("tx-external-1");
-      expect(result.data.totalTransactions).toBe(2);
+      expect(result.data.totalTransactions).toBe(10);
     }
   });
 

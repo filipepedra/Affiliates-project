@@ -25,8 +25,8 @@ flowchart LR
 ## Data flow
 
 - The selector still uses the existing credit-card endpoints and card serializers.
-- The statement list uses unified transactions with `view=transactions`, `statementMode=1`, `creditCardAccountIds[]=<selected-card-id>`, `limit=20`, and cursor pagination. Single-card callers may still send `creditCardAccountId` for backward compatibility.
-- The admin finances view uses the same statement-list component shape as `/cartoes`, but its hook targets `/api/admin/unified-transactions` instead of the public `/api/unified-transactions` route.
+- The statement list uses unified transactions with `view=transactions`, `statementMode=1`, `creditCardAccountIds[]=<selected-card-id>`, `limit=20`, and cursor pagination. Single-card callers may still send `creditCardAccountId` only as a backward-compatible fallback.
+- `/cartoes` uses the public statement hook and `/api/unified-transactions`; `/admin/financas` keeps its own admin hook but targets the same shared statement-list component contract through `/api/admin/unified-transactions`.
 - When multiple cards are selected, the top summary sums only the selected cards' `selectedBill.billTotalAmount`.
 
 ## Statement behavior
@@ -35,6 +35,7 @@ flowchart LR
 - Statement rows are ordered by `transactionDate DESC, id DESC`.
 - The list loads the first page eagerly, then fetches additional pages as the footer sentinel approaches the viewport.
 - When auto-load does not trigger, the footer shows `Carregar mais` as a manual fallback.
+- `totalTransactions` remains the full filtered total for the active statement selection on every page, not just the current page length.
 - Switching the selected cards resets pagination to page 1 and scrolls the statement section back to the top.
 - The server excludes rows whose financial date is after the end of the current Brazil day.
 - The list can include both debit and credit rows, which keeps posted refunds and reversals visible.
