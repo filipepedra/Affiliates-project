@@ -61,13 +61,16 @@ jest.mock("@/components/credit-card-statement-list", () => ({
   CreditCardStatementList: ({
     transactions,
     hasMore,
+    errorMessage,
   }: {
     transactions: SerializedTransaction[];
     hasMore: boolean;
+    errorMessage?: string | null;
   }) => (
     <div>
       Statement list: {transactions.map(tx => tx.name).join(", ")} / hasMore:
       {String(hasMore)}
+      {errorMessage ? ` / error:${errorMessage}` : ""}
     </div>
   ),
 }));
@@ -600,6 +603,25 @@ describe("CreditCardsOverview", () => {
 
     expect(
       screen.getByText("Statement list: Compra parcelada / hasMore:true")
+    ).toBeInTheDocument();
+
+    rerender(
+      <CreditCardsOverview
+        creditCards={creditCards}
+        isLoadingCreditCards={false}
+        useCreditCardStatementTransactionsHook={() =>
+          buildStatementHookResult({
+            transactions: [buildTransaction({ name: "Compra carregada" })],
+            errorTransactions: new Error("boom"),
+          })
+        }
+      />
+    );
+
+    expect(
+      screen.getByText(
+        "Statement list: Compra carregada / hasMore:false / error:Não foi possível carregar mais transações do cartão selecionado."
+      )
     ).toBeInTheDocument();
   });
 

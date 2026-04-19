@@ -35,6 +35,7 @@ flowchart LR
 - Statement rows are ordered by `transactionDate DESC, id DESC`.
 - The list loads the first page eagerly, then fetches additional pages as the footer sentinel approaches the viewport.
 - When auto-load does not trigger, the footer shows `Carregar mais` as a manual fallback.
+- If a later page fails after earlier rows are already visible, the list stays rendered and the footer shows an inline pagination error instead of replacing the whole statement.
 - `totalTransactions` remains the full filtered total for the active statement selection on every page, not just the current page length.
 - Switching the selected cards resets pagination to page 1 and scrolls the statement section back to the top.
 - The server excludes rows whose financial date is after the end of the current Brazil day.
@@ -43,6 +44,7 @@ flowchart LR
 ## Serialized transaction fields used by the page
 
 - `dateTime` uses unified `transactionDate`, not the original purchase timestamp.
+- Because `/cartoes` receives the financial date in `dateTime`, the row subtitle does not render `HH:mm`; it only shows safe metadata such as installment label and payment type.
 - `category` is exposed on the serialized transaction contract for downstream UI use, but `/cartoes` does not render category UI yet.
 - `installment` is exposed as `{ current, total, label } | null`.
 
@@ -56,5 +58,6 @@ flowchart LR
 
 - Loading: render a skeleton block below the selector.
 - Empty: render `Nenhuma transação visível até hoje para o cartão selecionado.` or `... para os cartões selecionados.` depending on the active subset.
-- Error: render `Não foi possível carregar o extrato do cartão selecionado.` or `... dos cartões selecionados.` depending on the active subset.
+- Error: render `Não foi possível carregar o extrato do cartão selecionado.` or `... dos cartões selecionados.` only when the initial load has no visible rows.
 - Loading more: keep already-rendered rows visible and show `Carregando mais transações...` in the footer.
+- Pagination error after loaded rows: keep already-rendered rows visible and show `Não foi possível carregar mais transações ...` in the footer.

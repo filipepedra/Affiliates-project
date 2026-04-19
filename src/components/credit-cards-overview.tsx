@@ -278,7 +278,7 @@ export function CreditCardsOverview({
               <Skeleton className="h-20 w-full" />
               <Skeleton className="h-20 w-full" />
             </div>
-          ) : errorTransactions ? (
+          ) : errorTransactions && statementTransactions.length === 0 ? (
             <div className="rounded-[12px] border border-[#e5e7eb] bg-white p-6 text-center">
               <p className="text-sm text-muted-foreground">
                 Não foi possível carregar o extrato {selectionLabelGenitive}.
@@ -296,6 +296,11 @@ export function CreditCardsOverview({
               hasMore={hasMore}
               isFetchingNextPage={isFetchingNextPage}
               fetchNextPage={fetchNextPage}
+              errorMessage={
+                errorTransactions
+                  ? `Não foi possível carregar mais transações ${selectionLabelGenitive}.`
+                  : null
+              }
             />
           )}
         </>

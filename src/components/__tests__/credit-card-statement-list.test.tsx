@@ -161,4 +161,48 @@ describe("CreditCardStatementList", () => {
     expect(observeMock).toHaveBeenCalledTimes(1);
     expect(disconnectMock).not.toHaveBeenCalled();
   });
+
+  it("shows only statement metadata and does not render a fabricated time", () => {
+    render(
+      <CreditCardStatementList
+        transactions={[
+          buildTransaction({
+            name: "Compra parcelada",
+            dateTime: "2026-04-10T00:00:00.000Z",
+            installment: {
+              current: 2,
+              total: 3,
+              label: "2/3",
+            },
+            paymentType: "A_PRAZO",
+          }),
+        ]}
+        hasMore={false}
+        isFetchingNextPage={false}
+        fetchNextPage={jest.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.getByText("2/3 • A prazo")).toBeInTheDocument();
+    expect(screen.queryByText("21:00")).not.toBeInTheDocument();
+  });
+
+  it("keeps the footer visible to surface pagination errors with loaded rows", () => {
+    render(
+      <CreditCardStatementList
+        transactions={[buildTransaction({ name: "Compra contínua" })]}
+        hasMore={false}
+        isFetchingNextPage={false}
+        fetchNextPage={jest.fn().mockResolvedValue(undefined)}
+        errorMessage="Não foi possível carregar mais transações do cartão selecionado."
+      />
+    );
+
+    expect(screen.getByText("Compra contínua")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Não foi possível carregar mais transações do cartão selecionado."
+      )
+    ).toBeInTheDocument();
+  });
 });

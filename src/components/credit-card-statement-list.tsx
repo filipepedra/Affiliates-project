@@ -13,6 +13,7 @@ interface CreditCardStatementListProps {
   hasMore: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => Promise<unknown>;
+  errorMessage?: string | null;
 }
 
 type GroupedTransaction =
@@ -26,6 +27,10 @@ function CreditCardStatementItem({
 }) {
   const date = new Date(transaction.dateTime);
   const formattedAmount = formatCurrency(transaction.amount ?? 0);
+  const metadataParts = [
+    transaction.installment?.label,
+    transaction.paymentType ? formatPaymentType(transaction.paymentType) : null,
+  ].filter(Boolean);
   const showOriginalValue =
     transaction.originalCurrency &&
     transaction.originalCurrency !== "BRL" &&
@@ -55,17 +60,9 @@ function CreditCardStatementItem({
         </div>
         <div>
           <p className="font-medium text-gray-900">{transaction.name}</p>
-          <p className="text-sm text-gray-500">
-            {formatBrazilDate(date, TIME_PATTERN)}
-            {transaction.installment && (
-              <span className="ml-1">• {transaction.installment.label}</span>
-            )}
-            {transaction.paymentType && (
-              <span className="ml-1">
-                • {formatPaymentType(transaction.paymentType)}
-              </span>
-            )}
-          </p>
+          {metadataParts.length > 0 && (
+            <p className="text-sm text-gray-500">{metadataParts.join(" • ")}</p>
+          )}
         </div>
       </div>
       <div
@@ -105,6 +102,7 @@ export function CreditCardStatementList({
   hasMore,
   isFetchingNextPage,
   fetchNextPage,
+  errorMessage,
 }: CreditCardStatementListProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const fetchNextPageRef = useRef(fetchNextPage);
@@ -181,7 +179,7 @@ export function CreditCardStatementList({
         )
       )}
 
-      {(hasMore || isFetchingNextPage) && (
+      {(hasMore || isFetchingNextPage || errorMessage) && (
         <div className="flex flex-col items-center gap-3 py-4">
           <div
             ref={sentinelRef}
@@ -189,6 +187,9 @@ export function CreditCardStatementList({
             className="h-px w-full"
             data-testid="credit-card-statement-sentinel"
           />
+          {errorMessage ? (
+            <p className="text-sm text-muted-foreground">{errorMessage}</p>
+          ) : null}
           {isFetchingNextPage ? (
             <p className="text-sm text-muted-foreground">
               Carregando mais transações...
@@ -215,7 +216,6 @@ function formatPaymentType(paymentType: string): string {
     .replace(/^\w/, letter => letter.toUpperCase());
 }
 
-const TIME_PATTERN = "HH:mm";
 const DATE_KEY_PATTERN = "yyyy-MM-dd";
 const DIVIDER_PATTERN_BASE = "EEEE, d 'de' MMMM";
 const DIVIDER_YEAR_SUFFIX = " 'de' yyyy";
