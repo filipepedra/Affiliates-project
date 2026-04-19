@@ -26,7 +26,6 @@ import {
 import { useAccountTransactions } from "@/hooks/use-account-transactions";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useCreditCards } from "@/hooks/use-credit-cards";
-import { useAllTransactions } from "@/hooks/use-all-transactions";
 import {
   useCategoryTransactions,
   type CategoryTransaction,
@@ -62,7 +61,6 @@ import { cn, formatCurrency } from "@/lib/utils";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
-type UseAllTransactionsHook = () => ReturnType<typeof useAllTransactions>;
 type UseUnifiedTransactionsHook = (
   type: Parameters<typeof useUnifiedTransactions>[0]
 ) => ReturnType<typeof useUnifiedTransactions>;
@@ -163,36 +161,9 @@ function buildSplitTransactionsByCategory(
   return result;
 }
 
-export function getSignedAmountFromTransaction(transaction: {
-  amount: number | null | undefined;
-  creditDebitType: string | null | undefined;
-}) {
-  const rawAmount = transaction.amount;
-  if (rawAmount === null || rawAmount === undefined) {
-    return 0;
-  }
-
-  const absoluteAmount = Math.abs(rawAmount);
-
-  if (transaction.creditDebitType === "CREDITO") {
-    return absoluteAmount;
-  }
-
-  if (transaction.creditDebitType === "DEBITO") {
-    return -absoluteAmount;
-  }
-
-  console.warn("[FinancesView] Unknown creditDebitType", {
-    creditDebitType: transaction.creditDebitType,
-  });
-
-  return 0;
-}
-
 export interface FinancesViewHooks {
   useAccounts: UseAccountsHook;
   useCreditCards: UseCreditCardsHook;
-  useAllTransactions: UseAllTransactionsHook;
   useUnifiedTransactions: UseUnifiedTransactionsHook;
   useUnifiedTransactionsForMonth: UseUnifiedTransactionsForMonthHook;
   useAccountTransactions: UseAccountTransactionsHook;
@@ -210,7 +181,6 @@ const useDefaultInitialMonth: UseInitialMonthHook = (
 const defaultHooks: FinancesViewHooks = {
   useAccounts,
   useCreditCards,
-  useAllTransactions,
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
   useAccountTransactions,
@@ -235,7 +205,6 @@ export function FinancesView({
   const {
     useAccounts: useAccountsHook,
     useCreditCards: useCreditCardsHook,
-    useAllTransactions: useAllTransactionsHook,
     useUnifiedTransactions: useUnifiedTransactionsHook,
     useUnifiedTransactionsForMonth: useUnifiedTransactionsForMonthHook,
     useAccountTransactions: useAccountTransactionsHook,
@@ -253,7 +222,6 @@ export function FinancesView({
     errorAccounts = null,
   } = useAccountsHook();
   const { creditCards, isLoadingCreditCards = false } = useCreditCardsHook();
-  const { allTransactions } = useAllTransactionsHook();
   const { user } = useCurrentUser();
   const effectiveMonthStartDay = monthStartDay ?? user?.monthStartDay ?? 1;
 
@@ -637,38 +605,25 @@ export function FinancesView({
     : null;
 
   const monthlyResults = useMemo<ChartDataItem[]>(() => {
-    const result = monthPeriods.map(period => ({
-      date: period.start.toISOString(),
-      label: period.label,
-      total: 0,
-      periodStart: period.start,
-      periodEnd: period.end,
-    }));
+    const incomeByMonthKey = new Map(
+      incomeChartData.map(item => [item.date.slice(0, 7), item.total])
+    );
+    const expenseByMonthKey = new Map(
+      expenseChartData.map(item => [item.date.slice(0, 7), item.total])
+    );
 
-    allTransactions.forEach(transaction => {
-      const transactionDate = new Date(transaction.dateTime);
-      const periodIndex = result.findIndex(period => {
-        return (
-          transactionDate >= period.periodStart &&
-          transactionDate <= period.periodEnd
-        );
-      });
+    return monthPeriods.map(period => {
+      const monthKey = period.start.toISOString().slice(0, 7);
 
-      if (periodIndex !== -1) {
-        if (transaction.amount === null || transaction.amount === undefined) {
-          console.warn(
-            "[FinancesView] Transaction with null amount",
-            transaction.id
-          );
-          return;
-        }
-        result[periodIndex].total +=
-          getSignedAmountFromTransaction(transaction);
-      }
+      return {
+        date: period.start.toISOString(),
+        label: period.label,
+        total:
+          (incomeByMonthKey.get(monthKey) ?? 0) -
+          (expenseByMonthKey.get(monthKey) ?? 0),
+      };
     });
-
-    return result.map(({ date, label, total }) => ({ date, label, total }));
-  }, [allTransactions, monthPeriods]);
+  }, [expenseChartData, incomeChartData, monthPeriods]);
 
   const [validatedResultMonth, setSelectedResultMonth] = useInitialMonthHook(
     "result",
@@ -893,6 +848,10 @@ export function FinancesView({
   const shouldShowExpenseErrorState = isSplitsError || isExpenseError;
   const shouldShowIncomeLoadingState = isSplitsLoading || isIncomeLoading;
   const shouldShowIncomeErrorState = isSplitsError || isIncomeError;
+  const shouldShowResultLoadingState =
+    isSplitsLoading || isExpenseLoading || isIncomeLoading;
+  const shouldShowResultErrorState =
+    isSplitsError || isExpenseError || isIncomeError;
   const shouldShowManualTransactionCta =
     currentView === "financas" ||
     currentView === "receitas" ||
@@ -1301,14 +1260,24 @@ export function FinancesView({
           </>
         ) : currentView === "resultado" ? (
           <>
-            {monthlyResults.length > 0 && (
+            {shouldShowResultLoadingState ? (
+              <div className="space-y-4">
+                <Skeleton className="h-72 w-full rounded-lg" />
+              </div>
+            ) : shouldShowResultErrorState ? (
+              <div className="flex items-center justify-center py-12">
+                <p className="text-muted-foreground">
+                  Não foi possível carregar o resultado dividido agora.
+                </p>
+              </div>
+            ) : monthlyResults.length > 0 ? (
               <MonthlyAnalysis
                 expenses={monthlyResults}
                 type="result"
                 selectedMonth={resultMonthIndex}
                 onMonthSelect={monthIndex => setSelectedResultMonth(monthIndex)}
               />
-            )}
+            ) : null}
           </>
         ) : null}
       </div>

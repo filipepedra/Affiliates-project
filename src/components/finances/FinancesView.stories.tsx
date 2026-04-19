@@ -22,8 +22,16 @@ const sampleTransactions: SerializedTransaction[] = [
     paymentType: "PIX",
     amount: 200,
     currency: "BRL",
+    brazilianAmount: 200,
+    originalAmount: 200,
+    originalCurrency: "BRL",
+    category: undefined,
+    sourceType: undefined,
+    isManual: undefined,
+    manualTransactionId: undefined,
     creditDebitType: "DEBITO",
     dateTime: "2025-04-14T18:31:00Z",
+    counterparty: undefined,
   },
   {
     id: "transaction-2",
@@ -33,8 +41,16 @@ const sampleTransactions: SerializedTransaction[] = [
     paymentType: "PIX",
     amount: 95.15,
     currency: "BRL",
+    brazilianAmount: 95.15,
+    originalAmount: 95.15,
+    originalCurrency: "BRL",
+    category: undefined,
+    sourceType: undefined,
+    isManual: undefined,
+    manualTransactionId: undefined,
     creditDebitType: "CREDITO",
     dateTime: "2025-04-12T14:10:00Z",
+    counterparty: undefined,
   },
   {
     id: "transaction-3",
@@ -44,8 +60,16 @@ const sampleTransactions: SerializedTransaction[] = [
     paymentType: "BOLETO",
     amount: 53.9,
     currency: "BRL",
+    brazilianAmount: 53.9,
+    originalAmount: 53.9,
+    originalCurrency: "BRL",
+    category: undefined,
+    sourceType: undefined,
+    isManual: undefined,
+    manualTransactionId: undefined,
     creditDebitType: "DEBITO",
     dateTime: "2025-04-11T10:00:00Z",
+    counterparty: undefined,
   },
 ];
 
@@ -90,10 +114,6 @@ function buildHooks(accounts: StoryAccount[]): Partial<FinancesViewHooks> {
         creditCards: [],
         isLoadingCreditCards: false,
       }) as unknown as ReturnType<FinancesViewHooks["useCreditCards"]>,
-    useAllTransactions: () =>
-      ({
-        allTransactions: [],
-      }) as unknown as ReturnType<FinancesViewHooks["useAllTransactions"]>,
     useUnifiedTransactions: () =>
       ({
         data: { monthlyTotals: [] },

@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { type FinancesViewHooks } from "@/components/finances/FinancesView";
 import { useAdminAccounts } from "@/hooks/use-admin-accounts";
-import { useAdminAllTransactions } from "@/hooks/use-admin-all-transactions";
 import { useAdminAccountTransactions } from "@/hooks/use-admin-account-transactions";
 import { useAdminCategoryTransactions } from "@/hooks/use-admin-category-transactions";
 import { useAdminCreditCards } from "@/hooks/use-admin-credit-cards";
@@ -58,24 +57,6 @@ export function useAdminFinancesHooks(
           syncingCreditCards: new Set<string>(),
           completedCreditCards: new Set<string>(),
           syncCreditCardsError: null,
-        };
-      },
-      useAllTransactions: () => {
-        const data = useAdminAllTransactions(selectedUserId);
-        const allTransactions = data.allTransactions.map(transaction => ({
-          ...transaction,
-          type: "bank" as const,
-        }));
-        return {
-          transactions: data.allTransactions,
-          allTransactions,
-          isLoading: data.isLoading,
-          error: data.error ?? null,
-          refetch: data.refetch,
-          creditCardTransactions: [],
-          errors: [],
-          accountTransactionsData: [],
-          creditCardTransactionsData: [],
         };
       },
       useUnifiedTransactions: type =>
