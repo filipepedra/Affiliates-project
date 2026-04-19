@@ -31,9 +31,9 @@ The browser-test flow must do exactly this:
 1. Run `npm run dev` in a PTY session and wait for the Next.js `Local` URL log line before continuing.
 2. Treat the `Local:` capture as a required readiness milestone: poll PTY output for up to 120 seconds, then abort and report the visible error if the line never appears.
 3. After the `Local:` line is present, run `curl -sS --max-time 5 --max-redirs 0 -o /dev/null -w '%{http_code}' http://localhost:<port>/demo-login` every 5 seconds for up to 60 seconds and require `200` before opening the browser.
-   Note: this readiness check intentionally validates only the Next.js app endpoint. If Inngest is required for the manual validation flow, verify its startup separately in steps 4-5.
+   Note: this readiness check intentionally validates only the Next.js app endpoint. If Inngest is required for the manual validation flow (as decided in step 4), its readiness is verified in steps 4-5.
 4. If and only if the manual validation flow depends on an async effect mediated by Inngest, run `npm run inngest:dev -- -u http://localhost:<port>/api/inngest` in its own PTY session.
-5. When step 4 applies, confirm Inngest readiness from PTY output before reporting it as started. Accept explicit success lines such as `Registered`, `Connected`, or equivalent function-registration output; if those do not appear within 60 seconds, report Inngest as not ready.
+5. When step 4 applies, confirm Inngest readiness from PTY output before reporting it as started. Accept explicit success lines such as `Registered`, `Connected`, or equivalent function-registration output; if those do not appear within 60 seconds, abort and report Inngest as not ready.
 6. Keep every started service in its PTY session for the rest of the run; do not switch to `nohup`, `disown`, or other detach mechanisms.
 7. Open `http://localhost:<port>/demo-login` with $agent-browser only after the app readiness check passes, to confirm page readiness only (do not submit credentials in this step).
 8. Report startup success if `http://localhost:<port>/demo-login` returned `200` during the readiness polling step.
