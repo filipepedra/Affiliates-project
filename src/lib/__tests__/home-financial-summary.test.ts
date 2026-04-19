@@ -1,21 +1,17 @@
 import { getHomeFinancialSummary } from "@/lib/home-financial-summary";
-import { fetchUnifiedTransactions } from "@/lib/unified-transactions";
-import { getSerializedCreditCardsForUser } from "@/lib/credit-cards";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     userAccountAccess: {
       findMany: jest.fn(),
     },
+    unifiedTransactions: {
+      findMany: jest.fn(),
+    },
+    creditCard: {
+      findMany: jest.fn(),
+    },
   },
-}));
-
-jest.mock("@/lib/unified-transactions", () => ({
-  fetchUnifiedTransactions: jest.fn(),
-}));
-
-jest.mock("@/lib/credit-cards", () => ({
-  getSerializedCreditCardsForUser: jest.fn(),
 }));
 
 const { prisma } = jest.requireMock("@/lib/prisma");
@@ -36,37 +32,64 @@ describe("getHomeFinancialSummary", () => {
       { account: { availableAmount: 1000 } },
       { account: { availableAmount: 500 } },
     ]);
-    (getSerializedCreditCardsForUser as jest.Mock).mockResolvedValue([
+    prisma.creditCard.findMany.mockResolvedValue([
       {
-        selectedBill: { billTotalAmount: 1200 },
-        normalizedLimit: { limitAmount: 37176.43 },
+        paymentMethod: [{ identificationNumber: "card-1" }],
+        bills: [
+          {
+            dueDate: new Date("2026-05-08T03:00:00.000Z"),
+            billTotalAmount: 1200,
+            billTotalAmountCurrency: "BRL",
+          },
+        ],
+        limits: [
+          {
+            id: "limit-1",
+            identificationNumber: "card-1",
+            creditLineLimitType: "CREDITO_A_VISTA",
+            consolidationType: "CONSOLIDADO",
+            lineName: "Limite",
+            lineNameAdditionalInfo: null,
+            isLimitFlexible: false,
+            limitAmount: 37176.43,
+            limitAmountCurrency: "BRL",
+            limitAmountReason: null,
+            usedAmount: 0,
+            usedAmountCurrency: "BRL",
+            availableAmount: 37176.43,
+            availableAmountCurrency: "BRL",
+            customizedLimitAmount: null,
+            customizedLimitAmountCurrency: null,
+          },
+        ],
       },
     ]);
-    (fetchUnifiedTransactions as jest.Mock)
-      .mockResolvedValueOnce({
-        view: "summary",
-        data: {
-          monthlyTotals: [
-            {
-              month: "2026-04-05T03:00:00.000Z",
-              label: "abril",
-              total: 2000,
-            },
-          ],
-        },
-      })
-      .mockResolvedValueOnce({
-        view: "summary",
-        data: {
-          monthlyTotals: [
-            {
-              month: "2026-04-05T03:00:00.000Z",
-              label: "abril",
-              total: 750,
-            },
-          ],
-        },
-      });
+    prisma.unifiedTransactions.findMany.mockResolvedValue([
+      {
+        creditDebitType: "CREDITO",
+        amount: -100,
+        brazilianAmount: 2000,
+        splitSettlement: null,
+      },
+      {
+        creditDebitType: "DEBITO",
+        amount: 750,
+        brazilianAmount: null,
+        splitSettlement: null,
+      },
+      {
+        creditDebitType: "DEBITO",
+        amount: 999,
+        brazilianAmount: null,
+        splitSettlement: { id: "settlement-1" },
+      },
+      {
+        creditDebitType: "CREDITO",
+        amount: 500,
+        brazilianAmount: null,
+        splitSettlement: { id: "settlement-2" },
+      },
+    ]);
   });
 
   it("returns the current period based on monthStartDay", async () => {
@@ -77,7 +100,7 @@ describe("getHomeFinancialSummary", () => {
 
     expect(result).toEqual({
       totalBalance: 1500,
-      income: { currentPeriodTotal: 2000 },
+      income: { currentPeriodTotal: 2500 },
       expenses: { currentPeriodTotal: 750 },
       creditCards: {
         totalBill: 1200,
@@ -91,22 +114,36 @@ describe("getHomeFinancialSummary", () => {
     });
   });
 
-  it("requests expenses with settlement exclusion while keeping income untouched", async () => {
+  it("queries only the current custom period and preserves settlement rules", async () => {
     await getHomeFinancialSummary({
       userId: "user-1",
       monthStartDay: 5,
     });
 
-    expect(fetchUnifiedTransactions).toHaveBeenNthCalledWith(1, {
-      userId: "user-1",
-      creditDebitType: "CREDITO",
-      view: "summary",
-    });
-    expect(fetchUnifiedTransactions).toHaveBeenNthCalledWith(2, {
-      userId: "user-1",
-      creditDebitType: "DEBITO",
-      view: "summary",
-      excludeRegisteredSettlements: true,
+    expect(prisma.unifiedTransactions.findMany).toHaveBeenCalledWith({
+      where: {
+        userId: "user-1",
+        creditDebitType: {
+          in: ["CREDITO", "DEBITO"],
+        },
+        isBillPayment: false,
+        isInvestment: false,
+        OR: [{ sameHolder: false }, { category: { not: null } }],
+        transactionDate: {
+          gte: new Date("2026-04-05T03:00:00.000Z"),
+          lte: new Date("2026-05-05T02:59:59.999Z"),
+        },
+      },
+      select: {
+        creditDebitType: true,
+        amount: true,
+        brazilianAmount: true,
+        splitSettlement: {
+          select: {
+            id: true,
+          },
+        },
+      },
     });
   });
 });

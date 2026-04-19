@@ -1,8 +1,11 @@
+import * as Sentry from "@sentry/nextjs";
 import { ConsentStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSerializedCreditCardsForUser } from "@/lib/credit-cards";
-import { fetchUnifiedTransactions } from "@/lib/unified-transactions";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
+import {
+  CREDIT_CARD_SUMMARY_SENTRY_TAGS,
+  getCreditCardSummary,
+} from "@/lib/serializers/credit-card-summary";
 
 export interface HomeFinancialSummary {
   totalBalance: number;
@@ -28,6 +31,122 @@ interface GetHomeFinancialSummaryParams {
   monthStartDay: number;
 }
 
+function getCurrentPeriodTotals(
+  transactions: Array<{
+    creditDebitType: string;
+    amount: number;
+    brazilianAmount: number | null;
+    splitSettlement: { id: string } | null;
+  }>
+) {
+  return transactions.reduce(
+    (totals, transaction) => {
+      const normalizedAmount = Math.abs(
+        transaction.brazilianAmount ?? transaction.amount
+      );
+
+      if (transaction.creditDebitType === "CREDITO") {
+        totals.income += normalizedAmount;
+        return totals;
+      }
+
+      if (
+        transaction.creditDebitType === "DEBITO" &&
+        transaction.splitSettlement === null
+      ) {
+        totals.expenses += normalizedAmount;
+      }
+
+      return totals;
+    },
+    {
+      income: 0,
+      expenses: 0,
+    }
+  );
+}
+
+async function getHomeCreditCardTotals(userId: string) {
+  const creditCards = await prisma.creditCard.findMany({
+    where: {
+      userId,
+      consent: { status: ConsentStatus.AUTHORISED },
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      paymentMethod: {
+        select: {
+          identificationNumber: true,
+        },
+      },
+      bills: {
+        select: {
+          dueDate: true,
+          billTotalAmount: true,
+          billTotalAmountCurrency: true,
+        },
+      },
+      limits: {
+        select: {
+          id: true,
+          identificationNumber: true,
+          creditLineLimitType: true,
+          consolidationType: true,
+          lineName: true,
+          lineNameAdditionalInfo: true,
+          isLimitFlexible: true,
+          limitAmount: true,
+          limitAmountCurrency: true,
+          limitAmountReason: true,
+          usedAmount: true,
+          usedAmountCurrency: true,
+          availableAmount: true,
+          availableAmountCurrency: true,
+          customizedLimitAmount: true,
+          customizedLimitAmountCurrency: true,
+        },
+      },
+    },
+  });
+
+  let cardsWithMultipleLimitGroups = 0;
+
+  const totals = creditCards.reduce(
+    (accumulator, creditCard) => {
+      const summary = getCreditCardSummary(creditCard);
+
+      if (summary.logicalLimitGroupCount > 1) {
+        cardsWithMultipleLimitGroups += 1;
+      }
+
+      accumulator.totalBill += summary.selectedBill?.billTotalAmount ?? 0;
+      accumulator.totalLimit += summary.normalizedLimit?.limitAmount ?? 0;
+
+      return accumulator;
+    },
+    { totalBill: 0, totalLimit: 0 }
+  );
+
+  if (cardsWithMultipleLimitGroups > 0) {
+    Sentry.captureMessage(
+      "Credit card summary normalization retained multiple logical limit groups",
+      {
+        level: "info",
+        tags: {
+          ...CREDIT_CARD_SUMMARY_SENTRY_TAGS,
+          calculation: "limit-group-count",
+        },
+        extra: {
+          cardsWithMultipleLimitGroups,
+          totalCreditCards: creditCards.length,
+        },
+      }
+    );
+  }
+
+  return totals;
+}
+
 export async function getHomeFinancialSummary({
   userId,
   monthStartDay,
@@ -38,7 +157,7 @@ export async function getHomeFinancialSummary({
     throw new Error("Current financial period could not be resolved");
   }
 
-  const [accountAccesses, creditCards, incomeSummary, expensesSummary] =
+  const [accountAccesses, currentPeriodTransactions, creditCardTotals] =
     await Promise.all([
       prisma.userAccountAccess.findMany({
         where: {
@@ -53,46 +172,47 @@ export async function getHomeFinancialSummary({
           },
         },
       }),
-      getSerializedCreditCardsForUser(userId),
-      fetchUnifiedTransactions({
-        userId,
-        creditDebitType: "CREDITO",
-        view: "summary",
+      prisma.unifiedTransactions.findMany({
+        where: {
+          userId,
+          creditDebitType: {
+            in: ["CREDITO", "DEBITO"],
+          },
+          isBillPayment: false,
+          isInvestment: false,
+          OR: [{ sameHolder: false }, { category: { not: null } }],
+          transactionDate: {
+            gte: currentPeriod.start,
+            lte: currentPeriod.end,
+          },
+        },
+        select: {
+          creditDebitType: true,
+          amount: true,
+          brazilianAmount: true,
+          splitSettlement: {
+            select: {
+              id: true,
+            },
+          },
+        },
       }),
-      fetchUnifiedTransactions({
-        userId,
-        creditDebitType: "DEBITO",
-        view: "summary",
-        excludeRegisteredSettlements: true,
-      }),
+      getHomeCreditCardTotals(userId),
     ]);
-
-  if (incomeSummary.view !== "summary" || expensesSummary.view !== "summary") {
-    throw new Error("Unexpected unified transactions response for home summary");
-  }
 
   const totalBalance = accountAccesses.reduce(
     (sum, access) => sum + access.account.availableAmount,
     0
   );
-
-  const creditCardTotals = creditCards.reduce(
-    (totals, creditCard) => ({
-      totalBill: totals.totalBill + (creditCard.selectedBill?.billTotalAmount ?? 0),
-      totalLimit:
-        totals.totalLimit + (creditCard.normalizedLimit?.limitAmount ?? 0),
-    }),
-    { totalBill: 0, totalLimit: 0 }
-  );
+  const currentPeriodTotals = getCurrentPeriodTotals(currentPeriodTransactions);
 
   return {
     totalBalance,
     income: {
-      currentPeriodTotal: incomeSummary.data.monthlyTotals.at(-1)?.total ?? 0,
+      currentPeriodTotal: currentPeriodTotals.income,
     },
     expenses: {
-      currentPeriodTotal:
-        expensesSummary.data.monthlyTotals.at(-1)?.total ?? 0,
+      currentPeriodTotal: currentPeriodTotals.expenses,
     },
     creditCards: creditCardTotals,
     period: {
