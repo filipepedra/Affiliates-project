@@ -605,12 +605,24 @@ export function FinancesView({
     : null;
 
   const monthlyResults = useMemo<ChartDataItem[]>(() => {
-    return monthPeriods.map((period, index) => ({
-      date: period.start.toISOString(),
-      label: period.label,
-      total:
-        (incomeChartData[index]?.total ?? 0) - (expenseChartData[index]?.total ?? 0),
-    }));
+    const incomeByMonthKey = new Map(
+      incomeChartData.map(item => [item.date.slice(0, 7), item.total])
+    );
+    const expenseByMonthKey = new Map(
+      expenseChartData.map(item => [item.date.slice(0, 7), item.total])
+    );
+
+    return monthPeriods.map(period => {
+      const monthKey = period.start.toISOString().slice(0, 7);
+
+      return {
+        date: period.start.toISOString(),
+        label: period.label,
+        total:
+          (incomeByMonthKey.get(monthKey) ?? 0) -
+          (expenseByMonthKey.get(monthKey) ?? 0),
+      };
+    });
   }, [expenseChartData, incomeChartData, monthPeriods]);
 
   const [validatedResultMonth, setSelectedResultMonth] = useInitialMonthHook(

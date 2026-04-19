@@ -184,6 +184,11 @@ describe("FinancesView split transaction merging", () => {
     total: number;
     label: string;
   }> = [];
+  let expenseCategoryMonthlyData: Array<{
+    date: string;
+    total: number;
+    label: string;
+  }> = [];
   let incomeCategoryMonthlyData: Array<{
     date: string;
     total: number;
@@ -262,7 +267,10 @@ describe("FinancesView split transaction merging", () => {
             : rawIncomeCategoryTransactions,
         monthlyAverage: type === "expenses" ? 0 : incomeCategoryAvg,
         monthTotal: type === "expenses" ? 0 : incomeCategoryMonthTotal,
-        monthlyData: type === "expenses" ? [] : incomeCategoryMonthlyData,
+        monthlyData:
+          type === "expenses"
+            ? expenseCategoryMonthlyData
+            : incomeCategoryMonthlyData,
       }) as unknown as ReturnType<FinancesViewHooks["useCategoryTransactions"]>,
     useUserSplits: () =>
       ({
@@ -305,20 +313,37 @@ describe("FinancesView split transaction merging", () => {
     rawSelectedExpenseCategories = [];
     rawSelectedIncomeCategories = [];
     rawExpenseMonthlyTotals = [
-      {
-        month: "2025-12-01",
-        total: 100,
-        label: "Dez",
-      },
+      { month: "2025-07-01", total: 0, label: "Jul" },
+      { month: "2025-08-01", total: 0, label: "Ago" },
+      { month: "2025-09-01", total: 0, label: "Set" },
+      { month: "2025-10-01", total: 0, label: "Out" },
+      { month: "2025-11-01", total: 0, label: "Nov" },
+      { month: "2025-12-01", total: 100, label: "Dez" },
     ];
     rawIncomeMonthlyTotals = [
-      {
-        month: "2025-12-01",
-        total: 200,
-        label: "Dez",
-      },
+      { month: "2025-07-01", total: 0, label: "Jul" },
+      { month: "2025-08-01", total: 0, label: "Ago" },
+      { month: "2025-09-01", total: 0, label: "Set" },
+      { month: "2025-10-01", total: 0, label: "Out" },
+      { month: "2025-11-01", total: 0, label: "Nov" },
+      { month: "2025-12-01", total: 200, label: "Dez" },
     ];
-    incomeCategoryMonthlyData = [];
+    expenseCategoryMonthlyData = [
+      { date: "2025-07-01", total: 0, label: "Jul" },
+      { date: "2025-08-01", total: 0, label: "Ago" },
+      { date: "2025-09-01", total: 0, label: "Set" },
+      { date: "2025-10-01", total: 0, label: "Out" },
+      { date: "2025-11-01", total: 0, label: "Nov" },
+      { date: "2025-12-01", total: 0, label: "Dez" },
+    ];
+    incomeCategoryMonthlyData = [
+      { date: "2025-07-01", total: 0, label: "Jul" },
+      { date: "2025-08-01", total: 0, label: "Ago" },
+      { date: "2025-09-01", total: 0, label: "Set" },
+      { date: "2025-10-01", total: 0, label: "Out" },
+      { date: "2025-11-01", total: 0, label: "Nov" },
+      { date: "2025-12-01", total: 0, label: "Dez" },
+    ];
     incomeCategoryAvg = 0;
     incomeCategoryMonthTotal = 0;
     expenseIsLoading = false;
@@ -523,7 +548,7 @@ describe("FinancesView split transaction merging", () => {
       .find(call => call.type === undefined);
 
     expect(expenseCall).toBeDefined();
-    expect(expenseCall?.expenses?.[0]?.total).toBe(100);
+    expect(expenseCall?.expenses?.[5]?.total).toBe(100);
   });
 
   it("adjusts income chart totals with split shares", () => {
@@ -547,7 +572,7 @@ describe("FinancesView split transaction merging", () => {
       .find(call => call.type === "income");
 
     expect(incomeCall).toBeDefined();
-    expect(incomeCall?.expenses?.[0]?.total).toBe(170);
+    expect(incomeCall?.expenses?.[5]?.total).toBe(170);
   });
 
   it("uses the provided monthStartDay to assign income split totals to the right month", () => {
@@ -1068,6 +1093,34 @@ describe("FinancesView split transaction merging", () => {
 
     expect((resultCall?.expenses as Array<{ total: number }> | undefined)?.map(item => item.total)).toEqual([
       5, 5, 15, 5, -10, 30,
+    ]);
+  });
+
+  it("derives result totals by month key when unified series lengths differ", () => {
+    rawExpenseMonthlyTotals = [
+      { month: "2025-07-01", total: 10, label: "Jul" },
+      { month: "2025-08-01", total: 20, label: "Ago" },
+      { month: "2025-09-01", total: 30, label: "Set" },
+      { month: "2025-10-01", total: 40, label: "Out" },
+      { month: "2025-11-01", total: 50, label: "Nov" },
+      { month: "2025-12-01", total: 60, label: "Dez" },
+    ];
+    rawIncomeMonthlyTotals = [
+      { month: "2025-10-01", total: 100, label: "Out" },
+      { month: "2025-11-01", total: 90, label: "Nov" },
+      { month: "2025-12-01", total: 80, label: "Dez" },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Resultado"));
+
+    const resultCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as Record<string, unknown>)
+      .find(call => call.type === "result");
+
+    expect((resultCall?.expenses as Array<{ total: number }> | undefined)?.map(item => item.total)).toEqual([
+      -10, -20, -30, 60, 40, 20,
     ]);
   });
 
