@@ -32,14 +32,6 @@ memories = true
 js_repl = true
 default_mode_request_user_input = true
 
-[agents.plan_executor]
-description = "Shared project-scoped execution agent used by $subagent-plan-execute."
-config_file = "/<YOUR_PATH>/teller/.codex/agents/plan_executor.toml"
-
-[agents.pr_review_fixer]
-description = "Shared project-scoped PR review-fix agent used by $subagent-pr-review-fix."
-config_file = "/<YOUR_PATH>/teller/.codex/agents/pr_review_fixer.toml"
-
 [mcp_servers.context7]
 command = "npx"
 args = ["-y", "@upstash/context7-mcp", "--api-key", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
