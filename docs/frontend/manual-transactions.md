@@ -166,6 +166,6 @@ In scope:
 
 Out of scope:
 
-- changes to `useAllTransactions()`
+- changes to raw legacy transaction aggregation outside the unified `/financas` views
 - changes to raw account transaction rendering outside the paginated `Contas` tab feed
 - changes to raw credit-card transaction rendering

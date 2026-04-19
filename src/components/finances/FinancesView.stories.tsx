@@ -90,10 +90,6 @@ function buildHooks(accounts: StoryAccount[]): Partial<FinancesViewHooks> {
         creditCards: [],
         isLoadingCreditCards: false,
       }) as unknown as ReturnType<FinancesViewHooks["useCreditCards"]>,
-    useAllTransactions: () =>
-      ({
-        allTransactions: [],
-      }) as unknown as ReturnType<FinancesViewHooks["useAllTransactions"]>,
     useUnifiedTransactions: () =>
       ({
         data: { monthlyTotals: [] },

@@ -1,11 +1,7 @@
 import "@testing-library/jest-dom";
 import React from "react";
 import { render, fireEvent, screen, within, act } from "@testing-library/react";
-import {
-  FinancesView,
-  type FinancesViewHooks,
-  getSignedAmountFromTransaction,
-} from "@/components/finances/FinancesView";
+import { FinancesView, type FinancesViewHooks } from "@/components/finances/FinancesView";
 import { UNCATEGORIZED_LABEL } from "@/lib/constants/category-labels";
 import type { CategoryTransaction } from "@/hooks/use-category-transactions";
 import type { UserSplitInfo } from "@/lib/api";
@@ -218,10 +214,6 @@ describe("FinancesView split transaction merging", () => {
         creditCards: [],
         isLoadingCreditCards: false,
       }) as unknown as ReturnType<FinancesViewHooks["useCreditCards"]>,
-    useAllTransactions: () =>
-      ({
-        allTransactions: [],
-      }) as unknown as ReturnType<FinancesViewHooks["useAllTransactions"]>,
     useUnifiedTransactions: (type: "expenses" | "income") =>
       ({
         data: {
@@ -1048,6 +1040,37 @@ describe("FinancesView split transaction merging", () => {
     expect(resultExpenses[0]?.date).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
+  it("derives result totals from the unified monthly income and expense series", () => {
+    rawExpenseMonthlyTotals = [
+      { month: "2025-07-01", total: 10, label: "Jul" },
+      { month: "2025-08-01", total: 20, label: "Ago" },
+      { month: "2025-09-01", total: 30, label: "Set" },
+      { month: "2025-10-01", total: 40, label: "Out" },
+      { month: "2025-11-01", total: 50, label: "Nov" },
+      { month: "2025-12-01", total: 60, label: "Dez" },
+    ];
+    rawIncomeMonthlyTotals = [
+      { month: "2025-07-01", total: 15, label: "Jul" },
+      { month: "2025-08-01", total: 25, label: "Ago" },
+      { month: "2025-09-01", total: 45, label: "Set" },
+      { month: "2025-10-01", total: 45, label: "Out" },
+      { month: "2025-11-01", total: 40, label: "Nov" },
+      { month: "2025-12-01", total: 90, label: "Dez" },
+    ];
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Resultado"));
+
+    const resultCall = monthlyAnalysisSpy.mock.calls
+      .map(call => call[0] as Record<string, unknown>)
+      .find(call => call.type === "result");
+
+    expect((resultCall?.expenses as Array<{ total: number }> | undefined)?.map(item => item.total)).toEqual([
+      5, 5, 15, 5, -10, 30,
+    ]);
+  });
+
   it("wires result month selection to the result-specific setter", () => {
     render(<FinancesView hooks={hooks} />);
 
@@ -1088,53 +1111,5 @@ describe("FinancesView split transaction merging", () => {
     expect(expenseMonthSetter).toHaveBeenCalledWith(1);
     expect(incomeMonthSetter).toHaveBeenCalledWith(3);
     expect(resultMonthSetter).not.toHaveBeenCalled();
-  });
-});
-
-describe("getSignedAmountFromTransaction", () => {
-  it("treats credit as positive and debit as negative regardless of raw sign", () => {
-    expect(
-      getSignedAmountFromTransaction({
-        amount: -250,
-        creditDebitType: "CREDITO",
-      })
-    ).toBe(250);
-
-    expect(
-      getSignedAmountFromTransaction({
-        amount: 250,
-        creditDebitType: "CREDITO",
-      })
-    ).toBe(250);
-
-    expect(
-      getSignedAmountFromTransaction({
-        amount: -250,
-        creditDebitType: "DEBITO",
-      })
-    ).toBe(-250);
-
-    expect(
-      getSignedAmountFromTransaction({
-        amount: 250,
-        creditDebitType: "DEBITO",
-      })
-    ).toBe(-250);
-  });
-
-  it("returns zero when amount is null or type is unknown", () => {
-    expect(
-      getSignedAmountFromTransaction({
-        amount: null,
-        creditDebitType: "CREDITO",
-      })
-    ).toBe(0);
-
-    expect(
-      getSignedAmountFromTransaction({
-        amount: 100,
-        creditDebitType: "UNKNOWN",
-      })
-    ).toBe(0);
   });
 });
