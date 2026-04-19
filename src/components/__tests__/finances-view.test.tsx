@@ -1065,6 +1065,36 @@ describe("FinancesView split transaction merging", () => {
     expect(resultExpenses[0]?.date).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
+  it("shows a loading skeleton for resultado while splits are loading", () => {
+    splitsIsLoading = true;
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Resultado"));
+
+    expect(monthlyAnalysisSpy).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "result" }),
+      expect.anything()
+    );
+    expect(screen.getAllByTestId("skeleton").length).toBeGreaterThan(0);
+  });
+
+  it("shows an error state for resultado when split loading fails", () => {
+    splitsIsError = true;
+
+    render(<FinancesView hooks={hooks} />);
+
+    fireEvent.click(screen.getByText("Resultado"));
+
+    expect(
+      screen.getByText("Não foi possível carregar o resultado dividido agora.")
+    ).toBeInTheDocument();
+    expect(monthlyAnalysisSpy).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "result" }),
+      expect.anything()
+    );
+  });
+
   it("derives result totals from the unified monthly income and expense series", () => {
     rawExpenseMonthlyTotals = [
       { month: "2025-07-01", total: 10, label: "Jul" },

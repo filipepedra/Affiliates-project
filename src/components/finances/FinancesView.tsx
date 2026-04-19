@@ -848,6 +848,10 @@ export function FinancesView({
   const shouldShowExpenseErrorState = isSplitsError || isExpenseError;
   const shouldShowIncomeLoadingState = isSplitsLoading || isIncomeLoading;
   const shouldShowIncomeErrorState = isSplitsError || isIncomeError;
+  const shouldShowResultLoadingState =
+    isSplitsLoading || isExpenseLoading || isIncomeLoading;
+  const shouldShowResultErrorState =
+    isSplitsError || isExpenseError || isIncomeError;
   const shouldShowManualTransactionCta =
     currentView === "financas" ||
     currentView === "receitas" ||
@@ -1256,14 +1260,24 @@ export function FinancesView({
           </>
         ) : currentView === "resultado" ? (
           <>
-            {monthlyResults.length > 0 && (
+            {shouldShowResultLoadingState ? (
+              <div className="space-y-4">
+                <Skeleton className="h-72 w-full rounded-lg" />
+              </div>
+            ) : shouldShowResultErrorState ? (
+              <div className="flex items-center justify-center py-12">
+                <p className="text-muted-foreground">
+                  Não foi possível carregar o resultado dividido agora.
+                </p>
+              </div>
+            ) : monthlyResults.length > 0 ? (
               <MonthlyAnalysis
                 expenses={monthlyResults}
                 type="result"
                 selectedMonth={resultMonthIndex}
                 onMonthSelect={monthIndex => setSelectedResultMonth(monthIndex)}
               />
-            )}
+            ) : null}
           </>
         ) : null}
       </div>
