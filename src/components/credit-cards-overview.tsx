@@ -391,18 +391,18 @@ function CreditCardSection({
   totalBillAmount: number;
 }) {
   return (
-    <Card className="border-[#e5e7eb] shadow-none">
-      <CardHeader className="pb-4">
-        <CardTitle className="flex items-center justify-center relative">
-          <div className="flex flex-col items-center">
-            <span className="text-lg font-normal pt-2">Fatura total</span>
-            <span className="text-3xl font-bold">
-              {formatCurrency(totalBillAmount)}
-            </span>
-          </div>
+    <Card className="rounded-xl border border-[#e9ecf2] bg-white px-6 pb-6 pt-6 shadow-none">
+      <CardHeader className="mb-8 p-0">
+        <CardTitle className="flex flex-col items-center gap-0.5 text-center">
+          <span className="pt-4 text-lg font-normal text-[#020817]">
+            Fatura total
+          </span>
+          <span className="text-[30px] font-bold leading-9 tracking-[-0.03em] text-[#020817]">
+            {formatCurrency(totalBillAmount)}
+          </span>
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">{children}</CardContent>
+      <CardContent className="space-y-4 p-0">{children}</CardContent>
     </Card>
   );
 }

@@ -7,6 +7,16 @@ import type { SerializedTransaction } from "@/lib/serializers/transaction";
 
 const scrollIntoViewMock = jest.fn();
 
+function getSummaryAmount(value: string) {
+  return screen.getByText((content, element) => {
+    return (
+      content === value &&
+      element?.tagName === "SPAN" &&
+      element.className.includes("text-[30px]")
+    );
+  });
+}
+
 jest.mock("@/components/ui/card", () => ({
   Card: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   CardContent: ({ children }: { children: React.ReactNode }) => (
@@ -189,9 +199,7 @@ describe("CreditCardsOverview", () => {
     );
 
     expect(screen.getByText("Fatura total")).toBeInTheDocument();
-    expect(
-      screen.getByText("R$ 1.500,00", { selector: "span.text-3xl" })
-    ).toBeInTheDocument();
+    expect(getSummaryAmount("R$ 1.500,00")).toBeInTheDocument();
     expect(screen.getByText("Mastercard")).toBeInTheDocument();
     expect(screen.getByText(/Vence\s+20\/04/)).toBeInTheDocument();
     expect(screen.getByText(/Limite\s+R\$\s?37\.176,43/)).toBeInTheDocument();
@@ -278,9 +286,7 @@ describe("CreditCardsOverview", () => {
       />
     );
 
-    expect(
-      screen.getByText("R$ 1.650,00", { selector: "span.text-3xl" })
-    ).toBeInTheDocument();
+    expect(getSummaryAmount("R$ 1.650,00")).toBeInTheDocument();
     expect(hookSpy).toHaveBeenLastCalledWith(["card-1", "card-2", "card-3"], {
       enabled: true,
       limit: 20,
@@ -301,9 +307,7 @@ describe("CreditCardsOverview", () => {
 
     fireEvent.click(card1);
 
-    expect(
-      screen.getByText("R$ 1.200,00", { selector: "span.text-3xl" })
-    ).toBeInTheDocument();
+    expect(getSummaryAmount("R$ 1.200,00")).toBeInTheDocument();
     expect(card1).toHaveAttribute("aria-pressed", "true");
     expect(card2).toHaveAttribute("aria-pressed", "false");
     expect(card3).toHaveAttribute("aria-pressed", "false");
@@ -317,9 +321,7 @@ describe("CreditCardsOverview", () => {
 
     fireEvent.click(card2);
 
-    expect(
-      screen.getByText("R$ 1.500,00", { selector: "span.text-3xl" })
-    ).toBeInTheDocument();
+    expect(getSummaryAmount("R$ 1.500,00")).toBeInTheDocument();
     expect(card1).toHaveAttribute("aria-pressed", "true");
     expect(card2).toHaveAttribute("aria-pressed", "true");
     expect(card3).toHaveAttribute("aria-pressed", "false");
@@ -336,9 +338,7 @@ describe("CreditCardsOverview", () => {
 
     fireEvent.click(card2);
 
-    expect(
-      screen.getByText("R$ 1.200,00", { selector: "span.text-3xl" })
-    ).toBeInTheDocument();
+    expect(getSummaryAmount("R$ 1.200,00")).toBeInTheDocument();
     expect(card1).toHaveAttribute("aria-pressed", "true");
     expect(card2).toHaveAttribute("aria-pressed", "false");
     expect(card3).toHaveAttribute("aria-pressed", "false");
@@ -349,9 +349,7 @@ describe("CreditCardsOverview", () => {
 
     fireEvent.click(card1);
 
-    expect(
-      screen.getByText("R$ 1.200,00", { selector: "span.text-3xl" })
-    ).toBeInTheDocument();
+    expect(getSummaryAmount("R$ 1.200,00")).toBeInTheDocument();
     expect(card1).toHaveAttribute("aria-pressed", "true");
     expect(card2).toHaveAttribute("aria-pressed", "false");
     expect(card3).toHaveAttribute("aria-pressed", "false");
@@ -559,8 +557,6 @@ describe("CreditCardsOverview", () => {
       enabled: true,
       limit: 20,
     });
-    expect(
-      screen.getByText("R$ 1.200,00", { selector: "span.text-3xl" })
-    ).toBeInTheDocument();
+    expect(getSummaryAmount("R$ 1.200,00")).toBeInTheDocument();
   });
 });
