@@ -51,6 +51,10 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`mobile/auth-bridge.md`](./mobile/auth-bridge.md) - Bridge contract for native auth handshake (#517), dual-channel backend auth compatibility rules (#518), and Open Finance consent callback deep-link relay (#519)
 - [`mobile/native-login-local-debug.md`](./mobile/native-login-local-debug.md) - Local iOS runbook to debug native login (release build, deep link checks, and log capture)
 
+### GTM
+
+- [`gtm/content-system-brief-inputs-and-guardrails.md`](./gtm/content-system-brief-inputs-and-guardrails.md) - Operational guide for Teller content canon, brief defaults, draft contract, fail-fast checks, and review rubric for issues #638, #639, #640, and #642
+
 ### Project Structure
 
 ```

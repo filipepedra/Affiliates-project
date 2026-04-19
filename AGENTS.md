@@ -151,10 +151,6 @@
 docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
-├── mobile/
-│   ├── auth-bridge.md                          # Bridge contract for native auth handshake (#517) plus dual-channel backend auth compatibility (#518)
-│   ├── expo-webview-foundation.md              # Expo shell baseline for profiles, runtime guard, and resilient WebView (#511)
-│   ├── native-login-local-debug.md             # Local iOS runbook for native login debugging (release, deeplink, logs)
 ├── backend/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
 │   ├── expense-splitting.md                   # Expense splitting backend (groups, splits, eligibility)
@@ -178,4 +174,10 @@ docs/
 │   ├── home-financial-summary.md             # Home summary endpoint contract and `/financas` period alignment
 │   ├── manual-transactions.md                # Manual transactions on /financas plus split add-item manual mode, confirm-history flow, and validation/query refresh behavior
 │   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
+├── gtm/
+│   └── content-system-brief-inputs-and-guardrails.md # Teller content canon operational guide for brief defaults, draft contract, fail-fast checks, and review rubric
+├── mobile/
+│   ├── auth-bridge.md                          # Bridge contract for native auth handshake (#517) plus dual-channel backend auth compatibility (#518)
+│   ├── expo-webview-foundation.md              # Expo shell baseline for profiles, runtime guard, and resilient WebView (#511)
+│   └── native-login-local-debug.md             # Local iOS runbook for native login debugging (release, deeplink, logs)
 ```
