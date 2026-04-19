@@ -1,8 +1,8 @@
 ---
 name: subagent-plan-execute
-description: Execute an approved plan in a separate thread by handing the full plan to a single default subagent, waiting for completion, and reporting the final execution summary back in the main thread. Use when the user wants plan execution isolated from the planning conversation.
+description: Execute an approved plan in a separate thread by handing the full plan to a single `plan_executor` subagent, waiting for completion, and reporting the final execution summary back in the main thread. Use when the user wants plan execution isolated from the planning conversation.
 metadata:
-  short-description: Execute a plan in one default subagent
+  short-description: Execute a plan in one plan_executor subagent
 ---
 
 # Subagent Plan Execute
@@ -27,40 +27,29 @@ Run an approved plan in a separate subagent thread while keeping the main thread
 
 ### 2) Create one execution subagent
 
-- Spawn exactly one `default` subagent for the full execution.
+- Spawn exactly one `plan_executor` subagent for the full execution.
 - Do not split the plan across multiple subagents unless the user explicitly asks for parallel execution.
 - Keep orchestration in the main thread. The subagent owns execution; the main agent owns handoff, waiting, and final reporting.
+- Use the role config to set model and reasoning. Do not pass `model` or `reasoning_effort` in the `spawn_agent` call unless the user explicitly asks for an override in the current run.
+- Do not pass `fork_context`; build the handoff context explicitly in the message instead.
 
 ### 3) Build the handoff package
 
 - Pass the full approved plan verbatim.
 - Include any required repository, branch, environment, or validation context that is not already obvious from the current thread.
-- Explicitly instruct the subagent to execute the plan using the `plan-execute` skill.
-- Tell the subagent to report meaningful deviations from the plan instead of silently changing scope.
 - If the plan includes manual/UI/browser validation, make it mandatory in the handoff: explicit URL/route checks, and `browser-test` execution for validation evidence.
+- Keep the handoff self-contained so the subagent does not need `fork_context`.
 
 Use this handoff structure:
 
 ```text
-You are executing an approved plan in a separate thread. Use the `plan-execute` skill for this task.
+You are executing an approved plan in a separate thread.
 
 Plan to execute:
 [full approved plan]
 
 Extra context:
 [only the extra execution context that is actually needed]
-
-Escalation rules:
-- Adapt implementation details when needed, but report meaningful deviations.
-- If you hit a real blocker or a risky decision, stop escalating on your own and report it clearly.
-- If the plan includes manual/UI/browser validation, do not mark status as `completed` unless those checks were executed with `browser-test` (or a concrete blocker is reported).
-
-Final response format:
-1. Final status: completed, partially completed, or blocked
-2. Completed work
-3. Validations run and results
-4. Deviations from the plan
-5. Remaining blockers, risks, or next steps
 ```
 
 ### 4) Wait for execution to finish
