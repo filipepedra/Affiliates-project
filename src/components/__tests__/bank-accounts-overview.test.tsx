@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 
 const push = jest.fn();
-const mockUseCreditCards = jest.fn();
+const mockUseHomeFinancialSummary = jest.fn();
 
 jest.mock("@/hooks/use-accounts", () => ({
   useAccounts: () => ({
@@ -18,27 +18,8 @@ jest.mock("@/hooks/use-accounts", () => ({
   }),
 }));
 
-jest.mock("@/hooks/use-all-transactions", () => ({
-  useAllTransactions: () => ({
-    allTransactions: [
-      {
-        id: "tx-income",
-        amount: 2000,
-        creditDebitType: "CREDITO",
-        dateTime: "2026-04-10T12:00:00.000Z",
-      },
-      {
-        id: "tx-expense",
-        amount: 750,
-        creditDebitType: "DEBITO",
-        dateTime: "2026-04-11T12:00:00.000Z",
-      },
-    ],
-  }),
-}));
-
-jest.mock("@/hooks/use-credit-cards", () => ({
-  useCreditCards: () => mockUseCreditCards(),
+jest.mock("@/hooks/use-home-financial-summary", () => ({
+  useHomeFinancialSummary: () => mockUseHomeFinancialSummary(),
 }));
 
 jest.mock("next/navigation", () => ({
@@ -52,50 +33,25 @@ jest.mock("@/components/bank-logo", () => ({
 }));
 
 describe("BankAccountsOverview", () => {
-  beforeAll(() => {
-    jest.useFakeTimers({ legacyFakeTimers: false });
-    jest.setSystemTime(new Date("2026-04-17T12:00:00.000Z"));
-  });
-
-  afterAll(() => {
-    jest.useRealTimers();
-  });
-
   beforeEach(() => {
     push.mockClear();
-    mockUseCreditCards.mockReturnValue({
-      creditCards: [
-        {
-          id: "card-1",
-          consentId: "consent-1",
-          brandName: "Banco Teste",
-          name: "Ultraviolet",
-          productType: "CREDITO",
-          productAdditionalInfo: null,
-          creditCardNetwork: "VISA",
-          networkAdditionalInfo: null,
-          lastTransactionUpdate: null,
-          lastTransactionSync: null,
-          bankName: { longName: "Banco Teste", shortName: "Banco Teste" },
-          organization: { name: "Banco Teste", logo: null },
-          paymentMethods: [],
-          bills: [],
-          limits: [],
-          selectedBill: {
-            dueDate: new Date("2026-04-20T00:00:00.000Z"),
-            billTotalAmount: 1200,
-            billTotalAmountCurrency: "BRL",
-          },
-          normalizedLimit: {
-            creditLineLimitType: "CREDITO_A_VISTA",
-            consolidationType: "CONSOLIDADO",
-            limitAmount: 37176.43,
-            limitAmountCurrency: "BRL",
-          },
+    mockUseHomeFinancialSummary.mockReturnValue({
+      homeFinancialSummary: {
+        totalBalance: 1500,
+        income: { currentPeriodTotal: 2000 },
+        expenses: { currentPeriodTotal: 750 },
+        creditCards: {
+          totalBill: 1200,
+          totalLimit: 37176.43,
         },
-      ],
-      isLoadingCreditCards: false,
-      errorCreditCards: null,
+        period: {
+          start: "2026-04-05T03:00:00.000Z",
+          end: "2026-05-05T02:59:59.999Z",
+          label: "abril",
+        },
+      },
+      isLoadingHomeFinancialSummary: false,
+      errorHomeFinancialSummary: null,
     });
   });
 
@@ -113,16 +69,30 @@ describe("BankAccountsOverview", () => {
     expect(push).toHaveBeenCalledWith("/financas");
   });
 
-  it("keeps card totals in an unknown state when the credit-card query fails", () => {
-    mockUseCreditCards.mockReturnValue({
-      creditCards: [],
-      isLoadingCreditCards: false,
-      errorCreditCards: new Error("fetch failed"),
+  it("shows loading skeletons while the home summary query is pending", () => {
+    mockUseHomeFinancialSummary.mockReturnValue({
+      homeFinancialSummary: null,
+      isLoadingHomeFinancialSummary: true,
+      errorHomeFinancialSummary: null,
+    });
+
+    const { container } = render(<BankAccountsOverview />);
+
+    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(
+      0
+    );
+  });
+
+  it("keeps summary totals in an unknown state when the summary query fails", () => {
+    mockUseHomeFinancialSummary.mockReturnValue({
+      homeFinancialSummary: null,
+      isLoadingHomeFinancialSummary: false,
+      errorHomeFinancialSummary: new Error("fetch failed"),
     });
 
     render(<BankAccountsOverview />);
 
-    expect(screen.getAllByText("Em breve")).toHaveLength(2);
-    expect(screen.queryByText("R$ 0,00")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Em breve")).toHaveLength(4);
+    expect(screen.getAllByText("R$ 1.500,00")).toHaveLength(2);
   });
 });
