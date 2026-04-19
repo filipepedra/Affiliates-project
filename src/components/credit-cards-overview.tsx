@@ -19,7 +19,7 @@ import { cn, formatCurrency } from "@/lib/utils";
 const CREDIT_CARD_STATEMENT_PAGE_SIZE = 20;
 
 function formatCreditCardNetworkLabel(card: SerializedCreditCard) {
-  const preferredLabel = card.networkAdditionalInfo?.trim() || card.creditCardNetwork;
+  const preferredLabel = card.creditCardNetwork;
 
   if (!preferredLabel) {
     return "Cartao de credito";

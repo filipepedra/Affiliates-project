@@ -208,6 +208,31 @@ describe("CreditCardsOverview", () => {
     );
   });
 
+  it("always prefers creditCardNetwork for the selector label", () => {
+    render(
+      <CreditCardsOverview
+        creditCards={[
+          buildCreditCard({
+            id: "card-1",
+            name: "Ultraviolet",
+            creditCardNetwork: "MASTERCARD",
+            networkAdditionalInfo: "NA",
+            selectedBill: {
+              dueDate: new Date("2026-04-20T12:00:00.000Z"),
+              billTotalAmount: 1200,
+              billTotalAmountCurrency: "BRL",
+            },
+          }),
+        ]}
+        isLoadingCreditCards={false}
+        showTransactions={false}
+      />
+    );
+
+    expect(screen.getByText("Mastercard")).toBeInTheDocument();
+    expect(screen.queryByText("Na")).not.toBeInTheDocument();
+  });
+
   it('renders "N/A" for bill amount and due date when selectedBill is null', () => {
     render(
       <CreditCardsOverview
