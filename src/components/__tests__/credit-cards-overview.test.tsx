@@ -147,6 +147,7 @@ describe("CreditCardsOverview", () => {
           buildCreditCard({
             id: "card-1",
             name: "Ultraviolet",
+            creditCardNetwork: "MASTERCARD",
             selectedBill: {
               dueDate: new Date("2026-04-20T12:00:00.000Z"),
               billTotalAmount: 1200,
@@ -162,6 +163,7 @@ describe("CreditCardsOverview", () => {
           buildCreditCard({
             id: "card-2",
             name: "Gold",
+            creditCardNetwork: "VISA",
             selectedBill: {
               dueDate: new Date("2026-04-22T12:00:00.000Z"),
               billTotalAmount: 300,
@@ -184,8 +186,12 @@ describe("CreditCardsOverview", () => {
     expect(
       screen.getByText("R$ 1.500,00", { selector: "span.text-3xl" })
     ).toBeInTheDocument();
+    expect(screen.getByText("Mastercard")).toBeInTheDocument();
     expect(screen.getByText(/Vence\s+20\/04/)).toBeInTheDocument();
     expect(screen.getByText(/Limite\s+R\$\s?37\.176,43/)).toBeInTheDocument();
+    expect(screen.getAllByTestId("bank-logo")[0].parentElement).toHaveClass(
+      "bg-[#f2f4f7]"
+    );
   });
 
   it('renders "N/A" for bill amount and due date when selectedBill is null', () => {
@@ -217,6 +223,7 @@ describe("CreditCardsOverview", () => {
       buildCreditCard({
         id: "card-1",
         name: "Card 1",
+        creditCardNetwork: "MASTERCARD",
         selectedBill: {
           dueDate: new Date("2026-04-20T12:00:00.000Z"),
           billTotalAmount: 1200,
@@ -226,6 +233,7 @@ describe("CreditCardsOverview", () => {
       buildCreditCard({
         id: "card-2",
         name: "Card 2",
+        creditCardNetwork: "VISA",
         selectedBill: {
           dueDate: new Date("2026-04-22T12:00:00.000Z"),
           billTotalAmount: 300,
@@ -235,6 +243,7 @@ describe("CreditCardsOverview", () => {
       buildCreditCard({
         id: "card-3",
         name: "Card 3",
+        creditCardNetwork: "ELO",
         selectedBill: {
           dueDate: new Date("2026-04-25T12:00:00.000Z"),
           billTotalAmount: 150,
@@ -271,9 +280,9 @@ describe("CreditCardsOverview", () => {
       limit: 20,
     });
 
-    const card1 = screen.getByRole("button", { name: /Card 1/ });
-    const card2 = screen.getByRole("button", { name: /Card 2/ });
-    const card3 = screen.getByRole("button", { name: /Card 3/ });
+    const card1 = screen.getByRole("button", { name: /Mastercard/ });
+    const card2 = screen.getByRole("button", { name: /Visa/ });
+    const card3 = screen.getByRole("button", { name: /Elo/ });
 
     expect(card1).toHaveAttribute("aria-pressed", "true");
     expect(card2).toHaveAttribute("aria-pressed", "true");
@@ -343,6 +352,49 @@ describe("CreditCardsOverview", () => {
       enabled: true,
       limit: 20,
     });
+  });
+
+  it("orders cards by descending bill amount and keeps cards without a bill at the end", () => {
+    render(
+      <CreditCardsOverview
+        creditCards={[
+          buildCreditCard({
+            id: "card-1",
+            name: "Mercado Pago",
+            creditCardNetwork: "ELO",
+            selectedBill: {
+              dueDate: new Date("2026-04-19T12:00:00.000Z"),
+              billTotalAmount: 0,
+              billTotalAmountCurrency: "BRL",
+            },
+          }),
+          buildCreditCard({
+            id: "card-2",
+            name: "Ultraviolet Black",
+            creditCardNetwork: "MASTERCARD",
+            selectedBill: {
+              dueDate: new Date("2026-04-25T12:00:00.000Z"),
+              billTotalAmount: 5861.6,
+              billTotalAmountCurrency: "BRL",
+            },
+          }),
+          buildCreditCard({
+            id: "card-3",
+            name: "Ourocard",
+            creditCardNetwork: "VISA",
+            selectedBill: null,
+          }),
+        ]}
+        isLoadingCreditCards={false}
+        showTransactions={false}
+      />
+    );
+
+    const buttons = screen.getAllByRole("button");
+
+    expect(buttons[0]).toHaveAttribute("aria-label", expect.stringMatching(/Mastercard/));
+    expect(buttons[1]).toHaveAttribute("aria-label", expect.stringMatching(/Elo/));
+    expect(buttons[2]).toHaveAttribute("aria-label", expect.stringMatching(/Visa/));
   });
 
   it("surfaces loading, empty, error and success states from the injected statement hook", () => {
@@ -434,6 +486,7 @@ describe("CreditCardsOverview", () => {
           buildCreditCard({
             id: "card-1",
             name: "Card 1",
+            creditCardNetwork: "MASTERCARD",
             selectedBill: {
               dueDate: new Date("2026-04-20T12:00:00.000Z"),
               billTotalAmount: 1200,
@@ -443,6 +496,7 @@ describe("CreditCardsOverview", () => {
           buildCreditCard({
             id: "card-2",
             name: "Card 2",
+            creditCardNetwork: "VISA",
             selectedBill: {
               dueDate: new Date("2026-04-22T12:00:00.000Z"),
               billTotalAmount: 300,
@@ -456,7 +510,7 @@ describe("CreditCardsOverview", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Card 1/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Mastercard/ }));
 
     expect(hookSpy).toHaveBeenLastCalledWith(["card-1"], {
       enabled: true,
@@ -469,6 +523,7 @@ describe("CreditCardsOverview", () => {
           buildCreditCard({
             id: "card-3",
             name: "Card 3",
+            creditCardNetwork: "ELO",
             selectedBill: {
               dueDate: new Date("2026-04-25T12:00:00.000Z"),
               billTotalAmount: 500,
@@ -478,6 +533,7 @@ describe("CreditCardsOverview", () => {
           buildCreditCard({
             id: "card-4",
             name: "Card 4",
+            creditCardNetwork: "HIPERCARD",
             selectedBill: {
               dueDate: new Date("2026-04-27T12:00:00.000Z"),
               billTotalAmount: 700,
@@ -491,7 +547,7 @@ describe("CreditCardsOverview", () => {
       />
     );
 
-    expect(hookSpy).toHaveBeenLastCalledWith(["card-3", "card-4"], {
+    expect(hookSpy).toHaveBeenLastCalledWith(["card-4", "card-3"], {
       enabled: true,
       limit: 20,
     });

@@ -4,6 +4,8 @@
 
 The `/cartoes` page now uses the shared compact credit-card selector that also powers `/financas` and `/admin/financas`. Instead of a carousel, it renders a multi-select list of credit-card rows where all visible cards start selected, clicking a card while all are selected isolates that card, clicking a selected card in a subset deselects it, and the last selected card stays selected. The summary total and the statement list both reflect only the selected subset.
 
+Selector rows are ordered by `selectedBill.billTotalAmount DESC`, with cards that do not have a selected bill rendered last. Each row shows the card network label as the primary title and keeps the institution logo inside the same light-gray circular container used by the shared bank-account selector.
+
 The statement list continues to use unified transactions, hides future-dated rows based on the Brazil timezone, and keeps the installment label fallback rules unchanged: show `N/TOTAL` only when persisted unified data proves a reliable denominator; otherwise show `Parcela N`.
 
 ## Diagram

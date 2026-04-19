@@ -18,6 +18,25 @@ import { cn, formatCurrency } from "@/lib/utils";
 
 const CREDIT_CARD_STATEMENT_PAGE_SIZE = 20;
 
+function formatCreditCardNetworkLabel(card: SerializedCreditCard) {
+  const preferredLabel = card.networkAdditionalInfo?.trim() || card.creditCardNetwork;
+
+  if (!preferredLabel) {
+    return "Cartao de credito";
+  }
+
+  return preferredLabel
+    .toLocaleLowerCase("pt-BR")
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function getCreditCardSortAmount(card: SerializedCreditCard) {
+  return card.selectedBill?.billTotalAmount ?? Number.NEGATIVE_INFINITY;
+}
+
 interface CreditCardsOverviewProps {
   creditCards?: SerializedCreditCard[];
   isLoadingCreditCards?: boolean;
@@ -49,10 +68,27 @@ export function CreditCardsOverview({
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
   const statementListRef = useRef<HTMLDivElement>(null);
   const previousStatementSelectionRef = useRef<string | null>(null);
+  const sortedCreditCards = useMemo(
+    () =>
+      [...creditCards].sort((leftCard, rightCard) => {
+        const amountDifference =
+          getCreditCardSortAmount(rightCard) - getCreditCardSortAmount(leftCard);
+
+        if (amountDifference !== 0) {
+          return amountDifference;
+        }
+
+        return formatCreditCardNetworkLabel(leftCard).localeCompare(
+          formatCreditCardNetworkLabel(rightCard),
+          "pt-BR"
+        );
+      }),
+    [creditCards]
+  );
 
   const allCardIds = useMemo(
-    () => creditCards.map(card => card.id),
-    [creditCards]
+    () => sortedCreditCards.map(card => card.id),
+    [sortedCreditCards]
   );
   const selectedCardsResetKey = useMemo(
     () =>
@@ -127,8 +163,8 @@ export function CreditCardsOverview({
     [effectiveSelectedCardIds]
   );
   const selectedCards = useMemo(
-    () => creditCards.filter(card => selectedCardIdsSet.has(card.id)),
-    [creditCards, selectedCardIdsSet]
+    () => sortedCreditCards.filter(card => selectedCardIdsSet.has(card.id)),
+    [selectedCardIdsSet, sortedCreditCards]
   );
   const totalBillAmount = useMemo(
     () =>
@@ -231,14 +267,14 @@ export function CreditCardsOverview({
           <div
             className={cn(
               "grid gap-3",
-              creditCards.length === 1
+              sortedCreditCards.length === 1
                 ? "grid-cols-1"
-                : creditCards.length === 2
+                : sortedCreditCards.length === 2
                   ? "grid-cols-1 md:grid-cols-2"
                   : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
             )}
           >
-            {creditCards.map(card => (
+            {sortedCreditCards.map(card => (
               <CreditCardSelectorRow
                 key={card.id}
                 card={card}
@@ -309,8 +345,7 @@ function CreditCardSelectorRow({
   const limitAmount = card.normalizedLimit?.limitAmount;
   const limitLabel =
     limitAmount !== undefined ? formatCurrency(limitAmount) : "N/A";
-  const primaryLabel =
-    card.name || card.bankName.shortName || "Cartão de crédito";
+  const primaryLabel = formatCreditCardNetworkLabel(card);
 
   return (
     <button
@@ -325,7 +360,7 @@ function CreditCardSelectorRow({
           : "border-[#e2e8f0] bg-white hover:border-[#cbd5e1] hover:bg-[#fbfdff]"
       )}
     >
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#111827] text-white">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f2f4f7]">
         <BankLogo
           logo={card.organization.logo || undefined}
           name={card.bankName.shortName}
