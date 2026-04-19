@@ -516,6 +516,21 @@ model NotificationConsentEvent {
   createdAt  DateTime                     @default(now())
 }
 
+model NotificationInteractionReceipt {
+  id          String   @id @default(cuid())
+  userId      String
+  periodKey   String
+  actionKey   String
+  provider    String
+  providerRef String?
+  receivedAt  DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, periodKey, actionKey])
+  @@index([userId, periodKey])
+}
+
 model User {
   id                           String                        @id @default(cuid())
   clerkId                      String                        @unique

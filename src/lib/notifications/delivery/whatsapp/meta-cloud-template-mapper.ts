@@ -8,6 +8,7 @@ import type {
   MetaCloudTemplateLanguageCode,
   MetaCloudTemplateMapping,
 } from "./meta-cloud-types";
+import { signWhatsAppWeeklyDigestInteractionToken } from "./interaction-token";
 
 function mapLocaleToProviderLanguage(
   locale: string
@@ -21,10 +22,15 @@ function mapLocaleToProviderLanguage(
 
 export function mapMetaCloudTemplateRequest(params: {
   delivery: {
+    userId: string;
+    periodKey: string;
     destination: string | null;
   };
   payloads: NotificationPayload[];
-  config: Pick<MetaCloudConfig, "weeklyDigestTemplateName">;
+  config: Pick<
+    MetaCloudConfig,
+    "weeklyDigestTemplateName" | "interactionSigningSecret"
+  >;
 }): MetaCloudTemplateMapping {
   const { payloads, config } = params;
 
@@ -52,5 +58,21 @@ export function mapMetaCloudTemplateRequest(params: {
     providerTemplateName: config.weeklyDigestTemplateName,
     providerLanguage: mapLocaleToProviderLanguage(payload.content.locale),
     bodyText,
+    quickReplyButtons: [
+      {
+        index: 0,
+        text: "Ver análise",
+        payload: signWhatsAppWeeklyDigestInteractionToken({
+          secret: config.interactionSigningSecret,
+          payload: {
+            v: 1,
+            uid: params.delivery.userId,
+            pk: params.delivery.periodKey,
+            ak: "open_weekly_digest",
+            exp: Date.now() + 1000 * 60 * 60 * 24 * 8,
+          },
+        }),
+      },
+    ],
   };
 }

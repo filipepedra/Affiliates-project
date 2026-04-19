@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the first concrete WhatsApp delivery adapter for notifications, implemented in `src/lib/notifications/delivery/whatsapp`. The adapter is intentionally thin: it formats canonical `NotificationPayload[]` into one Meta Cloud API template request, classifies provider outcomes, and returns typed transport results to the runtime. Persistence remains owned by `runWeeklyDigestForUser(...)`, so the adapter never writes to Prisma directly. The current MVP is template-only, uses one configured weekly digest template, and ignores `content.cta`.
+This document describes the first concrete WhatsApp delivery adapter for notifications, implemented in `src/lib/notifications/delivery/whatsapp`. The adapter is intentionally thin: it formats canonical `NotificationPayload[]` into one Meta Cloud API template request, classifies provider outcomes, and returns typed transport results to the runtime. Persistence remains owned by `runWeeklyDigestForUser(...)`, so the adapter never writes to Prisma directly. The current flow sends a short template with a quick-reply button and signs the button payload so the inbound webhook can resume the weekly digest interaction.
 
 ## Diagram
 
@@ -67,6 +67,8 @@ The adapter reads these server-side environment variables:
   - Required
 - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
   - Required
+- `WHATSAPP_INTERACTION_SIGNING_SECRET`
+  - Required
 - `WHATSAPP_META_REQUEST_TIMEOUT_MS`
   - Optional
   - Defaults to `10000`
@@ -81,9 +83,10 @@ This is the recommended order to operate the Meta transport for weekly digest in
    - Create/configure the Meta app + WhatsApp product.
    - Provision the sender and collect `WHATSAPP_META_PHONE_NUMBER_ID` and `WHATSAPP_META_ACCESS_TOKEN`.
    - Approve the weekly digest template in `pt_BR` and configure `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`.
+   - Configure the webhook verify token and app secret for `/api/webhooks/whatsapp/meta`.
 
 2. Technical preflight
-   - Configure all `WHATSAPP_META_*` values and `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME` in the server environment.
+   - Configure all `WHATSAPP_META_*` values, `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`, and `WHATSAPP_INTERACTION_SIGNING_SECRET` in the server environment.
    - Validate formats enforced by `src/lib/notifications/delivery/whatsapp/meta-cloud-config.ts`:
      - `WHATSAPP_META_API_VERSION` must match `vNN.N`
      - `WHATSAPP_META_PHONE_NUMBER_ID` must be digits only
@@ -115,6 +118,7 @@ The current sender supports exactly one payload and one approved weekly digest t
 - The only mapped locale today is `pt-BR`, which becomes Meta language code `pt_BR`
 - Unsupported locales are rejected as terminal adapter errors
 - `content.cta` is ignored in the transport layer
+- the quick-reply button payload is signed with the interaction secret and carries the user id, period key, action key, and expiration
 
 The single body variable is rendered from canonical content only:
 
@@ -136,6 +140,7 @@ The Meta request uses:
 - `template.name = WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
 - `template.language.code = "pt_BR"` for the current locale mapping
 - One body parameter containing the rendered canonical message
+- One quick-reply button parameter containing the signed interaction payload
 - `biz_opaque_callback_data = delivery.dedupeKey` as the provider correlation key
 
 ## Status Mapping
@@ -143,6 +148,7 @@ The Meta request uses:
 The adapter returns transport results to the runtime; the runtime owns persistence.
 
 - `2xx` with a stable provider message id returns `status = "queued"`
+- The webhook flow is responsible for the follow-up text reply after the user clicks the quick-reply button
 - The Meta adapter does not return `status = "sent"` in normal production flow
 - `2xx` without a provider message id is treated as a terminal error because the acceptance is ambiguous
 - `400`, `401`, `403`, `404`, and `422` are classified as terminal failures
