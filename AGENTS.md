@@ -175,6 +175,7 @@ docs/
 ├── frontend/
 │   ├── components.md                          # Frontend component docs (EmptyState, etc.)
 │   ├── credit-card-summaries.md              # Canonical credit-card bill and normalized limit rules shared by `/`, `/cartoes`, and `/admin/financas`
+│   ├── home-financial-summary.md             # Home summary endpoint contract and `/financas` period alignment
 │   ├── manual-transactions.md                # Manual transactions on /financas plus split add-item manual mode, confirm-history flow, and validation/query refresh behavior
 │   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
 ```

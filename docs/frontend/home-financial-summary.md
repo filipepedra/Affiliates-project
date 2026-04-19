@@ -1,0 +1,44 @@
+# Home financial summary
+
+## Overview
+
+The home dashboard reads its financial summary from `GET /api/home/financial-summary`.
+This endpoint centralizes the totals shown in the `BankAccountsOverview` card so the home no longer recomputes `Receitas` and `Gastos` in the browser.
+
+## Contract
+
+```ts
+{
+  totalBalance: number;
+  income: { currentPeriodTotal: number };
+  expenses: { currentPeriodTotal: number };
+  creditCards: {
+    totalBill: number;
+    totalLimit: number;
+  };
+  period: {
+    start: string;
+    end: string;
+    label: string;
+  };
+}
+```
+
+## Alignment with `/financas`
+
+- The endpoint resolves the authenticated user's `monthStartDay`.
+- `income.currentPeriodTotal` and `expenses.currentPeriodTotal` are derived from the same unified-transactions summary path used by `/financas`.
+- Expense totals keep `excludeRegisteredSettlements=true`, matching the expense-side split behavior from `/financas`.
+- `period.start`, `period.end`, and `period.label` always reflect the active custom month that the home summary is using.
+
+## Scope
+
+- Included:
+  - `Saldo total`
+  - `Receitas`
+  - `Gastos`
+  - `Fatura`
+  - `Limite`
+- Out of scope:
+  - replacing the separate account-list query used to render the connected bank rows
+  - introducing a generic dashboard summary endpoint shared by other pages

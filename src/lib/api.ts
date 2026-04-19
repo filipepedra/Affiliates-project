@@ -744,6 +744,30 @@ export interface SyncUnifiedTransactionsResponse {
   error?: string;
 }
 
+export interface HomeFinancialSummary {
+  totalBalance: number;
+  income: {
+    currentPeriodTotal: number;
+  };
+  expenses: {
+    currentPeriodTotal: number;
+  };
+  creditCards: {
+    totalBill: number;
+    totalLimit: number;
+  };
+  period: {
+    start: string;
+    end: string;
+    label: string;
+  };
+}
+
+export const getHomeFinancialSummary = async (): Promise<HomeFinancialSummary> => {
+  const response = await api.get<HomeFinancialSummary>("/home/financial-summary");
+  return response.data;
+};
+
 interface GroupsResponse {
   success: boolean;
   data: Group[];
