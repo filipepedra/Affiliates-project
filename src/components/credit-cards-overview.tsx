@@ -17,6 +17,7 @@ import {
 import { useCreditCardTransactions } from "@/hooks/use-credit-card-transactions";
 import { RecentTransactionsList } from "@/components/recent-transactions-list";
 import type { SerializedCreditCard } from "@/lib/serializers/credit-card";
+import type { SerializedTransaction } from "@/lib/serializers/transaction";
 import { DEFAULT_CURRENCY } from "@/lib/constants/currency";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -64,25 +65,27 @@ export function CreditCardsOverview({
   );
 
   // Normalize credit card transactions to match RecentTransactionsList format
-  const normalizedTransactions = currentCardTransactions.map(transaction => ({
-    id: transaction.id,
-    accountId: transaction.creditCardAccountId,
-    name: transaction.transactionName,
-    type: transaction.transactionType,
-    paymentType: transaction.paymentType || "A_VISTA",
-    amount: transaction.brazilianAmount?.amount ?? transaction.amount.amount,
-    currency: DEFAULT_CURRENCY,
-    brazilianAmount:
-      transaction.brazilianAmount?.amount ?? transaction.amount.amount,
-    originalAmount: transaction.amount.amount,
-    originalCurrency: transaction.amount.currency,
-    sourceType: undefined,
-    isManual: undefined,
-    manualTransactionId: undefined,
-    creditDebitType: transaction.creditDebitType,
-    dateTime: transaction.billPostDate ?? transaction.transactionDateTime,
-    counterparty: undefined, // Credit card transactions don't have counterparty
-  }));
+  const normalizedTransactions: SerializedTransaction[] =
+    currentCardTransactions.map(transaction => ({
+      id: transaction.id,
+      accountId: transaction.creditCardAccountId,
+      name: transaction.transactionName,
+      type: transaction.transactionType,
+      paymentType: transaction.paymentType || "A_VISTA",
+      amount: transaction.brazilianAmount?.amount ?? transaction.amount.amount,
+      currency: DEFAULT_CURRENCY,
+      brazilianAmount:
+        transaction.brazilianAmount?.amount ?? transaction.amount.amount,
+      originalAmount: transaction.amount.amount,
+      originalCurrency: transaction.amount.currency,
+      category: undefined,
+      sourceType: undefined,
+      isManual: undefined,
+      manualTransactionId: undefined,
+      creditDebitType: transaction.creditDebitType,
+      dateTime: transaction.billPostDate ?? transaction.transactionDateTime,
+      counterparty: undefined, // Credit card transactions don't have counterparty
+    }));
 
   // Handle carousel navigation
   useEffect(() => {
