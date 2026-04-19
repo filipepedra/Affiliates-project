@@ -15,6 +15,7 @@ const SYNC_INVALIDATION_ROOT_KEYS = new Set([
   "transactions",
   "credit-cards",
   "credit-card-transactions",
+  "home-financial-summary",
   "unified-transactions",
   "category-transactions",
   "eligible-unified-transactions",

@@ -23,6 +23,10 @@ export function BankAccountsOverview() {
     errorHomeFinancialSummary,
   } = useHomeFinancialSummary();
   const router = useRouter();
+  const fallbackTotalBalance = accounts.reduce(
+    (total, account) => total + account.balance.available,
+    0
+  );
 
   const handleCardClick = () => {
     router.push("/financas");
@@ -73,7 +77,9 @@ export function BankAccountsOverview() {
               {isLoadingHomeFinancialSummary ? (
                 <Skeleton className="h-9 w-44 mt-2" />
               ) : errorHomeFinancialSummary || !homeFinancialSummary ? (
-                <span className="text-3xl font-bold">Em breve</span>
+                <span className="text-3xl font-bold">
+                  {formatCurrency(fallbackTotalBalance)}
+                </span>
               ) : (
                 <span className="text-3xl font-bold">
                   {formatCurrency(homeFinancialSummary.totalBalance)}
