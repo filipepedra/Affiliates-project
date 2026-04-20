@@ -2,19 +2,45 @@ import { NotificationContactSource, type User } from "@prisma/client";
 import type { ClerkPhoneSourcePort } from "@/lib/notifications/ports";
 import { normalizePhone } from "../phone-resolver/normalize-phone";
 import { resolveUserPhone } from "../phone-resolver/resolve-user-phone";
+import {
+  MISSING_VALID_PHONE_BLOCK_REASON,
+  PHONE_REQUIRED_BLOCKING_MESSAGE,
+  READINESS_STATUS_MISSING_PHONE,
+  READINESS_STATUS_READY,
+  WEEKLY_DIGEST_NOTIFICATION_KIND,
+  type SupportedNotificationKind,
+} from "./notification-preferences";
 import { mapPhoneResolutionSourceToContactSource } from "./shared";
 
-const DISABLED_TOGGLE_REASON =
-  "Adicione um celular valido para receber notificacoes no WhatsApp.";
+export type NotificationPreferenceSnapshot = {
+  kind: SupportedNotificationKind;
+  channel: "WHATSAPP";
+  enabled: boolean;
+  blocked: boolean;
+  blockingReasons: string[];
+  blockingMessage: string | null;
+};
+
+export type NotificationChannelReadinessSnapshot = {
+  channel: "WHATSAPP";
+  ready: boolean;
+  statusLabel: string;
+  blockingReasons: string[];
+};
 
 export type NotificationSettingsSnapshot = {
   detectedPhoneE164: string | null;
   fallbackPhoneE164: string | null;
   effectivePhoneE164: string | null;
   effectivePhoneSource: NotificationContactSource | null;
-  whatsappOptIn: boolean;
   hasValidPhone: boolean;
-  toggleDisabledReason: string | null;
+  channelReadiness: {
+    whatsapp: NotificationChannelReadinessSnapshot;
+  };
+  notificationPreferences: Record<
+    SupportedNotificationKind,
+    NotificationPreferenceSnapshot
+  >;
 };
 
 function resolvePersistedFallbackPhone(user: User): string | null {
@@ -42,23 +68,26 @@ function resolveDetectedPhone(
 }
 
 export async function buildNotificationSettingsSnapshot(
-  user: User,
+  input: {
+    user: User;
+    weeklyDigestEnabled: boolean;
+  },
   deps: {
     clerkPhoneSource: ClerkPhoneSourcePort;
   }
 ): Promise<NotificationSettingsSnapshot> {
-  const fallbackPhoneE164 = resolvePersistedFallbackPhone(user);
+  const fallbackPhoneE164 = resolvePersistedFallbackPhone(input.user);
   const clerkCandidates = await deps.clerkPhoneSource.getPhoneCandidates({
-    clerkUserId: user.clerkId,
+    clerkUserId: input.user.clerkId,
   });
   const detectedPhoneE164 = resolveDetectedPhone(clerkCandidates);
 
   const resolution = await resolveUserPhone(
     {
-      userId: user.id,
-      clerkUserId: user.clerkId,
+      userId: input.user.id,
+      clerkUserId: input.user.clerkId,
       fallbackUserPhone: fallbackPhoneE164,
-      whatsappOptIn: user.whatsappOptIn,
+      whatsappOptIn: input.weeklyDigestEnabled,
     },
     {
       clerkPhoneSource: {
@@ -68,6 +97,9 @@ export async function buildNotificationSettingsSnapshot(
   );
 
   const hasValidPhone = Boolean(resolution.phoneE164);
+  const blockingReasons = hasValidPhone
+    ? []
+    : [MISSING_VALID_PHONE_BLOCK_REASON];
 
   return {
     detectedPhoneE164,
@@ -76,8 +108,29 @@ export async function buildNotificationSettingsSnapshot(
     effectivePhoneSource: mapPhoneResolutionSourceToContactSource(
       resolution.source
     ),
-    whatsappOptIn: user.whatsappOptIn,
     hasValidPhone,
-    toggleDisabledReason: hasValidPhone ? null : DISABLED_TOGGLE_REASON,
+    channelReadiness: {
+      whatsapp: {
+        channel: "WHATSAPP",
+        ready: hasValidPhone,
+        statusLabel: hasValidPhone
+          ? READINESS_STATUS_READY
+          : READINESS_STATUS_MISSING_PHONE,
+        blockingReasons,
+      },
+    },
+    notificationPreferences: {
+      [WEEKLY_DIGEST_NOTIFICATION_KIND]: {
+        kind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+        channel: "WHATSAPP",
+        enabled: input.weeklyDigestEnabled,
+        blocked: input.weeklyDigestEnabled && !hasValidPhone,
+        blockingReasons: input.weeklyDigestEnabled ? blockingReasons : [],
+        blockingMessage:
+          input.weeklyDigestEnabled && !hasValidPhone
+            ? PHONE_REQUIRED_BLOCKING_MESSAGE
+            : null,
+      },
+    },
   };
 }

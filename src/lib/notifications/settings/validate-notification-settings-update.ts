@@ -2,11 +2,12 @@ import { NotificationContactSource, type User } from "@prisma/client";
 import type { ClerkPhoneSourcePort } from "@/lib/notifications/ports";
 import { normalizePhone } from "../phone-resolver/normalize-phone";
 import { resolveUserPhone } from "../phone-resolver/resolve-user-phone";
+import { PHONE_REQUIRED_BLOCKING_MESSAGE } from "./notification-preferences";
 import { mapPhoneResolutionSourceToContactSource } from "./shared";
 
 const INVALID_PHONE_MESSAGE = "Digite um celular valido.";
-const BLOCKED_OPT_IN_MESSAGE =
-  "Voce precisa de um celular valido para ativar notificacoes no WhatsApp.";
+export const BLOCKED_WEEKLY_DIGEST_ENABLE_MESSAGE =
+  PHONE_REQUIRED_BLOCKING_MESSAGE;
 
 export type ValidateNotificationSettingsUpdateResult =
   | {
@@ -24,7 +25,7 @@ export async function validateNotificationSettingsUpdate(
   input: {
     user: User;
     fallbackPhone: string | null;
-    whatsappOptIn: boolean;
+    weeklyDigestEnabled: boolean;
   },
   deps: {
     clerkPhoneSource: ClerkPhoneSourcePort;
@@ -49,17 +50,17 @@ export async function validateNotificationSettingsUpdate(
       userId: input.user.id,
       clerkUserId: input.user.clerkId,
       fallbackUserPhone: normalizedFallbackPhone,
-      whatsappOptIn: input.whatsappOptIn,
+      whatsappOptIn: input.weeklyDigestEnabled,
     },
     {
       clerkPhoneSource: deps.clerkPhoneSource,
     }
   );
 
-  if (input.whatsappOptIn && !resolution.phoneE164) {
+  if (input.weeklyDigestEnabled && !resolution.phoneE164) {
     return {
       success: false,
-      errorMessage: BLOCKED_OPT_IN_MESSAGE,
+      errorMessage: BLOCKED_WEEKLY_DIGEST_ENABLE_MESSAGE,
     };
   }
 

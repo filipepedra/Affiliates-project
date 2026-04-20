@@ -395,8 +395,10 @@ export const getNotificationSettings = async () => {
 };
 
 export const updateNotificationSettings = async (data: {
-  fallbackPhone: string | null;
-  whatsappOptIn?: boolean;
+  fallbackPhone?: string | null;
+  notificationPreferences?: {
+    weekly_digest?: boolean;
+  };
 }) => {
   try {
     const response = await api.patch<SerializedNotificationSettings>(

@@ -5,24 +5,34 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNotificationSettings, updateNotificationSettings } from "@/lib/api";
 import type { SerializedNotificationSettings } from "@/lib/serializers";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 
-type NotificationSettingsStep = "overview" | "phone_form";
+type NotificationSettingsStep = "main" | "phone_form";
+
+const PHONE_REQUIRED_BLOCKING_MESSAGE =
+  "Voce precisa de um celular valido para ativar.";
 
 function getEffectiveSourceLabel(
   source: SerializedNotificationSettings["effectivePhone"]["source"]
 ) {
   if (source === "USER_INPUT") {
-    return "Celular manual configurado como principal";
+    return "celular manual ativo";
   }
 
   if (source === "CLERK") {
-    return "Celular detectado na sua conta";
+    return "celular detectado ativo";
   }
 
-  return "Nenhum celular ativo";
+  return "sem celular ativo";
+}
+
+function getWeeklyDigestEnabled(
+  settings: SerializedNotificationSettings
+): boolean {
+  return settings.notificationPreferences.weekly_digest.enabled;
 }
 
 export function WhatsAppNotificationSettings() {
@@ -31,9 +41,18 @@ export function WhatsAppNotificationSettings() {
     queryKey: ["notification-settings"],
     queryFn: getNotificationSettings,
   });
-  const [step, setStep] = useState<NotificationSettingsStep>("overview");
+
+  const [step, setStep] = useState<NotificationSettingsStep>("main");
   const [manualPhoneInput, setManualPhoneInput] = useState("");
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [phoneFieldError, setPhoneFieldError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [blockedSaveMessage, setBlockedSaveMessage] = useState<string | null>(
+    null
+  );
+  const [draftWeeklyDigestEnabled, setDraftWeeklyDigestEnabled] =
+    useState(false);
+  const [hasInitializedDraft, setHasInitializedDraft] = useState(false);
+  const [isDraftDirty, setIsDraftDirty] = useState(false);
 
   useEffect(() => {
     if (!settingsQuery.data) {
@@ -41,25 +60,37 @@ export function WhatsAppNotificationSettings() {
     }
 
     setManualPhoneInput(settingsQuery.data.fallbackPhone.e164 ?? "");
-    setFieldError(null);
-  }, [settingsQuery.data]);
+    setPhoneFieldError(null);
 
-  const saveMutation = useMutation({
-    mutationFn: updateNotificationSettings,
+    if (!hasInitializedDraft || !isDraftDirty) {
+      setDraftWeeklyDigestEnabled(getWeeklyDigestEnabled(settingsQuery.data));
+    }
+
+    if (!hasInitializedDraft) {
+      setHasInitializedDraft(true);
+    }
+  }, [settingsQuery.data, hasInitializedDraft, isDraftDirty]);
+
+  const savePhoneMutation = useMutation({
+    mutationFn: async (fallbackPhone: string) =>
+      updateNotificationSettings({
+        fallbackPhone,
+      }),
     onSuccess: updatedSettings => {
       queryClient.setQueryData(["notification-settings"], updatedSettings);
-      setStep("overview");
-      setFieldError(null);
+      setStep("main");
+      setPhoneFieldError(null);
+      setSaveError(null);
       toast({
         variant: "success",
-        description: "Telefone salvo com sucesso!",
+        description: "Celular salvo com sucesso!",
       });
     },
     onError: error => {
       const message =
-        error instanceof Error ? error.message : "Erro ao salvar telefone";
+        error instanceof Error ? error.message : "Erro ao salvar celular";
 
-      setFieldError(message);
+      setPhoneFieldError(message);
       toast({
         variant: "destructive",
         description: message,
@@ -67,13 +98,48 @@ export function WhatsAppNotificationSettings() {
     },
   });
 
-  const isSaving = saveMutation.isPending;
-  const mutateNotificationSettings = saveMutation.mutate;
+  const savePreferencesMutation = useMutation({
+    mutationFn: async (weeklyDigestEnabled: boolean) =>
+      updateNotificationSettings({
+        notificationPreferences: {
+          weekly_digest: weeklyDigestEnabled,
+        },
+      }),
+    onSuccess: updatedSettings => {
+      queryClient.setQueryData(["notification-settings"], updatedSettings);
+      setDraftWeeklyDigestEnabled(getWeeklyDigestEnabled(updatedSettings));
+      setIsDraftDirty(false);
+      setSaveError(null);
+      setBlockedSaveMessage(null);
+      toast({
+        variant: "success",
+        description: "Notificacoes salvas com sucesso!",
+      });
+    },
+    onError: error => {
+      const message =
+        error instanceof Error ? error.message : "Erro ao salvar notificacoes";
+
+      setSaveError(message);
+
+      if (message === PHONE_REQUIRED_BLOCKING_MESSAGE) {
+        setBlockedSaveMessage(message);
+      }
+
+      toast({
+        variant: "destructive",
+        description: message,
+      });
+    },
+  });
+
+  const isSaving =
+    savePhoneMutation.isPending || savePreferencesMutation.isPending;
 
   const hasManualPhone = Boolean(settingsQuery.data?.fallbackPhone.e164);
   const addOrEditPhoneLabel = hasManualPhone
-    ? "Editar telefone"
-    : "Adicionar telefone";
+    ? "Alterar celular"
+    : "Adicionar celular";
 
   const trimmedManualPhone = useMemo(
     () => manualPhoneInput.trim(),
@@ -82,19 +148,19 @@ export function WhatsAppNotificationSettings() {
 
   const handleOpenPhoneForm = () => {
     setManualPhoneInput(settingsQuery.data?.fallbackPhone.e164 ?? "");
-    setFieldError(null);
+    setPhoneFieldError(null);
     setStep("phone_form");
   };
 
-  const handleBackToOverview = () => {
-    setFieldError(null);
-    setStep("overview");
+  const handleBackToMain = () => {
+    setPhoneFieldError(null);
+    setStep("main");
   };
 
   const handleSaveManualPhone = () => {
     if (!trimmedManualPhone) {
       const message = "Digite um celular valido.";
-      setFieldError(message);
+      setPhoneFieldError(message);
       toast({
         variant: "destructive",
         description: message,
@@ -102,11 +168,32 @@ export function WhatsAppNotificationSettings() {
       return;
     }
 
-    setFieldError(null);
-    mutateNotificationSettings({
-      fallbackPhone: trimmedManualPhone,
-      whatsappOptIn: true,
-    });
+    setPhoneFieldError(null);
+    savePhoneMutation.mutate(trimmedManualPhone);
+  };
+
+  const handleToggleWeeklyDigest = (checked: boolean) => {
+    setDraftWeeklyDigestEnabled(checked);
+    setIsDraftDirty(true);
+    setSaveError(null);
+    setBlockedSaveMessage(null);
+  };
+
+  const handleSaveNotificationChanges = () => {
+    if (!settingsQuery.data) {
+      return;
+    }
+
+    if (draftWeeklyDigestEnabled && !settingsQuery.data.hasValidPhone) {
+      setBlockedSaveMessage(
+        settingsQuery.data.notificationPreferences.weekly_digest
+          .blockingMessage ?? PHONE_REQUIRED_BLOCKING_MESSAGE
+      );
+      return;
+    }
+
+    setBlockedSaveMessage(null);
+    savePreferencesMutation.mutate(draftWeeklyDigestEnabled);
   };
 
   if (settingsQuery.isLoading && !settingsQuery.data) {
@@ -123,16 +210,21 @@ export function WhatsAppNotificationSettings() {
     );
   }
 
+  const whatsappReadiness = settingsQuery.data.channelReadiness.whatsapp;
+
   return (
     <div className="space-y-6 py-4">
-      {step === "overview" ? (
+      {step === "main" ? (
         <>
-          <div className="space-y-2">
+          <div className="space-y-1">
             <p className="text-sm font-medium">WhatsApp</p>
             <p className="text-sm text-muted-foreground">
               {getEffectiveSourceLabel(
                 settingsQuery.data.effectivePhone.source
               )}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {whatsappReadiness.statusLabel}
             </p>
           </div>
 
@@ -164,9 +256,71 @@ export function WhatsAppNotificationSettings() {
             ) : null}
           </div>
 
-          <Button onClick={handleOpenPhoneForm} className="w-full">
-            {addOrEditPhoneLabel}
-          </Button>
+          <div className="space-y-3 rounded-lg border p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <Label
+                  htmlFor="weekly-digest-toggle"
+                  className="text-sm font-medium"
+                >
+                  Resumo semanal
+                </Label>
+                <p className="text-sm text-muted-foreground">
+                  Receber o resumo semanal no WhatsApp.
+                </p>
+              </div>
+              <Checkbox
+                id="weekly-digest-toggle"
+                checked={draftWeeklyDigestEnabled}
+                onCheckedChange={checked =>
+                  handleToggleWeeklyDigest(checked === true)
+                }
+                disabled={isSaving}
+                aria-label="Ativar resumo semanal"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleOpenPhoneForm}
+              disabled={isSaving}
+            >
+              {addOrEditPhoneLabel}
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSaveNotificationChanges}
+              disabled={isSaving}
+            >
+              {isSaving ? "Salvando..." : "Salvar notificacoes"}
+            </Button>
+          </div>
+
+          {saveError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {saveError}
+            </p>
+          ) : null}
+
+          {blockedSaveMessage ? (
+            <div
+              className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4"
+              role="alert"
+            >
+              <p className="text-sm text-destructive">{blockedSaveMessage}</p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleOpenPhoneForm}
+                disabled={isSaving}
+              >
+                Adicionar celular
+              </Button>
+            </div>
+          ) : null}
         </>
       ) : (
         <>
@@ -180,12 +334,11 @@ export function WhatsAppNotificationSettings() {
               disabled={isSaving}
             />
             <p className="text-sm text-muted-foreground">
-              Ao salvar, este numero se torna principal e as notificacoes de
-              WhatsApp serao ativadas automaticamente.
+              Salve um celular manual para usar no WhatsApp.
             </p>
-            {fieldError ? (
+            {phoneFieldError ? (
               <p className="text-sm text-destructive" role="alert">
-                {fieldError}
+                {phoneFieldError}
               </p>
             ) : null}
           </div>
@@ -194,7 +347,7 @@ export function WhatsAppNotificationSettings() {
             <Button
               type="button"
               variant="outline"
-              onClick={handleBackToOverview}
+              onClick={handleBackToMain}
               disabled={isSaving}
             >
               Voltar
@@ -204,7 +357,7 @@ export function WhatsAppNotificationSettings() {
               onClick={handleSaveManualPhone}
               disabled={isSaving}
             >
-              {isSaving ? "Salvando..." : "Salvar telefone"}
+              {isSaving ? "Salvando..." : "Salvar celular"}
             </Button>
           </div>
         </>

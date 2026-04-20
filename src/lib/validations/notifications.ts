@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const INVALID_PHONE_MESSAGE = "Digite um celular valido.";
-const INVALID_OPT_IN_MESSAGE = "Dados invalidos para notificacoes.";
+const INVALID_NOTIFICATIONS_MESSAGE = "Dados invalidos para notificacoes.";
 
 export const nullablePhoneInputSchema = z
   .string({
@@ -11,14 +11,27 @@ export const nullablePhoneInputSchema = z
   .max(30, INVALID_PHONE_MESSAGE)
   .nullable();
 
-export const updateNotificationSettingsSchema = z.object({
-  fallbackPhone: nullablePhoneInputSchema,
-  whatsappOptIn: z
+const notificationPreferencesSchema = z.object({
+  weekly_digest: z
     .boolean({
-      invalid_type_error: INVALID_OPT_IN_MESSAGE,
+      invalid_type_error: INVALID_NOTIFICATIONS_MESSAGE,
     })
     .optional(),
 });
+
+export const updateNotificationSettingsSchema = z
+  .object({
+    fallbackPhone: nullablePhoneInputSchema.optional(),
+    notificationPreferences: notificationPreferencesSchema.optional(),
+  })
+  .refine(
+    data =>
+      data.fallbackPhone !== undefined ||
+      data.notificationPreferences?.weekly_digest !== undefined,
+    {
+      message: INVALID_NOTIFICATIONS_MESSAGE,
+    }
+  );
 
 export function normalizeNullablePhoneInput(
   value: string | null

@@ -123,7 +123,7 @@ PR290 now adds the first downstream policy consumer:
 - Snapshot sufficiency requires both `income.status` and `expenses.status` to be `available`
 - Read-only dedupe/suppression checks use `NotificationDelivery` history (`QUEUED` / `SENT`) as the blocking source of truth
 
-The recurring scheduler and the settings `GET /api/settings/notifications` route can materialize a valid Clerk phone into `User.phone` before runtime, but runtime policy remains the final eligibility boundary.
+The recurring scheduler may materialize a valid Clerk phone into `User.phone` before runtime, but runtime policy remains the final eligibility boundary.
 
 Still pending in downstream PRs (for example `#299`, `#293`):
 
@@ -132,7 +132,8 @@ Still pending in downstream PRs (for example `#299`, `#293`):
 
 ## Dedicated Settings Flow (PR299)
 
-PR299 adds a dedicated `GET/PATCH /api/settings/notifications` route for the in-app settings drawer.
+PR299 started a dedicated `GET/PATCH /api/settings/notifications` route for the in-app settings drawer.
+The current contract is now toggle-first and explicitly split between phone setup and notification activation.
 
 Route behavior:
 
@@ -140,25 +141,25 @@ Route behavior:
   - the first valid Clerk phone detected at runtime
   - the persisted fallback phone only when `User.phoneSource = USER_INPUT`
   - the current effective phone after applying resolver priority (`fallback -> Clerk -> none`)
-  - `whatsappOptIn`, `hasValidPhone`, and a PT-BR disabled reason when no valid phone exists
-- `PATCH` supports create, update, and remove fallback phone in one request
-- when `fallbackPhone` is saved (non-null), `whatsappOptIn` is forced to `true` automatically
-- `whatsappOptIn` remains optional in payload for compatibility; it is still honored when no fallback phone is provided
-- blank fallback input is treated as fallback removal (`null`)
-- `whatsappOptIn = true` is rejected unless the resulting effective phone is valid
+  - `channelReadiness.whatsapp` (`ready`, status label, blocking reason list)
+  - per-notification preferences in `notificationPreferences`, keyed by `notificationKind` (`weekly_digest` in V1)
+- `PATCH` accepts partial updates:
+  - phone path: `fallbackPhone`
+  - preference path: `notificationPreferences.weekly_digest`
+- enabling `notificationPreferences.weekly_digest=true` is rejected when no effective valid phone exists
+- saving `fallbackPhone` no longer auto-enables notification preference
 
 Persistence rules in this flow:
 
 - The route persists app-managed fallback data:
   - valid fallback input sets `User.phone` to normalized E.164 and `User.phoneSource = USER_INPUT`
   - removing the fallback sets `User.phone = NULL` and `User.phoneSource = NULL`
-- `GET` may persist a Clerk-detected phone by setting `User.phone` and `User.phoneSource = CLERK` when:
-  - fallback source is not `USER_INPUT`
-  - a valid Clerk phone is detected
-  - persisted values are stale or missing
+- `GET` is read-only and does not persist Clerk phone materialization writes
+- `NotificationPreference` now stores per-notification enabled state (`notificationKind`, `enabled`) and is the source of truth for settings UI toggles
+- `User.whatsappOptIn` is still mirrored from `weekly_digest` preference for runtime compatibility in current weekly policy consumers
 - `whatsappOptInAt` is set when changing from opted out to opted in
 - `whatsappOptInAt` is preserved when remaining opted in
 - `whatsappOptInAt` is cleared whenever the saved state is opted out
 - `NotificationConsentEvent` is inserted only when the opt-in boolean changes and the contact source can be attributed truthfully
 
-This keeps manual user input as the higher-priority runtime source while making fallback phone save the single action that both sets the primary WhatsApp number and enables consent for WhatsApp delivery.
+This keeps manual user input as the higher-priority runtime source while enforcing explicit activation from the dedicated notification save action.
