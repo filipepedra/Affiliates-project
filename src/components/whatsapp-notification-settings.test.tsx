@@ -93,11 +93,9 @@ describe("WhatsAppNotificationSettings", () => {
 
     expect(await screen.findByText("Resumo semanal")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Adicionar celular" })
+      screen.getByRole("button", { name: "Configurar telefone" })
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Salvar notificações" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
   });
 
   it("blocks save when weekly_digest is enabled without valid phone and shows CTA", async () => {
@@ -126,9 +124,7 @@ describe("WhatsAppNotificationSettings", () => {
 
     const toggle = await screen.findByLabelText("Ativar resumo semanal");
     fireEvent.click(toggle);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Salvar notificações" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
     expect(mockedUpdateNotificationSettings).not.toHaveBeenCalled();
     const alert = await screen.findByRole("alert");
@@ -198,9 +194,7 @@ describe("WhatsAppNotificationSettings", () => {
 
     const toggle = await screen.findByLabelText("Ativar resumo semanal");
     fireEvent.click(toggle);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Salvar notificações" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
     const alert = await screen.findByRole("alert");
     fireEvent.click(
@@ -208,12 +202,12 @@ describe("WhatsAppNotificationSettings", () => {
     );
 
     const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
-    fireEvent.change(input, { target: { value: " +55 11 98888-7777 " } });
+    fireEvent.change(input, { target: { value: " +5511988887777 " } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar celular" }));
 
     await waitFor(() => {
       expect(mockedUpdateNotificationSettings).toHaveBeenCalledWith({
-        fallbackPhone: "+55 11 98888-7777",
+        fallbackPhone: "+5511988887777",
       });
     });
 
@@ -221,7 +215,7 @@ describe("WhatsAppNotificationSettings", () => {
     expect(screen.getByLabelText("Ativar resumo semanal")).toBeChecked();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Salvar notificações" })
+      screen.getByRole("button", { name: "Salvar", hidden: true })
     );
 
     await waitFor(() => {
@@ -237,6 +231,55 @@ describe("WhatsAppNotificationSettings", () => {
         variant: "success",
         description: "Notificações salvas com sucesso!",
       });
+    });
+  });
+
+  it("rejects invalid manual phone format before calling the API", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Configurar telefone" })
+    );
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "12345" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar celular" }));
+
+    expect(mockedUpdateNotificationSettings).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Digite um celular válido."
+    );
+  });
+
+  it("shows a destructive toast when manual phone save fails", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+    mockedUpdateNotificationSettings.mockRejectedValueOnce(
+      new Error("Falha ao salvar celular.")
+    );
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Configurar telefone" })
+    );
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "+5511988887777" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar celular" }));
+
+    await waitFor(() => {
+      expect(mockedUpdateNotificationSettings).toHaveBeenCalledWith({
+        fallbackPhone: "+5511988887777",
+      });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Falha ao salvar celular."
+    );
+    expect(toast).toHaveBeenCalledWith({
+      variant: "destructive",
+      description: "Falha ao salvar celular.",
     });
   });
 
@@ -259,9 +302,7 @@ describe("WhatsAppNotificationSettings", () => {
 
     renderWithProviders();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Salvar notificações" })
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Salvar" }));
 
     await waitFor(() => {
       expect(mockedUpdateNotificationSettings).toHaveBeenCalledTimes(1);

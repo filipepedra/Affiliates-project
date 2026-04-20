@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { MonthStartSettings } from "@/components/month-start-settings";
-import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification-settings";
 import { emitWebLogoutIntent } from "@/lib/mobile-bridge-events";
 import { Button } from "@/components/ui/button";
 import type { DrawerSaveState } from "@/components/ui/drawer";
@@ -39,8 +38,6 @@ export function UserNav() {
   const { signOut, openUserProfile } = useClerk();
   const router = useRouter();
   const [showMonthStartSettings, setShowMonthStartSettings] = useState(false);
-  const [showNotificationSettings, setShowNotificationSettings] =
-    useState(false);
   const [monthStartSaveState, setMonthStartSaveState] =
     useState<DrawerSaveState>(createDefaultSaveState);
 
@@ -75,11 +72,7 @@ export function UserNav() {
   };
 
   const handleNotificationSettings = () => {
-    setShowNotificationSettings(true);
-  };
-
-  const handleNotificationDrawerOpenChange = (open: boolean) => {
-    setShowNotificationSettings(open);
+    router.push("/notifications");
   };
 
   const handleMonthStartDrawerOpenChange = (open: boolean) => {
@@ -188,21 +181,6 @@ export function UserNav() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <Drawer
-        open={showNotificationSettings}
-        onOpenChange={handleNotificationDrawerOpenChange}
-      >
-        <DrawerContent
-          className="max-h-[90vh] px-0"
-          title="Notificações"
-          description="Adicione um telefone manual para receber notificações no WhatsApp."
-        >
-          <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
-            {showNotificationSettings ? <WhatsAppNotificationSettings /> : null}
-          </div>
-        </DrawerContent>
-      </Drawer>
 
       <Drawer
         open={showMonthStartSettings}

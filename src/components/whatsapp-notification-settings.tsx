@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { toast } from "@/hooks/use-toast";
-
-type NotificationSettingsStep = "main" | "phone_form";
+import { E164_PHONE_REGEX } from "@/lib/validations/notifications";
 
 function getEffectiveSourceLabel(
   source: SerializedNotificationSettings["effectivePhone"]["source"]
@@ -39,7 +39,7 @@ export function WhatsAppNotificationSettings() {
     queryFn: getNotificationSettings,
   });
 
-  const [step, setStep] = useState<NotificationSettingsStep>("main");
+  const [showPhoneDrawer, setShowPhoneDrawer] = useState(false);
   const [manualPhoneInput, setManualPhoneInput] = useState("");
   const [phoneFieldError, setPhoneFieldError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -75,7 +75,7 @@ export function WhatsAppNotificationSettings() {
       }),
     onSuccess: updatedSettings => {
       queryClient.setQueryData(["notification-settings"], updatedSettings);
-      setStep("main");
+      setShowPhoneDrawer(false);
       setPhoneFieldError(null);
       setSaveError(null);
       toast({
@@ -126,32 +126,45 @@ export function WhatsAppNotificationSettings() {
     },
   });
 
-  const isSaving =
-    savePhoneMutation.isPending || savePreferencesMutation.isPending;
-
-  const hasManualPhone = Boolean(settingsQuery.data?.fallbackPhone.e164);
-  const addOrEditPhoneLabel = hasManualPhone
-    ? "Alterar celular"
-    : "Adicionar celular";
+  const isPhoneSaving = savePhoneMutation.isPending;
+  const isPreferencesSaving = savePreferencesMutation.isPending;
 
   const trimmedManualPhone = useMemo(
     () => manualPhoneInput.trim(),
     [manualPhoneInput]
   );
 
-  const handleOpenPhoneForm = () => {
+  const hasManualPhone = Boolean(settingsQuery.data?.fallbackPhone.e164);
+  const phoneActionLabel = hasManualPhone
+    ? "Alterar celular"
+    : "Adicionar celular";
+
+  const handleOpenPhoneDrawer = () => {
     setManualPhoneInput(settingsQuery.data?.fallbackPhone.e164 ?? "");
     setPhoneFieldError(null);
-    setStep("phone_form");
+    setShowPhoneDrawer(true);
   };
 
-  const handleBackToMain = () => {
-    setPhoneFieldError(null);
-    setStep("main");
+  const handlePhoneDrawerOpenChange = (open: boolean) => {
+    setShowPhoneDrawer(open);
+
+    if (!open) {
+      setPhoneFieldError(null);
+    }
   };
 
   const handleSaveManualPhone = () => {
     if (!trimmedManualPhone) {
+      const message = "Digite um celular válido.";
+      setPhoneFieldError(message);
+      toast({
+        variant: "destructive",
+        description: message,
+      });
+      return;
+    }
+
+    if (!E164_PHONE_REGEX.test(trimmedManualPhone)) {
       const message = "Digite um celular válido.";
       setPhoneFieldError(message);
       toast({
@@ -205,155 +218,166 @@ export function WhatsAppNotificationSettings() {
   const whatsappReadiness = settingsQuery.data.channelReadiness.whatsapp;
 
   return (
-    <div className="space-y-6 py-4">
-      {step === "main" ? (
-        <>
+    <>
+      <div className="space-y-6 pb-2">
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-foreground">WhatsApp</p>
+          <p className="text-sm leading-6 text-muted-foreground">
+            Ative as notificações que fazem mais sentido para você.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {getEffectiveSourceLabel(settingsQuery.data.effectivePhone.source)}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {whatsappReadiness.statusLabel}
+          </p>
+        </div>
+
+        <div className="space-y-3 rounded-2xl border bg-background p-4 shadow-sm">
           <div className="space-y-1">
-            <p className="text-sm font-medium">WhatsApp</p>
+            <p className="text-sm font-medium">Celular ativo</p>
             <p className="text-sm text-muted-foreground">
-              {getEffectiveSourceLabel(
-                settingsQuery.data.effectivePhone.source
-              )}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {whatsappReadiness.statusLabel}
+              {settingsQuery.data.effectivePhone.display ??
+                "Nenhum celular válido"}
             </p>
           </div>
 
-          <div className="space-y-3 rounded-lg border p-4">
+          {settingsQuery.data.detectedPhone.display ? (
             <div className="space-y-1">
-              <p className="text-sm font-medium">Celular ativo</p>
+              <p className="text-sm font-medium">Celular detectado</p>
               <p className="text-sm text-muted-foreground">
-                {settingsQuery.data.effectivePhone.display ??
-                  "Nenhum celular válido"}
+                {settingsQuery.data.detectedPhone.display}
               </p>
             </div>
-
-            {settingsQuery.data.detectedPhone.display ? (
-              <div className="space-y-1">
-                <p className="text-sm font-medium">Celular detectado</p>
-                <p className="text-sm text-muted-foreground">
-                  {settingsQuery.data.detectedPhone.display}
-                </p>
-              </div>
-            ) : null}
-
-            {settingsQuery.data.fallbackPhone.display ? (
-              <div className="space-y-1">
-                <p className="text-sm font-medium">Celular manual</p>
-                <p className="text-sm text-muted-foreground">
-                  {settingsQuery.data.fallbackPhone.display}
-                </p>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="space-y-3 rounded-lg border p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
-                <Label
-                  htmlFor="weekly-digest-toggle"
-                  className="text-sm font-medium"
-                >
-                  Resumo semanal
-                </Label>
-                <p className="text-sm text-muted-foreground">
-                  Receber o resumo semanal no WhatsApp.
-                </p>
-              </div>
-              <Checkbox
-                id="weekly-digest-toggle"
-                checked={draftWeeklyDigestEnabled}
-                onCheckedChange={checked =>
-                  handleToggleWeeklyDigest(checked === true)
-                }
-                disabled={isSaving}
-                aria-label="Ativar resumo semanal"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleOpenPhoneForm}
-              disabled={isSaving}
-            >
-              {addOrEditPhoneLabel}
-            </Button>
-            <Button
-              type="button"
-              onClick={handleSaveNotificationChanges}
-              disabled={isSaving}
-            >
-              {isSaving ? "Salvando..." : "Salvar notificações"}
-            </Button>
-          </div>
-
-          {saveError ? (
-            <p className="text-sm text-destructive" role="alert">
-              {saveError}
-            </p>
           ) : null}
 
-          {blockedSaveMessage ? (
-            <div
-              className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4"
-              role="alert"
-            >
-              <p className="text-sm text-destructive">{blockedSaveMessage}</p>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleOpenPhoneForm}
-                disabled={isSaving}
+          {settingsQuery.data.fallbackPhone.display ? (
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Celular manual</p>
+              <p className="text-sm text-muted-foreground">
+                {settingsQuery.data.fallbackPhone.display}
+              </p>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="space-y-3 rounded-2xl border bg-background p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <Label
+                htmlFor="weekly-digest-toggle"
+                className="text-sm font-medium"
               >
-                Adicionar celular
-              </Button>
-            </div>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <div className="space-y-2">
-            <Label htmlFor="notification-manual-phone">Celular</Label>
-            <Input
-              id="notification-manual-phone"
-              value={manualPhoneInput}
-              onChange={event => setManualPhoneInput(event.target.value)}
-              placeholder="+55 11 99999-9999"
-              disabled={isSaving}
-            />
-            <p className="text-sm text-muted-foreground">
-              Salve um celular manual para usar no WhatsApp.
-            </p>
-            {phoneFieldError ? (
-              <p className="text-sm text-destructive" role="alert">
-                {phoneFieldError}
+                Resumo semanal
+              </Label>
+              <p className="text-sm text-muted-foreground">
+                Receber o resumo semanal no WhatsApp.
               </p>
-            ) : null}
+            </div>
+            <Checkbox
+              id="weekly-digest-toggle"
+              checked={draftWeeklyDigestEnabled}
+              onCheckedChange={checked =>
+                handleToggleWeeklyDigest(checked === true)
+              }
+              disabled={isPreferencesSaving}
+              aria-label="Ativar resumo semanal"
+            />
           </div>
+        </div>
 
-          <div className="grid grid-cols-2 gap-3">
+        {saveError ? (
+          <p className="text-sm text-destructive" role="alert">
+            {saveError}
+          </p>
+        ) : null}
+
+        {blockedSaveMessage ? (
+          <div
+            className="space-y-3 rounded-2xl border border-destructive/40 bg-destructive/5 p-4"
+            role="alert"
+          >
+            <p className="text-sm text-destructive">{blockedSaveMessage}</p>
             <Button
               type="button"
               variant="outline"
-              onClick={handleBackToMain}
-              disabled={isSaving}
+              onClick={handleOpenPhoneDrawer}
+              className="w-full"
             >
-              Voltar
-            </Button>
-            <Button
-              type="button"
-              onClick={handleSaveManualPhone}
-              disabled={isSaving}
-            >
-              {isSaving ? "Salvando..." : "Salvar celular"}
+              {phoneActionLabel}
             </Button>
           </div>
-        </>
-      )}
-    </div>
+        ) : null}
+
+        <div className="flex flex-col gap-3">
+          <Button
+            type="button"
+            onClick={handleSaveNotificationChanges}
+            disabled={isPreferencesSaving}
+            className="w-full"
+          >
+            {isPreferencesSaving ? "Salvando..." : "Salvar"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleOpenPhoneDrawer}
+            className="w-full"
+          >
+            Configurar telefone
+          </Button>
+        </div>
+      </div>
+
+      <Drawer open={showPhoneDrawer} onOpenChange={handlePhoneDrawerOpenChange}>
+        <DrawerContent
+          className="max-h-[90vh] px-0"
+          title="Configurar telefone"
+          description="Adicione um telefone manual para receber notificações no WhatsApp."
+        >
+          {showPhoneDrawer ? (
+            <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
+              <div className="space-y-2">
+                <Label htmlFor="notification-manual-phone">Celular</Label>
+                <Input
+                  id="notification-manual-phone"
+                  value={manualPhoneInput}
+                  onChange={event => setManualPhoneInput(event.target.value)}
+                  placeholder="+5511999999999"
+                  disabled={isPhoneSaving}
+                />
+                <p className="text-sm text-muted-foreground">
+                  Salve um celular manual em formato E.164 para usar no
+                  WhatsApp.
+                </p>
+                {phoneFieldError ? (
+                  <p className="text-sm text-destructive" role="alert">
+                    {phoneFieldError}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handlePhoneDrawerOpenChange(false)}
+                  disabled={isPhoneSaving}
+                >
+                  Voltar
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleSaveManualPhone}
+                  disabled={isPhoneSaving}
+                >
+                  {isPhoneSaving ? "Salvando..." : "Salvar celular"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </DrawerContent>
+      </Drawer>
+    </>
   );
 }

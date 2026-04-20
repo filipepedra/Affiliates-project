@@ -6,23 +6,11 @@ const mockPush = jest.fn();
 const mockSignOut = jest.fn();
 const mockOpenUserProfile = jest.fn();
 const mockMonthStartSettings = jest.fn();
-const mockWhatsAppNotificationSettings = jest.fn();
 
 jest.mock("@/components/month-start-settings", () => ({
   MonthStartSettings: (props: unknown) => {
     mockMonthStartSettings(props);
     return <div data-testid="month-start-settings">month-start-settings</div>;
-  },
-}));
-
-jest.mock("@/components/whatsapp-notification-settings", () => ({
-  WhatsAppNotificationSettings: (props: unknown) => {
-    mockWhatsAppNotificationSettings(props);
-    return (
-      <div data-testid="whatsapp-notification-settings">
-        whatsapp-notification-settings
-      </div>
-    );
   },
 }));
 
@@ -100,21 +88,15 @@ describe("UserNav settings drawers", () => {
     jest.clearAllMocks();
   });
 
-  it("mounts settings panels only after opening each drawer", () => {
+  it("navigates to notifications and mounts month-start only after opening its drawer", () => {
     render(<UserNav />);
 
-    expect(
-      screen.queryByTestId("whatsapp-notification-settings")
-    ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("month-start-settings")
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Notificações/i }));
-    expect(
-      screen.getByTestId("whatsapp-notification-settings")
-    ).toBeInTheDocument();
-    expect(mockWhatsAppNotificationSettings).toHaveBeenLastCalledWith({});
+    expect(mockPush).toHaveBeenCalledWith("/notifications");
 
     fireEvent.click(screen.getByRole("button", { name: /Início do mês/i }));
     expect(screen.getByTestId("month-start-settings")).toBeInTheDocument();
