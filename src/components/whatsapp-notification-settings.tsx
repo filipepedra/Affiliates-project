@@ -12,9 +12,6 @@ import { toast } from "@/hooks/use-toast";
 
 type NotificationSettingsStep = "main" | "phone_form";
 
-const PHONE_REQUIRED_BLOCKING_MESSAGE =
-  "Voce precisa de um celular valido para ativar.";
-
 function getEffectiveSourceLabel(
   source: SerializedNotificationSettings["effectivePhone"]["source"]
 ) {
@@ -88,7 +85,7 @@ export function WhatsAppNotificationSettings() {
     },
     onError: error => {
       const message =
-        error instanceof Error ? error.message : "Erro ao salvar celular";
+        error instanceof Error ? error.message : "Erro ao salvar celular.";
 
       setPhoneFieldError(message);
       toast({
@@ -113,18 +110,14 @@ export function WhatsAppNotificationSettings() {
       setBlockedSaveMessage(null);
       toast({
         variant: "success",
-        description: "Notificacoes salvas com sucesso!",
+        description: "Notificações salvas com sucesso!",
       });
     },
     onError: error => {
       const message =
-        error instanceof Error ? error.message : "Erro ao salvar notificacoes";
+        error instanceof Error ? error.message : "Erro ao salvar notificações.";
 
       setSaveError(message);
-
-      if (message === PHONE_REQUIRED_BLOCKING_MESSAGE) {
-        setBlockedSaveMessage(message);
-      }
 
       toast({
         variant: "destructive",
@@ -159,7 +152,7 @@ export function WhatsAppNotificationSettings() {
 
   const handleSaveManualPhone = () => {
     if (!trimmedManualPhone) {
-      const message = "Digite um celular valido.";
+      const message = "Digite um celular válido.";
       setPhoneFieldError(message);
       toast({
         variant: "destructive",
@@ -186,8 +179,7 @@ export function WhatsAppNotificationSettings() {
 
     if (draftWeeklyDigestEnabled && !settingsQuery.data.hasValidPhone) {
       setBlockedSaveMessage(
-        settingsQuery.data.notificationPreferences.weekly_digest
-          .blockingMessage ?? PHONE_REQUIRED_BLOCKING_MESSAGE
+        settingsQuery.data.notificationPreferences.weekly_digest.blockingMessage
       );
       return;
     }
@@ -205,7 +197,7 @@ export function WhatsAppNotificationSettings() {
   if (settingsQuery.isError || !settingsQuery.data) {
     return (
       <div className="pt-2 text-sm text-muted-foreground">
-        Nao foi possivel carregar as configuracoes.
+        Não foi possível carregar as configurações.
       </div>
     );
   }
@@ -233,7 +225,7 @@ export function WhatsAppNotificationSettings() {
               <p className="text-sm font-medium">Celular ativo</p>
               <p className="text-sm text-muted-foreground">
                 {settingsQuery.data.effectivePhone.display ??
-                  "Nenhum celular valido"}
+                  "Nenhum celular válido"}
               </p>
             </div>
 
@@ -295,7 +287,7 @@ export function WhatsAppNotificationSettings() {
               onClick={handleSaveNotificationChanges}
               disabled={isSaving}
             >
-              {isSaving ? "Salvando..." : "Salvar notificacoes"}
+              {isSaving ? "Salvando..." : "Salvar notificações"}
             </Button>
           </div>
 

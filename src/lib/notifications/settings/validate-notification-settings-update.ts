@@ -5,9 +5,11 @@ import { resolveUserPhone } from "../phone-resolver/resolve-user-phone";
 import { PHONE_REQUIRED_BLOCKING_MESSAGE } from "./notification-preferences";
 import { mapPhoneResolutionSourceToContactSource } from "./shared";
 
-const INVALID_PHONE_MESSAGE = "Digite um celular valido.";
-export const BLOCKED_WEEKLY_DIGEST_ENABLE_MESSAGE =
-  PHONE_REQUIRED_BLOCKING_MESSAGE;
+const INVALID_PHONE_MESSAGE = "Digite um celular válido.";
+
+export type ValidateNotificationSettingsUpdateErrorCode =
+  | "INVALID_FALLBACK_PHONE"
+  | "PHONE_REQUIRED_TO_ENABLE_WEEKLY_DIGEST";
 
 export type ValidateNotificationSettingsUpdateResult =
   | {
@@ -18,6 +20,7 @@ export type ValidateNotificationSettingsUpdateResult =
     }
   | {
       success: false;
+      errorCode: ValidateNotificationSettingsUpdateErrorCode;
       errorMessage: string;
     };
 
@@ -36,6 +39,7 @@ export async function validateNotificationSettingsUpdate(
   if (normalizedFallback.status === "invalid") {
     return {
       success: false,
+      errorCode: "INVALID_FALLBACK_PHONE",
       errorMessage: INVALID_PHONE_MESSAGE,
     };
   }
@@ -60,7 +64,8 @@ export async function validateNotificationSettingsUpdate(
   if (input.weeklyDigestEnabled && !resolution.phoneE164) {
     return {
       success: false,
-      errorMessage: BLOCKED_WEEKLY_DIGEST_ENABLE_MESSAGE,
+      errorCode: "PHONE_REQUIRED_TO_ENABLE_WEEKLY_DIGEST",
+      errorMessage: PHONE_REQUIRED_BLOCKING_MESSAGE,
     };
   }
 

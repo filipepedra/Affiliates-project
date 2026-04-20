@@ -124,12 +124,9 @@ export async function buildNotificationSettingsSnapshot(
         kind: WEEKLY_DIGEST_NOTIFICATION_KIND,
         channel: "WHATSAPP",
         enabled: input.weeklyDigestEnabled,
-        blocked: input.weeklyDigestEnabled && !hasValidPhone,
-        blockingReasons: input.weeklyDigestEnabled ? blockingReasons : [],
-        blockingMessage:
-          input.weeklyDigestEnabled && !hasValidPhone
-            ? PHONE_REQUIRED_BLOCKING_MESSAGE
-            : null,
+        blocked: !hasValidPhone,
+        blockingReasons,
+        blockingMessage: hasValidPhone ? null : PHONE_REQUIRED_BLOCKING_MESSAGE,
       },
     },
   };

@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { WEEKLY_DIGEST_NOTIFICATION_KIND } from "@/lib/notifications/settings/notification-preferences";
 
-const INVALID_PHONE_MESSAGE = "Digite um celular valido.";
-const INVALID_NOTIFICATIONS_MESSAGE = "Dados invalidos para notificacoes.";
+const INVALID_PHONE_MESSAGE = "Digite um celular válido.";
+const INVALID_NOTIFICATIONS_MESSAGE = "Dados inválidos para notificações.";
 
 export const nullablePhoneInputSchema = z
   .string({
@@ -12,7 +13,7 @@ export const nullablePhoneInputSchema = z
   .nullable();
 
 const notificationPreferencesSchema = z.object({
-  weekly_digest: z
+  [WEEKLY_DIGEST_NOTIFICATION_KIND]: z
     .boolean({
       invalid_type_error: INVALID_NOTIFICATIONS_MESSAGE,
     })
@@ -27,7 +28,8 @@ export const updateNotificationSettingsSchema = z
   .refine(
     data =>
       data.fallbackPhone !== undefined ||
-      data.notificationPreferences?.weekly_digest !== undefined,
+      data.notificationPreferences?.[WEEKLY_DIGEST_NOTIFICATION_KIND] !==
+        undefined,
     {
       message: INVALID_NOTIFICATIONS_MESSAGE,
     }

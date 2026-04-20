@@ -399,6 +399,7 @@ describe("/api/settings/notifications", () => {
     expect(response.status).toBe(200);
     expect(payload.notificationPreferences.weekly_digest.enabled).toBe(true);
     expect(usersById[user.id]?.whatsappOptIn).toBe(true);
+    expect(usersById[user.id]?.whatsappOptInAt).toBeInstanceOf(Date);
     expect(usersById[user.id]?.phone).toBeNull();
     expect(
       preferencesByCompositeKey[`${user.id}:${WEEKLY_DIGEST_KIND}`]?.enabled
@@ -435,7 +436,7 @@ describe("/api/settings/notifications", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toBe(
-      "Voce precisa de um celular valido para ativar."
+      "Você precisa de um celular válido para ativar."
     );
     expect(
       preferencesByCompositeKey[`${user.id}:${WEEKLY_DIGEST_KIND}`]
@@ -548,6 +549,7 @@ describe("/api/settings/notifications", () => {
       eventType: NotificationConsentEventType.OPT_OUT,
       source: NotificationContactSource.CLERK,
     });
+    expect(usersById[user.id]?.whatsappOptInAt).toBeNull();
   });
 
   it("PATCH preserves whatsappOptInAt when preference stays enabled", async () => {
@@ -585,6 +587,94 @@ describe("/api/settings/notifications", () => {
     );
   });
 
+  it("PATCH skips OPT_OUT consent event when source cannot be attributed", async () => {
+    const user = createMockUser({
+      whatsappOptIn: true,
+      whatsappOptInAt: new Date("2026-02-01T10:00:00.000Z"),
+      weeklyDigestPreference: undefined,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notificationPreferences: {
+            weekly_digest: false,
+          },
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(consentEvents).toHaveLength(0);
+    expect(usersById[user.id]?.whatsappOptIn).toBe(false);
+    expect(usersById[user.id]?.whatsappOptInAt).toBeNull();
+  });
+
+  it("PATCH removes fallback phone when fallbackPhone is null", async () => {
+    const user = createMockUser({
+      phone: "+5511988887777",
+      phoneSource: NotificationContactSource.USER_INPUT,
+      whatsappOptIn: false,
+      weeklyDigestPreference: false,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: null,
+        }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.fallbackPhone).toEqual({
+      e164: null,
+      display: null,
+    });
+    expect(usersById[user.id]?.phone).toBeNull();
+    expect(usersById[user.id]?.phoneSource).toBeNull();
+  });
+
+  it("PATCH rejects empty payload", async () => {
+    const user = createMockUser({
+      weeklyDigestPreference: false,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toBe("Dados inválidos para notificações.");
+  });
+
   it("PATCH returns generic 400 on unique phone conflict", async () => {
     createMockUser({
       id: "owner",
@@ -611,7 +701,7 @@ describe("/api/settings/notifications", () => {
     );
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toBe("Dados invalidos.");
+    expect(await response.json()).toBe("Dados inválidos.");
   });
 
   it("captures unexpected failures in Sentry", async () => {

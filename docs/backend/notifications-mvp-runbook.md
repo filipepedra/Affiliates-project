@@ -357,8 +357,9 @@ Current schedule:
 
 Audience selection:
 
-- users with persisted notification signals (`User.phone` or `NotificationPreference.enabled`)
-- users with `NotificationPreference(kind="weekly_digest").enabled = true` remain eligible for the runtime path only if a usable phone is present or materialized via Clerk lookup
+- users with persisted notification signals (`User.phone` or `User.whatsappOptIn = true`)
+- scheduler query runtime still uses `User.whatsappOptIn` as the consent gate (mirrored from `NotificationPreference.weekly_digest.enabled` by settings PATCH)
+- `NotificationPreference` is already the canonical settings contract, but scheduler audience SQL has not been migrated to query that table directly yet
 - if a selected user has no persisted phone but Clerk returns a valid phone, the scheduler writes `User.phone` and `User.phoneSource = CLERK` before handing the user to runtime
 - users that still lack a usable phone after Clerk lookup are excluded before runtime
 - user-level freshness gate based on the newest `Account.lastTransactionSync` or `CreditCard.lastTransactionSync`

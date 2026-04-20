@@ -160,7 +160,7 @@ export function UserNav() {
             className="cursor-pointer py-3"
           >
             <BellRing className="mr-2 h-4 w-4" />
-            <span>Notificacoes</span>
+            <span>Notificações</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -195,8 +195,8 @@ export function UserNav() {
       >
         <DrawerContent
           className="max-h-[90vh] px-0"
-          title="Notificacoes"
-          description="Adicione um telefone manual para receber notificacoes no WhatsApp"
+          title="Notificações"
+          description="Adicione um telefone manual para receber notificações no WhatsApp."
         >
           <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
             {showNotificationSettings ? <WhatsAppNotificationSettings /> : null}

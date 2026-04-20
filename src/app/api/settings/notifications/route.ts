@@ -21,13 +21,12 @@ import {
   updateNotificationSettingsSchema,
 } from "@/lib/validations/notifications";
 import { WEEKLY_DIGEST_NOTIFICATION_KIND } from "@/lib/notifications/settings/notification-preferences";
-import { BLOCKED_WEEKLY_DIGEST_ENABLE_MESSAGE } from "@/lib/notifications/settings/validate-notification-settings-update";
 
 export const dynamic = "force-dynamic";
 
-const UNAUTHORIZED_MESSAGE = "Nao autorizado";
-const USER_NOT_FOUND_MESSAGE = "Usuario nao encontrado";
-const INVALID_REQUEST_MESSAGE = "Dados invalidos.";
+const UNAUTHORIZED_MESSAGE = "Não autorizado";
+const USER_NOT_FOUND_MESSAGE = "Usuário não encontrado";
+const INVALID_REQUEST_MESSAGE = "Dados inválidos.";
 
 type NotificationSettingsUser = Prisma.UserGetPayload<{
   include: {
@@ -213,7 +212,7 @@ export async function PATCH(request: Request) {
     );
 
     if (!nextState.success) {
-      if (nextState.errorMessage === BLOCKED_WEEKLY_DIGEST_ENABLE_MESSAGE) {
+      if (nextState.errorCode === "PHONE_REQUIRED_TO_ENABLE_WEEKLY_DIGEST") {
         console.info("notification_settings_save_blocked_missing_phone", {
           userRef: hashNotificationRef(user.id),
           sourceUsed: "none",
@@ -222,6 +221,7 @@ export async function PATCH(request: Request) {
       } else {
         console.info("notification_settings_save_validation_failed", {
           userRef: hashNotificationRef(user.id),
+          reasonCode: nextState.errorCode,
           reason: nextState.errorMessage,
         });
       }
@@ -246,7 +246,24 @@ export async function PATCH(request: Request) {
       currentWeeklyDigestEnabled !== targetWeeklyDigestEnabled;
 
     const updatedUser = await prisma.$transaction(async tx => {
-      await tx.user.update({
+      await tx.notificationPreference.upsert({
+        where: {
+          userId_notificationKind: {
+            userId: user.id,
+            notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+          },
+        },
+        create: {
+          userId: user.id,
+          notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+          enabled: targetWeeklyDigestEnabled,
+        },
+        update: {
+          enabled: targetWeeklyDigestEnabled,
+        },
+      });
+
+      const persistedUser = await tx.user.update({
         where: {
           id: user.id,
         },
@@ -262,22 +279,8 @@ export async function PATCH(request: Request) {
               : {}
             : { whatsappOptInAt: null }),
         },
-      });
-
-      await tx.notificationPreference.upsert({
-        where: {
-          userId_notificationKind: {
-            userId: user.id,
-            notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
-          },
-        },
-        create: {
-          userId: user.id,
-          notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
-          enabled: targetWeeklyDigestEnabled,
-        },
-        update: {
-          enabled: targetWeeklyDigestEnabled,
+        include: {
+          notificationPreferences: true,
         },
       });
 
@@ -305,20 +308,7 @@ export async function PATCH(request: Request) {
         });
       }
 
-      const refreshedUser = await tx.user.findUnique({
-        where: {
-          id: user.id,
-        },
-        include: {
-          notificationPreferences: true,
-        },
-      });
-
-      if (!refreshedUser) {
-        throw new Error("User disappeared during notification settings update");
-      }
-
-      return refreshedUser;
+      return persistedUser;
     });
 
     const updatedWeeklyDigestEnabled = resolveWeeklyDigestEnabled(updatedUser);

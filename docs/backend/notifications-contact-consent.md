@@ -77,7 +77,9 @@ PR3 intentionally does not include a `meta` column in this table.
 
 PR3 provides the contact/consent primitives used by future eligibility logic. Combined with PR2 operational persistence (`NotificationRun` / `NotificationDelivery`):
 
-- Eligible to receive: `User.phone IS NOT NULL` and `User.whatsappOptIn = true`
+- Runtime compatibility gate today: `User.phone IS NOT NULL` and `User.whatsappOptIn = true`
+- `User.whatsappOptIn` is mirrored from `NotificationPreference(notificationKind="weekly_digest").enabled` in the settings PATCH flow
+- Canonical settings source of truth is `NotificationPreference`; scheduler/runtime direct-table migration is still pending
 - Ineligible to receive: missing phone and/or `whatsappOptIn = false`
 - Delivery failure reporting still depends on PR2 delivery statuses (`FAILED`, `SKIPPED`, etc.)
 

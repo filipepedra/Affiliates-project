@@ -96,7 +96,7 @@ describe("WhatsAppNotificationSettings", () => {
       screen.getByRole("button", { name: "Adicionar celular" })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Salvar notificacoes" })
+      screen.getByRole("button", { name: "Salvar notificações" })
     ).toBeInTheDocument();
   });
 
@@ -110,14 +110,14 @@ describe("WhatsAppNotificationSettings", () => {
         whatsapp: {
           channel: "WHATSAPP",
           ready: false,
-          statusLabel: "falta celular valido",
+          statusLabel: "falta celular válido",
           blockingReasons: ["missing_valid_phone"],
         },
       },
       notificationPreferences: {
         weekly_digest: {
           ...baseSettings.notificationPreferences.weekly_digest,
-          blockingMessage: "Voce precisa de um celular valido para ativar.",
+          blockingMessage: "Você precisa de um celular válido para ativar.",
         },
       },
     });
@@ -127,13 +127,13 @@ describe("WhatsAppNotificationSettings", () => {
     const toggle = await screen.findByLabelText("Ativar resumo semanal");
     fireEvent.click(toggle);
     fireEvent.click(
-      screen.getByRole("button", { name: "Salvar notificacoes" })
+      screen.getByRole("button", { name: "Salvar notificações" })
     );
 
     expect(mockedUpdateNotificationSettings).not.toHaveBeenCalled();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "Voce precisa de um celular valido para ativar."
+      "Você precisa de um celular válido para ativar."
     );
     expect(
       within(alert).getByRole("button", { name: "Adicionar celular" })
@@ -150,14 +150,14 @@ describe("WhatsAppNotificationSettings", () => {
         whatsapp: {
           channel: "WHATSAPP",
           ready: false,
-          statusLabel: "falta celular valido",
+          statusLabel: "falta celular válido",
           blockingReasons: ["missing_valid_phone"],
         },
       },
       notificationPreferences: {
         weekly_digest: {
           ...baseSettings.notificationPreferences.weekly_digest,
-          blockingMessage: "Voce precisa de um celular valido para ativar.",
+          blockingMessage: "Você precisa de um celular válido para ativar.",
         },
       },
     });
@@ -199,7 +199,7 @@ describe("WhatsAppNotificationSettings", () => {
     const toggle = await screen.findByLabelText("Ativar resumo semanal");
     fireEvent.click(toggle);
     fireEvent.click(
-      screen.getByRole("button", { name: "Salvar notificacoes" })
+      screen.getByRole("button", { name: "Salvar notificações" })
     );
 
     const alert = await screen.findByRole("alert");
@@ -221,7 +221,7 @@ describe("WhatsAppNotificationSettings", () => {
     expect(screen.getByLabelText("Ativar resumo semanal")).toBeChecked();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Salvar notificacoes" })
+      screen.getByRole("button", { name: "Salvar notificações" })
     );
 
     await waitFor(() => {
@@ -235,7 +235,7 @@ describe("WhatsAppNotificationSettings", () => {
     await waitFor(() => {
       expect(toast).toHaveBeenCalledWith({
         variant: "success",
-        description: "Notificacoes salvas com sucesso!",
+        description: "Notificações salvas com sucesso!",
       });
     });
   });
@@ -254,24 +254,24 @@ describe("WhatsAppNotificationSettings", () => {
   it("shows backend validation error in Portuguese", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
     mockedUpdateNotificationSettings.mockRejectedValueOnce(
-      new Error("Dados invalidos para notificacoes.")
+      new Error("Dados inválidos para notificações.")
     );
 
     renderWithProviders();
 
     fireEvent.click(
-      await screen.findByRole("button", { name: "Salvar notificacoes" })
+      await screen.findByRole("button", { name: "Salvar notificações" })
     );
 
     await waitFor(() => {
       expect(mockedUpdateNotificationSettings).toHaveBeenCalledTimes(1);
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Dados invalidos para notificacoes."
+      "Dados inválidos para notificações."
     );
     expect(toast).toHaveBeenCalledWith({
       variant: "destructive",
-      description: "Dados invalidos para notificacoes.",
+      description: "Dados inválidos para notificações.",
     });
   });
 });

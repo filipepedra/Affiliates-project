@@ -10,7 +10,7 @@ export type SupportedNotificationKind =
 export const MISSING_VALID_PHONE_BLOCK_REASON = "missing_valid_phone" as const;
 
 export const PHONE_REQUIRED_BLOCKING_MESSAGE =
-  "Voce precisa de um celular valido para ativar.";
+  "Você precisa de um celular válido para ativar.";
 
 export const READINESS_STATUS_READY = "pronto para ativar";
-export const READINESS_STATUS_MISSING_PHONE = "falta celular valido";
+export const READINESS_STATUS_MISSING_PHONE = "falta celular válido";
