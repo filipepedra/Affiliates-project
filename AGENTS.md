@@ -109,6 +109,7 @@
 ### Skills
 
 - **Skill Activation:** When the user types a command starting with `$` followed by a skill name (e.g., `$commit`, `$pr-open`), it is an explicit instruction to activate that specific skill. Immediately invoke the activate skill tool with the requested name.
+- `app-store-review`: pre-submission App Store audit for the Teller Expo iOS app, including `apps/mobile` review risks, privacy manifest checks, account deletion, and App Store Connect release gating.
 
 ### Plan mode
 

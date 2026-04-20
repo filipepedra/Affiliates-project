@@ -29,8 +29,9 @@ Audit the current app state and identify any concrete reason Apple may reject th
 - `apps/mobile/App.tsx`
 - `apps/mobile/src/config/runtime-policy.ts`
 - `apps/mobile/src/webview/web-app-container.tsx`
-- `src/app/**` for account deletion/disclosure/privacy-entry points
+- `apps/mobile/src/**` and `src/app/**` for account deletion/disclosure/privacy-entry points
 - Relevant docs under `docs/mobile/**` and `docs/backend/**` when they provide operational or compliance context
+- `PrivacyInfo.xcprivacy` or build-generated privacy manifest evidence
 
 ## Mandatory Execution Flow
 
@@ -51,6 +52,7 @@ Audit the current app state and identify any concrete reason Apple may reject th
    - 5.1.1 Privacy and permissions
    - 5.1.1(v) Account deletion
    - 5.1.1(ix) Regulated fintech submission signals
+   - Privacy manifest presence and required-reasons alignment
 4. Validate URLs reachable (`curl`) when URLs are present in config/docs.
 5. If runtime/device validation is not executed in this run, mark the corresponding items `UNKNOWN`.
 6. Produce the structured report exactly as specified below.
@@ -62,6 +64,7 @@ Audit the current app state and identify any concrete reason Apple may reject th
 3. `3.1.1 Payments/IAP`: detect any digital upsell path that bypasses StoreKit.
 4. `5.1.1 Privacy`: ensure permission purpose strings and analytics/tracking posture are coherent with actual SDK usage.
 5. `5.1.1(ix) Regulated fintech`: remind manual legal-entity/licensing evidence for App Review Notes.
+6. Privacy manifest: verify `PrivacyInfo.xcprivacy` exists or the build pipeline generates an equivalent manifest for Expo SDK 54+.
 
 ## Evidence Rules
 
@@ -73,6 +76,7 @@ Audit the current app state and identify any concrete reason Apple may reject th
   - exact Apple guideline section,
   - rejection mechanism (why reviewer can reject),
   - minimum fix.
+- Absence of a required route, file, or entry point that can be directly observed in the tree is enough for `FAIL`; reserve `UNKNOWN` for cases where the evidence exists but behavior cannot be verified.
 - If not verifiable from available evidence, return `UNKNOWN` plus what must be checked.
 
 ## Output Format (required)
@@ -84,8 +88,8 @@ Use this exact section order:
 2. `FAIL (sorted by rejection likelihood)`
 3. `PASS`
 4. `UNKNOWN`
-5. `Will be rejected (must-fix before submit)`
-6. `Might be rejected (reviewer-dependent)`
+5. `Will be rejected (must-fix before submit)` - re-list the subset of `FAIL` items that are blocking or near-certain rejection risks.
+6. `Might be rejected (reviewer-dependent)` - re-list the remaining `FAIL` items that depend on reviewer interpretation.
 7. `Metadata & App Store Connect manual checklist`
 8. `Draft App Review Notes`
 9. `Release Gate (non-guideline blockers)` (example: no fresh build artifact, EAS quota blockers)
@@ -97,12 +101,15 @@ Use fast, deterministic commands and summarize outputs:
 - `cat apps/mobile/app.json`
 - `cat apps/mobile/eas.json`
 - `cat apps/mobile/package.json`
-- `rg -n "Sign in with Apple|oauth_apple|oauth_google|WebView|delete account|excluir conta|privacy|terms|subscription|IAP|StoreKit|restore" apps/mobile src docs -S`
-- `curl -I <privacy/support/marketing URL>`
+- `rg -n "Sign in with Apple|oauth_apple|oauth_google|WebView|delete account|excluir conta|privacy|terms|subscription|IAP|StoreKit|restore" apps/mobile docs -S`
+- `rg -n "delete account|excluir conta|DELETE" src/app/api -S`
+- `curl -I --connect-timeout 5 --max-time 10 --max-redirs 0 <privacy/support/marketing URL>`
 
 ## Strictness Policy
 
 - Do not soften risks.
 - Do not claim runtime pass without executing runtime validation.
 - Do not claim App Store Connect metadata completeness from repo-only evidence.
-
+- If `package.json` includes analytics or tracking SDKs, verify `NSUserTrackingUsageDescription` and ATT handling; do not assume compliance from the dependency list alone.
+- A code-level `oauth_apple` reference is not enough to PASS 4.8; require entitlement or built-binary evidence for Apple sign-in.
+- External WebView navigation must be constrained or intentionally justified; unbounded `onShouldStartLoadWithRequest` is a review risk.

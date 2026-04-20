@@ -1,4 +1,4 @@
 interface:
   display_name: "App Store Review"
   short_description: "Audit iOS rejection risk before Apple review submission"
-  default_prompt: "Run the app-store-review audit for this repository and return PASS/FAIL/UNKNOWN with Apple guideline references and a submit/no-submit decision."
+  default_prompt: "Run the app-store-review audit for this repository and return READY_FOR_SUBMISSION, NOT_READY_FOR_SUBMISSION, or INSUFFICIENT_EVIDENCE with Apple guideline references and a submit/no-submit decision."
