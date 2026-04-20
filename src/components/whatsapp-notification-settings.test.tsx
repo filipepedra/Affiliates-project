@@ -93,11 +93,9 @@ describe("WhatsAppNotificationSettings", () => {
 
     expect(await screen.findByText("Resumo semanal")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Adicionar celular" })
+      screen.getByRole("button", { name: "Configurar telefone" })
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Salvar notificações" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
   });
 
   it("blocks save when weekly_digest is enabled without valid phone and shows CTA", async () => {
@@ -126,9 +124,7 @@ describe("WhatsAppNotificationSettings", () => {
 
     const toggle = await screen.findByLabelText("Ativar resumo semanal");
     fireEvent.click(toggle);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Salvar notificações" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
     expect(mockedUpdateNotificationSettings).not.toHaveBeenCalled();
     const alert = await screen.findByRole("alert");
@@ -136,7 +132,7 @@ describe("WhatsAppNotificationSettings", () => {
       "Você precisa de um celular válido para ativar."
     );
     expect(
-      within(alert).getByRole("button", { name: "Adicionar celular" })
+      within(alert).getByRole("button", { name: "Configurar telefone" })
     ).toBeInTheDocument();
   });
 
@@ -198,13 +194,11 @@ describe("WhatsAppNotificationSettings", () => {
 
     const toggle = await screen.findByLabelText("Ativar resumo semanal");
     fireEvent.click(toggle);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Salvar notificações" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
     const alert = await screen.findByRole("alert");
     fireEvent.click(
-      within(alert).getByRole("button", { name: "Adicionar celular" })
+      within(alert).getByRole("button", { name: "Configurar telefone" })
     );
 
     const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
@@ -221,7 +215,7 @@ describe("WhatsAppNotificationSettings", () => {
     expect(screen.getByLabelText("Ativar resumo semanal")).toBeChecked();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Salvar notificações" })
+      screen.getByRole("button", { name: "Salvar", hidden: true })
     );
 
     await waitFor(() => {
@@ -259,9 +253,7 @@ describe("WhatsAppNotificationSettings", () => {
 
     renderWithProviders();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Salvar notificações" })
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Salvar" }));
 
     await waitFor(() => {
       expect(mockedUpdateNotificationSettings).toHaveBeenCalledTimes(1);
