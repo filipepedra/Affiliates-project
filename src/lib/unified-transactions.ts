@@ -75,7 +75,7 @@ export interface UnifiedTransactionsSummaryData {
 
 export interface UnifiedTransactionsListData {
   transactions: SerializedTransaction[];
-  totalTransactions: number;
+  totalTransactions?: number;
   pagination: {
     nextCursor: string | null;
     hasMore: boolean;
@@ -1163,7 +1163,9 @@ export async function fetchUnifiedTransactions({
         });
       const totalTransactions = shouldReuseKnownTotalCount
         ? knownTotalTransactions
-        : await prisma.unifiedTransactions.count({ where: countWhere });
+        : skipTotalCount
+          ? undefined
+          : await prisma.unifiedTransactions.count({ where: countWhere });
       const { pageTransactions, pagination } = buildTransactionsPagination(
         transactionsWithLookahead,
         safeLimit
@@ -1256,16 +1258,23 @@ export async function fetchUnifiedTransactions({
         totalTransactions: totalEligibleTransactions,
       };
     };
-
-    const [pageCandidateTransactions, countResult] = await Promise.all([
-      collectEligibleTransactions({
-        where: baseWhere,
-        stopAfter: safeLimit + 1,
-      }),
-      collectEligibleTransactions({
-        where: countWhere,
-      }),
-    ]);
+    const shouldReuseKnownTotalCount =
+      Boolean(skipTotalCount) &&
+      Boolean(decodedCursor) &&
+      typeof knownTotalTransactions === "number";
+    const pageCandidateTransactions = await collectEligibleTransactions({
+      where: baseWhere,
+      stopAfter: safeLimit + 1,
+    });
+    const totalTransactions = shouldReuseKnownTotalCount
+      ? knownTotalTransactions
+      : skipTotalCount
+        ? undefined
+        : (
+            await collectEligibleTransactions({
+              where: countWhere,
+            })
+          ).totalTransactions;
 
     const { pageTransactions, pagination } = buildTransactionsPagination(
       pageCandidateTransactions.transactions,
@@ -1285,7 +1294,7 @@ export async function fetchUnifiedTransactions({
             installmentSummaryByKey
           )
         ),
-        totalTransactions: countResult.totalTransactions,
+        totalTransactions,
         pagination,
       },
     };

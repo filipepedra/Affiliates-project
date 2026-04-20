@@ -269,7 +269,7 @@ export interface UnifiedTransactionsPagination {
 
 export interface UnifiedTransactionsListPageData {
   transactions: SerializedTransaction[];
-  totalTransactions: number;
+  totalTransactions?: number;
   pagination: UnifiedTransactionsPagination;
 }
 

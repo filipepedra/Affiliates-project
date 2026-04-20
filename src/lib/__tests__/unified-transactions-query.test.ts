@@ -590,6 +590,42 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     expect(mockPrisma.unifiedTransactions.count).not.toHaveBeenCalled();
   });
 
+  it("skips the first-page count when skipTotalCount is enabled", async () => {
+    mockPrisma.unifiedTransactions.count.mockResolvedValue(999);
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      buildUnifiedTransactionRow({
+        id: "txn-2",
+        transactionId: "txn-2",
+        sourceType: "credit_card",
+        accountId: "card-1",
+        transactionDate: new Date("2025-12-20T00:00:00.000Z"),
+      }),
+      buildUnifiedTransactionRow({
+        id: "txn-1",
+        transactionId: "txn-1",
+        sourceType: "credit_card",
+        accountId: "card-1",
+        transactionDate: new Date("2025-12-19T00:00:00.000Z"),
+      }),
+    ]);
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      statementMode: true,
+      creditCardAccountId: "card-1",
+      skipTotalCount: true,
+      limit: 10,
+    });
+
+    if (result.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
+
+    expect(result.data.totalTransactions).toBeUndefined();
+    expect(mockPrisma.unifiedTransactions.count).not.toHaveBeenCalled();
+  });
+
   it("returns 400 when cursor is malformed", async () => {
     await expect(
       fetchUnifiedTransactions({
@@ -1152,6 +1188,45 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     expect(page2.data.pagination.hasMore).toBe(false);
   });
 
+  it("skips the second internal-transfer scan when skipTotalCount is enabled", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      buildUnifiedTransactionRow({
+        id: "tx-external",
+        transactionId: "tx-external",
+        transactionDate: new Date("2025-12-11T00:00:00.000Z"),
+        transactionDateTime: new Date("2025-12-11T12:00:00.000Z"),
+        creditDebitType: "DEBITO",
+        sourceType: "account",
+        paymentType: "PIX",
+        partieCnpjCpf: "10987654321",
+      }),
+    ]);
+    (
+      internalGroupTransfer.buildActiveGroupMembersByCpf as jest.Mock
+    ).mockResolvedValue(new Map([["12345678901", [{ userId: "member-1" }]]]));
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      creditDebitType: "DEBITO",
+      eligibleOnly: true,
+      groupId: "group-1",
+      excludeInternalGroupTransfers: true,
+      skipTotalCount: true,
+      limit: 10,
+    });
+
+    expect(result.view).toBe("transactions");
+    if (result.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
+
+    expect(result.data.transactions).toHaveLength(1);
+    expect(result.data.totalTransactions).toBeUndefined();
+    expect(mockPrisma.unifiedTransactions.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.unifiedTransactions.count).not.toHaveBeenCalled();
+  });
+
   it("does not invoke internal-transfer matcher when exclusion flag is not requested", async () => {
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
       {
@@ -1345,18 +1420,10 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     ).toMatchObject({
       orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
     });
-    expect(
-      mockPrisma.unifiedTransactions.findMany.mock.calls[2][0]
-    ).toMatchObject({
-      orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
-      skip: 500,
-    });
-    expect(
-      mockPrisma.unifiedTransactions.findMany.mock.calls[3][0]
-    ).toMatchObject({
-      orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
-      skip: 500,
-    });
+    const requestedSkips = mockPrisma.unifiedTransactions.findMany.mock.calls
+      .map(([args]) => args.skip ?? 0)
+      .sort((left, right) => left - right);
+    expect(requestedSkips).toEqual([0, 0, 500, 1000]);
     if (result.view === "transactions") {
       expect(result.data.transactions).toHaveLength(2);
       expect(result.data.transactions[0].id).toBe("tx-external-0");

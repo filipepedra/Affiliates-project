@@ -127,7 +127,10 @@ export function createStatementTransactionsHook({
         lastPage.pagination.hasMore
           ? {
               cursor: lastPage.pagination.nextCursor ?? undefined,
-              knownTotalTransactions: lastPage.totalTransactions,
+              knownTotalTransactions:
+                typeof lastPage.totalTransactions === "number"
+                  ? lastPage.totalTransactions
+                  : undefined,
             }
           : undefined,
       enabled,
