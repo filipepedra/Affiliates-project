@@ -5,6 +5,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { auth } from "@clerk/nextjs/server";
+import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
@@ -12,20 +13,38 @@ import {
   resolveUserPhone,
   validateNotificationSettingsUpdate,
 } from "@/lib/notifications";
+import { hashNotificationRef } from "@/lib/notifications/observability";
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
 import { serializeNotificationSettings } from "@/lib/serializers";
 import {
   normalizeNullablePhoneInput,
   updateNotificationSettingsSchema,
 } from "@/lib/validations/notifications";
+import { WEEKLY_DIGEST_NOTIFICATION_KIND } from "@/lib/notifications/settings/notification-preferences";
 
 export const dynamic = "force-dynamic";
 
-const UNAUTHORIZED_MESSAGE = "Nao autorizado";
-const USER_NOT_FOUND_MESSAGE = "Usuario nao encontrado";
-const INVALID_REQUEST_MESSAGE = "Dados invalidos.";
-const EXPLICIT_OPT_IN_REQUIRED_MESSAGE =
-  "Confirme a permissao para receber notificacoes no WhatsApp.";
+const UNAUTHORIZED_MESSAGE = "Não autorizado";
+const USER_NOT_FOUND_MESSAGE = "Usuário não encontrado";
+const INVALID_REQUEST_MESSAGE = "Dados inválidos.";
+
+type NotificationSettingsUser = Prisma.UserGetPayload<{
+  include: {
+    notificationPreferences: true;
+  };
+}>;
+
+function buildSentryTags(stage: "load" | "validate" | "save") {
+  return {
+    feature: "notifications-settings",
+    component: "settings-api",
+    stage,
+  };
+}
+
+function hashRef(value: string | null): string | null {
+  return value ? hashNotificationRef(value) : null;
+}
 
 function getPersistedFallbackPhone(user: {
   phone: string | null;
@@ -34,6 +53,19 @@ function getPersistedFallbackPhone(user: {
   return user.phoneSource === NotificationContactSource.USER_INPUT
     ? user.phone
     : null;
+}
+
+function resolveWeeklyDigestEnabled(user: NotificationSettingsUser): boolean {
+  const weeklyPreference = user.notificationPreferences.find(
+    preference =>
+      preference.notificationKind === WEEKLY_DIGEST_NOTIFICATION_KIND
+  );
+
+  if (weeklyPreference) {
+    return weeklyPreference.enabled;
+  }
+
+  return user.whatsappOptIn;
 }
 
 export async function GET() {
@@ -52,6 +84,9 @@ export async function GET() {
       where: {
         clerkId,
       },
+      include: {
+        notificationPreferences: true,
+      },
     });
 
     if (!user) {
@@ -60,15 +95,29 @@ export async function GET() {
 
     internalUserId = user.id;
 
-    const snapshot = await buildNotificationSettingsSnapshot(user, {
-      clerkPhoneSource,
-    });
+    const snapshot = await buildNotificationSettingsSnapshot(
+      {
+        user,
+        weeklyDigestEnabled: resolveWeeklyDigestEnabled(user),
+      },
+      {
+        clerkPhoneSource,
+      }
+    );
 
     return NextResponse.json(serializeNotificationSettings(snapshot));
   } catch (error) {
+    Sentry.captureException(error, {
+      tags: buildSentryTags("load"),
+      extra: {
+        clerkUserRef: hashRef(clerkId),
+        userRef: hashRef(internalUserId),
+      },
+    });
+
     console.error("[NOTIFICATION_SETTINGS_GET]", {
-      clerkId,
-      internalUserId,
+      clerkUserRef: hashRef(clerkId),
+      userRef: hashRef(internalUserId),
       error: error instanceof Error ? error.message : String(error),
     });
 
@@ -109,6 +158,9 @@ export async function PATCH(request: Request) {
       where: {
         clerkId,
       },
+      include: {
+        notificationPreferences: true,
+      },
     });
 
     if (!user) {
@@ -124,18 +176,35 @@ export async function PATCH(request: Request) {
       getPhoneCandidates: async () => clerkCandidates,
     };
 
-    const fallbackPhone = normalizeNullablePhoneInput(
-      validationResult.data.fallbackPhone
+    const hasFallbackPhoneUpdate = Object.prototype.hasOwnProperty.call(
+      validationResult.data,
+      "fallbackPhone"
     );
 
-    const targetWhatsappOptIn =
-      validationResult.data.whatsappOptIn ?? user.whatsappOptIn;
+    const fallbackPhone = hasFallbackPhoneUpdate
+      ? normalizeNullablePhoneInput(validationResult.data.fallbackPhone ?? null)
+      : getPersistedFallbackPhone(user);
+
+    const currentWeeklyDigestEnabled = resolveWeeklyDigestEnabled(user);
+    const targetWeeklyDigestEnabled =
+      validationResult.data.notificationPreferences?.weekly_digest ??
+      currentWeeklyDigestEnabled;
+
+    console.info("notification_settings_save_attempt", {
+      userRef: hashNotificationRef(user.id),
+      sourceUsed: hasFallbackPhoneUpdate ? "user_input" : "unchanged",
+      weeklyDigestEnabled: targetWeeklyDigestEnabled,
+      hasPhoneUpdate: hasFallbackPhoneUpdate,
+      hasPreferenceUpdate:
+        validationResult.data.notificationPreferences?.weekly_digest !==
+        undefined,
+    });
 
     const nextState = await validateNotificationSettingsUpdate(
       {
         user,
         fallbackPhone,
-        whatsappOptIn: targetWhatsappOptIn,
+        weeklyDigestEnabled: targetWeeklyDigestEnabled,
       },
       {
         clerkPhoneSource: cachedClerkPhoneSource,
@@ -143,17 +212,21 @@ export async function PATCH(request: Request) {
     );
 
     if (!nextState.success) {
-      return new NextResponse(nextState.errorMessage, { status: 400 });
-    }
+      if (nextState.errorCode === "PHONE_REQUIRED_TO_ENABLE_WEEKLY_DIGEST") {
+        console.info("notification_settings_save_blocked_missing_phone", {
+          userRef: hashNotificationRef(user.id),
+          sourceUsed: "none",
+          weeklyDigestEnabled: targetWeeklyDigestEnabled,
+        });
+      } else {
+        console.info("notification_settings_save_validation_failed", {
+          userRef: hashNotificationRef(user.id),
+          reasonCode: nextState.errorCode,
+          reason: nextState.errorMessage,
+        });
+      }
 
-    if (
-      nextState.normalizedFallbackPhone &&
-      (validationResult.data.whatsappOptIn === false ||
-        (!user.whatsappOptIn && validationResult.data.whatsappOptIn !== true))
-    ) {
-      return new NextResponse(EXPLICIT_OPT_IN_REQUIRED_MESSAGE, {
-        status: 400,
-      });
+      return new NextResponse(nextState.errorMessage, { status: 400 });
     }
 
     const currentResolution = await resolveUserPhone(
@@ -161,7 +234,7 @@ export async function PATCH(request: Request) {
         userId: user.id,
         clerkUserId: user.clerkId,
         fallbackUserPhone: getPersistedFallbackPhone(user),
-        whatsappOptIn: user.whatsappOptIn,
+        whatsappOptIn: currentWeeklyDigestEnabled,
       },
       {
         clerkPhoneSource: cachedClerkPhoneSource,
@@ -169,10 +242,28 @@ export async function PATCH(request: Request) {
     );
 
     const now = new Date();
-    const optInChanged = user.whatsappOptIn !== targetWhatsappOptIn;
+    const optInChanged =
+      currentWeeklyDigestEnabled !== targetWeeklyDigestEnabled;
 
     const updatedUser = await prisma.$transaction(async tx => {
-      const savedUser = await tx.user.update({
+      await tx.notificationPreference.upsert({
+        where: {
+          userId_notificationKind: {
+            userId: user.id,
+            notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+          },
+        },
+        create: {
+          userId: user.id,
+          notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+          enabled: targetWeeklyDigestEnabled,
+        },
+        update: {
+          enabled: targetWeeklyDigestEnabled,
+        },
+      });
+
+      const persistedUser = await tx.user.update({
         where: {
           id: user.id,
         },
@@ -181,18 +272,21 @@ export async function PATCH(request: Request) {
           phoneSource: nextState.normalizedFallbackPhone
             ? NotificationContactSource.USER_INPUT
             : null,
-          whatsappOptIn: targetWhatsappOptIn,
-          ...(targetWhatsappOptIn
+          whatsappOptIn: targetWeeklyDigestEnabled,
+          ...(targetWeeklyDigestEnabled
             ? optInChanged
               ? { whatsappOptInAt: now }
               : {}
             : { whatsappOptInAt: null }),
         },
+        include: {
+          notificationPreferences: true,
+        },
       });
 
       if (
         optInChanged &&
-        (targetWhatsappOptIn ||
+        (targetWeeklyDigestEnabled ||
           currentResolution.source === "clerk" ||
           currentResolution.source === "user_input")
       ) {
@@ -200,10 +294,10 @@ export async function PATCH(request: Request) {
           data: {
             userId: user.id,
             channel: NotificationChannel.WHATSAPP,
-            eventType: targetWhatsappOptIn
+            eventType: targetWeeklyDigestEnabled
               ? NotificationConsentEventType.OPT_IN
               : NotificationConsentEventType.OPT_OUT,
-            source: targetWhatsappOptIn
+            source: targetWeeklyDigestEnabled
               ? (nextState.nextEffectivePhoneSource ??
                 NotificationContactSource.USER_INPUT)
               : currentResolution.source === "clerk"
@@ -214,11 +308,32 @@ export async function PATCH(request: Request) {
         });
       }
 
-      return savedUser;
+      return persistedUser;
     });
 
-    const snapshot = await buildNotificationSettingsSnapshot(updatedUser, {
-      clerkPhoneSource: cachedClerkPhoneSource,
+    const updatedWeeklyDigestEnabled = resolveWeeklyDigestEnabled(updatedUser);
+    const snapshot = await buildNotificationSettingsSnapshot(
+      {
+        user: updatedUser,
+        weeklyDigestEnabled: updatedWeeklyDigestEnabled,
+      },
+      {
+        clerkPhoneSource: cachedClerkPhoneSource,
+      }
+    );
+
+    const sourceUsed =
+      snapshot.effectivePhoneSource === "USER_INPUT"
+        ? "user_input"
+        : snapshot.effectivePhoneSource === "CLERK"
+          ? "clerk"
+          : "none";
+
+    console.info("notification_settings_save_succeeded", {
+      userRef: hashNotificationRef(user.id),
+      sourceUsed,
+      weeklyDigestEnabled: updatedWeeklyDigestEnabled,
+      hasValidPhone: snapshot.hasValidPhone,
     });
 
     return NextResponse.json(serializeNotificationSettings(snapshot));
@@ -230,9 +345,17 @@ export async function PATCH(request: Request) {
       return new NextResponse(INVALID_REQUEST_MESSAGE, { status: 400 });
     }
 
+    Sentry.captureException(error, {
+      tags: buildSentryTags("save"),
+      extra: {
+        clerkUserRef: hashRef(clerkId),
+        userRef: hashRef(internalUserId),
+      },
+    });
+
     console.error("[NOTIFICATION_SETTINGS_PATCH]", {
-      clerkId,
-      internalUserId,
+      clerkUserRef: hashRef(clerkId),
+      userRef: hashRef(internalUserId),
       error: error instanceof Error ? error.message : String(error),
     });
 

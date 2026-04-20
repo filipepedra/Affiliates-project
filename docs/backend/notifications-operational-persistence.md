@@ -208,8 +208,9 @@ These fields are semantically aligned with the PR1 contracts and can be enumized
 
 PR2 alone is not enough to answer notification eligibility questions. Operational reporting depends on combining PR2 run/delivery persistence with PR3 contact/consent persistence:
 
-- Can receive (eligible): `User.phone IS NOT NULL` and `User.whatsappOptIn = true`
-- Cannot receive (ineligible): missing phone and/or `whatsappOptIn = false`
+- Runtime compatibility gate today: `User.phone IS NOT NULL` and `User.whatsappOptIn = true`
+- `User.whatsappOptIn` is currently mirrored from `NotificationPreference(notificationKind="weekly_digest").enabled` in the settings PATCH flow (PR299 contract)
+- Canonical settings source of truth is `NotificationPreference`; scheduler/runtime migration to read it directly is still pending
 - Should receive but failed: requires PR2 `NotificationDelivery` status analysis (for example `FAILED` or `SKIPPED`)
 
 The recurring scheduler may populate `User.phone` from Clerk before runtime when a valid Clerk phone exists, but runtime policy still decides the final send eligibility.

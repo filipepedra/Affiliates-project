@@ -7,12 +7,17 @@ import {
   Prisma,
 } from "@prisma/client";
 import { auth } from "@clerk/nextjs/server";
+import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
 import { GET, PATCH } from "./route";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
+}));
+
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
 }));
 
 jest.mock("@/lib/notifications/adapters/clerk/clerk-phone-source", () => ({
@@ -30,6 +35,9 @@ jest.mock("@/lib/prisma", () => ({
     notificationConsentEvent: {
       create: jest.fn(),
     },
+    notificationPreference: {
+      upsert: jest.fn(),
+    },
     $transaction: jest.fn(),
   },
 }));
@@ -39,6 +47,8 @@ const mockedGetPhoneCandidates =
   clerkPhoneSource.getPhoneCandidates as jest.MockedFunction<
     typeof clerkPhoneSource.getPhoneCandidates
   >;
+
+const WEEKLY_DIGEST_KIND = "weekly_digest";
 
 type MockUser = {
   id: string;
@@ -51,6 +61,15 @@ type MockUser = {
   phoneSource: NotificationContactSource | null;
   whatsappOptIn: boolean;
   whatsappOptInAt: Date | null;
+};
+
+type MockNotificationPreference = {
+  id: string;
+  userId: string;
+  notificationKind: string;
+  enabled: boolean;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
 type MockConsentEvent = {
@@ -69,20 +88,40 @@ const mockedPrisma = prisma as unknown as {
   notificationConsentEvent: {
     create: jest.Mock;
   };
+  notificationPreference: {
+    upsert: jest.Mock;
+  };
   $transaction: jest.Mock;
 };
 
 let usersById: Record<string, MockUser>;
 let usersByClerkId: Record<string, MockUser>;
+let preferencesByCompositeKey: Record<string, MockNotificationPreference>;
 let consentEvents: MockConsentEvent[];
 let nextUserSequence = 1;
+let nextPreferenceSequence = 1;
 let forceConflictOnUpdate = false;
 
 function mockAuthUser(userId: string | null) {
   (mockedAuth as unknown as jest.Mock).mockResolvedValue({ userId });
 }
 
-function createMockUser(overrides?: Partial<MockUser>): MockUser {
+function createPreference(userId: string, enabled: boolean) {
+  const now = new Date("2026-02-01T00:00:00.000Z");
+  const preference: MockNotificationPreference = {
+    id: `pref_${nextPreferenceSequence++}`,
+    userId,
+    notificationKind: WEEKLY_DIGEST_KIND,
+    enabled,
+    createdAt: now,
+    updatedAt: now,
+  };
+  preferencesByCompositeKey[`${userId}:${WEEKLY_DIGEST_KIND}`] = preference;
+}
+
+function createMockUser(
+  overrides?: Partial<MockUser> & { weeklyDigestPreference?: boolean }
+): MockUser {
   const sequence = nextUserSequence++;
   const user: MockUser = {
     id: `user_${sequence}`,
@@ -101,6 +140,10 @@ function createMockUser(overrides?: Partial<MockUser>): MockUser {
   usersById[user.id] = user;
   usersByClerkId[user.clerkId] = user;
 
+  if (overrides?.weeklyDigestPreference !== undefined) {
+    createPreference(user.id, overrides.weeklyDigestPreference);
+  }
+
   return user;
 }
 
@@ -114,25 +157,51 @@ function buildUniqueConstraintError() {
   return error;
 }
 
+function buildUserWithIncludes(
+  user: MockUser,
+  include: { notificationPreferences?: boolean } | undefined
+) {
+  if (!include?.notificationPreferences) {
+    return user;
+  }
+
+  return {
+    ...user,
+    notificationPreferences: Object.values(preferencesByCompositeKey).filter(
+      preference => preference.userId === user.id
+    ),
+  };
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   usersById = {};
   usersByClerkId = {};
+  preferencesByCompositeKey = {};
   consentEvents = [];
   nextUserSequence = 1;
+  nextPreferenceSequence = 1;
   forceConflictOnUpdate = false;
 
   mockedPrisma.user.findUnique.mockImplementation(
-    async ({ where }: { where: { clerkId?: string; id?: string } }) => {
-      if (where.clerkId) {
-        return usersByClerkId[where.clerkId] ?? null;
+    async ({
+      where,
+      include,
+    }: {
+      where: { clerkId?: string; id?: string };
+      include?: { notificationPreferences?: boolean };
+    }) => {
+      const user = where.clerkId
+        ? usersByClerkId[where.clerkId]
+        : where.id
+          ? usersById[where.id]
+          : null;
+
+      if (!user) {
+        return null;
       }
 
-      if (where.id) {
-        return usersById[where.id] ?? null;
-      }
-
-      return null;
+      return buildUserWithIncludes(user, include);
     }
   );
 
@@ -140,9 +209,11 @@ beforeEach(() => {
     async ({
       where,
       data,
+      include,
     }: {
       where: { id: string };
       data: Partial<MockUser>;
+      include?: { notificationPreferences?: boolean };
     }) => {
       const existingUser = usersById[where.id];
 
@@ -172,7 +243,54 @@ beforeEach(() => {
       usersById[existingUser.id] = updatedUser;
       usersByClerkId[existingUser.clerkId] = updatedUser;
 
-      return updatedUser;
+      return buildUserWithIncludes(updatedUser, include);
+    }
+  );
+
+  mockedPrisma.notificationPreference.upsert.mockImplementation(
+    async ({
+      where,
+      create,
+      update,
+    }: {
+      where: {
+        userId_notificationKind: {
+          userId: string;
+          notificationKind: string;
+        };
+      };
+      create: {
+        userId: string;
+        notificationKind: string;
+        enabled: boolean;
+      };
+      update: {
+        enabled: boolean;
+      };
+    }) => {
+      const key = `${where.userId_notificationKind.userId}:${where.userId_notificationKind.notificationKind}`;
+      const existing = preferencesByCompositeKey[key];
+
+      if (existing) {
+        const updated: MockNotificationPreference = {
+          ...existing,
+          enabled: update.enabled,
+          updatedAt: new Date("2026-02-02T00:00:00.000Z"),
+        };
+        preferencesByCompositeKey[key] = updated;
+        return updated;
+      }
+
+      const created: MockNotificationPreference = {
+        id: `pref_${nextPreferenceSequence++}`,
+        userId: create.userId,
+        notificationKind: create.notificationKind,
+        enabled: create.enabled,
+        createdAt: new Date("2026-02-02T00:00:00.000Z"),
+        updatedAt: new Date("2026-02-02T00:00:00.000Z"),
+      };
+      preferencesByCompositeKey[key] = created;
+      return created;
     }
   );
 
@@ -194,8 +312,11 @@ beforeEach(() => {
 });
 
 describe("/api/settings/notifications", () => {
-  it("GET returns Clerk detected phone, no fallback, toggle enabled", async () => {
-    const user = createMockUser();
+  it("GET returns channel readiness and per-notification preferences", async () => {
+    const user = createMockUser({
+      whatsappOptIn: false,
+      weeklyDigestPreference: true,
+    });
 
     mockAuthUser(user.clerkId);
     mockedGetPhoneCandidates.mockResolvedValue({
@@ -212,28 +333,44 @@ describe("/api/settings/notifications", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload.detectedPhone).toEqual({
-      e164: "+5511999991111",
-      display: "+5511999991111",
+    expect(payload.channelReadiness.whatsapp).toEqual({
+      channel: "WHATSAPP",
+      ready: true,
+      statusLabel: "pronto para ativar",
+      blockingReasons: [],
     });
-    expect(payload.fallbackPhone).toEqual({
-      e164: null,
-      display: null,
-    });
-    expect(payload.effectivePhone).toEqual({
-      e164: "+5511999991111",
-      display: "+5511999991111",
-      source: "CLERK",
-    });
-    expect(payload.hasValidPhone).toBe(true);
-    expect(payload.toggleDisabledReason).toBeNull();
+    expect(payload.notificationPreferences.weekly_digest.enabled).toBe(true);
+    expect(payload.notificationPreferences.weekly_digest.kind).toBe(
+      WEEKLY_DIGEST_KIND
+    );
   });
 
-  it("GET does not persist Clerk phone materialization writes", async () => {
+  it("GET falls back to legacy whatsappOptIn when preference row does not exist", async () => {
     const user = createMockUser({
-      phone: null,
-      phoneSource: null,
+      whatsappOptIn: true,
+      weeklyDigestPreference: undefined,
     });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [
+        {
+          rawPhone: "+5511999991111",
+          source: "phone_numbers",
+        },
+      ],
+    });
+
+    const response = await GET();
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.notificationPreferences.weekly_digest.enabled).toBe(true);
+  });
+
+  it("PATCH enables weekly digest with valid Clerk phone and persists preference", async () => {
+    const user = createMockUser({ whatsappOptIn: false });
 
     mockAuthUser(user.clerkId);
     mockedGetPhoneCandidates.mockResolvedValue({
@@ -246,75 +383,38 @@ describe("/api/settings/notifications", () => {
       ],
     });
 
-    const response = await GET();
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notificationPreferences: {
+            weekly_digest: true,
+          },
+        }),
+      })
+    );
+    const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mockedPrisma.user.update).not.toHaveBeenCalled();
+    expect(payload.notificationPreferences.weekly_digest.enabled).toBe(true);
+    expect(usersById[user.id]?.whatsappOptIn).toBe(true);
+    expect(usersById[user.id]?.whatsappOptInAt).toBeInstanceOf(Date);
     expect(usersById[user.id]?.phone).toBeNull();
-    expect(usersById[user.id]?.phoneSource).toBeNull();
-  });
-
-  it("GET keeps persisted USER_INPUT fallback without writes", async () => {
-    const user = createMockUser({
-      phone: "+5511988887777",
-      phoneSource: NotificationContactSource.USER_INPUT,
-    });
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [
-        {
-          rawPhone: "+5511999991111",
-          source: "primary_phone_number",
-        },
-      ],
-    });
-
-    const response = await GET();
-    const payload = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(mockedPrisma.user.update).not.toHaveBeenCalled();
-    expect(payload.fallbackPhone).toEqual({
-      e164: "+5511988887777",
-      display: "+5511988887777",
+    expect(
+      preferencesByCompositeKey[`${user.id}:${WEEKLY_DIGEST_KIND}`]?.enabled
+    ).toBe(true);
+    expect(consentEvents).toHaveLength(1);
+    expect(consentEvents[0]).toMatchObject({
+      userId: user.id,
+      channel: NotificationChannel.WHATSAPP,
+      eventType: NotificationConsentEventType.OPT_IN,
+      source: NotificationContactSource.CLERK,
     });
   });
 
-  it("GET returns fallback phone when Clerk is missing or invalid", async () => {
-    const user = createMockUser({
-      phone: "+5511988887777",
-      phoneSource: NotificationContactSource.USER_INPUT,
-    });
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [{ rawPhone: "123", source: "phone_numbers" }],
-    });
-
-    const response = await GET();
-    const payload = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(payload.detectedPhone).toEqual({
-      e164: null,
-      display: null,
-    });
-    expect(payload.fallbackPhone).toEqual({
-      e164: "+5511988887777",
-      display: "+5511988887777",
-    });
-    expect(payload.effectivePhone).toEqual({
-      e164: "+5511988887777",
-      display: "+5511988887777",
-      source: "USER_INPUT",
-    });
-  });
-
-  it("GET returns no valid phone and disabled reason when neither source is valid", async () => {
-    const user = createMockUser();
+  it("PATCH blocks enabling weekly digest when no valid phone exists", async () => {
+    const user = createMockUser({ whatsappOptIn: false });
 
     mockAuthUser(user.clerkId);
     mockedGetPhoneCandidates.mockResolvedValue({
@@ -322,23 +422,32 @@ describe("/api/settings/notifications", () => {
       candidates: [],
     });
 
-    const response = await GET();
-    const payload = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(payload.effectivePhone).toEqual({
-      e164: null,
-      display: null,
-      source: null,
-    });
-    expect(payload.hasValidPhone).toBe(false);
-    expect(payload.toggleDisabledReason).toBe(
-      "Adicione um celular valido para receber notificacoes no WhatsApp."
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notificationPreferences: {
+            weekly_digest: true,
+          },
+        }),
+      })
     );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toBe(
+      "Você precisa de um celular válido para ativar."
+    );
+    expect(
+      preferencesByCompositeKey[`${user.id}:${WEEKLY_DIGEST_KIND}`]
+    ).toBeUndefined();
   });
 
-  it("PATCH saves a valid fallback phone with explicit opt-in and returns normalized E.164", async () => {
-    const user = createMockUser();
+  it("PATCH saves manual phone without implicit activation", async () => {
+    const user = createMockUser({
+      whatsappOptIn: false,
+      weeklyDigestPreference: false,
+    });
 
     mockAuthUser(user.clerkId);
     mockedGetPhoneCandidates.mockResolvedValue({
@@ -352,7 +461,6 @@ describe("/api/settings/notifications", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fallbackPhone: "(11) 99888-7777",
-          whatsappOptIn: true,
         }),
       })
     );
@@ -363,194 +471,15 @@ describe("/api/settings/notifications", () => {
       e164: "+5511998887777",
       display: "+5511998887777",
     });
-    expect(usersById[user.id]?.phone).toBe("+5511998887777");
-    expect(usersById[user.id]?.phoneSource).toBe(
-      NotificationContactSource.USER_INPUT
-    );
-  });
-
-  it("PATCH removes the fallback phone when fallbackPhone is null", async () => {
-    const user = createMockUser({
-      phone: "+5511998887777",
-      phoneSource: NotificationContactSource.USER_INPUT,
-    });
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [],
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/settings/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fallbackPhone: null,
-          whatsappOptIn: false,
-        }),
-      })
-    );
-    const payload = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(payload.fallbackPhone).toEqual({
-      e164: null,
-      display: null,
-    });
-    expect(usersById[user.id]?.phone).toBeNull();
-    expect(usersById[user.id]?.phoneSource).toBeNull();
-  });
-
-  it("PATCH rejects invalid fallback phone with 400", async () => {
-    const user = createMockUser();
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [],
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/settings/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fallbackPhone: "123",
-          whatsappOptIn: false,
-        }),
-      })
-    );
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toBe("Digite um celular valido.");
-  });
-
-  it("PATCH rejects enabling WhatsApp when no valid effective phone exists", async () => {
-    const user = createMockUser();
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [],
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/settings/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fallbackPhone: null,
-          whatsappOptIn: true,
-        }),
-      })
-    );
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toBe(
-      "Voce precisa de um celular valido para ativar notificacoes no WhatsApp."
-    );
-  });
-
-  it("PATCH rejects fallback save without explicit opt-in when user is currently opted out", async () => {
-    const user = createMockUser({
-      phone: null,
-      phoneSource: null,
-      whatsappOptIn: false,
-    });
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [],
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/settings/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fallbackPhone: "+5511988887777",
-        }),
-      })
-    );
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toBe(
-      "Confirme a permissao para receber notificacoes no WhatsApp."
-    );
+    expect(payload.notificationPreferences.weekly_digest.enabled).toBe(false);
+    expect(usersById[user.id]?.whatsappOptIn).toBe(false);
     expect(consentEvents).toHaveLength(0);
   });
 
-  it("PATCH rejects explicit opt-out when fallback phone is provided", async () => {
+  it("PATCH uses manual phone as source when fallback is saved together with enable", async () => {
     const user = createMockUser({
-      phone: "+5511988887777",
-      phoneSource: NotificationContactSource.USER_INPUT,
-    });
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [],
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/settings/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fallbackPhone: user.phone,
-          whatsappOptIn: false,
-        }),
-      })
-    );
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toBe(
-      "Confirme a permissao para receber notificacoes no WhatsApp."
-    );
-    expect(consentEvents).toHaveLength(0);
-  });
-
-  it("PATCH creates OPT_IN consent event only on explicit transition to true", async () => {
-    const user = createMockUser({
-      phone: "+5511988887777",
-      phoneSource: NotificationContactSource.USER_INPUT,
       whatsappOptIn: false,
-      whatsappOptInAt: null,
-    });
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [],
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/settings/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fallbackPhone: user.phone,
-          whatsappOptIn: true,
-        }),
-      })
-    );
-
-    expect(response.status).toBe(200);
-    expect(consentEvents).toHaveLength(1);
-    expect(consentEvents[0]).toMatchObject({
-      userId: user.id,
-      channel: NotificationChannel.WHATSAPP,
-      eventType: NotificationConsentEventType.OPT_IN,
-      source: NotificationContactSource.USER_INPUT,
-    });
-  });
-
-  it("PATCH writes OPT_OUT using CLERK when the current effective phone comes from Clerk", async () => {
-    const user = createMockUser({
-      whatsappOptIn: true,
-      whatsappOptInAt: new Date("2026-02-01T10:00:00.000Z"),
+      weeklyDigestPreference: false,
     });
 
     mockAuthUser(user.clerkId);
@@ -569,8 +498,47 @@ describe("/api/settings/notifications", () => {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fallbackPhone: null,
-          whatsappOptIn: false,
+          fallbackPhone: "+5511977776666",
+          notificationPreferences: {
+            weekly_digest: true,
+          },
+        }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.effectivePhone.source).toBe("USER_INPUT");
+    expect(consentEvents).toHaveLength(1);
+    expect(consentEvents[0]?.source).toBe(NotificationContactSource.USER_INPUT);
+  });
+
+  it("PATCH writes OPT_OUT using Clerk source when disabling from Clerk-only resolution", async () => {
+    const user = createMockUser({
+      whatsappOptIn: true,
+      whatsappOptInAt: new Date("2026-02-01T10:00:00.000Z"),
+      weeklyDigestPreference: true,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [
+        {
+          rawPhone: "+5511999991111",
+          source: "primary_phone_number",
+        },
+      ],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notificationPreferences: {
+            weekly_digest: false,
+          },
         }),
       })
     );
@@ -581,78 +549,17 @@ describe("/api/settings/notifications", () => {
       eventType: NotificationConsentEventType.OPT_OUT,
       source: NotificationContactSource.CLERK,
     });
-    expect(mockedGetPhoneCandidates).toHaveBeenCalledTimes(1);
+    expect(usersById[user.id]?.whatsappOptInAt).toBeNull();
   });
 
-  it("PATCH writes OPT_OUT using USER_INPUT when removing fallback from an opted-in user", async () => {
-    const user = createMockUser({
-      phone: "+5511988887777",
-      phoneSource: NotificationContactSource.USER_INPUT,
-      whatsappOptIn: true,
-      whatsappOptInAt: new Date("2026-02-01T10:00:00.000Z"),
-    });
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [],
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/settings/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fallbackPhone: null,
-          whatsappOptIn: false,
-        }),
-      })
-    );
-
-    expect(response.status).toBe(200);
-    expect(consentEvents).toHaveLength(1);
-    expect(consentEvents[0]).toMatchObject({
-      eventType: NotificationConsentEventType.OPT_OUT,
-      source: NotificationContactSource.USER_INPUT,
-    });
-    expect(mockedGetPhoneCandidates).toHaveBeenCalledTimes(1);
-  });
-
-  it("PATCH skips OPT_OUT consent event when no current effective phone can be attributed", async () => {
-    const user = createMockUser({
-      whatsappOptIn: true,
-      whatsappOptInAt: new Date("2026-02-01T10:00:00.000Z"),
-    });
-
-    mockAuthUser(user.clerkId);
-    mockedGetPhoneCandidates.mockResolvedValue({
-      status: "success",
-      candidates: [],
-    });
-
-    const response = await PATCH(
-      new Request("http://localhost/api/settings/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fallbackPhone: null,
-          whatsappOptIn: false,
-        }),
-      })
-    );
-
-    expect(response.status).toBe(200);
-    expect(consentEvents).toHaveLength(0);
-    expect(mockedGetPhoneCandidates).toHaveBeenCalledTimes(1);
-  });
-
-  it("PATCH preserves whatsappOptInAt when editing fallback while opt-in already stays true", async () => {
+  it("PATCH preserves whatsappOptInAt when preference stays enabled", async () => {
     const originalOptInAt = new Date("2026-02-01T10:00:00.000Z");
     const user = createMockUser({
       phone: "+5511988887777",
       phoneSource: NotificationContactSource.USER_INPUT,
       whatsappOptIn: true,
       whatsappOptInAt: originalOptInAt,
+      weeklyDigestPreference: true,
     });
 
     mockAuthUser(user.clerkId);
@@ -667,7 +574,9 @@ describe("/api/settings/notifications", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fallbackPhone: "+5511977776666",
-          whatsappOptIn: true,
+          notificationPreferences: {
+            weekly_digest: true,
+          },
         }),
       })
     );
@@ -676,6 +585,94 @@ describe("/api/settings/notifications", () => {
     expect(usersById[user.id]?.whatsappOptInAt?.toISOString()).toBe(
       originalOptInAt.toISOString()
     );
+  });
+
+  it("PATCH skips OPT_OUT consent event when source cannot be attributed", async () => {
+    const user = createMockUser({
+      whatsappOptIn: true,
+      whatsappOptInAt: new Date("2026-02-01T10:00:00.000Z"),
+      weeklyDigestPreference: undefined,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notificationPreferences: {
+            weekly_digest: false,
+          },
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(consentEvents).toHaveLength(0);
+    expect(usersById[user.id]?.whatsappOptIn).toBe(false);
+    expect(usersById[user.id]?.whatsappOptInAt).toBeNull();
+  });
+
+  it("PATCH removes fallback phone when fallbackPhone is null", async () => {
+    const user = createMockUser({
+      phone: "+5511988887777",
+      phoneSource: NotificationContactSource.USER_INPUT,
+      whatsappOptIn: false,
+      weeklyDigestPreference: false,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: null,
+        }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.fallbackPhone).toEqual({
+      e164: null,
+      display: null,
+    });
+    expect(usersById[user.id]?.phone).toBeNull();
+    expect(usersById[user.id]?.phoneSource).toBeNull();
+  });
+
+  it("PATCH rejects empty payload", async () => {
+    const user = createMockUser({
+      weeklyDigestPreference: false,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toBe("Dados inválidos para notificações.");
   });
 
   it("PATCH returns generic 400 on unique phone conflict", async () => {
@@ -699,12 +696,41 @@ describe("/api/settings/notifications", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fallbackPhone: "+5511998887777",
-          whatsappOptIn: true,
         }),
       })
     );
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toBe("Dados invalidos.");
+    expect(await response.json()).toBe("Dados inválidos.");
+  });
+
+  it("captures unexpected failures in Sentry", async () => {
+    const user = createMockUser({
+      weeklyDigestPreference: false,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    forceConflictOnUpdate = true;
+    mockedPrisma.user.update.mockImplementationOnce(() => {
+      throw new Error("unexpected failure");
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: "+5511988887777",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(500);
+    expect(Sentry.captureException).toHaveBeenCalledTimes(1);
   });
 });

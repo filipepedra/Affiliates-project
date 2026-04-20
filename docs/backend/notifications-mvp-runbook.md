@@ -197,7 +197,7 @@ Optional:
 Execution guarantees:
 
 - Meta config preflight runs before any trigger.
-- Eligibility is read-only (`whatsappOptIn=true` and resolvable phone).
+- Eligibility is read-only (`weekly_digest` enabled in notification preferences and resolvable phone).
 - If `target=both`, production is blocked when local fails.
 - Local and production execute `dry_run` then `live`.
 - Final verification requires operational evidence (`NotificationRun` + `NotificationDelivery`) and `providerMessageId` for accepted live deliveries.
@@ -205,13 +205,13 @@ Execution guarantees:
 
 ### E2E Failure Matrix
 
-| Failure                                 | How it appears                                                                                    | Action                                                |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| invalid/missing Meta config             | `weekly_digest_e2e_error[PREFLIGHT_CONFIG_INVALID]`                                               | Fix the 4 required vars and rerun                     |
-| user not eligible                       | `weekly_digest_e2e_error[USER_NOT_ELIGIBLE]`                                                      | Ensure `whatsappOptIn=true` and resolvable phone      |
-| dedupe live blocked                     | `weekly_digest_e2e_error[DEDUPE_LIVE_BLOCKED]`                                                    | Rerun with another valid closed week via `--week-ref` |
-| provider rejection or live failure      | `weekly_digest_e2e_error[LOCAL_LIVE_FAILED]` or `weekly_digest_e2e_error[PRODUCTION_LIVE_FAILED]` | Inspect runtime reason codes and provider metadata    |
-| missing production auth/project context | `weekly_digest_e2e_error[PRODUCTION_ENV_UPSERT_FAILED]` with Vercel login/link hints              | Run `vercel login` and `vercel link`, then rerun      |
+| Failure                                 | How it appears                                                                                    | Action                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| invalid/missing Meta config             | `weekly_digest_e2e_error[PREFLIGHT_CONFIG_INVALID]`                                               | Fix the 4 required vars and rerun                                 |
+| user not eligible                       | `weekly_digest_e2e_error[USER_NOT_ELIGIBLE]`                                                      | Ensure `weekly_digest` is enabled and a valid phone is resolvable |
+| dedupe live blocked                     | `weekly_digest_e2e_error[DEDUPE_LIVE_BLOCKED]`                                                    | Rerun with another valid closed week via `--week-ref`             |
+| provider rejection or live failure      | `weekly_digest_e2e_error[LOCAL_LIVE_FAILED]` or `weekly_digest_e2e_error[PRODUCTION_LIVE_FAILED]` | Inspect runtime reason codes and provider metadata                |
+| missing production auth/project context | `weekly_digest_e2e_error[PRODUCTION_ENV_UPSERT_FAILED]` with Vercel login/link hints              | Run `vercel login` and `vercel link`, then rerun                  |
 
 ## Operational Sequence (Meta Setup to Rollback)
 
@@ -234,8 +234,8 @@ Use this sequence for MVP operation in production-like environments: validate on
      - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
      - `WHATSAPP_META_REQUEST_TIMEOUT_MS` (default `10000`)
    - Keep scheduler enabled with `INNGEST_DISABLE_WEEKLY_DIGEST=false` (it is disabled only when value is exactly `true`).
-   - Confirm target user eligibility in DB (opt-in plus resolvable phone):
-     - `whatsappOptIn = true`
+   - Confirm target user eligibility in DB (preference plus resolvable phone):
+     - `NotificationPreference.notificationKind = "weekly_digest"` with `enabled = true`
      - `phone` present in E.164 or resolvable via Clerk fallback
    - Confirm control-plane route is reachable in an authenticated admin session:
      - `POST /api/admin/notifications/weekly-digest/trigger`
@@ -357,8 +357,9 @@ Current schedule:
 
 Audience selection:
 
-- users with persisted notification signals (`User.phone` or `whatsappOptIn`)
-- users with `whatsappOptIn = true` remain eligible for the runtime path only if a usable phone is present or materialized via Clerk lookup
+- users with persisted notification signals (`User.phone` or `User.whatsappOptIn = true`)
+- scheduler query runtime still uses `User.whatsappOptIn` as the consent gate (mirrored from `NotificationPreference.weekly_digest.enabled` by settings PATCH)
+- `NotificationPreference` is already the canonical settings contract, but scheduler audience SQL has not been migrated to query that table directly yet
 - if a selected user has no persisted phone but Clerk returns a valid phone, the scheduler writes `User.phone` and `User.phoneSource = CLERK` before handing the user to runtime
 - users that still lack a usable phone after Clerk lookup are excluded before runtime
 - user-level freshness gate based on the newest `Account.lastTransactionSync` or `CreditCard.lastTransactionSync`
@@ -383,11 +384,11 @@ Note:
 
 ## Settings and Delivery Relationship
 
-`/api/settings/notifications` is the source for persisted notification contact and opt-in state. The runtime consumes those facts through phone resolution and policy evaluation; it does not let the manual trigger or scheduler override them.
+`/api/settings/notifications` is the source for persisted notification contact and notification preference state. The runtime consumes those facts through phone resolution and policy evaluation; it does not let the manual trigger or scheduler override them.
 
 The recurring scheduler may materialize a valid Clerk phone into `User.phone` before runtime, but runtime policy remains the final eligibility check.
 
-`GET /api/settings/notifications` may also materialize a valid Clerk phone into `User.phone` when the user has no `USER_INPUT` fallback and Clerk now exposes a valid phone.
+`GET /api/settings/notifications` is read-only and does not materialize Clerk phone into `User.phone`.
 
 WhatsApp delivery status semantics for the MVP:
 

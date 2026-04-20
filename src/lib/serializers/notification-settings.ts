@@ -1,8 +1,18 @@
 import type { NotificationSettingsSnapshot } from "@/lib/notifications";
+import type { SupportedNotificationKind } from "@/lib/notifications/settings/notification-preferences";
 
 type SerializedNotificationPhone = {
   e164: string | null;
   display: string | null;
+};
+
+type SerializedNotificationPreference = {
+  kind: SupportedNotificationKind;
+  channel: "WHATSAPP";
+  enabled: boolean;
+  blocked: boolean;
+  blockingReasons: string[];
+  blockingMessage: string | null;
 };
 
 export type SerializedNotificationSettings = {
@@ -11,9 +21,19 @@ export type SerializedNotificationSettings = {
   effectivePhone: SerializedNotificationPhone & {
     source: "CLERK" | "USER_INPUT" | null;
   };
-  whatsappOptIn: boolean;
   hasValidPhone: boolean;
-  toggleDisabledReason: string | null;
+  channelReadiness: {
+    whatsapp: {
+      channel: "WHATSAPP";
+      ready: boolean;
+      statusLabel: string;
+      blockingReasons: string[];
+    };
+  };
+  notificationPreferences: Record<
+    SupportedNotificationKind,
+    SerializedNotificationPreference
+  >;
 };
 
 function serializePhone(phoneE164: string | null): SerializedNotificationPhone {
@@ -33,8 +53,8 @@ export function serializeNotificationSettings(
       ...serializePhone(snapshot.effectivePhoneE164),
       source: snapshot.effectivePhoneSource,
     },
-    whatsappOptIn: snapshot.whatsappOptIn,
     hasValidPhone: snapshot.hasValidPhone,
-    toggleDisabledReason: snapshot.toggleDisabledReason,
+    channelReadiness: snapshot.channelReadiness,
+    notificationPreferences: snapshot.notificationPreferences,
   };
 }

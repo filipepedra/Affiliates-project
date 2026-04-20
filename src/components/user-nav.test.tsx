@@ -110,7 +110,7 @@ describe("UserNav settings drawers", () => {
       screen.queryByTestId("month-start-settings")
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Notificacoes/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Notificações/i }));
     expect(
       screen.getByTestId("whatsapp-notification-settings")
     ).toBeInTheDocument();
