@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   fetchUnifiedTransactions,
   parseUnifiedTransactionsQuery,
+  resolveAccessibleCreditCardAccountIds,
   UnifiedTransactionsError,
 } from "@/lib/unified-transactions";
 import { CategoryNormalizationContractError } from "@/lib/categories/category-display";
@@ -20,20 +21,16 @@ export async function GET(request: NextRequest) {
     hasCursor?: boolean;
     isAdminRoute?: boolean;
     groupId?: string;
+    limit?: number;
     excludeRegisteredSettlements?: boolean;
+    statementMode?: boolean;
+    hasCreditCardAccountId?: boolean;
+    hasCreditCardAccountIds?: boolean;
+    creditCardAccountIdsCount?: number;
   } = {};
   let userId: string | undefined;
 
   try {
-    const { searchParams } = new URL(request.url);
-    const parsedQuery = parseUnifiedTransactionsQuery(searchParams);
-    if (!parsedQuery.ok) {
-      return NextResponse.json(
-        { success: false, error: parsedQuery.error.message },
-        { status: parsedQuery.error.status }
-      );
-    }
-
     const authResult = await requireUser({
       request,
       routeGroup: "unified_transactions",
@@ -49,6 +46,15 @@ export async function GET(request: NextRequest) {
 
     userId = authResult.user.id;
 
+    const { searchParams } = new URL(request.url);
+    const parsedQuery = parseUnifiedTransactionsQuery(searchParams);
+    if (!parsedQuery.ok) {
+      return NextResponse.json(
+        { success: false, error: parsedQuery.error.message },
+        { status: parsedQuery.error.status }
+      );
+    }
+
     const {
       creditDebitType,
       sourceType,
@@ -63,6 +69,11 @@ export async function GET(request: NextRequest) {
       groupId,
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
+      creditCardAccountId,
+      creditCardAccountIds,
+      statementMode,
+      skipTotalCount,
+      knownTotalTransactions,
     } = parsedQuery.params;
     filteringContext = {
       view,
@@ -73,11 +84,27 @@ export async function GET(request: NextRequest) {
       hasCursor: Boolean(cursor),
       isAdminRoute: false,
       groupId,
+      limit,
       excludeRegisteredSettlements,
+      statementMode,
+      hasCreditCardAccountId: Boolean(creditCardAccountId),
+      hasCreditCardAccountIds: (creditCardAccountIds?.length ?? 0) > 0,
+      creditCardAccountIdsCount: creditCardAccountIds?.length ?? 0,
     };
 
     const result = await fetchUnifiedTransactions({
       userId,
+      monthStartDay: authResult.user.monthStartDay ?? 1,
+      verifiedCreditCardAccountIds: statementMode
+        ? await resolveAccessibleCreditCardAccountIds(
+            userId,
+            creditCardAccountIds && creditCardAccountIds.length > 0
+              ? creditCardAccountIds
+              : creditCardAccountId
+                ? [creditCardAccountId]
+                : undefined
+          )
+        : undefined,
       creditDebitType,
       sourceType,
       accountIds,
@@ -91,6 +118,11 @@ export async function GET(request: NextRequest) {
       groupId,
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
+      creditCardAccountId,
+      creditCardAccountIds,
+      statementMode,
+      skipTotalCount,
+      knownTotalTransactions,
     });
 
     return NextResponse.json({
@@ -143,15 +175,37 @@ export async function GET(request: NextRequest) {
         sentry: {
           tags: {
             action: "unified_transactions_filtering",
+            unified_transactions_statement: filteringContext.statementMode
+              ? "true"
+              : "false",
           },
           extra: {
             message: error instanceof Error ? error.message : String(error),
-            ...filteringContext,
+            view: filteringContext.view ?? "unknown",
+            hasCategoryParam: filteringContext.hasCategoryParam ?? false,
+            creditDebitType: filteringContext.creditDebitType ?? null,
+            groupId:
+              typeof filteringContext.groupId === "string" &&
+              filteringContext.groupId.length > 0
+                ? "present"
+                : "absent",
+            limit: filteringContext.limit,
+            hasCursor: filteringContext.hasCursor ?? false,
+            isAdminRoute: false,
+            excludeRegisteredSettlements:
+              filteringContext.excludeRegisteredSettlements ?? false,
+            statementMode: filteringContext.statementMode ?? false,
+            hasCreditCardAccountId:
+              filteringContext.hasCreditCardAccountId ?? false,
+            hasCreditCardAccountIds:
+              filteringContext.hasCreditCardAccountIds ?? false,
+            creditCardAccountIdsCount:
+              filteringContext.creditCardAccountIdsCount ?? 0,
           },
         },
       });
     }
-    console.error("❌ Error fetching unified transactions:", error);
+    console.error("Error fetching unified transactions:", error);
     return NextResponse.json(
       { success: false, error: "Erro interno do servidor" },
       { status: 500 }

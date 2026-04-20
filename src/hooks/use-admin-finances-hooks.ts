@@ -6,6 +6,7 @@ import { useAdminCategoryTransactions } from "@/hooks/use-admin-category-transac
 import { useAdminCreditCards } from "@/hooks/use-admin-credit-cards";
 import { useAdminUserSplits } from "@/hooks/use-admin-user-splits";
 import {
+  useAdminCreditCardStatementTransactions,
   useAdminUnifiedTransactions,
   useAdminUnifiedTransactionsForMonth,
 } from "@/hooks/use-admin-unified-transactions";
@@ -65,6 +66,18 @@ export function useAdminFinancesHooks(
         useAdminUnifiedTransactionsForMonth(type, monthIndex, selectedUserId),
       useAccountTransactions: (accountIds, options) =>
         useAdminAccountTransactions(accountIds, selectedUserId, options),
+      useCreditCardStatementTransactions: (
+        cardIds: string[],
+        options?: {
+          enabled?: boolean;
+          limit?: number;
+        }
+      ) =>
+        useAdminCreditCardStatementTransactions(
+          cardIds,
+          selectedUserId,
+          options
+        ),
       useCategoryTransactions: (type, monthIndex, categoryName) =>
         useAdminCategoryTransactions(
           type,

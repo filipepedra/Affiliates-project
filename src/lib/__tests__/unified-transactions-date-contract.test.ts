@@ -7,10 +7,11 @@ import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
 jest.mock("@/lib/prisma", () => {
   const findMany = jest.fn();
   const findUnique = jest.fn();
+  const count = jest.fn();
   return {
     prisma: {
       user: { findUnique },
-      unifiedTransactions: { findMany },
+      unifiedTransactions: { findMany, count },
     },
   };
 });
@@ -21,7 +22,7 @@ jest.mock("@/lib/transactions/date-utils", () => ({
 
 const mockPrisma = prisma as unknown as {
   user: { findUnique: jest.Mock };
-  unifiedTransactions: { findMany: jest.Mock };
+  unifiedTransactions: { findMany: jest.Mock; count: jest.Mock };
 };
 
 const mockGetCustomMonthPeriods = getCustomMonthPeriods as jest.Mock;
@@ -30,6 +31,7 @@ describe("fetchUnifiedTransactions date contract", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPrisma.user.findUnique.mockResolvedValue({ monthStartDay: 1 });
+    mockPrisma.unifiedTransactions.count.mockResolvedValue(0);
   });
 
   it("uses transactionDate (bill date) as dateTime for installments", async () => {

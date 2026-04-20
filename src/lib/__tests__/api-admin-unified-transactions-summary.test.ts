@@ -3,6 +3,7 @@ import {
   getAdminCategoryTransactions,
   getAdminUnifiedTransactionsList,
   getAdminUnifiedTransactionsSummary,
+  getUnifiedTransactionsList,
 } from "@/lib/api";
 
 function expectCalledUrlToContainQuery(
@@ -172,5 +173,62 @@ describe("getAdminUnifiedTransactionsSummary", () => {
       view: "transactions",
       excludeRegisteredSettlements: "0",
     });
+  });
+
+  it("serializes statement filters for admin transaction list requests", async () => {
+    const getSpy = jest.spyOn(api, "get").mockResolvedValue({
+      data: {
+        success: true,
+        view: "transactions",
+        data: {
+          transactions: [],
+          totalTransactions: 0,
+        },
+      },
+    } as never);
+
+    await getAdminUnifiedTransactionsList({
+      userId: "user-1",
+      creditCardAccountId: "card-123",
+      statementMode: true,
+      limit: 25,
+    });
+
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expectCalledUrlToContainQuery(getSpy.mock.calls[0][0], {
+      userId: "user-1",
+      creditCardAccountId: "card-123",
+      statementMode: "1",
+      limit: "25",
+      view: "transactions",
+    });
+  });
+
+  it("serializes multiple credit-card ids for user transaction list requests", async () => {
+    const getSpy = jest.spyOn(api, "get").mockResolvedValue({
+      data: {
+        success: true,
+        view: "transactions",
+        data: {
+          transactions: [],
+          totalTransactions: 0,
+        },
+      },
+    } as never);
+
+    await getUnifiedTransactionsList({
+      creditCardAccountIds: ["card-1", "card-2"],
+      statementMode: true,
+      limit: 25,
+    });
+
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    const parsedUrl = new URL(getSpy.mock.calls[0][0], "http://localhost");
+    expect(parsedUrl.searchParams.get("statementMode")).toBe("1");
+    expect(parsedUrl.searchParams.get("limit")).toBe("25");
+    expect(parsedUrl.searchParams.getAll("creditCardAccountIds[]")).toEqual([
+      "card-1",
+      "card-2",
+    ]);
   });
 });

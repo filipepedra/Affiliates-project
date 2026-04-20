@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document defines the canonical credit-card summary rule used by the Teller UI. The rule exists to keep the home dashboard, `/cartoes`, and `/admin/financas` aligned when a single credit-card account contains multiple bills, limit rows, or active payment methods.
+This document defines the canonical credit-card summary rule used by the Teller UI. The rule exists to keep the home dashboard, `/financas`, `/cartoes`, and `/admin/financas` aligned when a single credit-card account contains multiple bills, limit rows, or active payment methods.
 
 The server serializes each credit-card account with two derived fields: `selectedBill` and `normalizedLimit`. Client components must consume these derived fields instead of recalculating totals from raw `bills[]` or `limits[]`.
 
@@ -14,9 +14,9 @@ flowchart LR
   B --> C[selectedBill]
   B --> D[normalizedLimit]
   C --> E[Home dashboard total bill]
-  C --> F[/cartoes total bill]
+  C --> F[/financas and /cartoes selected total bill]
   D --> G[Home dashboard total limit]
-  D --> H[/cartoes per-card limit]
+  D --> H[Shared selector per-card limit]
   B --> I[/admin/financas Cartoes tab]
 ```
 
@@ -30,8 +30,7 @@ flowchart LR
 - Fallback: `null` when the card has no bills
 - Consumer impact:
   - `/` uses the sum of all `selectedBill.billTotalAmount`
-  - `/cartoes` uses the same `selectedBill` for the top total and the per-card `Fatura`
-  - `/admin/financas` inherits the same value because it reuses the shared credit-card serializer and `CreditCardsOverview`
+  - `/financas`, `/cartoes`, and `/admin/financas` use the same `selectedBill` for each row, while the top total reflects only the selected subset in the shared selector
 
 ### `normalizedLimit`
 

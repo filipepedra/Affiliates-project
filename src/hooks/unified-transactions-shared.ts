@@ -1,6 +1,11 @@
-import { UseQueryResult, useQuery } from "@tanstack/react-query";
+import {
+  UseQueryResult,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 import { format, startOfMonth, subMonths } from "date-fns";
 import { getCustomMonthPeriods } from "@/lib/transactions/date-utils";
+import type { UnifiedTransactionsListPageData } from "@/lib/api";
 
 export interface UnifiedTransactionData {
   monthlyTotals: Array<{ month: string; total: number; label: string }>;
@@ -41,6 +46,112 @@ export function useUnifiedTransactionsQuery({
     retry: 2,
     placeholderData,
   });
+}
+
+export interface StatementTransactionsPageParam {
+  cursor?: string;
+  knownTotalTransactions?: number;
+}
+
+interface StatementTransactionsFactoryParams {
+  buildQueryKey: (params: {
+    cardIdsKey: string;
+    userId?: string;
+    limit: number;
+  }) => unknown[];
+  fetcher: (params: {
+    cardIds: string[];
+    userId?: string;
+    limit: number;
+    cursor?: string;
+    knownTotalTransactions?: number;
+  }) => Promise<UnifiedTransactionsListPageData>;
+  getEnabled?: (params: { cardIds: string[]; userId?: string }) => boolean;
+}
+
+export interface CreditCardStatementTransactionsHookResult {
+  transactions: UnifiedTransactionsListPageData["transactions"];
+  hasMore: boolean;
+  fetchNextPage: () => Promise<unknown>;
+  isLoadingTransactions: boolean;
+  isFetchedTransactions: boolean;
+  isFetchingNextPage: boolean;
+  errorTransactions: Error | null;
+}
+
+export function createStatementTransactionsHook({
+  buildQueryKey,
+  fetcher,
+  getEnabled,
+}: StatementTransactionsFactoryParams) {
+  return function useStatementTransactions(
+    cardIds: string[],
+    userId?: string,
+    options?: {
+      enabled?: boolean;
+      limit?: number;
+    }
+  ): CreditCardStatementTransactionsHookResult {
+    const selectedCardIds = [...new Set(cardIds)].filter(Boolean);
+    const limit = options?.limit ?? 20;
+    const enabled =
+      (options?.enabled ?? true) &&
+      (getEnabled
+        ? getEnabled({ cardIds: selectedCardIds, userId })
+        : selectedCardIds.length > 0);
+
+    const query = useInfiniteQuery({
+      queryKey: buildQueryKey({
+        cardIdsKey: [...selectedCardIds].sort().join(","),
+        userId,
+        limit,
+      }),
+      queryFn: async ({ pageParam }) => {
+        if (selectedCardIds.length === 0) {
+          throw new Error("Cartão inválido");
+        }
+
+        const resolvedPageParam = (pageParam ??
+          {}) as StatementTransactionsPageParam;
+        return fetcher({
+          cardIds: selectedCardIds,
+          userId,
+          limit,
+          cursor: resolvedPageParam.cursor,
+          knownTotalTransactions: resolvedPageParam.knownTotalTransactions,
+        });
+      },
+      getNextPageParam: (
+        lastPage
+      ): StatementTransactionsPageParam | undefined =>
+        lastPage.pagination.hasMore
+          ? {
+              cursor: lastPage.pagination.nextCursor ?? undefined,
+              knownTotalTransactions:
+                typeof lastPage.totalTransactions === "number"
+                  ? lastPage.totalTransactions
+                  : undefined,
+            }
+          : undefined,
+      enabled,
+      staleTime: 5 * 60 * 1000,
+      retry: 2,
+      initialPageParam: {} as StatementTransactionsPageParam,
+    });
+
+    return {
+      transactions:
+        query.data?.pages.flatMap(
+          (page: UnifiedTransactionsListPageData) => page.transactions
+        ) ?? [],
+      hasMore: query.hasNextPage ?? false,
+      fetchNextPage: query.fetchNextPage,
+      isLoadingTransactions: query.isLoading,
+      isFetchedTransactions: query.isFetched,
+      isFetchingNextPage: query.isFetchingNextPage,
+      errorTransactions: query.error ?? null,
+    };
+  };
 }
 
 type CreditDebitType = "DEBITO" | "CREDITO";

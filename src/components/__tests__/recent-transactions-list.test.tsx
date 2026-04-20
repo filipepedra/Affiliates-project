@@ -31,12 +31,13 @@ const buildTransaction = (
   brazilianAmount: overrides.brazilianAmount ?? overrides.amount ?? 0,
   originalAmount: overrides.originalAmount ?? overrides.amount ?? 0,
   originalCurrency: overrides.originalCurrency ?? "BRL",
-  category: overrides.category ?? undefined,
   sourceType: overrides.sourceType ?? undefined,
   isManual: overrides.isManual ?? undefined,
   manualTransactionId: overrides.manualTransactionId ?? undefined,
   dateTime: overrides.dateTime ?? new Date().toISOString(),
   accountId: overrides.accountId ?? "account",
+  category: overrides.category ?? undefined,
+  installment: overrides.installment ?? null,
   counterparty: overrides.counterparty ?? undefined,
   ...overrides,
 });
@@ -106,5 +107,27 @@ describe("RecentTransactionsList", () => {
 
     expect(screen.getByText("valid")).toBeInTheDocument();
     expect(screen.queryByText("invalid")).not.toBeInTheDocument();
+  });
+
+  it("renders installment labels when present", () => {
+    render(
+      <RecentTransactionsList
+        transactions={[
+          buildTransaction({
+            id: "installment",
+            name: "Compra parcelada",
+            dateTime: "2025-12-01T03:00:00Z",
+            installment: {
+              current: 2,
+              total: 6,
+              label: "2/6",
+            },
+          }),
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Compra parcelada")).toBeInTheDocument();
+    expect(screen.getByText(/2\/6/)).toBeInTheDocument();
   });
 });

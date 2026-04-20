@@ -94,7 +94,8 @@ installSerwist({
     },
     // Fallback route
     {
-      urlPattern: /.*/,
+      urlPattern: ({ url }: RouteMatchCallbackOptions) =>
+        !url.pathname.startsWith("/api/"),
       handler: new StaleWhileRevalidate({
         cacheName: "others",
       }),

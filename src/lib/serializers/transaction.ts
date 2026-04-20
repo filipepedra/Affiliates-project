@@ -24,11 +24,19 @@ export const TransactionSchema = z
     brazilianAmount: z.number().optional(),
     originalAmount: z.number().optional(),
     originalCurrency: z.string().optional(),
-    category: z.string().optional(),
     sourceType: z.string().optional(),
     isManual: z.boolean().optional(),
     manualTransactionId: z.string().optional(),
     accountId: z.string().optional(),
+    category: z.string().nullable().optional(),
+    installment: z
+      .object({
+        current: z.number(),
+        total: z.number().nullable(),
+        label: z.string(),
+      })
+      .nullable()
+      .optional(),
     createdAt: z.date().optional(),
     updatedAt: z.date().optional(),
   })
@@ -63,10 +71,11 @@ export const TransactionSchema = z
       brazilianAmount: hasConverted ? convertedAmount : undefined,
       originalAmount: hasConverted ? baseAmount : undefined,
       originalCurrency: hasConverted ? originalCurrency : undefined,
-      category: transaction.category,
       sourceType: transaction.sourceType,
       isManual: transaction.isManual,
       manualTransactionId: transaction.manualTransactionId,
+      category: transaction.category,
+      installment: transaction.installment,
       creditDebitType: transaction.creditDebitType,
       dateTime: transaction.transactionDateTime,
       counterparty: transaction.partieCnpjCpf

@@ -20,6 +20,7 @@ import {
 import { Check, ChevronsUpDown, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  useCreditCardStatementTransactions,
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
 } from "@/hooks/use-unified-transactions";
@@ -72,6 +73,13 @@ type UseAccountTransactionsHook = (
   accountIds: Parameters<typeof useAccountTransactions>[0],
   options?: Parameters<typeof useAccountTransactions>[1]
 ) => ReturnType<typeof useAccountTransactions>;
+type UseCreditCardStatementTransactionsHook = (
+  cardIds: string[],
+  options?: {
+    enabled?: boolean;
+    limit?: number;
+  }
+) => ReturnType<typeof useCreditCardStatementTransactions>;
 type UseCategoryTransactionsHook = (
   type: Parameters<typeof useCategoryTransactions>[0],
   monthIndex: Parameters<typeof useCategoryTransactions>[1],
@@ -167,6 +175,7 @@ export interface FinancesViewHooks {
   useUnifiedTransactions: UseUnifiedTransactionsHook;
   useUnifiedTransactionsForMonth: UseUnifiedTransactionsForMonthHook;
   useAccountTransactions: UseAccountTransactionsHook;
+  useCreditCardStatementTransactions: UseCreditCardStatementTransactionsHook;
   useCategoryTransactions: UseCategoryTransactionsHook;
   useUserSplits: UseUserSplitsHook;
   useInitialMonth: UseInitialMonthHook;
@@ -184,6 +193,7 @@ const defaultHooks: FinancesViewHooks = {
   useUnifiedTransactions,
   useUnifiedTransactionsForMonth,
   useAccountTransactions,
+  useCreditCardStatementTransactions,
   useCategoryTransactions,
   useUserSplits,
   useInitialMonth: useDefaultInitialMonth,
@@ -208,6 +218,7 @@ export function FinancesView({
     useUnifiedTransactions: useUnifiedTransactionsHook,
     useUnifiedTransactionsForMonth: useUnifiedTransactionsForMonthHook,
     useAccountTransactions: useAccountTransactionsHook,
+    useCreditCardStatementTransactions: useCreditCardStatementTransactionsHook,
     useCategoryTransactions: useCategoryTransactionsHook,
     useUserSplits: useUserSplitsHook,
     useInitialMonth: useInitialMonthHook,
@@ -1075,6 +1086,10 @@ export function FinancesView({
           <CreditCardsOverview
             creditCards={creditCards}
             isLoadingCreditCards={isLoadingCreditCards}
+            accountSelectionScopeKey={accountSelectionScopeKey}
+            useCreditCardStatementTransactionsHook={
+              useCreditCardStatementTransactionsHook
+            }
           />
         ) : currentView === "contas" ? (
           <div className="space-y-6">

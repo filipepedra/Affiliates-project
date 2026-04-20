@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import {
   fetchUnifiedTransactions,
   parseUnifiedTransactionsQuery,
+  resolveAccessibleCreditCardAccountIds,
   UnifiedTransactionsError,
 } from "@/lib/unified-transactions";
 import { captureServerException } from "@/lib/telemetry/server-exception";
@@ -19,6 +20,13 @@ export async function GET(request: NextRequest) {
     accountIdsCount?: number;
     hasCursor?: boolean;
     isAdminRoute?: boolean;
+    groupId?: string;
+    limit?: number;
+    excludeRegisteredSettlements?: boolean;
+    statementMode?: boolean;
+    hasCreditCardAccountId?: boolean;
+    hasCreditCardAccountIds?: boolean;
+    creditCardAccountIdsCount?: number;
   } = {
     isAdminRoute: true,
   };
@@ -58,6 +66,11 @@ export async function GET(request: NextRequest) {
       groupId,
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
+      creditCardAccountId,
+      creditCardAccountIds,
+      statementMode,
+      skipTotalCount,
+      knownTotalTransactions,
     } = parsedQuery.params;
     filteringContext = {
       view,
@@ -67,6 +80,13 @@ export async function GET(request: NextRequest) {
       accountIdsCount: accountIds?.length ?? 0,
       hasCursor: Boolean(cursor),
       isAdminRoute: true,
+      groupId,
+      limit,
+      excludeRegisteredSettlements,
+      statementMode,
+      hasCreditCardAccountId: Boolean(creditCardAccountId),
+      hasCreditCardAccountIds: (creditCardAccountIds?.length ?? 0) > 0,
+      creditCardAccountIdsCount: creditCardAccountIds?.length ?? 0,
     };
 
     const shouldValidateGroupMembership =
@@ -92,6 +112,17 @@ export async function GET(request: NextRequest) {
 
     const result = await fetchUnifiedTransactions({
       userId: targetUserId,
+      monthStartDay: targetResult.user.monthStartDay ?? 1,
+      verifiedCreditCardAccountIds: statementMode
+        ? await resolveAccessibleCreditCardAccountIds(
+            targetUserId,
+            creditCardAccountIds && creditCardAccountIds.length > 0
+              ? creditCardAccountIds
+              : creditCardAccountId
+                ? [creditCardAccountId]
+                : undefined
+          )
+        : undefined,
       creditDebitType,
       sourceType,
       accountIds,
@@ -105,6 +136,11 @@ export async function GET(request: NextRequest) {
       groupId,
       excludeRegisteredSettlements,
       excludeInternalGroupTransfers,
+      creditCardAccountId,
+      creditCardAccountIds,
+      statementMode,
+      skipTotalCount,
+      knownTotalTransactions,
     });
 
     return NextResponse.json({
@@ -130,10 +166,35 @@ export async function GET(request: NextRequest) {
         tags: {
           action: "unified_transactions_filtering",
           admin_route: "true",
+          unified_transactions_statement: filteringContext.statementMode
+            ? "true"
+            : "false",
         },
         extra: {
           message: error instanceof Error ? error.message : String(error),
-          ...filteringContext,
+          view: filteringContext.view ?? "unknown",
+          hasCategoryParam: filteringContext.hasCategoryParam ?? false,
+          creditDebitType: filteringContext.creditDebitType ?? null,
+          sourceType: filteringContext.sourceType ?? null,
+          accountIdsCount: filteringContext.accountIdsCount ?? 0,
+          hasCursor: filteringContext.hasCursor ?? false,
+          isAdminRoute: filteringContext.isAdminRoute ?? true,
+          groupId:
+            typeof filteringContext.groupId === "string" &&
+            filteringContext.groupId.length > 0
+              ? "present"
+              : "absent",
+          limit: filteringContext.limit,
+          excludeRegisteredSettlements:
+            filteringContext.excludeRegisteredSettlements ?? false,
+          statementMode: filteringContext.statementMode ?? false,
+          hasCreditCardAccountId:
+            filteringContext.hasCreditCardAccountId ?? false,
+          hasCreditCardAccountIds:
+            filteringContext.hasCreditCardAccountIds ?? false,
+          creditCardAccountIdsCount:
+            filteringContext.creditCardAccountIdsCount ?? 0,
+          isAdminContext: true,
         },
       },
     });

@@ -231,6 +231,25 @@ import { AdminUserCombobox } from "@/components/admin/admin-user-combobox";
 />;
 ```
 
+## CreditCardStatementList
+
+**Name**: `CreditCardStatementList`
+
+**Import**: `@/components/credit-card-statement-list`
+
+**Parameters**
+
+- `transactions` (`SerializedTransaction[]`): Página acumulada de transações já carregadas para o cartão selecionado.
+- `hasMore` (`boolean`): Controla se ainda existe próxima página e se o rodapé deve renderizar o sentinel/botão.
+- `isFetchingNextPage` (`boolean`): Exibe o estado de carregamento incremental sem esconder as linhas já renderizadas.
+- `fetchNextPage` (`() => Promise<unknown>`): Callback usado tanto pelo `IntersectionObserver` quanto pelo botão `Carregar mais`.
+
+**Behavior**
+
+- Agrupa as transações por data com divisores iguais aos do extrato tradicional.
+- Observa um sentinel no rodapé com `rootMargin` antecipado para carregar a próxima página antes do usuário chegar no fim.
+- Mantém o botão `Carregar mais` como fallback manual quando ainda há páginas e o auto-load não disparou.
+
 ## DrawerContent
 
 **Name**: `DrawerContent`

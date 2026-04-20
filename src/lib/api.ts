@@ -269,7 +269,7 @@ export interface UnifiedTransactionsPagination {
 
 export interface UnifiedTransactionsListPageData {
   transactions: SerializedTransaction[];
-  totalTransactions: number;
+  totalTransactions?: number;
   pagination: UnifiedTransactionsPagination;
 }
 
@@ -283,6 +283,11 @@ export const getAdminUnifiedTransactionsList = async (params: {
   limit?: number;
   excludeRegisteredSettlements?: boolean;
   cursor?: string;
+  creditCardAccountId?: string;
+  creditCardAccountIds?: string[];
+  statementMode?: boolean;
+  skipTotalCount?: boolean;
+  knownTotalTransactions?: number;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsListResponse>(
     buildAdminEndpoint(
@@ -303,6 +308,11 @@ export const getAdminUnifiedTransactionsList = async (params: {
               ? 1
               : 0
             : undefined,
+        creditCardAccountId: params.creditCardAccountId,
+        creditCardAccountIds: params.creditCardAccountIds,
+        statementMode: params.statementMode ? 1 : undefined,
+        skipTotalCount: params.skipTotalCount ? 1 : undefined,
+        knownTotalTransactions: params.knownTotalTransactions,
       })
     )
   );
@@ -323,17 +333,30 @@ export const getUnifiedTransactionsList = async (params: {
   category?: string;
   limit?: number;
   cursor?: string;
+  creditCardAccountId?: string;
+  creditCardAccountIds?: string[];
+  statementMode?: boolean;
+  skipTotalCount?: boolean;
+  knownTotalTransactions?: number;
 }) => {
   const response = await api.get<UnifiedTransactionsListResponse>(
-    `/unified-transactions?${buildQueryString({
-      type: params.type,
-      sourceType: params.sourceType,
-      accountIds: params.accountIds,
-      category: params.category,
-      limit: params.limit,
-      cursor: params.cursor,
-      view: "transactions",
-    })}`
+    buildAdminEndpoint(
+      "/unified-transactions",
+      buildQueryString({
+        type: params.type,
+        sourceType: params.sourceType,
+        accountIds: params.accountIds,
+        category: params.category,
+        limit: params.limit,
+        cursor: params.cursor,
+        view: "transactions",
+        creditCardAccountId: params.creditCardAccountId,
+        creditCardAccountIds: params.creditCardAccountIds,
+        statementMode: params.statementMode ? 1 : undefined,
+        skipTotalCount: params.skipTotalCount ? 1 : undefined,
+        knownTotalTransactions: params.knownTotalTransactions,
+      })
+    )
   );
 
   return response.data.data;

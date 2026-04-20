@@ -48,4 +48,11 @@ The endpoints below follow the official Open Finance v2.3.x specification. Limit
 - `transactionDate` (stored in `UnifiedTransactions`): normalized date used by the backend—equals `billPostDate` for installments and `transactionDateTime` otherwise.
 - `dateTime` in serialized responses: today we surface `transactionDate` for unified transactions so UI/analytics get the financial date; bank-only serializers still emit the purchase date. If we ever need both views, add a second explicit field (`purchaseDateTime`/`billingDate`) instead of overloading `dateTime`.
 
+## `/cartoes` statement mode
+
+- `/cartoes` and the admin finances card view now read the statement list from `/api/unified-transactions` and `/api/admin/unified-transactions` with `view=transactions`, `statementMode=1`, `creditCardAccountIds[]=<selected-card-id>` as the primary filter shape, `limit`, and optional `cursor`. The singular `creditCardAccountId` remains a backward-compatibility fallback only.
+- In statement mode, the backend filters unified rows to `sourceType="credit_card"` and the selected card account, then hides any row whose `transactionDate` is after the end of the current day in `America/Sao_Paulo`.
+- The transactions response keeps `transactions` and `totalTransactions`, and now also returns `pagination.hasMore` plus `pagination.nextCursor` so the frontend can load the statement incrementally while preserving newest-first order.
+- This keeps the card header on the existing card-specific sources while the statement list follows unified financial dates for installments and posted refunds.
+
 _Official links checked in November 2025; consult Open Finance Brasil for future updates._

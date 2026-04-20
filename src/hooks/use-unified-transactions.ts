@@ -1,10 +1,14 @@
 import axios from "axios";
 import {
+  createStatementTransactionsHook,
   createUnifiedTransactionsHooks,
+  CreditCardStatementTransactionsHookResult,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
 import { normalizeCategoryCollection } from "@/lib/categories/category-summary";
 import { UnifiedTransactionsView } from "@/lib/unified-transactions";
+import { getUnifiedTransactionsList } from "@/lib/api";
+import { CREDIT_CARD_STATEMENT_PAGE_SIZE } from "@/lib/unified-transactions-constants";
 
 interface ApiResponse {
   success: boolean;
@@ -48,9 +52,39 @@ const {
 });
 
 export const useUnifiedTransactions = baseUseUnifiedTransactions;
+export type { CreditCardStatementTransactionsHookResult };
 
 /**
  * Hook para obter dados de um mês específico
  */
 export const useUnifiedTransactionsForMonth =
   baseUseUnifiedTransactionsForMonth;
+const useStatementTransactionsBase = createStatementTransactionsHook({
+  buildQueryKey: ({ cardIdsKey, limit }) => [
+    "credit-card-statement-transactions",
+    cardIdsKey,
+    limit,
+  ],
+  fetcher: async ({ cardIds, limit, cursor, knownTotalTransactions }) =>
+    getUnifiedTransactionsList({
+      creditCardAccountIds: cardIds,
+      statementMode: true,
+      skipTotalCount: true,
+      limit,
+      cursor,
+      knownTotalTransactions,
+    }),
+});
+
+export function useCreditCardStatementTransactions(
+  cardIds: string[],
+  options?: {
+    enabled?: boolean;
+    limit?: number;
+  }
+): CreditCardStatementTransactionsHookResult {
+  return useStatementTransactionsBase(cardIds, undefined, {
+    enabled: options?.enabled,
+    limit: options?.limit ?? CREDIT_CARD_STATEMENT_PAGE_SIZE,
+  });
+}
