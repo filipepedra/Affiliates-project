@@ -1,47 +1,16 @@
-import { cn } from "@/lib/utils";
-import { Loader2 } from "lucide-react";
+import { Loader2Icon } from "lucide-react"
 
-interface SpinnerProps extends React.HTMLAttributes<HTMLDivElement> {
-  size?: "sm" | "default" | "lg" | "xl";
-  fullscreen?: boolean;
-}
+import { cn } from "@/lib/utils"
 
-export function Spinner({
-  size = "default",
-  className,
-  fullscreen = false,
-  ...props
-}: SpinnerProps) {
-  const sizeClasses = {
-    sm: "h-4 w-4",
-    default: "h-8 w-8",
-    lg: "h-12 w-12",
-    xl: "h-16 w-16",
-  };
-
-  if (fullscreen) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
-        <div
-          className={cn(
-            "animate-spin text-primary",
-            sizeClasses[size],
-            className
-          )}
-          {...props}
-        >
-          <Loader2 className="h-full w-full" />
-        </div>
-      </div>
-    );
-  }
-
+function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
   return (
-    <div
-      className={cn("animate-spin text-primary", sizeClasses[size], className)}
+    <Loader2Icon
+      role="status"
+      aria-label="Loading"
+      className={cn("size-4 animate-spin", className)}
       {...props}
-    >
-      <Loader2 className="h-full w-full" />
-    </div>
-  );
+    />
+  )
 }
+
+export { Spinner }
