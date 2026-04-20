@@ -460,7 +460,7 @@ describe("/api/settings/notifications", () => {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fallbackPhone: "(11) 99888-7777",
+          fallbackPhone: "+5511998887777",
         }),
       })
     );
@@ -474,6 +474,33 @@ describe("/api/settings/notifications", () => {
     expect(payload.notificationPreferences.weekly_digest.enabled).toBe(false);
     expect(usersById[user.id]?.whatsappOptIn).toBe(false);
     expect(consentEvents).toHaveLength(0);
+  });
+
+  it("PATCH rejects malformed manual phone input", async () => {
+    const user = createMockUser({
+      whatsappOptIn: false,
+      weeklyDigestPreference: false,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: "12345",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toBe("Digite um celular válido.");
+    expect(usersById[user.id]?.phone).toBeNull();
   });
 
   it("PATCH uses manual phone as source when fallback is saved together with enable", async () => {

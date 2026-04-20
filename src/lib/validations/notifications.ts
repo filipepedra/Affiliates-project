@@ -3,13 +3,15 @@ import { WEEKLY_DIGEST_NOTIFICATION_KIND } from "@/lib/notifications/settings/no
 
 const INVALID_PHONE_MESSAGE = "Digite um celular válido.";
 const INVALID_NOTIFICATIONS_MESSAGE = "Dados inválidos para notificações.";
+export const E164_PHONE_REGEX = /^\+[1-9]\d{7,14}$/;
 
 export const nullablePhoneInputSchema = z
   .string({
     required_error: INVALID_PHONE_MESSAGE,
     invalid_type_error: INVALID_PHONE_MESSAGE,
   })
-  .max(30, INVALID_PHONE_MESSAGE)
+  .trim()
+  .regex(E164_PHONE_REGEX, INVALID_PHONE_MESSAGE)
   .nullable();
 
 const notificationPreferencesSchema = z.object({

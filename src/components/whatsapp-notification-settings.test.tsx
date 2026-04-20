@@ -132,7 +132,7 @@ describe("WhatsAppNotificationSettings", () => {
       "Você precisa de um celular válido para ativar."
     );
     expect(
-      within(alert).getByRole("button", { name: "Configurar telefone" })
+      within(alert).getByRole("button", { name: "Adicionar celular" })
     ).toBeInTheDocument();
   });
 
@@ -198,16 +198,16 @@ describe("WhatsAppNotificationSettings", () => {
 
     const alert = await screen.findByRole("alert");
     fireEvent.click(
-      within(alert).getByRole("button", { name: "Configurar telefone" })
+      within(alert).getByRole("button", { name: "Adicionar celular" })
     );
 
     const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
-    fireEvent.change(input, { target: { value: " +55 11 98888-7777 " } });
+    fireEvent.change(input, { target: { value: " +5511988887777 " } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar celular" }));
 
     await waitFor(() => {
       expect(mockedUpdateNotificationSettings).toHaveBeenCalledWith({
-        fallbackPhone: "+55 11 98888-7777",
+        fallbackPhone: "+5511988887777",
       });
     });
 
@@ -231,6 +231,55 @@ describe("WhatsAppNotificationSettings", () => {
         variant: "success",
         description: "Notificações salvas com sucesso!",
       });
+    });
+  });
+
+  it("rejects invalid manual phone format before calling the API", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Configurar telefone" })
+    );
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "12345" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar celular" }));
+
+    expect(mockedUpdateNotificationSettings).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Digite um celular válido."
+    );
+  });
+
+  it("shows a destructive toast when manual phone save fails", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+    mockedUpdateNotificationSettings.mockRejectedValueOnce(
+      new Error("Falha ao salvar celular.")
+    );
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Configurar telefone" })
+    );
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "+5511988887777" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar celular" }));
+
+    await waitFor(() => {
+      expect(mockedUpdateNotificationSettings).toHaveBeenCalledWith({
+        fallbackPhone: "+5511988887777",
+      });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Falha ao salvar celular."
+    );
+    expect(toast).toHaveBeenCalledWith({
+      variant: "destructive",
+      description: "Falha ao salvar celular.",
     });
   });
 

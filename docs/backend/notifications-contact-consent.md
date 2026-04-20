@@ -134,7 +134,7 @@ Still pending in downstream PRs (for example `#299`, `#293`):
 
 ## Dedicated Settings Flow (PR299)
 
-PR299 started a dedicated `GET/PATCH /api/settings/notifications` route for the in-app settings drawer.
+PR299 started a dedicated `GET/PATCH /api/settings/notifications` route for the in-app settings page (`/notifications`).
 The current contract is now toggle-first and explicitly split between phone setup and notification activation.
 
 Route behavior:

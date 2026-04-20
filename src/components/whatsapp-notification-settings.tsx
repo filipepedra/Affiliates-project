@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { toast } from "@/hooks/use-toast";
+import { E164_PHONE_REGEX } from "@/lib/validations/notifications";
 
 function getEffectiveSourceLabel(
   source: SerializedNotificationSettings["effectivePhone"]["source"]
@@ -125,13 +126,18 @@ export function WhatsAppNotificationSettings() {
     },
   });
 
-  const isSaving =
-    savePhoneMutation.isPending || savePreferencesMutation.isPending;
+  const isPhoneSaving = savePhoneMutation.isPending;
+  const isPreferencesSaving = savePreferencesMutation.isPending;
 
   const trimmedManualPhone = useMemo(
     () => manualPhoneInput.trim(),
     [manualPhoneInput]
   );
+
+  const hasManualPhone = Boolean(settingsQuery.data?.fallbackPhone.e164);
+  const phoneActionLabel = hasManualPhone
+    ? "Alterar celular"
+    : "Adicionar celular";
 
   const handleOpenPhoneDrawer = () => {
     setManualPhoneInput(settingsQuery.data?.fallbackPhone.e164 ?? "");
@@ -147,13 +153,18 @@ export function WhatsAppNotificationSettings() {
     }
   };
 
-  const handleClosePhoneDrawer = () => {
-    setPhoneFieldError(null);
-    setShowPhoneDrawer(false);
-  };
-
   const handleSaveManualPhone = () => {
     if (!trimmedManualPhone) {
+      const message = "Digite um celular válido.";
+      setPhoneFieldError(message);
+      toast({
+        variant: "destructive",
+        description: message,
+      });
+      return;
+    }
+
+    if (!E164_PHONE_REGEX.test(trimmedManualPhone)) {
       const message = "Digite um celular válido.";
       setPhoneFieldError(message);
       toast({
@@ -269,7 +280,7 @@ export function WhatsAppNotificationSettings() {
               onCheckedChange={checked =>
                 handleToggleWeeklyDigest(checked === true)
               }
-              disabled={isSaving}
+              disabled={isPreferencesSaving}
               aria-label="Ativar resumo semanal"
             />
           </div>
@@ -291,10 +302,9 @@ export function WhatsAppNotificationSettings() {
               type="button"
               variant="outline"
               onClick={handleOpenPhoneDrawer}
-              disabled={isSaving}
               className="w-full"
             >
-              Configurar telefone
+              {phoneActionLabel}
             </Button>
           </div>
         ) : null}
@@ -303,16 +313,15 @@ export function WhatsAppNotificationSettings() {
           <Button
             type="button"
             onClick={handleSaveNotificationChanges}
-            disabled={isSaving}
+            disabled={isPreferencesSaving}
             className="w-full"
           >
-            {isSaving ? "Salvando..." : "Salvar"}
+            {isPreferencesSaving ? "Salvando..." : "Salvar"}
           </Button>
           <Button
             type="button"
             variant="outline"
             onClick={handleOpenPhoneDrawer}
-            disabled={isSaving}
             className="w-full"
           >
             Configurar telefone
@@ -326,44 +335,47 @@ export function WhatsAppNotificationSettings() {
           title="Configurar telefone"
           description="Adicione um telefone manual para receber notificações no WhatsApp."
         >
-          <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
-            <div className="space-y-2">
-              <Label htmlFor="notification-manual-phone">Celular</Label>
-              <Input
-                id="notification-manual-phone"
-                value={manualPhoneInput}
-                onChange={event => setManualPhoneInput(event.target.value)}
-                placeholder="+55 11 99999-9999"
-                disabled={isSaving}
-              />
-              <p className="text-sm text-muted-foreground">
-                Salve um celular manual para usar no WhatsApp.
-              </p>
-              {phoneFieldError ? (
-                <p className="text-sm text-destructive" role="alert">
-                  {phoneFieldError}
+          {showPhoneDrawer ? (
+            <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
+              <div className="space-y-2">
+                <Label htmlFor="notification-manual-phone">Celular</Label>
+                <Input
+                  id="notification-manual-phone"
+                  value={manualPhoneInput}
+                  onChange={event => setManualPhoneInput(event.target.value)}
+                  placeholder="+5511999999999"
+                  disabled={isPhoneSaving}
+                />
+                <p className="text-sm text-muted-foreground">
+                  Salve um celular manual em formato E.164 para usar no
+                  WhatsApp.
                 </p>
-              ) : null}
-            </div>
+                {phoneFieldError ? (
+                  <p className="text-sm text-destructive" role="alert">
+                    {phoneFieldError}
+                  </p>
+                ) : null}
+              </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleClosePhoneDrawer}
-                disabled={isSaving}
-              >
-                Voltar
-              </Button>
-              <Button
-                type="button"
-                onClick={handleSaveManualPhone}
-                disabled={isSaving}
-              >
-                {isSaving ? "Salvando..." : "Salvar celular"}
-              </Button>
+              <div className="grid grid-cols-2 gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handlePhoneDrawerOpenChange(false)}
+                  disabled={isPhoneSaving}
+                >
+                  Voltar
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleSaveManualPhone}
+                  disabled={isPhoneSaving}
+                >
+                  {isPhoneSaving ? "Salvando..." : "Salvar celular"}
+                </Button>
+              </div>
             </div>
-          </div>
+          ) : null}
         </DrawerContent>
       </Drawer>
     </>
