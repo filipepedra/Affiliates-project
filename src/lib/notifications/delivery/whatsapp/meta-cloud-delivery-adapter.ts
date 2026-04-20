@@ -1,4 +1,5 @@
 import type { NotificationDeliverySenderPort } from "../../ports";
+import type { NotificationTextDeliverySenderPort } from "../../ports";
 import { readMetaCloudConfig } from "./meta-cloud-config";
 import {
   META_CLOUD_PROVIDER,
@@ -101,7 +102,10 @@ async function sendTextMessage(params: {
   fetchImplementation: typeof fetch;
 }): Promise<MetaCloudSuccessResponse> {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), params.config.requestTimeoutMs);
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    params.config.requestTimeoutMs
+  );
 
   try {
     const response = await params.fetchImplementation(
@@ -155,7 +159,7 @@ async function parseJsonSafely(response: Response): Promise<unknown | null> {
 }
 
 export class MetaCloudDeliveryAdapter
-  implements NotificationDeliverySenderPort
+  implements NotificationDeliverySenderPort, NotificationTextDeliverySenderPort
 {
   private readonly config?: MetaCloudConfig;
   private readonly fetchImplementation: typeof fetch;
@@ -165,17 +169,21 @@ export class MetaCloudDeliveryAdapter
     this.fetchImplementation = options.fetchImplementation ?? fetch;
   }
 
-  async sendText(params: {
-    destination: string;
-    body: string;
-  }) {
+  async sendText(params: { destination: string; body: string }) {
     const config = this.config ?? readMetaCloudConfig();
-    return sendTextMessage({
+    const response = await sendTextMessage({
       config,
       destination: params.destination,
       body: params.body,
       fetchImplementation: this.fetchImplementation,
     });
+    return {
+      providerMessageId: extractMetaCloudProviderMessageId(response),
+      meta: {
+        provider: META_CLOUD_PROVIDER,
+        providerTraceId: extractMetaCloudTraceId(response) ?? undefined,
+      },
+    };
   }
 
   async send(params: Parameters<NotificationDeliverySenderPort["send"]>[0]) {
@@ -186,9 +194,9 @@ export class MetaCloudDeliveryAdapter
       config,
     });
     const requestBody = buildRequestBody({
-    delivery: params.delivery,
-    template,
-  });
+      delivery: params.delivery,
+      template,
+    });
     const controller = new AbortController();
     const timeoutId = setTimeout(
       () => controller.abort(),
@@ -250,6 +258,6 @@ export class MetaCloudDeliveryAdapter
 
 export function createMetaCloudDeliveryAdapter(
   options?: MetaCloudDeliveryAdapterOptions
-): NotificationDeliverySenderPort {
+): NotificationDeliverySenderPort & NotificationTextDeliverySenderPort {
   return new MetaCloudDeliveryAdapter(options);
 }

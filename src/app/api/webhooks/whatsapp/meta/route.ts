@@ -1,8 +1,7 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
-import {
-  handleWeeklyDigestInteraction,
-} from "@/lib/notifications/control-plane/weekly-digest-interaction";
+import { WHATSAPP_INTERACTION_RECEIVED_EVENT_NAME } from "@/lib/notifications/control-plane/weekly-digest-interaction-events";
+import { inngest } from "@/inngest/client";
 
 export const dynamic = "force-dynamic";
 
@@ -56,20 +55,34 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false }, { status: 403 });
   }
 
-  const body = JSON.parse(rawBody);
+  let body: unknown;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "invalid_json" },
+      { status: 400 }
+    );
+  }
   const payload = extractQuickReplyPayload(body);
   if (!payload) {
-    return NextResponse.json({ success: true, ignored: true });
+    return NextResponse.json({ success: true });
   }
 
-  const interactionSecret = getEnv("WHATSAPP_INTERACTION_SIGNING_SECRET");
-  const result = await handleWeeklyDigestInteraction({
-    token: payload,
-    rawBodyHash: createHmac("sha256", interactionSecret)
-      .update(rawBody)
-      .digest("hex"),
-    secret: interactionSecret,
-  });
+  try {
+    await inngest.send({
+      name: WHATSAPP_INTERACTION_RECEIVED_EVENT_NAME,
+      data: {
+        token: payload,
+        rawBodyHash: createHash("sha256").update(rawBody).digest("hex"),
+      },
+    });
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "enqueue_failed" },
+      { status: 500 }
+    );
+  }
 
-  return NextResponse.json({ success: true, result });
+  return NextResponse.json({ success: true });
 }

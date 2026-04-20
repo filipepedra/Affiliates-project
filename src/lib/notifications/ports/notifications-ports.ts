@@ -236,6 +236,13 @@ export interface NotificationDeliverySenderPort {
   }>;
 }
 
+export interface NotificationTextDeliverySenderPort {
+  sendText(params: { destination: string; body: string }): MaybePromise<{
+    providerMessageId?: string | null;
+    meta?: NotificationMeta;
+  }>;
+}
+
 export interface NotificationsEnginePort {
   run(input: NotificationRunInput): MaybePromise<NotificationsEngineRunResult>;
 }

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import {
   defaultNotificationPayloadRenderer,
   generateInsightCandidates,
@@ -6,15 +7,19 @@ import {
   type NotificationPayloadContent,
 } from "@/lib/notifications";
 import { createMetaCloudDeliveryAdapter } from "@/lib/notifications/delivery/whatsapp";
+import type {
+  NotificationDeliverySenderPort,
+  NotificationTextDeliverySenderPort,
+} from "@/lib/notifications/ports";
 import {
-  signWhatsAppWeeklyDigestInteractionToken,
+  buildWeeklyDigestInteractionToken as buildWeeklyDigestInteractionTokenBase,
+  WEEKLY_DIGEST_INTERACTIVE_ACTION_KEY,
   verifyWhatsAppWeeklyDigestInteractionToken,
 } from "@/lib/notifications/delivery/whatsapp/interaction-token";
-import { buildWeeklySnapshot, getWeeklyPeriodFromWeekRef } from "@/lib/notifications/weekly-snapshot";
-
-export const WEEKLY_DIGEST_INTERACTIVE_ACTION_KEY = "open_weekly_digest";
-
-const INTERACTION_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 8;
+import {
+  buildWeeklySnapshot,
+  getWeeklyPeriodFromWeekRef,
+} from "@/lib/notifications/weekly-snapshot";
 
 function buildReceiptKey(receipt: {
   userId: string;
@@ -24,6 +29,13 @@ function buildReceiptKey(receipt: {
   return `${receipt.userId}:${receipt.periodKey}:${receipt.actionKey}`;
 }
 
+function isPrismaUniqueConstraintError(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002"
+  );
+}
+
 export function buildWeeklyDigestInteractionToken(params: {
   userId: string;
   periodKey: string;
@@ -31,20 +43,13 @@ export function buildWeeklyDigestInteractionToken(params: {
   secret: string;
   now?: number;
 }): string {
-  return signWhatsAppWeeklyDigestInteractionToken({
-    secret: params.secret,
-    payload: {
-      v: 1,
-      uid: params.userId,
-      pk: params.periodKey,
-      ak: params.actionKey,
-      exp: (params.now ?? Date.now()) + INTERACTION_TOKEN_TTL_MS,
-    },
-  });
+  return buildWeeklyDigestInteractionTokenBase(params);
 }
 
 function buildReplyBody(content: NotificationPayloadContent): string {
-  const highlights = content.highlights.slice(0, 3).map(highlight => `• ${highlight.text}`);
+  const highlights = content.highlights
+    .slice(0, 3)
+    .map(highlight => `• ${highlight.text}`);
   return [
     `${content.title} ✨`,
     content.summary,
@@ -70,7 +75,11 @@ export async function handleWeeklyDigestInteraction(params: {
   }
 
   const { uid, pk, ak } = verified.payload;
-  const receiptKey = buildReceiptKey({ userId: uid, periodKey: pk, actionKey: ak });
+  const receiptKey = buildReceiptKey({
+    userId: uid,
+    periodKey: pk,
+    actionKey: ak,
+  });
   const now = new Date();
   const user = await prisma.user.findUnique({
     where: { id: uid },
@@ -79,7 +88,7 @@ export async function handleWeeklyDigestInteraction(params: {
   if (!user?.phone) {
     return { status: "ignored" as const, reason: "missing_destination" };
   }
-  const receiptModel = (prisma as any).notificationInteractionReceipt;
+  const receiptModel = prisma.notificationInteractionReceipt;
   const existing = await receiptModel.findUnique({
     where: {
       userId_periodKey_actionKey: {
@@ -93,16 +102,24 @@ export async function handleWeeklyDigestInteraction(params: {
     return { status: "deduped" as const, message: "Já enviada." };
   }
 
-  await receiptModel.create({
-    data: {
-      userId: uid,
-      periodKey: pk,
-      actionKey: ak,
-      provider: "meta_cloud_api",
-      providerRef: params.rawBodyHash,
-      receivedAt: now,
-    },
-  });
+  try {
+    await receiptModel.create({
+      data: {
+        userId: uid,
+        periodKey: pk,
+        actionKey: ak,
+        provider: "meta_cloud_api",
+        providerRef: params.rawBodyHash,
+        receivedAt: now,
+      },
+    });
+  } catch (error) {
+    if (isPrismaUniqueConstraintError(error)) {
+      return { status: "deduped" as const, message: "Já enviada." };
+    }
+
+    throw error;
+  }
 
   const period = getWeeklyPeriodFromWeekRef(pk);
   const snapshot = await buildWeeklySnapshot({ userId: uid, period });
@@ -138,14 +155,17 @@ export async function handleWeeklyDigestInteraction(params: {
     snapshot,
     selectedCandidates: selectedCandidate ? [selectedCandidate] : [],
   });
-  const body = buildReplyBody(payloads[0]?.content ?? {
-    title: "Seu resumo semanal",
-    summary: "A análise foi processada.",
-    highlights: [],
-    locale: "pt-BR",
-  });
-  const adapter = createMetaCloudDeliveryAdapter();
-  await (adapter as any).sendText({
+  const body = buildReplyBody(
+    payloads[0]?.content ?? {
+      title: "Seu resumo semanal",
+      summary: "A análise foi processada.",
+      highlights: [],
+      locale: "pt-BR",
+    }
+  );
+  const adapter: NotificationDeliverySenderPort &
+    NotificationTextDeliverySenderPort = createMetaCloudDeliveryAdapter();
+  await adapter.sendText({
     destination: user.phone,
     body,
   });

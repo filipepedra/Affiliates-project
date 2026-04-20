@@ -8,6 +8,7 @@ export type {
   NotificationDeliveryFailureClass,
   NotificationDeliveryRepositoryPort,
   NotificationDeliverySenderPort,
+  NotificationTextDeliverySenderPort,
   NotificationInsightGeneratorPort,
   NotificationPolicyHistoryPort,
   NotificationRunRepositoryPort,

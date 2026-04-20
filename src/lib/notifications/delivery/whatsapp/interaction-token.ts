@@ -8,6 +8,10 @@ export type WhatsAppWeeklyDigestInteractionTokenPayload = {
   exp: number;
 };
 
+export const INTERACTION_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 8;
+
+export const WEEKLY_DIGEST_INTERACTIVE_ACTION_KEY = "open_weekly_digest";
+
 function base64UrlEncode(value: string): string {
   return Buffer.from(value, "utf8")
     .toString("base64")
@@ -33,6 +37,25 @@ export function signWhatsAppWeeklyDigestInteractionToken(params: {
   return `v1.${encodedPayload}.${signature}`;
 }
 
+export function buildWeeklyDigestInteractionToken(params: {
+  userId: string;
+  periodKey: string;
+  actionKey: string;
+  secret: string;
+  now?: number;
+}): string {
+  return signWhatsAppWeeklyDigestInteractionToken({
+    secret: params.secret,
+    payload: {
+      v: 1,
+      uid: params.userId,
+      pk: params.periodKey,
+      ak: params.actionKey,
+      exp: (params.now ?? Date.now()) + INTERACTION_TOKEN_TTL_MS,
+    },
+  });
+}
+
 export function verifyWhatsAppWeeklyDigestInteractionToken(params: {
   token: string;
   secret: string;
@@ -48,8 +71,8 @@ export function verifyWhatsAppWeeklyDigestInteractionToken(params: {
   const expectedSignature = createHmac("sha256", params.secret)
     .update(encodedPayload)
     .digest("base64url");
-  const expected = Buffer.from(expectedSignature);
-  const actual = Buffer.from(signature);
+  const expected = Buffer.from(expectedSignature, "base64url");
+  const actual = Buffer.from(signature, "base64url");
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
     return { ok: false, reason: "signature" };
   }

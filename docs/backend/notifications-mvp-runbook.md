@@ -14,6 +14,8 @@ The relevant adapters are:
 - manual trigger control plane: `src/app/api/admin/notifications/weekly-digest/trigger/route.ts`
 - scheduler control plane: `src/inngest/functions/weekly-digest-scheduler.ts`
 - delivery adapter: `src/lib/notifications/delivery/whatsapp`
+- interaction webhook: `src/app/api/webhooks/whatsapp/meta/route.ts`
+- interaction worker: `src/inngest/functions/whatsapp-interaction.ts`
 - settings surface: `GET/PATCH /api/settings/notifications`
 
 ## Architecture View
@@ -199,6 +201,7 @@ Execution guarantees:
 - If `target=both`, production is blocked when local fails.
 - Local and production execute `dry_run` then `live`.
 - Final verification requires operational evidence (`NotificationRun` + `NotificationDelivery`) and `providerMessageId` for accepted live deliveries.
+- Interactive follow-up verification also uses `NotificationInteractionReceipt` dedupe evidence (`userId + periodKey + actionKey`).
 
 ### E2E Failure Matrix
 

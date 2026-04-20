@@ -6,3 +6,4 @@ export { dailyOpenFinanceSync } from "./daily-open-finance-sync";
 export { posthogErrorTrackingTest } from "./test-error-tracking";
 export { syncUser } from "./sync-user";
 export { weeklyDigestScheduler } from "./weekly-digest-scheduler";
+export { whatsappInteractionReceived } from "./whatsapp-interaction";

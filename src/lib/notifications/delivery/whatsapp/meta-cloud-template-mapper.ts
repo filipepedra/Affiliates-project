@@ -8,7 +8,10 @@ import type {
   MetaCloudTemplateLanguageCode,
   MetaCloudTemplateMapping,
 } from "./meta-cloud-types";
-import { signWhatsAppWeeklyDigestInteractionToken } from "./interaction-token";
+import {
+  buildWeeklyDigestInteractionToken,
+  WEEKLY_DIGEST_INTERACTIVE_ACTION_KEY,
+} from "./interaction-token";
 
 function mapLocaleToProviderLanguage(
   locale: string
@@ -62,15 +65,11 @@ export function mapMetaCloudTemplateRequest(params: {
       {
         index: 0,
         text: "Ver análise",
-        payload: signWhatsAppWeeklyDigestInteractionToken({
+        payload: buildWeeklyDigestInteractionToken({
           secret: config.interactionSigningSecret,
-          payload: {
-            v: 1,
-            uid: params.delivery.userId,
-            pk: params.delivery.periodKey,
-            ak: "open_weekly_digest",
-            exp: Date.now() + 1000 * 60 * 60 * 24 * 8,
-          },
+          userId: params.delivery.userId,
+          periodKey: params.delivery.periodKey,
+          actionKey: WEEKLY_DIGEST_INTERACTIVE_ACTION_KEY,
         }),
       },
     ],

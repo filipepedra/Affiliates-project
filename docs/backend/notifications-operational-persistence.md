@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the Prisma operational schema introduced in PR2 for the notifications feature. It adds durable execution and delivery tracking with two models: `NotificationRun` (per-user run lifecycle) and `NotificationDelivery` (per-run/per-channel delivery lifecycle). The design is intentionally headless and reusable for future agent-driven notification families, while supporting the MVP notification flow immediately.
+This document describes the Prisma operational schema introduced in PR2 for the notifications feature. It adds durable execution and delivery tracking with two models: `NotificationRun` (per-user run lifecycle) and `NotificationDelivery` (per-run/per-channel delivery lifecycle), plus `NotificationInteractionReceipt` for webhook-driven dedupe of weekly digest click interactions. The design is intentionally headless and reusable for future agent-driven notification families, while supporting the MVP notification flow immediately.
 
 This PR stores operational metadata only (status, timestamps, dedupe keys, retry counters, errors, and lightweight JSON metadata). It does not store notification content payloads, policy decisions, or contact/consent records. Provider-specific sending integrations now exist in the runtime, but they still persist only sanitized operational metadata through these tables.
 
@@ -24,6 +24,7 @@ flowchart TD
 - Prisma enums for notification channel and run/delivery statuses
 - `NotificationRun` table for execution lifecycle and run-level dedupe
 - `NotificationDelivery` table for channel delivery lifecycle and delivery-level dedupe
+- `NotificationInteractionReceipt` table for webhook click dedupe and replay protection
 - Indexes for dedupe checks, history, and telemetry queries
 - `WHATSAPP` channel support in schema (without real delivery)
 
@@ -102,6 +103,14 @@ Constraints and indexes:
 Consistency note:
 
 - The database schema does not enforce `NotificationDelivery.userId == NotificationRun.userId`
+
+## `NotificationInteractionReceipt`
+
+Represents one logical inbound quick-reply interaction for a specific weekly digest period.
+
+- Unique key: `userId + periodKey + actionKey`
+- Dedupes repeat clicks for the same period/action so the follow-up analysis is sent only once
+- `providerRef` stores a stable audit reference for the inbound webhook payload
 - Application logic (future repositories/services/jobs) must keep these fields consistent when creating/updating deliveries
 
 ## Status Enums
