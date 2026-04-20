@@ -96,6 +96,21 @@ describe("parseUnifiedTransactionsQuery", () => {
     }
   });
 
+  it("returns error when days exceeds the maximum window", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      days: "731",
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(400);
+      expect(result.error.message).toContain("730");
+    }
+  });
+
   it("caps limit at 500", () => {
     const searchParams = new URLSearchParams({
       view: "transactions",
@@ -178,6 +193,22 @@ describe("parseUnifiedTransactionsQuery", () => {
     }
   });
 
+  it("returns error when cursor exceeds the supported byte limit", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      cursor: "x".repeat(501),
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(400);
+      expect(result.error.message).toContain("cursor");
+      expect(result.error.message).toContain("500");
+    }
+  });
+
   it("returns error when accountIds[] exceeds the hard limit", () => {
     const searchParams = new URLSearchParams({
       view: "transactions",
@@ -197,10 +228,28 @@ describe("parseUnifiedTransactionsQuery", () => {
     }
   });
 
+  it("returns error when an accountIds[] value exceeds the byte limit", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+    });
+    searchParams.append("accountIds[]", "a".repeat(257));
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(400);
+      expect(result.error.message).toContain("accountIds[]");
+      expect(result.error.message).toContain("256");
+    }
+  });
+
   it("parses statementMode with creditCardAccountIds[]", () => {
     const searchParams = new URLSearchParams({
       view: "transactions",
       statementMode: "1",
+      skipTotalCount: "1",
+      knownTotalTransactions: "42",
     });
     searchParams.append("creditCardAccountIds[]", "card-123");
     searchParams.append("creditCardAccountIds[]", "card-456");
@@ -215,6 +264,8 @@ describe("parseUnifiedTransactionsQuery", () => {
         "card-123",
         "card-456",
       ]);
+      expect(result.params.skipTotalCount).toBe(true);
+      expect(result.params.knownTotalTransactions).toBe(42);
     }
   });
 
@@ -267,6 +318,36 @@ describe("parseUnifiedTransactionsQuery", () => {
     if (!result.ok) {
       expect(result.error.status).toBe(400);
       expect(result.error.message).toContain("creditCardAccountId");
+    }
+  });
+
+  it("returns error when knownTotalTransactions is invalid", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      knownTotalTransactions: "-1",
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.message).toContain("knownTotalTransactions");
+    }
+  });
+
+  it("returns error when category or groupId exceeds the byte limit", () => {
+    const searchParams = new URLSearchParams({
+      view: "transactions",
+      category: "c".repeat(257),
+      groupId: "g".repeat(257),
+    });
+
+    const result = parseUnifiedTransactionsQuery(searchParams);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(400);
+      expect(result.error.message).toContain("category");
     }
   });
 
@@ -466,6 +547,49 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     });
   });
 
+  it("reuses a known total on cursor pagination when skipTotalCount is enabled", async () => {
+    mockPrisma.unifiedTransactions.count.mockResolvedValue(999);
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([
+      buildUnifiedTransactionRow({
+        id: "txn-2",
+        transactionId: "txn-2",
+        sourceType: "credit_card",
+        accountId: "card-1",
+        transactionDate: new Date("2025-12-20T00:00:00.000Z"),
+      }),
+      buildUnifiedTransactionRow({
+        id: "txn-1",
+        transactionId: "txn-1",
+        sourceType: "credit_card",
+        accountId: "card-1",
+        transactionDate: new Date("2025-12-19T00:00:00.000Z"),
+      }),
+    ]);
+
+    const result = await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      statementMode: true,
+      creditCardAccountId: "card-1",
+      cursor: Buffer.from(
+        JSON.stringify({
+          transactionDate: "2025-12-21T00:00:00.000Z",
+          id: "txn-3",
+        })
+      ).toString("base64url"),
+      skipTotalCount: true,
+      knownTotalTransactions: 12,
+      limit: 10,
+    });
+
+    if (result.view !== "transactions") {
+      throw new Error("Expected transactions view");
+    }
+
+    expect(result.data.totalTransactions).toBe(12);
+    expect(mockPrisma.unifiedTransactions.count).not.toHaveBeenCalled();
+  });
+
   it("returns 400 when cursor is malformed", async () => {
     await expect(
       fetchUnifiedTransactions({
@@ -508,6 +632,42 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
 
     const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
     expect(call.where.splitSettlement).toBeNull();
+  });
+
+  it("uses the user's custom monthStartDay to shift summary windows", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({ monthStartDay: 15 });
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "summary",
+      creditDebitType: "DEBITO",
+    });
+
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      select: { monthStartDay: true },
+    });
+    expect(call.where.transactionDate.gte).toEqual(
+      new Date("2025-07-15T03:00:00.000Z")
+    );
+    expect(call.where.transactionDate.lte).toEqual(
+      new Date("2026-01-15T02:59:59.999Z")
+    );
+  });
+
+  it("uses a provided monthStartDay without querying prisma.user", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "summary",
+      creditDebitType: "DEBITO",
+      monthStartDay: 15,
+    });
+
+    expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it("keeps eligible group transactions on the capped history window even when a checkpoint exists", async () => {
@@ -690,6 +850,25 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
         accountId: { in: ["account-1"] },
       })
     );
+  });
+
+  it("returns 400 when requested accountIds[] are not accessible", async () => {
+    mockPrisma.userAccountAccess.findMany.mockResolvedValue([]);
+
+    await expect(
+      fetchUnifiedTransactions({
+        userId: "user-1",
+        view: "transactions",
+        sourceType: "account",
+        accountIds: ["account-1"],
+        limit: 10,
+      })
+    ).rejects.toMatchObject({
+      message: "Parâmetro 'accountIds[]' inválido",
+      status: 400,
+    });
+
+    expect(mockPrisma.unifiedTransactions.findMany).not.toHaveBeenCalled();
   });
 
   it("returns a 400 error for malformed cursors", async () => {
@@ -1276,6 +1455,25 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     ).rejects.toMatchObject({
       status: 400,
       message: expect.stringContaining("creditCardAccountId"),
+    });
+  });
+
+  it("uses verified statement card ids without re-running access checks", async () => {
+    mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
+
+    await fetchUnifiedTransactions({
+      userId: "user-1",
+      view: "transactions",
+      statementMode: true,
+      creditCardAccountIds: ["card-123", "card-456"],
+      verifiedCreditCardAccountIds: ["card-456"],
+      limit: 10,
+    });
+
+    expect(mockPrisma.creditCard.findMany).not.toHaveBeenCalled();
+    const call = mockPrisma.unifiedTransactions.findMany.mock.calls[0][0];
+    expect(call.where.accountId).toEqual({
+      in: ["card-456"],
     });
   });
 

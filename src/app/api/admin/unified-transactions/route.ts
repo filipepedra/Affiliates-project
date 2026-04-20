@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import {
   fetchUnifiedTransactions,
   parseUnifiedTransactionsQuery,
+  resolveAccessibleCreditCardAccountIds,
   UnifiedTransactionsError,
 } from "@/lib/unified-transactions";
 import { captureServerException } from "@/lib/telemetry/server-exception";
@@ -68,6 +69,8 @@ export async function GET(request: NextRequest) {
       creditCardAccountId,
       creditCardAccountIds,
       statementMode,
+      skipTotalCount,
+      knownTotalTransactions,
     } = parsedQuery.params;
     filteringContext = {
       view,
@@ -109,6 +112,17 @@ export async function GET(request: NextRequest) {
 
     const result = await fetchUnifiedTransactions({
       userId: targetUserId,
+      monthStartDay: targetResult.user.monthStartDay ?? 1,
+      verifiedCreditCardAccountIds: statementMode
+        ? await resolveAccessibleCreditCardAccountIds(
+            targetUserId,
+            creditCardAccountIds && creditCardAccountIds.length > 0
+              ? creditCardAccountIds
+              : creditCardAccountId
+                ? [creditCardAccountId]
+                : undefined
+          )
+        : undefined,
       creditDebitType,
       sourceType,
       accountIds,
@@ -125,6 +139,8 @@ export async function GET(request: NextRequest) {
       creditCardAccountId,
       creditCardAccountIds,
       statementMode,
+      skipTotalCount,
+      knownTotalTransactions,
     });
 
     return NextResponse.json({

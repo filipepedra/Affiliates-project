@@ -1,15 +1,15 @@
 import {
-  getAdminUnifiedTransactionsList,
   getAdminUnifiedTransactionsSummary,
+  getAdminUnifiedTransactionsList,
 } from "@/lib/api";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import {
+  createStatementTransactionsHook,
   createUnifiedTransactionsHooks,
+  CreditCardStatementTransactionsHookResult,
   EMPTY_UNIFIED_TRANSACTIONS_SUMMARY,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
 import { CREDIT_CARD_STATEMENT_PAGE_SIZE } from "@/lib/unified-transactions-constants";
-import type { CreditCardStatementTransactionsHookResult } from "./use-unified-transactions";
 
 const {
   useUnifiedTransactions: baseUseAdminUnifiedTransactions,
@@ -47,6 +47,38 @@ export const useAdminUnifiedTransactions = baseUseAdminUnifiedTransactions;
 export const useAdminUnifiedTransactionsForMonth =
   baseUseAdminUnifiedTransactionsForMonth;
 
+const useAdminStatementTransactionsBase = createStatementTransactionsHook({
+  buildQueryKey: ({ cardIdsKey, userId, limit }) => [
+    "admin",
+    "credit-card-statement-transactions",
+    userId ?? "",
+    cardIdsKey,
+    limit,
+  ],
+  fetcher: async ({
+    cardIds,
+    userId,
+    limit,
+    cursor,
+    knownTotalTransactions,
+  }) => {
+    if (!userId) {
+      throw new Error("Cartão inválido");
+    }
+
+    return getAdminUnifiedTransactionsList({
+      userId,
+      creditCardAccountIds: cardIds,
+      statementMode: true,
+      skipTotalCount: true,
+      limit,
+      cursor,
+      knownTotalTransactions,
+    });
+  },
+  getEnabled: ({ cardIds, userId }) => cardIds.length > 0 && Boolean(userId),
+});
+
 export function useAdminCreditCardStatementTransactions(
   cardIds: string[],
   userId?: string,
@@ -55,46 +87,8 @@ export function useAdminCreditCardStatementTransactions(
     limit?: number;
   }
 ): CreditCardStatementTransactionsHookResult {
-  const selectedCardIds = [...new Set(cardIds)].filter(Boolean);
-  const limit = options?.limit ?? CREDIT_CARD_STATEMENT_PAGE_SIZE;
-  const enabled = (options?.enabled ?? true) && selectedCardIds.length > 0;
-
-  const query = useInfiniteQuery({
-    queryKey: [
-      "admin",
-      "credit-card-statement-transactions",
-      userId ?? "",
-      [...selectedCardIds].sort().join(","),
-      limit,
-    ],
-    queryFn: async ({ pageParam }) => {
-      if (selectedCardIds.length === 0 || !userId) {
-        throw new Error("Cartão inválido");
-      }
-
-      return getAdminUnifiedTransactionsList({
-        userId,
-        creditCardAccountIds: selectedCardIds,
-        statementMode: true,
-        limit,
-        cursor: pageParam,
-      });
-    },
-    getNextPageParam: lastPage =>
-      lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
-    enabled,
-    staleTime: 5 * 60 * 1000,
-    retry: 2,
-    initialPageParam: undefined as string | undefined,
+  return useAdminStatementTransactionsBase(cardIds, userId, {
+    enabled: options?.enabled,
+    limit: options?.limit ?? CREDIT_CARD_STATEMENT_PAGE_SIZE,
   });
-
-  return {
-    transactions: query.data?.pages.flatMap(page => page.transactions) ?? [],
-    hasMore: query.hasNextPage ?? false,
-    fetchNextPage: query.fetchNextPage,
-    isLoadingTransactions: query.isLoading,
-    isFetchedTransactions: query.isFetched,
-    isFetchingNextPage: query.isFetchingNextPage,
-    errorTransactions: query.error ?? null,
-  };
 }

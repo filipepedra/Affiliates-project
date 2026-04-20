@@ -51,7 +51,7 @@ flowchart LR
 ## Installment label rules
 
 - If `chargeNumber` is absent, the serialized transaction has `installment = null`.
-- If the backend finds at least 2 persisted unified rows for the same `userId + accountId + chargeIdentificator` group and the maximum `chargeNumber` is at least the current installment number, the label is `N/TOTAL`.
+- If the backend finds at least 2 persisted unified rows with the same `accountId + chargeIdentificator` pair for the requesting user, and the maximum `chargeNumber` is at least the current installment number, the label is `N/TOTAL`.
 - If that evidence is missing, the label falls back to `Parcela N`.
 
 ## UI states

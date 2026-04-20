@@ -31,7 +31,6 @@ const buildTransaction = (
   brazilianAmount: overrides.brazilianAmount ?? overrides.amount ?? 0,
   originalAmount: overrides.originalAmount ?? overrides.amount ?? 0,
   originalCurrency: overrides.originalCurrency ?? "BRL",
-  category: overrides.category ?? undefined,
   sourceType: overrides.sourceType ?? undefined,
   isManual: overrides.isManual ?? undefined,
   manualTransactionId: overrides.manualTransactionId ?? undefined,

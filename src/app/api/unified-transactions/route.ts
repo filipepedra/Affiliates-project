@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   fetchUnifiedTransactions,
   parseUnifiedTransactionsQuery,
+  resolveAccessibleCreditCardAccountIds,
   UnifiedTransactionsError,
 } from "@/lib/unified-transactions";
 import { CategoryNormalizationContractError } from "@/lib/categories/category-display";
@@ -30,15 +31,6 @@ export async function GET(request: NextRequest) {
   let userId: string | undefined;
 
   try {
-    const { searchParams } = new URL(request.url);
-    const parsedQuery = parseUnifiedTransactionsQuery(searchParams);
-    if (!parsedQuery.ok) {
-      return NextResponse.json(
-        { success: false, error: parsedQuery.error.message },
-        { status: parsedQuery.error.status }
-      );
-    }
-
     const authResult = await requireUser({
       request,
       routeGroup: "unified_transactions",
@@ -53,6 +45,15 @@ export async function GET(request: NextRequest) {
     }
 
     userId = authResult.user.id;
+
+    const { searchParams } = new URL(request.url);
+    const parsedQuery = parseUnifiedTransactionsQuery(searchParams);
+    if (!parsedQuery.ok) {
+      return NextResponse.json(
+        { success: false, error: parsedQuery.error.message },
+        { status: parsedQuery.error.status }
+      );
+    }
 
     const {
       creditDebitType,
@@ -71,6 +72,8 @@ export async function GET(request: NextRequest) {
       creditCardAccountId,
       creditCardAccountIds,
       statementMode,
+      skipTotalCount,
+      knownTotalTransactions,
     } = parsedQuery.params;
     filteringContext = {
       view,
@@ -91,6 +94,17 @@ export async function GET(request: NextRequest) {
 
     const result = await fetchUnifiedTransactions({
       userId,
+      monthStartDay: authResult.user.monthStartDay ?? 1,
+      verifiedCreditCardAccountIds: statementMode
+        ? await resolveAccessibleCreditCardAccountIds(
+            userId,
+            creditCardAccountIds && creditCardAccountIds.length > 0
+              ? creditCardAccountIds
+              : creditCardAccountId
+                ? [creditCardAccountId]
+                : undefined
+          )
+        : undefined,
       creditDebitType,
       sourceType,
       accountIds,
@@ -107,6 +121,8 @@ export async function GET(request: NextRequest) {
       creditCardAccountId,
       creditCardAccountIds,
       statementMode,
+      skipTotalCount,
+      knownTotalTransactions,
     });
 
     return NextResponse.json({

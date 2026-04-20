@@ -286,6 +286,8 @@ export const getAdminUnifiedTransactionsList = async (params: {
   creditCardAccountId?: string;
   creditCardAccountIds?: string[];
   statementMode?: boolean;
+  skipTotalCount?: boolean;
+  knownTotalTransactions?: number;
 }) => {
   const response = await api.get<AdminUnifiedTransactionsListResponse>(
     buildAdminEndpoint(
@@ -309,6 +311,8 @@ export const getAdminUnifiedTransactionsList = async (params: {
         creditCardAccountId: params.creditCardAccountId,
         creditCardAccountIds: params.creditCardAccountIds,
         statementMode: params.statementMode ? 1 : undefined,
+        skipTotalCount: params.skipTotalCount ? 1 : undefined,
+        knownTotalTransactions: params.knownTotalTransactions,
       })
     )
   );
@@ -332,6 +336,8 @@ export const getUnifiedTransactionsList = async (params: {
   creditCardAccountId?: string;
   creditCardAccountIds?: string[];
   statementMode?: boolean;
+  skipTotalCount?: boolean;
+  knownTotalTransactions?: number;
 }) => {
   const response = await api.get<UnifiedTransactionsListResponse>(
     buildAdminEndpoint(
@@ -347,6 +353,8 @@ export const getUnifiedTransactionsList = async (params: {
         creditCardAccountId: params.creditCardAccountId,
         creditCardAccountIds: params.creditCardAccountIds,
         statementMode: params.statementMode ? 1 : undefined,
+        skipTotalCount: params.skipTotalCount ? 1 : undefined,
+        knownTotalTransactions: params.knownTotalTransactions,
       })
     )
   );

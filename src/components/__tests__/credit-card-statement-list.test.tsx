@@ -205,4 +205,65 @@ describe("CreditCardStatementList", () => {
       )
     ).toBeInTheDocument();
   });
+
+  it("shows original foreign-currency amounts when available", () => {
+    render(
+      <CreditCardStatementList
+        transactions={[
+          buildTransaction({
+            name: "Compra internacional",
+            amount: 275,
+            brazilianAmount: 275,
+            originalAmount: 50,
+            originalCurrency: "USD",
+          }),
+        ]}
+        hasMore={false}
+        isFetchingNextPage={false}
+        fetchNextPage={jest.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.getByText("Orig: US$ 50,00")).toBeInTheDocument();
+  });
+
+  it("ignores transactions with invalid dates instead of crashing", () => {
+    render(
+      <CreditCardStatementList
+        transactions={[
+          buildTransaction({
+            id: "invalid",
+            name: "Inválida",
+            dateTime: "nope",
+          }),
+          buildTransaction({ id: "valid", name: "Válida" }),
+        ]}
+        hasMore={false}
+        isFetchingNextPage={false}
+        fetchNextPage={jest.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.queryByText("Inválida")).not.toBeInTheDocument();
+    expect(screen.getByText("Válida")).toBeInTheDocument();
+  });
+
+  it("shows the year in date dividers for transactions outside the current year", () => {
+    render(
+      <CreditCardStatementList
+        transactions={[
+          buildTransaction({
+            id: "old-year",
+            name: "Compra antiga",
+            dateTime: "2020-04-10T00:00:00.000Z",
+          }),
+        ]}
+        hasMore={false}
+        isFetchingNextPage={false}
+        fetchNextPage={jest.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    expect(screen.getByText(/2020/)).toBeInTheDocument();
+  });
 });

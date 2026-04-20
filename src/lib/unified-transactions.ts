@@ -15,6 +15,9 @@ import {
 import {
   MAX_ACCOUNT_IDS_FILTER_COUNT,
   MAX_CREDIT_CARD_ACCOUNT_IDS_FILTER_COUNT,
+  MAX_UNIFIED_TRANSACTIONS_CURSOR_BYTES,
+  MAX_UNIFIED_TRANSACTIONS_DAYS,
+  MAX_UNIFIED_TRANSACTIONS_FILTER_VALUE_BYTES,
 } from "@/lib/unified-transactions-constants";
 import { getCustomMonthPeriods } from "./transactions/date-utils";
 
@@ -125,6 +128,8 @@ export interface UnifiedTransactionsQueryParams {
   creditCardAccountId?: string;
   creditCardAccountIds?: string[];
   statementMode?: boolean;
+  skipTotalCount?: boolean;
+  knownTotalTransactions?: number;
 }
 
 export type ParseUnifiedTransactionsResult =
@@ -163,6 +168,10 @@ export function parseUnifiedTransactionsQuery(
     ...new Set(searchParams.getAll("creditCardAccountIds[]").filter(Boolean)),
   ];
   const statementModeParam = searchParams.get("statementMode");
+  const skipTotalCountParam = searchParams.get("skipTotalCount");
+  const knownTotalTransactionsParam = searchParams.get(
+    "knownTotalTransactions"
+  );
 
   const parsedLimit =
     limitParam !== null ? Number.parseInt(limitParam, 10) : undefined;
@@ -185,6 +194,58 @@ export function parseUnifiedTransactionsQuery(
     typeof parsedDays === "number" && Number.isFinite(parsedDays)
       ? parsedDays
       : undefined;
+  const parsedKnownTotalTransactions =
+    knownTotalTransactionsParam !== null
+      ? Number.parseInt(knownTotalTransactionsParam, 10)
+      : undefined;
+  const knownTotalTransactions =
+    typeof parsedKnownTotalTransactions === "number" &&
+    Number.isFinite(parsedKnownTotalTransactions) &&
+    parsedKnownTotalTransactions >= 0
+      ? parsedKnownTotalTransactions
+      : undefined;
+
+  const hasExceededByteLength = (value: string, maxBytes: number) =>
+    Buffer.byteLength(value, "utf8") > maxBytes;
+
+  const validateStringLength = (
+    value: string | undefined | null,
+    paramName: string,
+    maxBytes: number
+  ): ParseUnifiedTransactionsResult | null => {
+    if (!value || !hasExceededByteLength(value, maxBytes)) {
+      return null;
+    }
+
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message: `Parâmetro '${paramName}' excede o limite de ${maxBytes} bytes`,
+      },
+    };
+  };
+
+  const validateArrayValuesLength = (
+    values: string[],
+    paramName: string,
+    maxBytes: number
+  ): ParseUnifiedTransactionsResult | null => {
+    const oversizedValue = values.find(value =>
+      hasExceededByteLength(value, maxBytes)
+    );
+    if (!oversizedValue) {
+      return null;
+    }
+
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message: `Cada valor de '${paramName}' deve ter no máximo ${maxBytes} bytes`,
+      },
+    };
+  };
 
   if (daysParam !== null && (!days || days <= 0)) {
     return {
@@ -192,6 +253,30 @@ export function parseUnifiedTransactionsQuery(
       error: {
         status: 400,
         message: "Parâmetro 'days' deve ser um número positivo",
+      },
+    };
+  }
+
+  if (days && days > MAX_UNIFIED_TRANSACTIONS_DAYS) {
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message: `Parâmetro 'days' deve ser menor ou igual a ${MAX_UNIFIED_TRANSACTIONS_DAYS}`,
+      },
+    };
+  }
+
+  if (
+    knownTotalTransactionsParam !== null &&
+    knownTotalTransactions === undefined
+  ) {
+    return {
+      ok: false,
+      error: {
+        status: 400,
+        message:
+          "Parâmetro 'knownTotalTransactions' deve ser um número inteiro maior ou igual a zero",
       },
     };
   }
@@ -204,6 +289,60 @@ export function parseUnifiedTransactionsQuery(
         message: `Parâmetro 'accountIds[]' suporta no máximo ${MAX_ACCOUNT_IDS_FILTER_COUNT} contas`,
       },
     };
+  }
+
+  const oversizedCursor = validateStringLength(
+    cursor,
+    "cursor",
+    MAX_UNIFIED_TRANSACTIONS_CURSOR_BYTES
+  );
+  if (oversizedCursor) {
+    return oversizedCursor;
+  }
+
+  const oversizedCategory = validateStringLength(
+    category,
+    "category",
+    MAX_UNIFIED_TRANSACTIONS_FILTER_VALUE_BYTES
+  );
+  if (oversizedCategory) {
+    return oversizedCategory;
+  }
+
+  const oversizedGroupId = validateStringLength(
+    groupId,
+    "groupId",
+    MAX_UNIFIED_TRANSACTIONS_FILTER_VALUE_BYTES
+  );
+  if (oversizedGroupId) {
+    return oversizedGroupId;
+  }
+
+  const oversizedAccountIds = validateArrayValuesLength(
+    accountIds,
+    "accountIds[]",
+    MAX_UNIFIED_TRANSACTIONS_FILTER_VALUE_BYTES
+  );
+  if (oversizedAccountIds) {
+    return oversizedAccountIds;
+  }
+
+  const oversizedCreditCardAccountId = validateStringLength(
+    creditCardAccountId,
+    "creditCardAccountId",
+    MAX_UNIFIED_TRANSACTIONS_FILTER_VALUE_BYTES
+  );
+  if (oversizedCreditCardAccountId) {
+    return oversizedCreditCardAccountId;
+  }
+
+  const oversizedCreditCardAccountIds = validateArrayValuesLength(
+    creditCardAccountIds,
+    "creditCardAccountIds[]",
+    MAX_UNIFIED_TRANSACTIONS_FILTER_VALUE_BYTES
+  );
+  if (oversizedCreditCardAccountIds) {
+    return oversizedCreditCardAccountIds;
   }
 
   if (creditCardAccountIds.length > MAX_CREDIT_CARD_ACCOUNT_IDS_FILTER_COUNT) {
@@ -289,6 +428,15 @@ export function parseUnifiedTransactionsQuery(
   }
 
   const statementModeFlag = statementMode.value;
+  const skipTotalCount = parseBooleanFlag(
+    skipTotalCountParam,
+    "skipTotalCount"
+  );
+  if (!skipTotalCount.ok) {
+    return skipTotalCount;
+  }
+
+  const skipTotalCountFlag = skipTotalCount.value;
 
   const hasTypeParam = creditDebitTypeParam !== null;
   const isTypeValid = isValidUnifiedTransactionType(creditDebitTypeParam);
@@ -347,6 +495,8 @@ export function parseUnifiedTransactionsQuery(
         groupId,
         excludeRegisteredSettlements: excludeRegisteredSettlementsFlag,
         excludeInternalGroupTransfers: excludeInternalGroupTransfersFlag,
+        skipTotalCount: skipTotalCountFlag,
+        knownTotalTransactions,
       },
     };
   }
@@ -416,6 +566,8 @@ export function parseUnifiedTransactionsQuery(
       creditCardAccountId: resolvedCreditCardAccountId,
       creditCardAccountIds: resolvedCreditCardAccountIds,
       statementMode: statementModeFlag,
+      skipTotalCount: skipTotalCountFlag,
+      knownTotalTransactions,
     },
   };
 }
@@ -609,6 +761,10 @@ interface FetchUnifiedTransactionsParams {
   creditCardAccountId?: string;
   creditCardAccountIds?: string[];
   statementMode?: boolean;
+  skipTotalCount?: boolean;
+  knownTotalTransactions?: number;
+  monthStartDay?: number;
+  verifiedCreditCardAccountIds?: string[];
 }
 
 const UNIFIED_TRANSACTIONS_BATCH_SIZE = 500;
@@ -653,7 +809,7 @@ async function resolveAccessibleAccountIds(
   return accountIds.filter(accountId => accessibleAccountIds.has(accountId));
 }
 
-async function resolveAccessibleCreditCardAccountIds(
+export async function resolveAccessibleCreditCardAccountIds(
   userId: string,
   creditCardAccountIds: string[] | undefined
 ) {
@@ -763,6 +919,10 @@ export async function fetchUnifiedTransactions({
   creditCardAccountId,
   creditCardAccountIds,
   statementMode,
+  skipTotalCount,
+  knownTotalTransactions,
+  monthStartDay: providedMonthStartDay,
+  verifiedCreditCardAccountIds,
 }: FetchUnifiedTransactionsParams): Promise<UnifiedTransactionsResult> {
   const categoryFilterLabels = category
     ? getCategoryFilterLabels(category)
@@ -778,10 +938,11 @@ export async function fetchUnifiedTransactions({
         ? [creditCardAccountId]
         : undefined;
   const accessibleCreditCardAccountIds =
-    await resolveAccessibleCreditCardAccountIds(
+    verifiedCreditCardAccountIds ??
+    (await resolveAccessibleCreditCardAccountIds(
       userId,
       requestedCreditCardAccountIds
-    );
+    ));
   const shouldIncludePendingUncategorized =
     category !== null &&
     category !== undefined &&
@@ -875,6 +1036,18 @@ export async function fetchUnifiedTransactions({
       isValidUnifiedTransactionSourceType(sourceType)
     ) {
       baseWhere.sourceType = sourceType;
+    }
+
+    if (
+      !statementMode &&
+      accountIds &&
+      accountIds.length > 0 &&
+      (!accessibleAccountIds || accessibleAccountIds.length === 0)
+    ) {
+      throw new UnifiedTransactionsError(
+        "Parâmetro 'accountIds[]' inválido",
+        400
+      );
     }
 
     if (
@@ -977,15 +1150,20 @@ export async function fetchUnifiedTransactions({
     } satisfies Prisma.UnifiedTransactionsSelect;
 
     if (!shouldFilterInternalTransfers) {
-      const [transactionsWithLookahead, totalTransactions] = await Promise.all([
-        prisma.unifiedTransactions.findMany({
+      const shouldReuseKnownTotalCount =
+        Boolean(skipTotalCount) &&
+        Boolean(decodedCursor) &&
+        typeof knownTotalTransactions === "number";
+      const transactionsWithLookahead =
+        await prisma.unifiedTransactions.findMany({
           where: baseWhere,
           orderBy: [{ transactionDate: "desc" }, { id: "desc" }],
           take: safeLimit + 1,
           select: transactionSelect,
-        }),
-        prisma.unifiedTransactions.count({ where: countWhere }),
-      ]);
+        });
+      const totalTransactions = shouldReuseKnownTotalCount
+        ? knownTotalTransactions
+        : await prisma.unifiedTransactions.count({ where: countWhere });
       const { pageTransactions, pagination } = buildTransactionsPagination(
         transactionsWithLookahead,
         safeLimit
@@ -1120,16 +1298,20 @@ export async function fetchUnifiedTransactions({
     );
   }
 
-  // Buscar monthStartDay do usuário
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { monthStartDay: true },
-  });
-  const monthStartDay = user?.monthStartDay || 1;
+  // Read monthStartDay once so summary/category windows align with billing cycles.
+  const monthStartDay =
+    providedMonthStartDay ??
+    (
+      await prisma.user.findUnique({
+        where: { id: userId },
+        select: { monthStartDay: true },
+      })
+    )?.monthStartDay ??
+    1;
 
-  // Criar períodos customizados (6 meses)
+  // Build the six custom monthly periods used by the aggregate views.
   const periods = getCustomMonthPeriods(6, monthStartDay);
-  // Definir limites de data alinhados aos períodos agregados
+  // Use the first/last period bounds so every aggregate query matches the UI.
   const firstPeriodStart = periods[0]?.start || subMonths(new Date(), 5);
   const lastPeriodEnd = periods.at(-1)?.end || new Date();
 
@@ -1205,7 +1387,7 @@ export async function fetchUnifiedTransactions({
     },
   });
 
-  // Inicializar estruturas de dados com os períodos
+  // Initialize result buckets for every requested period.
   const monthlyTotals: Record<string, number> = {};
   const categoriesByMonth: Record<string, Record<string, number>> = {};
   const overallCategories: Record<string, number> = {};
@@ -1215,11 +1397,11 @@ export async function fetchUnifiedTransactions({
     categoriesByMonth[period.key] = {};
   });
 
-  // Agrupar transações pelos períodos
+  // Assign each transaction to its matching custom period bucket.
   transactions.forEach(transaction => {
     const txDate = new Date(transaction.transactionDate);
 
-    // Encontrar o período correto
+    // Find the custom period that owns the current transaction date.
     const period = periods.find(p => txDate >= p.start && txDate <= p.end);
 
     if (period) {
@@ -1240,7 +1422,7 @@ export async function fetchUnifiedTransactions({
     }
   });
 
-  // Converter para arrays, mantendo a ordem dos períodos
+  // Convert period dictionaries back into ordered response arrays.
   const monthlyData = periods.map(period => ({
     month: period.start.toISOString(),
     label: period.label,

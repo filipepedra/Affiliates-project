@@ -43,6 +43,7 @@ type AuthenticatedUser = {
   email: string | null;
   name: string | null;
   cpf: string | null;
+  monthStartDay: number | null;
 };
 
 type RequireUserSuccess = {
@@ -493,6 +494,7 @@ export async function requireUser(
         email: true,
         name: true,
         cpf: true,
+        monthStartDay: true,
       },
     });
 

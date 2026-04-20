@@ -316,6 +316,7 @@ model UnifiedTransactions {
   @@index([userId, monthYear])
   @@index([userId, transactionDate])
   @@index([userId, creditDebitType, transactionDate])
+  @@index([userId, sourceType, accountId, transactionDate(sort: Desc), id(sort: Desc)])
   @@index([userId, transactionDateTime])
   @@index([userId, creditDebitType, isInstallment, isBillPayment, isInvestment, transactionDateTime(sort: Desc)])
 }

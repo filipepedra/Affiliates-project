@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth-helpers";
 import {
   fetchUnifiedTransactions,
   parseUnifiedTransactionsQuery,
+  resolveAccessibleCreditCardAccountIds,
 } from "@/lib/unified-transactions";
 
 jest.mock("@/lib/auth-helpers", () => {
@@ -37,8 +38,11 @@ jest.mock("@/lib/unified-transactions", () => ({
       creditCardAccountId: undefined,
       creditCardAccountIds: undefined,
       statementMode: false,
+      skipTotalCount: undefined,
+      knownTotalTransactions: undefined,
     },
   })),
+  resolveAccessibleCreditCardAccountIds: jest.fn(),
   UnifiedTransactionsError: class UnifiedTransactionsError extends Error {
     status: number;
 
@@ -52,6 +56,9 @@ jest.mock("@/lib/unified-transactions", () => ({
 describe("GET /api/unified-transactions", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (resolveAccessibleCreditCardAccountIds as jest.Mock).mockResolvedValue(
+      undefined
+    );
   });
 
   it("returns 403 JSON envelope when auth helper rejects with 403", async () => {
@@ -69,6 +76,7 @@ describe("GET /api/unified-transactions", () => {
       success: false,
       error: "Usuário não autenticado",
     });
+    expect(parseUnifiedTransactionsQuery).not.toHaveBeenCalled();
     expect(fetchUnifiedTransactions).not.toHaveBeenCalled();
   });
 
@@ -87,7 +95,33 @@ describe("GET /api/unified-transactions", () => {
       success: false,
       error: "Usuário não encontrado no banco de dados",
     });
-    expect(parseUnifiedTransactionsQuery).toHaveBeenCalled();
+    expect(parseUnifiedTransactionsQuery).not.toHaveBeenCalled();
+    expect(fetchUnifiedTransactions).not.toHaveBeenCalled();
+  });
+
+  it("returns parse validation errors after authentication succeeds", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      user: { id: "user-1", monthStartDay: 1 },
+    });
+    (parseUnifiedTransactionsQuery as jest.Mock).mockReturnValue({
+      ok: false,
+      error: {
+        status: 400,
+        message: "Cursor inválido",
+      },
+    });
+
+    const response = await GET(
+      new NextRequest("http://localhost/api/unified-transactions?cursor=bad")
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "Cursor inválido",
+    });
+    expect(parseUnifiedTransactionsQuery).toHaveBeenCalledTimes(1);
     expect(fetchUnifiedTransactions).not.toHaveBeenCalled();
   });
 
@@ -111,10 +145,12 @@ describe("GET /api/unified-transactions", () => {
         creditCardAccountId: undefined,
         creditCardAccountIds: undefined,
         statementMode: false,
+        skipTotalCount: undefined,
+        knownTotalTransactions: undefined,
       },
     });
     (requireUser as jest.Mock).mockResolvedValue({
-      user: { id: "user-1" },
+      user: { id: "user-1", monthStartDay: 1 },
     });
     (fetchUnifiedTransactions as jest.Mock).mockResolvedValue({
       view: "transactions",
@@ -139,6 +175,7 @@ describe("GET /api/unified-transactions", () => {
     expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: "user-1",
+        monthStartDay: 1,
         view: "transactions",
         sourceType: "account",
         accountIds: ["account-1", "account-2"],
@@ -181,11 +218,17 @@ describe("GET /api/unified-transactions", () => {
         creditCardAccountId: "card-1",
         creditCardAccountIds: ["card-1", "card-2"],
         statementMode: true,
+        skipTotalCount: undefined,
+        knownTotalTransactions: undefined,
       },
     });
     (requireUser as jest.Mock).mockResolvedValue({
-      user: { id: "user-1" },
+      user: { id: "user-1", monthStartDay: 1 },
     });
+    (resolveAccessibleCreditCardAccountIds as jest.Mock).mockResolvedValue([
+      "card-1",
+      "card-2",
+    ]);
     (fetchUnifiedTransactions as jest.Mock).mockResolvedValue({
       view: "transactions",
       data: {
@@ -210,12 +253,14 @@ describe("GET /api/unified-transactions", () => {
     expect(fetchUnifiedTransactions).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: "user-1",
+        monthStartDay: 1,
         view: "transactions",
         limit: 20,
         cursor: "cursor-1",
         creditCardAccountId: "card-1",
         creditCardAccountIds: ["card-1", "card-2"],
         statementMode: true,
+        verifiedCreditCardAccountIds: ["card-1", "card-2"],
       })
     );
     expect(payload.data.pagination).toEqual({

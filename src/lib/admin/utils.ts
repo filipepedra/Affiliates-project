@@ -10,6 +10,7 @@ export interface AdminContext {
 
 export interface TargetUser {
   id: string;
+  monthStartDay: number | null;
 }
 
 export async function requireAdmin() {
@@ -81,7 +82,7 @@ export async function resolveTargetUser(searchParams: URLSearchParams) {
           : []),
       ],
     },
-    select: { id: true },
+    select: { id: true, monthStartDay: true },
   });
 
   if (!user) {

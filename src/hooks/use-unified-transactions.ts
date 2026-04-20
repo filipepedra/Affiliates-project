@@ -1,7 +1,8 @@
 import axios from "axios";
-import { useInfiniteQuery } from "@tanstack/react-query";
 import {
+  createStatementTransactionsHook,
   createUnifiedTransactionsHooks,
+  CreditCardStatementTransactionsHookResult,
   UnifiedTransactionData,
 } from "./unified-transactions-shared";
 import { normalizeCategoryCollection } from "@/lib/categories/category-summary";
@@ -51,24 +52,29 @@ const {
 });
 
 export const useUnifiedTransactions = baseUseUnifiedTransactions;
+export type { CreditCardStatementTransactionsHookResult };
 
 /**
  * Hook para obter dados de um mês específico
  */
 export const useUnifiedTransactionsForMonth =
   baseUseUnifiedTransactionsForMonth;
-
-export interface CreditCardStatementTransactionsHookResult {
-  transactions: Awaited<
-    ReturnType<typeof getUnifiedTransactionsList>
-  >["transactions"];
-  hasMore: boolean;
-  fetchNextPage: () => Promise<unknown>;
-  isLoadingTransactions: boolean;
-  isFetchedTransactions: boolean;
-  isFetchingNextPage: boolean;
-  errorTransactions: Error | null;
-}
+const useStatementTransactionsBase = createStatementTransactionsHook({
+  buildQueryKey: ({ cardIdsKey, limit }) => [
+    "credit-card-statement-transactions",
+    cardIdsKey,
+    limit,
+  ],
+  fetcher: async ({ cardIds, limit, cursor, knownTotalTransactions }) =>
+    getUnifiedTransactionsList({
+      creditCardAccountIds: cardIds,
+      statementMode: true,
+      skipTotalCount: true,
+      limit,
+      cursor,
+      knownTotalTransactions,
+    }),
+});
 
 export function useCreditCardStatementTransactions(
   cardIds: string[],
@@ -77,43 +83,8 @@ export function useCreditCardStatementTransactions(
     limit?: number;
   }
 ): CreditCardStatementTransactionsHookResult {
-  const selectedCardIds = [...new Set(cardIds)].filter(Boolean);
-  const limit = options?.limit ?? CREDIT_CARD_STATEMENT_PAGE_SIZE;
-  const enabled = (options?.enabled ?? true) && selectedCardIds.length > 0;
-
-  const query = useInfiniteQuery({
-    queryKey: [
-      "credit-card-statement-transactions",
-      [...selectedCardIds].sort().join(","),
-      limit,
-    ],
-    queryFn: async ({ pageParam }) => {
-      if (selectedCardIds.length === 0) {
-        throw new Error("Cartão inválido");
-      }
-
-      return getUnifiedTransactionsList({
-        creditCardAccountIds: selectedCardIds,
-        statementMode: true,
-        limit,
-        cursor: pageParam,
-      });
-    },
-    getNextPageParam: lastPage =>
-      lastPage.pagination.hasMore ? lastPage.pagination.nextCursor : undefined,
-    enabled,
-    staleTime: 5 * 60 * 1000,
-    retry: 2,
-    initialPageParam: undefined as string | undefined,
+  return useStatementTransactionsBase(cardIds, undefined, {
+    enabled: options?.enabled,
+    limit: options?.limit ?? CREDIT_CARD_STATEMENT_PAGE_SIZE,
   });
-
-  return {
-    transactions: query.data?.pages.flatMap(page => page.transactions) ?? [],
-    hasMore: query.hasNextPage ?? false,
-    fetchNextPage: query.fetchNextPage,
-    isLoadingTransactions: query.isLoading,
-    isFetchedTransactions: query.isFetched,
-    isFetchingNextPage: query.isFetchingNextPage,
-    errorTransactions: query.error ?? null,
-  };
 }
