@@ -13,6 +13,7 @@ function buildEnv(
     WHATSAPP_META_PHONE_NUMBER_ID: "123456789",
     WHATSAPP_META_ACCESS_TOKEN: "secret-token",
     WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME: "weekly_digest_v1",
+    WHATSAPP_INTERACTION_SIGNING_SECRET: "interaction-secret",
     WHATSAPP_META_REQUEST_TIMEOUT_MS: "5000",
     ...overrides,
   } as unknown as NodeJS.ProcessEnv;
@@ -46,6 +47,7 @@ describe("readMetaCloudConfig", () => {
       phoneNumberId: "123456789",
       accessToken: "secret-token",
       weeklyDigestTemplateName: "weekly_digest_v1",
+      interactionSigningSecret: "interaction-secret",
       requestTimeoutMs: 5000,
     });
   });

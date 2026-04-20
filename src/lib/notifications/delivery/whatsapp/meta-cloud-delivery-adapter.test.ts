@@ -18,6 +18,7 @@ function buildConfig(
     phoneNumberId: "phone-number-id",
     accessToken: "secret-token",
     weeklyDigestTemplateName: "weekly_digest_v1",
+    interactionSigningSecret: "interaction-secret",
     requestTimeoutMs: 10_000,
     ...overrides,
   };
@@ -222,7 +223,13 @@ describe("MetaCloudDeliveryAdapter", () => {
     );
     expect(request.template.name).toBe("weekly_digest_v1");
     expect(request.template.language.code).toBe("pt_BR");
-    expect(request.template.components[0]?.parameters[0]?.text).toBe(
+    expect(request.template.components[1]?.type).toBe("button");
+    const headerComponent = request.template.components[0];
+    if (headerComponent?.type !== "body") {
+      throw new Error("Expected body component");
+    }
+
+    expect(headerComponent.parameters[0]?.text).toBe(
       "Resumo semanal\n\nSeu saldo ficou positivo.\n\n- Receitas cresceram.\n- Despesas ficaram sob controle."
     );
   });

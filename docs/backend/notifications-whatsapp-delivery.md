@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the first concrete WhatsApp delivery adapter for notifications, implemented in `src/lib/notifications/delivery/whatsapp`. The adapter is intentionally thin: it formats canonical `NotificationPayload[]` into one Meta Cloud API template request, classifies provider outcomes, and returns typed transport results to the runtime. Persistence remains owned by `runWeeklyDigestForUser(...)`, so the adapter never writes to Prisma directly. The current MVP is template-only, uses one configured weekly digest template, and ignores `content.cta`.
+This document describes the first concrete WhatsApp delivery adapter for notifications, implemented in `src/lib/notifications/delivery/whatsapp`. The adapter is intentionally thin: it formats canonical `NotificationPayload[]` into one Meta Cloud API template request, classifies provider outcomes, and returns typed transport results to the runtime. Persistence remains owned by `runWeeklyDigestForUser(...)`, so the adapter never writes to Prisma directly. The current flow sends a short template with a quick-reply button and signs the button payload so the inbound webhook can resume the weekly digest interaction.
 
 ## Diagram
 
@@ -67,6 +67,12 @@ The adapter reads these server-side environment variables:
   - Required
 - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
   - Required
+- `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN`
+  - Required for the webhook handshake at `/api/webhooks/whatsapp/meta`
+- `WHATSAPP_META_APP_SECRET`
+  - Required for validating `X-Hub-Signature-256`
+- `WHATSAPP_INTERACTION_SIGNING_SECRET`
+  - Required
 - `WHATSAPP_META_REQUEST_TIMEOUT_MS`
   - Optional
   - Defaults to `10000`
@@ -81,9 +87,10 @@ This is the recommended order to operate the Meta transport for weekly digest in
    - Create/configure the Meta app + WhatsApp product.
    - Provision the sender and collect `WHATSAPP_META_PHONE_NUMBER_ID` and `WHATSAPP_META_ACCESS_TOKEN`.
    - Approve the weekly digest template in `pt_BR` and configure `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`.
+   - Configure the webhook verify token and app secret for `/api/webhooks/whatsapp/meta`.
 
 2. Technical preflight
-   - Configure all `WHATSAPP_META_*` values and `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME` in the server environment.
+   - Configure all `WHATSAPP_META_*` values, `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`, and `WHATSAPP_INTERACTION_SIGNING_SECRET` in the server environment.
    - Validate formats enforced by `src/lib/notifications/delivery/whatsapp/meta-cloud-config.ts`:
      - `WHATSAPP_META_API_VERSION` must match `vNN.N`
      - `WHATSAPP_META_PHONE_NUMBER_ID` must be digits only
@@ -107,6 +114,33 @@ This is the recommended order to operate the Meta transport for weekly digest in
    - Keep manual checks in `dry_run` while investigating.
    - Rotate/revoke `WHATSAPP_META_ACCESS_TOKEN` if credentials are compromised.
 
+## Webhook Contract
+
+`GET /api/webhooks/whatsapp/meta`
+
+- Query params:
+  - `hub.verify_token` must match `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN`
+  - `hub.challenge` is echoed back on success
+- Response:
+  - `200 text/plain` with the challenge body on success
+  - `403` on verify token mismatch
+
+`POST /api/webhooks/whatsapp/meta`
+
+- Signature:
+  - Requires `X-Hub-Signature-256: sha256=<hex-hmac>`
+  - The HMAC is computed with `WHATSAPP_META_APP_SECRET` over the raw body
+- Consumed event shape:
+  - WhatsApp inbound event with `entry[].changes[].value.messages[].interactive.button_reply.payload`
+  - Only quick-reply payloads are processed
+- Behavior:
+  - Invalid signature returns `403`
+  - Malformed JSON returns `400`
+  - Non-quick-reply events are ignored and return `200`
+  - Valid quick-reply events are enqueued to `notifications/whatsapp.interaction.received`
+  - Enqueue failure returns `500` so Meta can retry delivery
+  - Successful enqueue returns `200` with a minimal success body
+
 ## Template Mapping
 
 The current sender supports exactly one payload and one approved weekly digest template.
@@ -115,6 +149,7 @@ The current sender supports exactly one payload and one approved weekly digest t
 - The only mapped locale today is `pt-BR`, which becomes Meta language code `pt_BR`
 - Unsupported locales are rejected as terminal adapter errors
 - `content.cta` is ignored in the transport layer
+- the quick-reply button payload is signed with the interaction secret and carries the user id, period key, action key, and expiration
 
 The single body variable is rendered from canonical content only:
 
@@ -136,6 +171,7 @@ The Meta request uses:
 - `template.name = WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
 - `template.language.code = "pt_BR"` for the current locale mapping
 - One body parameter containing the rendered canonical message
+- One quick-reply button parameter containing the signed interaction payload
 - `biz_opaque_callback_data = delivery.dedupeKey` as the provider correlation key
 
 ## Status Mapping
@@ -143,6 +179,8 @@ The Meta request uses:
 The adapter returns transport results to the runtime; the runtime owns persistence.
 
 - `2xx` with a stable provider message id returns `status = "queued"`
+- The webhook route validates and enqueues interaction processing in Inngest
+- The Inngest interaction worker is responsible for dedupe and the follow-up text reply after the user clicks the quick-reply button
 - The Meta adapter does not return `status = "sent"` in normal production flow
 - `2xx` without a provider message id is treated as a terminal error because the acceptance is ambiguous
 - `400`, `401`, `403`, `404`, and `422` are classified as terminal failures
@@ -204,3 +242,11 @@ For MVP observability, delivery-related Sentry or log records should also carry:
 - `stage=send_delivery` or the matching persistence stage
 - `notification_kind=weekly_digest`
 - `delivery_mode=real|simulated` when known
+
+## Operational Persistence
+
+`NotificationInteractionReceipt` stores one receipt per `userId + periodKey + actionKey`.
+
+- The unique constraint on that triple is the dedupe guard for the click flow.
+- `providerRef` stores a stable audit reference for the inbound webhook payload.
+- If a duplicate receipt is detected, the follow-up message is not resent and the webhook returns the deduped path.

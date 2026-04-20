@@ -8,6 +8,7 @@ import {
   posthogErrorTrackingTest,
   syncUser,
   weeklyDigestScheduler,
+  whatsappInteractionReceived,
 } from "@/inngest/functions";
 import { evaluateDailyOpenFinanceSyncGate } from "./daily-sync-gate";
 import { evaluateWeeklyDigestSchedulerGate } from "./weekly-digest-scheduler-gate";
@@ -56,6 +57,7 @@ const handlers = serve({
     syncUser,
     ...(isPostHogVerificationEnabled ? [posthogErrorTrackingTest] : []),
     ...(weeklyDigestSchedulerGate.enabled ? [weeklyDigestScheduler] : []),
+    whatsappInteractionReceived,
     ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
   ],
 });
