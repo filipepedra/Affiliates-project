@@ -20,6 +20,19 @@ const mockedHandleWeeklyDigestInteraction =
     typeof handleWeeklyDigestInteraction
   >;
 
+type InngestFn = (input: {
+  event: {
+    data: {
+      token?: unknown;
+      rawBodyHash?: unknown;
+    };
+  };
+}) => Promise<unknown>;
+
+function getInngestFn(): InngestFn {
+  return (whatsappInteractionReceived as unknown as { fn: InngestFn }).fn;
+}
+
 describe("whatsapp-interaction inngest function", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -47,7 +60,7 @@ describe("whatsapp-interaction inngest function", () => {
   });
 
   it("inngest function handles valid event payload", async () => {
-    const fn = (whatsappInteractionReceived as unknown as { fn: Function }).fn;
+    const fn = getInngestFn();
     const result = await fn({
       event: {
         data: {
@@ -66,7 +79,7 @@ describe("whatsapp-interaction inngest function", () => {
 
   it("throws when interaction secret is missing", async () => {
     delete process.env.WHATSAPP_INTERACTION_SIGNING_SECRET;
-    const fn = (whatsappInteractionReceived as unknown as { fn: Function }).fn;
+    const fn = getInngestFn();
 
     await expect(
       fn({
@@ -81,7 +94,7 @@ describe("whatsapp-interaction inngest function", () => {
   });
 
   it("throws for invalid event payload", async () => {
-    const fn = (whatsappInteractionReceived as unknown as { fn: Function }).fn;
+    const fn = getInngestFn();
 
     await expect(
       fn({

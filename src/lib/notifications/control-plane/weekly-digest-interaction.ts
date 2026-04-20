@@ -3,7 +3,6 @@ import { Prisma } from "@prisma/client";
 import {
   defaultNotificationPayloadRenderer,
   generateInsightCandidates,
-  type NotificationPayload,
   type NotificationPayloadContent,
 } from "@/lib/notifications";
 import { createMetaCloudDeliveryAdapter } from "@/lib/notifications/delivery/whatsapp";
@@ -13,7 +12,6 @@ import type {
 } from "@/lib/notifications/ports";
 import {
   buildWeeklyDigestInteractionToken as buildWeeklyDigestInteractionTokenBase,
-  WEEKLY_DIGEST_INTERACTIVE_ACTION_KEY,
   verifyWhatsAppWeeklyDigestInteractionToken,
 } from "@/lib/notifications/delivery/whatsapp/interaction-token";
 import {

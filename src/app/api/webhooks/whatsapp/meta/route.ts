@@ -24,10 +24,43 @@ function verifySignature(rawBody: string, headerValue: string | null): boolean {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-function extractQuickReplyPayload(body: any): string | null {
-  const change = body?.entry?.[0]?.changes?.[0]?.value;
-  const message = change?.messages?.[0];
-  return message?.interactive?.button_reply?.payload ?? null;
+function extractQuickReplyPayload(body: unknown): string | null {
+  if (!body || typeof body !== "object") {
+    return null;
+  }
+
+  const entry = (body as { entry?: unknown }).entry;
+  if (!Array.isArray(entry)) {
+    return null;
+  }
+
+  const changes = (entry[0] as { changes?: unknown } | undefined)?.changes;
+  if (!Array.isArray(changes)) {
+    return null;
+  }
+
+  const value = (changes[0] as { value?: unknown } | undefined)?.value;
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const messages = (value as { messages?: unknown }).messages;
+  if (!Array.isArray(messages)) {
+    return null;
+  }
+
+  const message = messages[0] as
+    | {
+        interactive?: {
+          button_reply?: {
+            payload?: unknown;
+          };
+        };
+      }
+    | undefined;
+  const payload = message?.interactive?.button_reply?.payload;
+
+  return typeof payload === "string" ? payload : null;
 }
 
 function buildWebhookResponse(body: string) {
