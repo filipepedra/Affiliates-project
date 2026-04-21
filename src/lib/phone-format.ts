@@ -1,4 +1,11 @@
-import { parsePhoneNumberFromString } from "libphonenumber-js";
+import {
+  parsePhoneNumberFromString,
+  type MetadataJson,
+} from "libphonenumber-js/core";
+import metadataMin from "libphonenumber-js/metadata.min.json";
+
+const LIBPHONE_METADATA = ((metadataMin as { default?: MetadataJson })
+  .default ?? metadataMin) as MetadataJson;
 
 function formatBrNationalNumber(nationalNumber: string): string {
   const areaCode = nationalNumber.slice(0, 2);
@@ -23,15 +30,17 @@ function formatBrNationalNumber(nationalNumber: string): string {
   return `+55 (${areaCode}) ${firstPart}-${secondPart}`;
 }
 
-export function formatPhoneE164ForDisplay(phoneE164: string | null): string | null {
+export function formatPhoneE164ForDisplay(
+  phoneE164: string | null
+): string | null {
   if (!phoneE164) {
     return null;
   }
 
-  const parsed = parsePhoneNumberFromString(phoneE164);
+  const parsed = parsePhoneNumberFromString(phoneE164, LIBPHONE_METADATA);
 
   if (!parsed || !parsed.isValid()) {
-    return phoneE164;
+    return null;
   }
 
   if (parsed.country === "BR") {
@@ -48,9 +57,8 @@ export function formatBrPhoneInput(value: string): string {
     return "";
   }
 
-  const withoutCountryCode = digits.startsWith("55")
-    ? digits.slice(2)
-    : digits;
+  const withoutCountryCode =
+    digits.startsWith("55") && digits.length > 11 ? digits.slice(2) : digits;
   const nationalNumber = withoutCountryCode.slice(0, 11);
 
   return formatBrNationalNumber(nationalNumber);
@@ -63,7 +71,7 @@ export function normalizePhoneInputToE164(value: string): string | null {
     return null;
   }
 
-  const parsed = parsePhoneNumberFromString(trimmed, "BR");
+  const parsed = parsePhoneNumberFromString(trimmed, "BR", LIBPHONE_METADATA);
 
   if (!parsed || !parsed.isValid()) {
     return null;

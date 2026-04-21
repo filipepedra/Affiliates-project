@@ -14,14 +14,12 @@ import {
   formatBrPhoneInput,
   normalizePhoneInputToE164,
 } from "@/lib/phone-format";
-
-const PHONE_REQUIRED_BLOCKING_MESSAGE =
-  "Você precisa de um celular válido para ativar.";
+import { PHONE_REQUIRED_BLOCKING_MESSAGE } from "@/lib/notifications/settings/notification-preferences";
 
 function getWeeklyDigestEnabled(
   settings: SerializedNotificationSettings
 ): boolean {
-  return settings.notificationPreferences.weekly_digest?.enabled ?? false;
+  return settings.notificationPreferences.weekly_digest.enabled;
 }
 
 function getEffectivePhoneTitle(
@@ -29,6 +27,10 @@ function getEffectivePhoneTitle(
 ) {
   if (source === "CLERK") {
     return "Celular ativo (importado do Clerk)";
+  }
+
+  if (source === null) {
+    return "Celular";
   }
 
   return "Celular ativo";
@@ -50,25 +52,14 @@ export function WhatsAppNotificationSettings() {
   );
   const [draftWeeklyDigestEnabled, setDraftWeeklyDigestEnabled] =
     useState(false);
-  const [hasInitializedDraft, setHasInitializedDraft] = useState(false);
-  const [isDraftDirty, setIsDraftDirty] = useState(false);
 
   useEffect(() => {
     if (!settingsQuery.data) {
       return;
     }
 
-    setManualPhoneInput(settingsQuery.data.fallbackPhone.display ?? "");
-    setPhoneFieldError(null);
-
-    if (!hasInitializedDraft || !isDraftDirty) {
-      setDraftWeeklyDigestEnabled(getWeeklyDigestEnabled(settingsQuery.data));
-    }
-
-    if (!hasInitializedDraft) {
-      setHasInitializedDraft(true);
-    }
-  }, [settingsQuery.data, hasInitializedDraft, isDraftDirty]);
+    setDraftWeeklyDigestEnabled(getWeeklyDigestEnabled(settingsQuery.data));
+  }, [settingsQuery.data]);
 
   const savePhoneMutation = useMutation({
     mutationFn: async (fallbackPhone: string) =>
@@ -107,7 +98,6 @@ export function WhatsAppNotificationSettings() {
     onSuccess: updatedSettings => {
       queryClient.setQueryData(["notification-settings"], updatedSettings);
       setDraftWeeklyDigestEnabled(getWeeklyDigestEnabled(updatedSettings));
-      setIsDraftDirty(false);
       setSaveError(null);
       setBlockedSaveMessage(null);
       toast({
@@ -174,17 +164,15 @@ export function WhatsAppNotificationSettings() {
 
     if (checked && !settingsQuery.data.hasValidPhone) {
       setDraftWeeklyDigestEnabled(getWeeklyDigestEnabled(settingsQuery.data));
-      setIsDraftDirty(false);
       setSaveError(null);
       setBlockedSaveMessage(
         settingsQuery.data.notificationPreferences.weekly_digest
-          ?.blockingMessage ?? PHONE_REQUIRED_BLOCKING_MESSAGE
+          .blockingMessage ?? PHONE_REQUIRED_BLOCKING_MESSAGE
       );
       return;
     }
 
     setDraftWeeklyDigestEnabled(checked);
-    setIsDraftDirty(true);
     setSaveError(null);
     setBlockedSaveMessage(null);
   };
@@ -197,7 +185,7 @@ export function WhatsAppNotificationSettings() {
     if (draftWeeklyDigestEnabled && !settingsQuery.data.hasValidPhone) {
       setBlockedSaveMessage(
         settingsQuery.data.notificationPreferences.weekly_digest
-          ?.blockingMessage ?? PHONE_REQUIRED_BLOCKING_MESSAGE
+          .blockingMessage ?? PHONE_REQUIRED_BLOCKING_MESSAGE
       );
       return;
     }

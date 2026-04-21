@@ -319,6 +319,21 @@ describe("WhatsAppNotificationSettings", () => {
     expect(screen.queryByText("pronto para ativar")).not.toBeInTheDocument();
   });
 
+  it("shows a neutral phone title when no effective phone exists", async () => {
+    mockedGetNotificationSettings.mockResolvedValue({
+      ...baseSettings,
+      detectedPhone: { e164: null, display: null },
+      effectivePhone: { e164: null, display: null, source: null },
+      hasValidPhone: false,
+      notificationPreferences: baseSettings.notificationPreferences,
+    });
+
+    renderWithProviders();
+
+    expect(await screen.findByText("Celular")).toBeInTheDocument();
+    expect(screen.getByText("Nenhum celular válido")).toBeInTheDocument();
+  });
+
   it("shows backend validation error in Portuguese", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
     mockedUpdateNotificationSettings.mockRejectedValueOnce(
