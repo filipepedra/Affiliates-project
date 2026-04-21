@@ -1,7 +1,9 @@
 /** @jest-environment node */
 
+import { Prisma } from "@prisma/client";
 import { auth } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
+import { NotificationDeliverySendError } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
 import { __resetWeeklyAnalysisRateLimitStateForTests, POST } from "./route";
@@ -42,6 +44,19 @@ const mockedPrisma = prisma as unknown as {
 const mockedCaptureException = Sentry.captureException as jest.MockedFunction<
   typeof Sentry.captureException
 >;
+
+function buildKnownRequestError(
+  code: string,
+  message = "prisma known request error"
+) {
+  const error = Object.create(
+    Prisma.PrismaClientKnownRequestError.prototype
+  ) as Prisma.PrismaClientKnownRequestError & { code: string };
+
+  error.code = code;
+  error.message = message;
+  return error;
+}
 
 describe("/api/settings/notifications/weekly-analysis", () => {
   const originalVercelEnv = process.env.VERCEL_ENV;
@@ -155,6 +170,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
         payloads: [],
         skipReasonCodes: [],
       },
+      runtimePeriodKey: "2026-04-13:manualretry:run-1",
     });
 
     const response = await POST();
@@ -164,6 +180,13 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledWith({
       userId: "user-1",
     });
+    expect(payload.data.trigger.request.canonicalPeriodKey).toBe("2026-04-13");
+    expect(payload.data.trigger.request.runtimePeriodKey).toMatch(
+      /^2026-04-13:manualretry:/
+    );
+    expect(payload.data.trigger.request.runtimePeriodKey).not.toBe(
+      "2026-04-13"
+    );
     expect(payload.data.selection).toEqual({
       periodKey: "2026-04-13",
       hasMovement: true,
@@ -171,6 +194,126 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       endAt: "2026-04-20T02:59:59.999Z",
     });
     expect(payload.data.trigger.runtimeOutcome).toBe("queued");
+    expect(payload.correlationId).toEqual(expect.any(String));
+  });
+
+  it("creates a new runtimePeriodKey on each valid click attempt", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+    });
+    let runtimeAttempt = 0;
+    mockedRunWeeklyAnalysisManualTestForUser.mockImplementation(async () => {
+      runtimeAttempt += 1;
+      return {
+        selection: {
+          periodKey: "2026-04-13",
+          hasMovement: true,
+          period: {
+            kind: "calendar_week",
+            weekDefinition: "monday_to_sunday",
+            timezone: "America/Sao_Paulo",
+            weekRef: "2026-04-13",
+            startAt: "2026-04-13T03:00:00.000Z",
+            endAt: "2026-04-20T02:59:59.999Z",
+          },
+        },
+        runtime: {
+          notificationKind: "weekly_digest",
+          outcome: "queued",
+          run: {
+            id: "run-1",
+            userId: "user-1",
+            status: "COMPLETED",
+            triggerSource: "manual",
+            notificationType: "weekly_digest",
+            periodKey: "2026-04-13",
+            dedupeKey: "notif:user-1:weekly_digest:2026-04-13",
+            meta: {},
+            error: null,
+            startedAt: "2026-04-13T03:00:00.000Z",
+            finishedAt: "2026-04-13T03:00:01.000Z",
+            createdAt: "2026-04-13T03:00:00.000Z",
+            updatedAt: "2026-04-13T03:00:01.000Z",
+          },
+          delivery: null,
+          snapshot: null,
+          candidates: [],
+          selectedCandidates: [],
+          payloads: [],
+          skipReasonCodes: [],
+        },
+        runtimePeriodKey: `2026-04-13:manualretry:run-${runtimeAttempt}`,
+      };
+    });
+
+    const firstResponse = await POST();
+    const firstPayload = await firstResponse.json();
+    __resetWeeklyAnalysisRateLimitStateForTests();
+    const secondResponse = await POST();
+    const secondPayload = await secondResponse.json();
+
+    expect(firstResponse.status).toBe(200);
+    expect(secondResponse.status).toBe(200);
+    expect(firstPayload.data.trigger.request.runtimePeriodKey).toMatch(
+      /^2026-04-13:manualretry:/
+    );
+    expect(secondPayload.data.trigger.request.runtimePeriodKey).toMatch(
+      /^2026-04-13:manualretry:/
+    );
+    expect(firstPayload.data.trigger.request.runtimePeriodKey).not.toBe(
+      secondPayload.data.trigger.request.runtimePeriodKey
+    );
+  });
+
+  it("returns MANUAL_TRIGGER_TEMPLATE_REJECTED with correlationId on provider template rejection", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+    });
+    mockedRunWeeklyAnalysisManualTestForUser.mockRejectedValue(
+      new NotificationDeliverySendError({
+        message: "template rejected",
+        normalizedError: {
+          provider: "meta_cloud_api",
+          failureClass: "terminal",
+          reasonCode: "template_request_rejected",
+          httpStatus: 400,
+          providerCode: "132018",
+          providerTraceId: "trace-123",
+        },
+      })
+    );
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(502);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_TEMPLATE_REJECTED");
+    expect(payload.error).toContain("132018");
+    expect(payload.correlationId).toEqual(expect.any(String));
+  });
+
+  it("returns MANUAL_TRIGGER_CONFLICT on idempotency unique conflict", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+    });
+    mockedRunWeeklyAnalysisManualTestForUser.mockRejectedValue(
+      buildKnownRequestError("P2002")
+    );
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_CONFLICT");
     expect(payload.correlationId).toEqual(expect.any(String));
   });
 
@@ -261,6 +404,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
         payloads: [],
         skipReasonCodes: [],
       },
+      runtimePeriodKey: "2026-04-13:manualretry:run-1",
     });
 
     const firstResponse = await POST();

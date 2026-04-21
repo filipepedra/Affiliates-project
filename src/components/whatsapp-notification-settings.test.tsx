@@ -168,10 +168,18 @@ describe("WhatsAppNotificationSettings", () => {
     });
   });
 
-  it("shows actionable error when weekly analysis trigger fails", async () => {
+  it("shows actionable template rejection error with provider code and correlation reference", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
     mockedTriggerWeeklyAnalysisTest.mockRejectedValueOnce(
-      new Error("Falha ao disparar a analise semanal. Ref: corr-err-1")
+      Object.assign(
+        new Error(
+          "Template WhatsApp rejeitado pelo provedor (código 132018). Revise a configuração no Meta e tente novamente. Ref: corr-err-1"
+        ),
+        {
+          code: "MANUAL_TRIGGER_TEMPLATE_REJECTED",
+          correlationId: "corr-err-1",
+        }
+      )
     );
 
     renderWithProviders();
@@ -182,11 +190,12 @@ describe("WhatsAppNotificationSettings", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "Falha ao disparar a analise semanal. Ref: corr-err-1"
+      "Template WhatsApp rejeitado pelo provedor (código 132018). Revise a configuração no Meta e tente novamente. Ref: corr-err-1"
     );
     expect(toast).toHaveBeenCalledWith({
       variant: "destructive",
-      description: "Falha ao disparar a analise semanal. Ref: corr-err-1",
+      description:
+        "Template WhatsApp rejeitado pelo provedor (código 132018). Revise a configuração no Meta e tente novamente. Ref: corr-err-1",
     });
   });
 

@@ -213,6 +213,31 @@ Execution guarantees:
 | provider rejection or live failure      | `weekly_digest_e2e_error[LOCAL_LIVE_FAILED]` or `weekly_digest_e2e_error[PRODUCTION_LIVE_FAILED]` | Inspect runtime reason codes and provider metadata                |
 | missing production auth/project context | `weekly_digest_e2e_error[PRODUCTION_ENV_UPSERT_FAILED]` with Vercel login/link hints              | Run `vercel login` and `vercel link`, then rerun                  |
 
+### Template Rejection (`template_request_rejected` / provider code `132018`)
+
+When `POST /api/settings/notifications/weekly-analysis` fails with `errorCode=MANUAL_TRIGGER_TEMPLATE_REJECTED`, the UI now returns a safe actionable message that includes provider code and `Ref: <correlationId>`.
+
+Operator flow:
+
+1. Copy the `Ref` shown in UI.
+2. Search app logs and Sentry using that correlation id.
+3. Confirm the structured route failure event `weekly_analysis_manual_test_failed` contains:
+   - `correlationId`
+   - `errorCode=MANUAL_TRIGGER_TEMPLATE_REJECTED`
+   - `runtimeStage`
+   - provider-safe fields (`providerReasonCode`, `providerHttpStatus`, `providerCode`, `providerTraceId`)
+4. Validate Meta template configuration:
+   - template language is `pt_BR`
+   - component and placeholder count/order match the payload renderer contract
+   - button payload/action compatibility is valid for the approved template version
+5. Re-run the button after the existing 60s cooldown.
+
+Expected behavior after this fix:
+
+- each valid click creates a fresh runtime key (`<canonicalPeriodKey>:manualretry:<runId>`)
+- idempotency does not collide with a prior manual click in the same week
+- delivery can proceed if provider accepts the request
+
 ## Operational Sequence (Meta Setup to Rollback)
 
 Use this sequence for MVP operation in production-like environments: validate one user manually first, then enable/keep scheduler.

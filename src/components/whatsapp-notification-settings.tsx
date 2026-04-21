@@ -58,6 +58,55 @@ function getWeeklyAnalysisRuntimeOutcomeLabel(
   return "falha no processamento";
 }
 
+type WeeklyAnalysisClientErrorCode =
+  | "MANUAL_TRIGGER_TEMPLATE_REJECTED"
+  | "MANUAL_TRIGGER_PROVIDER_ERROR"
+  | "MANUAL_TRIGGER_CONFLICT"
+  | "MANUAL_TRIGGER_FAILED";
+
+type WeeklyAnalysisClientError = Error & {
+  code?: string;
+  correlationId?: string;
+};
+
+function formatWeeklyAnalysisErrorMessage(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return "Não foi possível disparar a análise semanal.";
+  }
+
+  const apiError = error as WeeklyAnalysisClientError;
+  const errorCode = apiError.code as WeeklyAnalysisClientErrorCode | undefined;
+  const correlationSuffix = apiError.correlationId
+    ? ` Ref: ${apiError.correlationId}`
+    : "";
+
+  if (errorCode === "MANUAL_TRIGGER_TEMPLATE_REJECTED") {
+    return apiError.message
+      ? apiError.message
+      : `Template do WhatsApp rejeitado pelo provedor. Revise o template no Meta e tente novamente.${correlationSuffix}`;
+  }
+
+  if (errorCode === "MANUAL_TRIGGER_PROVIDER_ERROR") {
+    return apiError.message
+      ? apiError.message
+      : `Falha do provedor ao enviar a análise semanal.${correlationSuffix}`;
+  }
+
+  if (errorCode === "MANUAL_TRIGGER_CONFLICT") {
+    return apiError.message
+      ? apiError.message
+      : `Conflito ao registrar o disparo manual. Tente novamente.${correlationSuffix}`;
+  }
+
+  if (errorCode === "MANUAL_TRIGGER_FAILED") {
+    return apiError.message
+      ? apiError.message
+      : `Falha ao disparar a análise semanal.${correlationSuffix}`;
+  }
+
+  return apiError.message;
+}
+
 export function WhatsAppNotificationSettings() {
   const queryClient = useQueryClient();
   const settingsQuery = useQuery({
@@ -158,10 +207,7 @@ export function WhatsAppNotificationSettings() {
       });
     },
     onError: error => {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Não foi possível disparar a análise semanal.";
+      const message = formatWeeklyAnalysisErrorMessage(error);
       setWeeklyAnalysisFeedback({
         type: "error",
         message,
