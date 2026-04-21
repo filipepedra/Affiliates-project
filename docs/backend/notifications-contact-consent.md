@@ -143,12 +143,13 @@ Route behavior:
   - the first valid Clerk phone detected at runtime
   - the persisted fallback phone only when `User.phoneSource = USER_INPUT`
   - the current effective phone after applying resolver priority (`fallback -> Clerk -> none`)
+  - serialized phone objects in the shape `{ e164, display }`, with `effectivePhone.source` indicating `CLERK` or `USER_INPUT`
   - `channelReadiness.whatsapp` (`ready`, status label, blocking reason list)
   - per-notification preferences in `notificationPreferences`, keyed by `notificationKind` (`weekly_digest` in V1)
 - `PATCH` accepts partial updates:
   - phone path: `fallbackPhone`
   - preference path: `notificationPreferences.weekly_digest`
-- enabling `notificationPreferences.weekly_digest=true` is rejected when no effective valid phone exists
+- enabling `notificationPreferences.weekly_digest=true` is rejected immediately on toggle attempt when no effective valid phone exists
 - saving `fallbackPhone` no longer auto-enables notification preference
 
 Persistence rules in this flow:
@@ -164,4 +165,4 @@ Persistence rules in this flow:
 - `whatsappOptInAt` is cleared whenever the saved state is opted out
 - `NotificationConsentEvent` is inserted only when the opt-in boolean changes and the contact source can be attributed truthfully
 
-This keeps manual user input as the higher-priority runtime source while enforcing explicit activation from the dedicated notification save action.
+This keeps manual user input as the higher-priority runtime source while enforcing explicit activation from the weekly digest toggle action.

@@ -1,5 +1,6 @@
 import type { NotificationSettingsSnapshot } from "@/lib/notifications";
 import type { SupportedNotificationKind } from "@/lib/notifications/settings/notification-preferences";
+import { formatPhoneE164ForDisplay } from "@/lib/phone-format";
 
 type SerializedNotificationPhone = {
   e164: string | null;
@@ -39,7 +40,7 @@ export type SerializedNotificationSettings = {
 function serializePhone(phoneE164: string | null): SerializedNotificationPhone {
   return {
     e164: phoneE164,
-    display: phoneE164,
+    display: formatPhoneE164ForDisplay(phoneE164),
   };
 }
 
