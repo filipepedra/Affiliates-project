@@ -939,28 +939,47 @@ interface TransactionSplitResponse {
 type ApiErrorResponse = {
   error?: string;
   code?: string;
+  errorCode?: string;
+  correlationId?: string;
 };
 
 type ApiError = Error & {
   code?: string;
   status?: number;
+  correlationId?: string;
 };
 
-function buildApiError(message: string, code?: string, status?: number) {
+function formatApiErrorMessage(message: string, correlationId?: string) {
+  if (!correlationId) {
+    return message;
+  }
+
+  return `${message} Ref: ${correlationId}`;
+}
+
+function buildApiError(
+  message: string,
+  code?: string,
+  status?: number,
+  correlationId?: string
+) {
   const error = new Error(message) as ApiError;
   error.code = code;
   error.status = status;
+  error.correlationId = correlationId;
   return error;
 }
 
 function mapAxiosError(error: unknown): ApiError | null {
   if (axios.isAxiosError<ApiErrorResponse>(error)) {
-    const message = error.response?.data?.error;
+    const payload = error.response?.data;
+    const message = payload?.error;
     if (message) {
       return buildApiError(
-        message,
-        error.response?.data?.code,
-        error.response?.status
+        formatApiErrorMessage(message, payload?.correlationId),
+        payload?.errorCode ?? payload?.code,
+        error.response?.status,
+        payload?.correlationId
       );
     }
   }
@@ -1241,8 +1260,11 @@ export const createTransactionSplit = async (
   }
 };
 
-export type WeeklyAnalysisTestResponse = {
+type WeeklyAnalysisRuntimeOutcome = "skipped" | "queued" | "sent" | "failed";
+
+type WeeklyAnalysisTestSuccessResponse = {
   success: true;
+  correlationId: string;
   data: {
     selection: {
       periodKey: string;
@@ -1252,11 +1274,27 @@ export type WeeklyAnalysisTestResponse = {
     };
     trigger: {
       success: boolean;
-      runtimeOutcome: "skipped" | "queued" | "sent" | "failed";
+      runtimeOutcome: WeeklyAnalysisRuntimeOutcome;
       reasonCodes: string[];
     };
   };
 };
+
+type WeeklyAnalysisTestErrorResponse = {
+  success: false;
+  error: string;
+  errorCode?: string;
+  correlationId?: string;
+};
+
+type WeeklyAnalysisTestResponse =
+  | WeeklyAnalysisTestSuccessResponse
+  | WeeklyAnalysisTestErrorResponse;
+
+export type WeeklyAnalysisTestResult =
+  WeeklyAnalysisTestSuccessResponse["data"] & {
+    correlationId: string;
+  };
 
 export const triggerWeeklyAnalysisTest = async () => {
   try {
@@ -1265,10 +1303,21 @@ export const triggerWeeklyAnalysisTest = async () => {
     );
 
     if (!response.data.success) {
-      throw buildApiError("Erro ao disparar a analise semanal");
+      throw buildApiError(
+        formatApiErrorMessage(
+          response.data.error || "Erro ao disparar a analise semanal",
+          response.data.correlationId
+        ),
+        response.data.errorCode,
+        response.status,
+        response.data.correlationId
+      );
     }
 
-    return response.data.data;
+    return {
+      ...response.data.data,
+      correlationId: response.data.correlationId,
+    };
   } catch (error) {
     const apiError = mapAxiosError(error);
     if (apiError) {

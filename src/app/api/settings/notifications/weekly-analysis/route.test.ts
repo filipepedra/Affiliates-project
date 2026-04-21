@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import { auth } from "@clerk/nextjs/server";
+import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
 import { POST } from "./route";
@@ -15,6 +16,10 @@ jest.mock("@/lib/prisma", () => ({
       findUnique: jest.fn(),
     },
   },
+}));
+
+jest.mock("@sentry/nextjs", () => ({
+  captureException: jest.fn(),
 }));
 
 jest.mock(
@@ -34,6 +39,9 @@ const mockedPrisma = prisma as unknown as {
     findUnique: jest.Mock;
   };
 };
+const mockedCaptureException = Sentry.captureException as jest.MockedFunction<
+  typeof Sentry.captureException
+>;
 
 describe("/api/settings/notifications/weekly-analysis", () => {
   const originalVercelEnv = process.env.VERCEL_ENV;
@@ -51,8 +59,11 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({ userId: null });
 
     const response = await POST();
+    const payload = await response.json();
 
     expect(response.status).toBe(401);
+    expect(payload.errorCode).toBe("UNAUTHORIZED");
+    expect(payload.correlationId).toEqual(expect.any(String));
   });
 
   it("dispatches the manual test for the authenticated user", async () => {
@@ -134,5 +145,30 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       endAt: "2026-04-20T02:59:59.999Z",
     });
     expect(payload.data.trigger.runtimeOutcome).toBe("queued");
+    expect(payload.correlationId).toEqual(expect.any(String));
+  });
+
+  it("returns correlationId and stable errorCode on runtime failure", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+    });
+    mockedRunWeeklyAnalysisManualTestForUser.mockRejectedValue(
+      new Error("forced failure")
+    );
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toMatchObject({
+      success: false,
+      errorCode: "MANUAL_TRIGGER_FAILED",
+      error: "Falha ao disparar a analise semanal.",
+    });
+    expect(payload.correlationId).toEqual(expect.any(String));
+    expect(mockedCaptureException).toHaveBeenCalledTimes(1);
   });
 });

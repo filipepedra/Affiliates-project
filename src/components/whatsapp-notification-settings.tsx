@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getNotificationSettings, updateNotificationSettings } from "@/lib/api";
+import {
+  getNotificationSettings,
+  triggerWeeklyAnalysisTest,
+  updateNotificationSettings,
+} from "@/lib/api";
 import type { SerializedNotificationSettings } from "@/lib/serializers";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -36,6 +40,24 @@ function getEffectivePhoneTitle(
   return "Celular ativo";
 }
 
+function getWeeklyAnalysisRuntimeOutcomeLabel(
+  runtimeOutcome: "skipped" | "queued" | "sent" | "failed"
+) {
+  if (runtimeOutcome === "queued") {
+    return "envio aceito e enfileirado";
+  }
+
+  if (runtimeOutcome === "sent") {
+    return "mensagem enviada";
+  }
+
+  if (runtimeOutcome === "skipped") {
+    return "sem envio por política/sinal no período";
+  }
+
+  return "falha no processamento";
+}
+
 export function WhatsAppNotificationSettings() {
   const queryClient = useQueryClient();
   const settingsQuery = useQuery({
@@ -50,6 +72,10 @@ export function WhatsAppNotificationSettings() {
   const [blockedSaveMessage, setBlockedSaveMessage] = useState<string | null>(
     null
   );
+  const [weeklyAnalysisFeedback, setWeeklyAnalysisFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
   const [draftWeeklyDigestEnabled, setDraftWeeklyDigestEnabled] =
     useState(false);
 
@@ -118,8 +144,38 @@ export function WhatsAppNotificationSettings() {
     },
   });
 
+  const weeklyAnalysisTestMutation = useMutation({
+    mutationFn: triggerWeeklyAnalysisTest,
+    onSuccess: data => {
+      const message = `Semana ${data.selection.periodKey}: ${getWeeklyAnalysisRuntimeOutcomeLabel(data.trigger.runtimeOutcome)}.`;
+      setWeeklyAnalysisFeedback({
+        type: "success",
+        message,
+      });
+      toast({
+        variant: "success",
+        description: message,
+      });
+    },
+    onError: error => {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Não foi possível disparar a análise semanal.";
+      setWeeklyAnalysisFeedback({
+        type: "error",
+        message,
+      });
+      toast({
+        variant: "destructive",
+        description: message,
+      });
+    },
+  });
+
   const isPhoneSaving = savePhoneMutation.isPending;
   const isPreferencesSaving = savePreferencesMutation.isPending;
+  const isWeeklyAnalysisRequestPending = weeklyAnalysisTestMutation.isPending;
 
   const hasManualPhone = Boolean(settingsQuery.data?.fallbackPhone.e164);
   const phoneActionLabel = hasManualPhone
@@ -295,7 +351,34 @@ export function WhatsAppNotificationSettings() {
           >
             Configurar telefone
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setWeeklyAnalysisFeedback(null);
+              weeklyAnalysisTestMutation.mutate();
+            }}
+            disabled={isWeeklyAnalysisRequestPending}
+            className="w-full"
+          >
+            {isWeeklyAnalysisRequestPending
+              ? "Disparando..."
+              : "Receber Análise Semanal"}
+          </Button>
         </div>
+
+        {weeklyAnalysisFeedback ? (
+          <p
+            className={
+              weeklyAnalysisFeedback.type === "error"
+                ? "text-sm text-destructive"
+                : "text-sm text-foreground"
+            }
+            role={weeklyAnalysisFeedback.type === "error" ? "alert" : "status"}
+          >
+            {weeklyAnalysisFeedback.message}
+          </p>
+        ) : null}
       </div>
 
       <Drawer open={showPhoneDrawer} onOpenChange={handlePhoneDrawerOpenChange}>

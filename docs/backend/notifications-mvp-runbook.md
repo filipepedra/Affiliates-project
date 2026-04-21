@@ -324,6 +324,7 @@ Behavior:
 - sends the first WhatsApp template with the quick reply `Ver análise`
 - persists the normal `NotificationRun` / `NotificationDelivery` trail
 - encodes the selected week inside the quick reply payload so the inbound webhook can route the confirmation to the correct analysis week
+- always returns `correlationId` in the response body; failures return a stable `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `MANUAL_TRIGGER_FAILED`)
 
 Inbound transition:
 
@@ -424,6 +425,13 @@ The recurring scheduler may materialize a valid Clerk phone into `User.phone` be
 
 `GET /api/settings/notifications` is read-only and does not materialize Clerk phone into `User.phone`.
 
+If `NotificationPreference` relation reads fail because of production schema drift (missing table/column), `GET /api/settings/notifications` degrades gracefully:
+
+- retries with a legacy-safe user query without relation include
+- computes `weekly_digest.enabled` from `User.whatsappOptIn`
+- returns `200` so `/notifications` can still render
+- emits structured diagnostics (`notification_settings_get_failed`) with `failureClass=schema_drift`, hashed refs, and Prisma code (when available)
+
 WhatsApp delivery status semantics for the MVP:
 
 - `PENDING`: delivery row created before transport
@@ -436,10 +444,19 @@ WhatsApp delivery status semantics for the MVP:
 
 If a manual trigger fails:
 
-1. Check route log entries `manual_weekly_digest_trigger_requested` and `manual_weekly_digest_trigger_failed`.
+1. Check route log entries `manual_weekly_digest_trigger_requested` and `weekly_analysis_manual_test_failed`.
 2. Inspect the Sentry event for `component=manual-trigger` or `component=runtime`.
-3. Confirm the stage tag matches the failing step.
-4. Check whether the runtime returned sanitized identifiers (`notificationRunRef`, `notificationDeliveryRef`) for DB lookup.
+3. Capture the `correlationId` returned to the client and use it to join API/UI reports with backend logs/Sentry.
+4. Confirm the stage tag matches the failing step.
+5. Check whether the runtime returned sanitized identifiers (`notificationRunRef`, `notificationDeliveryRef`) for DB lookup.
+
+Before production validation, run the schema health guard:
+
+```bash
+npm run notifications:check-settings-schema-health
+```
+
+Expected result: JSON with `"ok": true`. If false, run pending Prisma migrations before validating the settings page or weekly-analysis trigger.
 
 If the scheduler behaves unexpectedly:
 

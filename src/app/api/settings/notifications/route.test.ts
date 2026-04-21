@@ -147,14 +147,27 @@ function createMockUser(
   return user;
 }
 
-function buildUniqueConstraintError() {
+function buildKnownRequestError(
+  code: string,
+  message = "prisma known request error",
+  meta?: Record<string, unknown>
+) {
   const error = Object.create(
     Prisma.PrismaClientKnownRequestError.prototype
   ) as Prisma.PrismaClientKnownRequestError & { code: string };
 
-  error.code = "P2002";
+  error.code = code;
+  error.message = message;
+  if (meta) {
+    (error as Prisma.PrismaClientKnownRequestError & { meta?: unknown }).meta =
+      meta;
+  }
 
   return error;
+}
+
+function buildUniqueConstraintError() {
+  return buildKnownRequestError("P2002");
 }
 
 function buildUserWithIncludes(
@@ -369,6 +382,73 @@ describe("/api/settings/notifications", () => {
     expect(payload.notificationPreferences.weekly_digest.enabled).toBe(true);
   });
 
+  it("GET falls back when NotificationPreference relation is unavailable from schema drift", async () => {
+    const user = createMockUser({
+      whatsappOptIn: true,
+      weeklyDigestPreference: undefined,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [
+        {
+          rawPhone: "+5511999991111",
+          source: "primary_phone_number",
+        },
+      ],
+    });
+
+    const defaultFindUnique =
+      mockedPrisma.user.findUnique.getMockImplementation();
+
+    mockedPrisma.user.findUnique.mockImplementation(
+      async ({
+        include,
+        ...rest
+      }: {
+        where: { clerkId?: string; id?: string };
+        include?: { notificationPreferences?: boolean };
+      }) => {
+        if (include?.notificationPreferences) {
+          throw buildKnownRequestError(
+            "P2021",
+            'The table "NotificationPreference" does not exist in the current database.',
+            {
+              table: "NotificationPreference",
+            }
+          );
+        }
+
+        if (!defaultFindUnique) {
+          return null;
+        }
+
+        return defaultFindUnique({
+          ...rest,
+          include,
+        });
+      }
+    );
+
+    const response = await GET();
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.notificationPreferences.weekly_digest.enabled).toBe(true);
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          feature: "notifications-settings",
+          component: "settings-api",
+          stage: "load",
+          failure_class: "schema_drift",
+        }),
+      })
+    );
+  });
+
   it("PATCH enables weekly digest with valid Clerk phone and persists preference", async () => {
     const user = createMockUser({ whatsappOptIn: false });
 
@@ -469,7 +549,7 @@ describe("/api/settings/notifications", () => {
     expect(response.status).toBe(200);
     expect(payload.fallbackPhone).toEqual({
       e164: "+5511998887777",
-      display: "+5511998887777",
+      display: "+55 (11) 99888-7777",
     });
     expect(payload.notificationPreferences.weekly_digest.enabled).toBe(false);
     expect(usersById[user.id]?.whatsappOptIn).toBe(false);
