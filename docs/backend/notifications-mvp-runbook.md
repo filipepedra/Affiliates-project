@@ -213,6 +213,31 @@ Execution guarantees:
 | provider rejection or live failure      | `weekly_digest_e2e_error[LOCAL_LIVE_FAILED]` or `weekly_digest_e2e_error[PRODUCTION_LIVE_FAILED]` | Inspect runtime reason codes and provider metadata                |
 | missing production auth/project context | `weekly_digest_e2e_error[PRODUCTION_ENV_UPSERT_FAILED]` with Vercel login/link hints              | Run `vercel login` and `vercel link`, then rerun                  |
 
+### Template Rejection (`template_request_rejected` / provider code `132018`)
+
+When `POST /api/settings/notifications/weekly-analysis` fails with `errorCode=MANUAL_TRIGGER_TEMPLATE_REJECTED`, the UI now returns a safe actionable message that includes provider code and `Ref: <correlationId>`.
+
+Operator flow:
+
+1. Copy the `Ref` shown in UI.
+2. Search app logs and Sentry using that correlation id.
+3. Confirm the structured route failure event `weekly_analysis_manual_test_failed` contains:
+   - `correlationId`
+   - `errorCode=MANUAL_TRIGGER_TEMPLATE_REJECTED`
+   - `runtimeStage`
+   - provider-safe fields (`providerReasonCode`, `providerHttpStatus`, `providerCode`, `providerTraceId`)
+4. Validate Meta template configuration:
+   - template language is `pt_BR`
+   - component and placeholder count/order match the payload renderer contract
+   - button payload/action compatibility is valid for the approved template version
+5. Re-run the button after the existing 60s cooldown.
+
+Expected behavior after this fix:
+
+- each valid click creates a fresh runtime key (`<canonicalPeriodKey>:manualretry:<runId>`)
+- idempotency does not collide with a prior manual click in the same week
+- delivery can proceed if provider accepts the request
+
 ## Operational Sequence (Meta Setup to Rollback)
 
 Use this sequence for MVP operation in production-like environments: validate one user manually first, then enable/keep scheduler.
@@ -324,7 +349,8 @@ Behavior:
 - sends the first WhatsApp template with the quick reply `Ver análise`
 - persists the normal `NotificationRun` / `NotificationDelivery` trail
 - encodes the selected week inside the quick reply payload so the inbound webhook can route the confirmation to the correct analysis week
-- always returns `correlationId` in the response body; failures return a stable `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `MANUAL_TRIGGER_FAILED`)
+- always returns `correlationId` in the response body; failures return a stable `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`)
+- the in-process 60s cooldown is best-effort for the current serverless instance topology; the live run idempotency key is the durable anti-collision boundary
 
 Inbound transition:
 
@@ -447,7 +473,7 @@ If the settings-button trigger fails (`POST /api/settings/notifications/weekly-a
 1. Check route log entry `weekly_analysis_manual_test_failed`.
 2. Capture the `correlationId` returned to the client and use it to join API/UI reports with backend logs/Sentry.
 3. Inspect the Sentry event for `component=manual-trigger` and `stage=manual-trigger`.
-4. Confirm the response `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_FAILED`).
+4. Confirm the response `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`).
 
 If the admin trigger fails (`POST /api/admin/notifications/weekly-digest/trigger`):
 

@@ -58,6 +58,20 @@ function getWeeklyAnalysisRuntimeOutcomeLabel(
   return "falha no processamento";
 }
 
+type WeeklyAnalysisClientError = Error & {
+  code?: string;
+  correlationId?: string;
+};
+
+function formatWeeklyAnalysisErrorMessage(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return "Não foi possível disparar a análise semanal.";
+  }
+
+  const apiError = error as WeeklyAnalysisClientError;
+  return apiError.message || "Não foi possível disparar a análise semanal.";
+}
+
 export function WhatsAppNotificationSettings() {
   const queryClient = useQueryClient();
   const settingsQuery = useQuery({
@@ -158,10 +172,7 @@ export function WhatsAppNotificationSettings() {
       });
     },
     onError: error => {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Não foi possível disparar a análise semanal.";
+      const message = formatWeeklyAnalysisErrorMessage(error);
       setWeeklyAnalysisFeedback({
         type: "error",
         message,

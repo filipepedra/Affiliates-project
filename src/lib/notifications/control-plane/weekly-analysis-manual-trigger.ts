@@ -35,6 +35,17 @@ type WeeklyAnalysisSelection = {
   periodKey: string;
 };
 
+type WeeklyAnalysisRuntimeKeyParams = {
+  canonicalPeriodKey: string;
+  runId: string;
+};
+
+export function buildWeeklyAnalysisRuntimePeriodKey(
+  params: WeeklyAnalysisRuntimeKeyParams
+): string {
+  return `${params.canonicalPeriodKey}:manualretry:${params.runId}`;
+}
+
 export async function resolveLatestWeeklyAnalysisSelection(params: {
   userId: string;
   lookbackWeeks?: number;
@@ -74,12 +85,19 @@ export async function resolveLatestWeeklyAnalysisSelection(params: {
 
 export async function runWeeklyAnalysisManualTestForUser(params: {
   userId: string;
+  runId?: string;
 }): Promise<{
   runtime: NotificationsEngineRunResult;
   selection: WeeklyAnalysisSelection;
+  runtimePeriodKey: string;
 }> {
   const selection = await resolveLatestWeeklyAnalysisSelection({
     userId: params.userId,
+  });
+  const runId = params.runId ?? randomUUID();
+  const runtimePeriodKey = buildWeeklyAnalysisRuntimePeriodKey({
+    canonicalPeriodKey: selection.periodKey,
+    runId,
   });
   const actionKey = buildWeeklyAnalysisQuickReplyActionKey(selection.periodKey);
 
@@ -90,9 +108,9 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
     maxNotifications: 1,
     period: selection.period,
     idempotency: {
-      runId: randomUUID(),
-      idempotencyKey: `notif:${params.userId}:weekly_digest:${selection.periodKey}`,
-      periodKey: selection.periodKey,
+      runId,
+      idempotencyKey: `notif:${params.userId}:weekly_digest:${runtimePeriodKey}`,
+      periodKey: runtimePeriodKey,
     },
   };
 
@@ -172,5 +190,6 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
   return {
     runtime,
     selection,
+    runtimePeriodKey,
   };
 }

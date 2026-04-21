@@ -1,9 +1,18 @@
 import { randomUUID } from "crypto";
+import { Prisma } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hashNotificationRef } from "@/lib/notifications/observability";
+import {
+  buildWeeklyDigestSentryTags,
+  getObservabilityErrorClass,
+  hashNotificationRef,
+  WEEKLY_DIGEST_COMPONENT,
+  WEEKLY_DIGEST_STAGE,
+  type WeeklyDigestStage,
+} from "@/lib/notifications/observability";
+import { NotificationDeliverySendError } from "@/lib/notifications";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
 import {
   serializeManualWeeklyDigestTriggerResponse,
@@ -13,6 +22,7 @@ import {
 export const dynamic = "force-dynamic";
 const WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS = 60_000;
 const weeklyAnalysisUserCooldownMap = new Map<string, number>();
+const knownWeeklyDigestStages = new Set(Object.values(WEEKLY_DIGEST_STAGE));
 
 type WeeklyAnalysisTestSuccessResponse = {
   success: true;
@@ -33,6 +43,9 @@ type WeeklyAnalysisErrorCode =
   | "UNAUTHORIZED"
   | "USER_NOT_FOUND"
   | "RATE_LIMITED"
+  | "MANUAL_TRIGGER_TEMPLATE_REJECTED"
+  | "MANUAL_TRIGGER_PROVIDER_ERROR"
+  | "MANUAL_TRIGGER_CONFLICT"
   | "MANUAL_TRIGGER_FAILED";
 
 type WeeklyAnalysisTestErrorResponse = {
@@ -84,6 +97,7 @@ function isWeeklyAnalysisRateLimited(userId: string): boolean {
 export async function POST() {
   const correlationId = randomUUID();
   let clerkUserId: string | null = null;
+  let internalUserId: string | null = null;
 
   try {
     if (process.env.VERCEL_ENV !== "production") {
@@ -124,6 +138,7 @@ export async function POST() {
         correlationId,
       });
     }
+    internalUserId = user.id;
 
     if (isWeeklyAnalysisRateLimited(user.id)) {
       return buildErrorResponse({
@@ -135,16 +150,17 @@ export async function POST() {
       });
     }
 
-    const { runtime, selection } = await runWeeklyAnalysisManualTestForUser({
-      userId: user.id,
-    });
+    const { runtime, selection, runtimePeriodKey } =
+      await runWeeklyAnalysisManualTestForUser({
+        userId: user.id,
+      });
 
     const trigger = serializeManualWeeklyDigestTriggerResponse({
       request: {
         userId: user.id,
         mode: "live",
         canonicalPeriodKey: selection.periodKey,
-        runtimePeriodKey: selection.periodKey,
+        runtimePeriodKey,
         weekRef: selection.period.weekRef,
       },
       runtime,
@@ -166,33 +182,150 @@ export async function POST() {
 
     return NextResponse.json(responseBody);
   } catch (error) {
+    const stage = getRuntimeStage(error);
+    const classifiedError = classifyManualTriggerError(error);
+    const userRef = internalUserId ? hashNotificationRef(internalUserId) : null;
+    const clerkUserRef = clerkUserId ? hashNotificationRef(clerkUserId) : null;
+
     console.error("weekly_analysis_manual_test_failed", {
-      clerkUserRef: clerkUserId ? hashNotificationRef(clerkUserId) : null,
-      stage: "manual-trigger",
       correlationId,
-      errorCode: "MANUAL_TRIGGER_FAILED",
-      error: error instanceof Error ? error.message : String(error),
+      userRef,
+      clerkUserRef,
+      runtimeStage: stage,
+      failureClass: classifiedError.failureClass,
+      errorCode: classifiedError.errorCode,
+      providerReasonCode: classifiedError.providerReasonCode,
+      providerHttpStatus: classifiedError.providerHttpStatus,
+      providerCode: classifiedError.providerCode,
+      providerTraceId: classifiedError.providerTraceId,
+      errorClass: getObservabilityErrorClass(error),
     });
 
     Sentry.captureException(error, {
       tags: {
-        feature: "notifications-weekly-digest",
-        component: "manual-trigger",
-        stage: "manual-trigger",
+        ...buildWeeklyDigestSentryTags({
+          component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+          stage,
+          deliveryMode: "real",
+        }),
+        failure_class: classifiedError.failureClass,
       },
       extra: {
-        clerkUserRef: clerkUserId ? hashNotificationRef(clerkUserId) : null,
+        clerkUserRef,
+        userRef,
         correlationId,
+        runtimeStage: stage,
+        errorCode: classifiedError.errorCode,
+        providerReasonCode: classifiedError.providerReasonCode,
+        providerHttpStatus: classifiedError.providerHttpStatus,
+        providerCode: classifiedError.providerCode,
+        providerTraceId: classifiedError.providerTraceId,
       },
     });
 
     return buildErrorResponse({
-      status: 500,
-      message: "Falha ao disparar a analise semanal.",
-      errorCode: "MANUAL_TRIGGER_FAILED",
+      status: classifiedError.status,
+      message: classifiedError.message,
+      errorCode: classifiedError.errorCode,
       correlationId,
     });
   }
+}
+
+function getRuntimeStage(error: unknown): string {
+  const stage = extractRuntimeStage(error);
+
+  if (stage) {
+    return stage;
+  }
+
+  return WEEKLY_DIGEST_STAGE.manualTrigger;
+}
+
+function extractRuntimeStage(error: unknown): WeeklyDigestStage | null {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "stage" in error &&
+    typeof error.stage === "string" &&
+    isKnownWeeklyDigestStage(error.stage)
+  ) {
+    return error.stage;
+  }
+
+  return null;
+}
+
+function isKnownWeeklyDigestStage(stage: string): stage is WeeklyDigestStage {
+  return knownWeeklyDigestStages.has(stage as WeeklyDigestStage);
+}
+
+function isKnownRequestConflict(error: unknown): boolean {
+  // This route currently performs no other Prisma writes, so P2002 maps to the idempotency conflict.
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002"
+  );
+}
+
+type ClassifiedManualTriggerError = {
+  status: number;
+  errorCode: WeeklyAnalysisErrorCode;
+  message: string;
+  failureClass: string;
+  providerReasonCode?: string;
+  providerHttpStatus?: number;
+  providerCode?: string;
+  providerTraceId?: string;
+};
+
+function classifyManualTriggerError(
+  error: unknown
+): ClassifiedManualTriggerError {
+  if (error instanceof NotificationDeliverySendError) {
+    const normalized = error.normalizedError;
+
+    if (normalized.reasonCode === "template_request_rejected") {
+      const providerCode = normalized.providerCode ?? "desconhecido";
+      return {
+        status: 502,
+        errorCode: "MANUAL_TRIGGER_TEMPLATE_REJECTED",
+        message: `Template WhatsApp rejeitado pelo provedor (código ${providerCode}). Revise a configuração no Meta e tente novamente.`,
+        failureClass: normalized.failureClass,
+        providerReasonCode: normalized.reasonCode,
+        providerHttpStatus: normalized.httpStatus,
+        providerCode: normalized.providerCode,
+        providerTraceId: normalized.providerTraceId,
+      };
+    }
+
+    return {
+      status: 502,
+      errorCode: "MANUAL_TRIGGER_PROVIDER_ERROR",
+      message: "Falha do provedor ao enviar a analise semanal.",
+      failureClass: normalized.failureClass,
+      providerReasonCode: normalized.reasonCode,
+      providerHttpStatus: normalized.httpStatus,
+      providerCode: normalized.providerCode,
+      providerTraceId: normalized.providerTraceId,
+    };
+  }
+
+  if (isKnownRequestConflict(error)) {
+    return {
+      status: 409,
+      errorCode: "MANUAL_TRIGGER_CONFLICT",
+      message: "Conflito ao registrar o disparo manual. Tente novamente.",
+      failureClass: "conflict",
+    };
+  }
+
+  return {
+    status: 500,
+    errorCode: "MANUAL_TRIGGER_FAILED",
+    message: "Falha ao disparar a analise semanal.",
+    failureClass: "runtime_error",
+  };
 }
 
 export function __resetWeeklyAnalysisRateLimitStateForTests() {

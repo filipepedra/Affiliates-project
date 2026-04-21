@@ -1266,6 +1266,9 @@ type WeeklyAnalysisErrorCode =
   | "UNAUTHORIZED"
   | "USER_NOT_FOUND"
   | "RATE_LIMITED"
+  | "MANUAL_TRIGGER_TEMPLATE_REJECTED"
+  | "MANUAL_TRIGGER_PROVIDER_ERROR"
+  | "MANUAL_TRIGGER_CONFLICT"
   | "MANUAL_TRIGGER_FAILED";
 
 type WeeklyAnalysisTestSuccessResponse = {
