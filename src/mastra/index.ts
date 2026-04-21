@@ -8,12 +8,11 @@ import {
   SensitiveDataFilter,
 } from "@mastra/observability";
 
-import { weatherAgent } from "./agents/weather-agent";
-import { weatherWorkflow } from "./workflows/weather-workflow";
+import { tellerAgent } from "./agents/teller-agent";
 
 export const mastra = new Mastra({
-  workflows: { weatherWorkflow },
-  agents: { weatherAgent },
+  workflows: {},
+  agents: { tellerAgent },
   storage: new LibSQLStore({
     id: "mastra-storage",
     url: "file:./mastra.db",

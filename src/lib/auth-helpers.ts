@@ -40,6 +40,7 @@ type ResolvedAuthIdentity =
 
 type AuthenticatedUser = {
   id: string;
+  clerkId: string;
   email: string | null;
   name: string | null;
   cpf: string | null;
@@ -491,6 +492,7 @@ export async function requireUser(
       where: { clerkId: identity.clerkUserId },
       select: {
         id: true,
+        clerkId: true,
         email: true,
         name: true,
         cpf: true,

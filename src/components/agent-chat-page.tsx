@@ -5,7 +5,6 @@ import "@/app/globals.css";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, ToolUIPart } from "ai";
 import { useEffect, useState } from "react";
-
 import {
   Conversation,
   ConversationContent,
@@ -29,24 +28,35 @@ import {
   ToolOutput,
 } from "@/components/ai-elements/tool";
 
-function Chat() {
-  const [input, setInput] = useState<string>("");
+type AgentChatPageProps = {
+  api: string;
+  placeholder?: string;
+};
+
+export function AgentChatPage({
+  api,
+  placeholder = "Type your message...",
+}: AgentChatPageProps) {
+  const [input, setInput] = useState("");
 
   const { messages, setMessages, sendMessage, status } = useChat({
-    transport: new DefaultChatTransport({
-      api: "/api/chat",
-    }),
+    transport: new DefaultChatTransport({ api }),
   });
 
   useEffect(() => {
     const fetchMessages = async () => {
-      const res = await fetch("/api/chat");
-      const data = await res.json();
+      const response = await fetch(api);
+      if (!response.ok) {
+        setMessages([]);
+        return;
+      }
+
+      const data = await response.json();
       setMessages([...data]);
     };
 
-    fetchMessages();
-  }, [setMessages]);
+    void fetchMessages();
+  }, [api, setMessages]);
 
   const handleSubmit = async () => {
     if (!input.trim()) {
@@ -64,10 +74,10 @@ function Chat() {
           <ConversationContent>
             {messages.map(message => (
               <div key={message.id}>
-                {message.parts?.map((part, i) => {
+                {message.parts?.map((part, index) => {
                   if (part.type === "text") {
                     return (
-                      <Message key={`${message.id}-${i}`} from={message.role}>
+                      <Message key={`${message.id}-${index}`} from={message.role}>
                         <MessageContent>
                           <MessageResponse>{part.text}</MessageResponse>
                         </MessageContent>
@@ -77,7 +87,7 @@ function Chat() {
 
                   if (part.type?.startsWith("tool-")) {
                     return (
-                      <Tool key={`${message.id}-${i}`}>
+                      <Tool key={`${message.id}-${index}`}>
                         <ToolHeader
                           type={(part as ToolUIPart).type}
                           state={
@@ -107,10 +117,10 @@ function Chat() {
         <PromptInput onSubmit={handleSubmit} className="mt-20">
           <PromptInputBody>
             <PromptInputTextarea
-              onChange={e => setInput(e.target.value)}
+              onChange={event => setInput(event.target.value)}
               className="md:leading-10"
               value={input}
-              placeholder="Type your message..."
+              placeholder={placeholder}
               disabled={status !== "ready"}
             />
           </PromptInputBody>
@@ -119,5 +129,3 @@ function Chat() {
     </div>
   );
 }
-
-export default Chat;
