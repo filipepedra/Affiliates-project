@@ -8,11 +8,16 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WhatsAppNotificationSettings } from "./whatsapp-notification-settings";
-import { getNotificationSettings, updateNotificationSettings } from "@/lib/api";
+import {
+  getNotificationSettings,
+  triggerWeeklyAnalysisTest,
+  updateNotificationSettings,
+} from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 
 jest.mock("@/lib/api", () => ({
   getNotificationSettings: jest.fn(),
+  triggerWeeklyAnalysisTest: jest.fn(),
   updateNotificationSettings: jest.fn(),
 }));
 
@@ -27,6 +32,10 @@ const mockedGetNotificationSettings =
 const mockedUpdateNotificationSettings =
   updateNotificationSettings as jest.MockedFunction<
     typeof updateNotificationSettings
+  >;
+const mockedTriggerWeeklyAnalysisTest =
+  triggerWeeklyAnalysisTest as jest.MockedFunction<
+    typeof triggerWeeklyAnalysisTest
   >;
 
 const baseSettings = {
@@ -86,7 +95,7 @@ describe("WhatsAppNotificationSettings", () => {
     jest.resetAllMocks();
   });
 
-  it("renders main screen with toggle and two actions", async () => {
+  it("renders main screen with toggle and three actions", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
 
     renderWithProviders();
@@ -96,6 +105,89 @@ describe("WhatsAppNotificationSettings", () => {
       screen.getByRole("button", { name: "Configurar telefone" })
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Receber Análise Semanal" })
+    ).toBeInTheDocument();
+  });
+
+  it("runs weekly analysis trigger, disables duplicate clicks while pending, and shows success state", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+    let resolveTrigger: (
+      value: Awaited<ReturnType<typeof triggerWeeklyAnalysisTest>>
+    ) => void = () => undefined;
+    const triggerPromise = new Promise<
+      Awaited<ReturnType<typeof triggerWeeklyAnalysisTest>>
+    >(resolve => {
+      resolveTrigger = resolve;
+    });
+
+    mockedTriggerWeeklyAnalysisTest.mockReturnValueOnce(triggerPromise);
+
+    renderWithProviders();
+
+    const button = await screen.findByRole("button", {
+      name: "Receber Análise Semanal",
+    });
+
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(button).toBeDisabled();
+      expect(button).toHaveTextContent("Disparando...");
+    });
+
+    fireEvent.click(button);
+    expect(mockedTriggerWeeklyAnalysisTest).toHaveBeenCalledTimes(1);
+
+    resolveTrigger({
+      correlationId: "corr-1",
+      selection: {
+        periodKey: "2026-04-14",
+        hasMovement: true,
+        startAt: "2026-04-14T03:00:00.000Z",
+        endAt: "2026-04-21T02:59:59.999Z",
+      },
+      trigger: {
+        success: true,
+        runtimeOutcome: "queued",
+        reasonCodes: [],
+      },
+    });
+
+    await waitFor(() => {
+      expect(button).not.toBeDisabled();
+    });
+
+    const expectedMessage = "Semana 2026-04-14: envio aceito e enfileirado.";
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      expectedMessage
+    );
+    expect(toast).toHaveBeenCalledWith({
+      variant: "success",
+      description: expectedMessage,
+    });
+  });
+
+  it("shows actionable error when weekly analysis trigger fails", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+    mockedTriggerWeeklyAnalysisTest.mockRejectedValueOnce(
+      new Error("Falha ao disparar a analise semanal. Ref: corr-err-1")
+    );
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Receber Análise Semanal" })
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Falha ao disparar a analise semanal. Ref: corr-err-1"
+    );
+    expect(toast).toHaveBeenCalledWith({
+      variant: "destructive",
+      description: "Falha ao disparar a analise semanal. Ref: corr-err-1",
+    });
   });
 
   it("blocks weekly_digest activation on toggle click when user has no valid phone", async () => {

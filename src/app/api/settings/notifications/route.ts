@@ -3,6 +3,7 @@ import {
   NotificationContactSource,
   NotificationConsentEventType,
   Prisma,
+  type User,
 } from "@prisma/client";
 import { auth } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
@@ -28,17 +29,150 @@ const UNAUTHORIZED_MESSAGE = "Não autorizado";
 const USER_NOT_FOUND_MESSAGE = "Usuário não encontrado";
 const INVALID_REQUEST_MESSAGE = "Dados inválidos.";
 
-type NotificationSettingsUser = Prisma.UserGetPayload<{
-  include: {
-    notificationPreferences: true;
-  };
-}>;
+type NotificationPreferenceRecord = {
+  notificationKind: string;
+  enabled: boolean;
+};
 
-function buildSentryTags(stage: "load" | "validate" | "save") {
+type NotificationSettingsUser = User & {
+  notificationPreferences?: NotificationPreferenceRecord[];
+};
+
+type NotificationPreferenceDelegate = {
+  upsert(args: {
+    where: {
+      userId_notificationKind: {
+        userId: string;
+        notificationKind: string;
+      };
+    };
+    create: {
+      userId: string;
+      notificationKind: string;
+      enabled: boolean;
+    };
+    update: {
+      enabled: boolean;
+    };
+  }): Promise<unknown>;
+};
+
+function hasNotificationPreferenceDelegate(
+  value: unknown
+): value is { notificationPreference: NotificationPreferenceDelegate } {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const maybeDelegate = (
+    value as {
+      notificationPreference?: {
+        upsert?: unknown;
+      };
+    }
+  ).notificationPreference;
+
+  return Boolean(
+    maybeDelegate &&
+      typeof maybeDelegate === "object" &&
+      typeof maybeDelegate.upsert === "function"
+  );
+}
+
+async function findUserWithNotificationPreferences(
+  clerkId: string
+): Promise<NotificationSettingsUser | null> {
+  return (
+    prisma.user.findUnique as unknown as (
+      args: unknown
+    ) => Promise<NotificationSettingsUser | null>
+  )({
+    where: {
+      clerkId,
+    },
+    include: {
+      notificationPreferences: true,
+    },
+  });
+}
+
+function buildNotificationPreferenceSearchableText(
+  message: string,
+  meta?: {
+    modelName?: unknown;
+    table?: unknown;
+    column?: unknown;
+    cause?: unknown;
+  }
+) {
+  const searchableMeta = [
+    String(meta?.modelName ?? ""),
+    String(meta?.table ?? ""),
+    String(meta?.column ?? ""),
+    String(meta?.cause ?? ""),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  return `${searchableMeta} ${message.toLowerCase()}`;
+}
+
+function hasNotificationPreferenceMarker(searchableText: string): boolean {
+  return (
+    /(^|[^a-z0-9])notificationpreferences([^a-z0-9]|$)/.test(searchableText) ||
+    /(^|[^a-z0-9])notificationpreference([^a-z0-9]|$)/.test(searchableText) ||
+    /(^|[^a-z0-9])notification_preferences([^a-z0-9]|$)/.test(searchableText) ||
+    /(^|[^a-z0-9])notification_preference([^a-z0-9]|$)/.test(searchableText)
+  );
+}
+
+function isNotificationPreferenceValidationDriftError(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientValidationError)) {
+    return false;
+  }
+
+  return hasNotificationPreferenceMarker(
+    buildNotificationPreferenceSearchableText(error.message)
+  );
+}
+
+function isNotificationPreferenceDelegateDriftError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  if (!(error instanceof TypeError)) {
+    return false;
+  }
+
+  return error.message.includes("notificationPreference");
+}
+
+function canPersistNotificationPreference(args: {
+  schemaDriftError: Prisma.PrismaClientKnownRequestError | Error | null;
+  transactionClient: unknown;
+}): args is {
+  schemaDriftError: null;
+  transactionClient: { notificationPreference: NotificationPreferenceDelegate };
+} {
+  if (args.schemaDriftError) {
+    return false;
+  }
+
+  return hasNotificationPreferenceDelegate(args.transactionClient);
+}
+
+type SettingsLoadFailureClass = "schema_drift" | "unknown";
+
+function buildSentryTags(
+  stage: "load" | "validate" | "save",
+  failureClass?: SettingsLoadFailureClass
+) {
   return {
     feature: "notifications-settings",
     component: "settings-api",
     stage,
+    ...(failureClass ? { failure_class: failureClass } : {}),
   };
 }
 
@@ -55,8 +189,13 @@ function getPersistedFallbackPhone(user: {
     : null;
 }
 
-function resolveWeeklyDigestEnabled(user: NotificationSettingsUser): boolean {
-  const weeklyPreference = user.notificationPreferences.find(
+function resolveWeeklyDigestEnabledFromPreferences(
+  user: NotificationSettingsUser
+): boolean {
+  const preferences = Array.isArray(user.notificationPreferences)
+    ? user.notificationPreferences
+    : [];
+  const weeklyPreference = preferences.find(
     preference =>
       preference.notificationKind === WEEKLY_DIGEST_NOTIFICATION_KIND
   );
@@ -66,6 +205,142 @@ function resolveWeeklyDigestEnabled(user: NotificationSettingsUser): boolean {
   }
 
   return user.whatsappOptIn;
+}
+
+function isNotificationPreferenceSchemaDriftError(
+  error: unknown
+): error is Prisma.PrismaClientKnownRequestError | Error {
+  if (isNotificationPreferenceValidationDriftError(error)) {
+    return true;
+  }
+
+  if (isNotificationPreferenceDelegateDriftError(error)) {
+    return true;
+  }
+
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+    return false;
+  }
+
+  if (error.code !== "P2021" && error.code !== "P2022") {
+    return false;
+  }
+
+  return hasNotificationPreferenceMarker(
+    buildNotificationPreferenceSearchableText(error.message, {
+      modelName: error.meta?.modelName,
+      table: error.meta?.table,
+      column: error.meta?.column,
+      cause: error.meta?.cause,
+    })
+  );
+}
+
+function classifySettingsLoadFailure(error: unknown): SettingsLoadFailureClass {
+  if (isNotificationPreferenceSchemaDriftError(error)) {
+    return "schema_drift";
+  }
+
+  return "unknown";
+}
+
+function getSafeErrorSummary(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message.trim().slice(0, 160) || error.name;
+  }
+
+  if (typeof error === "string") {
+    return error.trim().slice(0, 160);
+  }
+
+  return "Unknown settings load failure";
+}
+
+function getPrismaCode(error: unknown): string | null {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    return error.code;
+  }
+
+  return null;
+}
+
+function reportSettingsLoadFailure(params: {
+  clerkId: string | null;
+  internalUserId: string | null;
+  error: unknown;
+  failureClass: SettingsLoadFailureClass;
+}) {
+  const clerkUserRef = hashRef(params.clerkId);
+  const userRef = hashRef(params.internalUserId);
+  const prismaCode = getPrismaCode(params.error);
+  const errorSummary = getSafeErrorSummary(params.error);
+
+  Sentry.captureException(params.error, {
+    tags: buildSentryTags("load", params.failureClass),
+    extra: {
+      clerkUserRef,
+      userRef,
+      failureClass: params.failureClass,
+      prismaCode,
+      errorSummary,
+    },
+  });
+
+  console.error("notification_settings_get_failed", {
+    clerkUserRef,
+    userRef,
+    failureClass: params.failureClass,
+    prismaCode,
+    errorSummary,
+  });
+}
+
+async function loadUserForNotificationSettings(clerkId: string): Promise<{
+  user: NotificationSettingsUser | null;
+  weeklyDigestEnabled: boolean;
+  schemaDriftError: Prisma.PrismaClientKnownRequestError | Error | null;
+}> {
+  try {
+    const user = await findUserWithNotificationPreferences(clerkId);
+
+    if (!user) {
+      return {
+        user: null,
+        weeklyDigestEnabled: false,
+        schemaDriftError: null,
+      };
+    }
+
+    return {
+      user,
+      weeklyDigestEnabled: resolveWeeklyDigestEnabledFromPreferences(user),
+      schemaDriftError: null,
+    };
+  } catch (error) {
+    if (!isNotificationPreferenceSchemaDriftError(error)) {
+      throw error;
+    }
+
+    const legacySafeUser = await prisma.user.findUnique({
+      where: {
+        clerkId,
+      },
+    });
+
+    if (!legacySafeUser) {
+      return {
+        user: null,
+        weeklyDigestEnabled: false,
+        schemaDriftError: error,
+      };
+    }
+
+    return {
+      user: legacySafeUser,
+      weeklyDigestEnabled: legacySafeUser.whatsappOptIn,
+      schemaDriftError: error,
+    };
+  }
 }
 
 export async function GET() {
@@ -80,25 +355,28 @@ export async function GET() {
       return new NextResponse(UNAUTHORIZED_MESSAGE, { status: 401 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: {
+    const { user, weeklyDigestEnabled, schemaDriftError } =
+      await loadUserForNotificationSettings(clerkId);
+
+    internalUserId = user?.id ?? null;
+
+    if (schemaDriftError) {
+      reportSettingsLoadFailure({
         clerkId,
-      },
-      include: {
-        notificationPreferences: true,
-      },
-    });
+        internalUserId,
+        error: schemaDriftError,
+        failureClass: "schema_drift",
+      });
+    }
 
     if (!user) {
       return new NextResponse(USER_NOT_FOUND_MESSAGE, { status: 404 });
     }
 
-    internalUserId = user.id;
-
     const snapshot = await buildNotificationSettingsSnapshot(
       {
         user,
-        weeklyDigestEnabled: resolveWeeklyDigestEnabled(user),
+        weeklyDigestEnabled,
       },
       {
         clerkPhoneSource,
@@ -107,18 +385,13 @@ export async function GET() {
 
     return NextResponse.json(serializeNotificationSettings(snapshot));
   } catch (error) {
-    Sentry.captureException(error, {
-      tags: buildSentryTags("load"),
-      extra: {
-        clerkUserRef: hashRef(clerkId),
-        userRef: hashRef(internalUserId),
-      },
-    });
+    const failureClass = classifySettingsLoadFailure(error);
 
-    console.error("[NOTIFICATION_SETTINGS_GET]", {
-      clerkUserRef: hashRef(clerkId),
-      userRef: hashRef(internalUserId),
-      error: error instanceof Error ? error.message : String(error),
+    reportSettingsLoadFailure({
+      clerkId,
+      internalUserId,
+      error,
+      failureClass,
     });
 
     return new NextResponse("Internal Error", { status: 500 });
@@ -154,20 +427,25 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const user = await prisma.user.findUnique({
-      where: {
-        clerkId,
-      },
-      include: {
-        notificationPreferences: true,
-      },
-    });
+    const {
+      user,
+      weeklyDigestEnabled: currentWeeklyDigestEnabled,
+      schemaDriftError,
+    } = await loadUserForNotificationSettings(clerkId);
+
+    internalUserId = user?.id ?? null;
 
     if (!user) {
       return new NextResponse(USER_NOT_FOUND_MESSAGE, { status: 404 });
     }
 
-    internalUserId = user.id;
+    if (schemaDriftError) {
+      console.warn("notification_settings_patch_schema_drift_fallback", {
+        clerkUserRef: hashRef(clerkId),
+        userRef: hashRef(internalUserId),
+        failureClass: "schema_drift",
+      });
+    }
 
     const clerkCandidates = await clerkPhoneSource.getPhoneCandidates({
       clerkUserId: user.clerkId,
@@ -185,7 +463,6 @@ export async function PATCH(request: Request) {
       ? normalizeNullablePhoneInput(validationResult.data.fallbackPhone ?? null)
       : getPersistedFallbackPhone(user);
 
-    const currentWeeklyDigestEnabled = resolveWeeklyDigestEnabled(user);
     const targetWeeklyDigestEnabled =
       validationResult.data.notificationPreferences?.weekly_digest ??
       currentWeeklyDigestEnabled;
@@ -246,22 +523,35 @@ export async function PATCH(request: Request) {
       currentWeeklyDigestEnabled !== targetWeeklyDigestEnabled;
 
     const updatedUser = await prisma.$transaction(async tx => {
-      await tx.notificationPreference.upsert({
-        where: {
-          userId_notificationKind: {
+      const notificationPreferenceDelegate = canPersistNotificationPreference({
+        schemaDriftError,
+        transactionClient: tx,
+      })
+        ? (
+            tx as unknown as {
+              notificationPreference: NotificationPreferenceDelegate;
+            }
+          ).notificationPreference
+        : null;
+
+      if (notificationPreferenceDelegate) {
+        await notificationPreferenceDelegate.upsert({
+          where: {
+            userId_notificationKind: {
+              userId: user.id,
+              notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+            },
+          },
+          create: {
             userId: user.id,
             notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+            enabled: targetWeeklyDigestEnabled,
           },
-        },
-        create: {
-          userId: user.id,
-          notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
-          enabled: targetWeeklyDigestEnabled,
-        },
-        update: {
-          enabled: targetWeeklyDigestEnabled,
-        },
-      });
+          update: {
+            enabled: targetWeeklyDigestEnabled,
+          },
+        });
+      }
 
       const persistedUser = await tx.user.update({
         where: {
@@ -278,9 +568,6 @@ export async function PATCH(request: Request) {
               ? { whatsappOptInAt: now }
               : {}
             : { whatsappOptInAt: null }),
-        },
-        include: {
-          notificationPreferences: true,
         },
       });
 
@@ -311,7 +598,7 @@ export async function PATCH(request: Request) {
       return persistedUser;
     });
 
-    const updatedWeeklyDigestEnabled = resolveWeeklyDigestEnabled(updatedUser);
+    const updatedWeeklyDigestEnabled = targetWeeklyDigestEnabled;
     const snapshot = await buildNotificationSettingsSnapshot(
       {
         user: updatedUser,
@@ -350,13 +637,14 @@ export async function PATCH(request: Request) {
       extra: {
         clerkUserRef: hashRef(clerkId),
         userRef: hashRef(internalUserId),
+        errorSummary: getSafeErrorSummary(error),
       },
     });
 
     console.error("[NOTIFICATION_SETTINGS_PATCH]", {
       clerkUserRef: hashRef(clerkId),
       userRef: hashRef(internalUserId),
-      error: error instanceof Error ? error.message : String(error),
+      error: getSafeErrorSummary(error),
     });
 
     return new NextResponse("Internal Error", { status: 500 });
