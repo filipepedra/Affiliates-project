@@ -11,6 +11,8 @@ import {
 } from "@/lib/serializers/notification-manual-trigger";
 
 export const dynamic = "force-dynamic";
+const WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS = 60_000;
+const weeklyAnalysisUserCooldownMap = new Map<string, number>();
 
 type WeeklyAnalysisTestSuccessResponse = {
   success: true;
@@ -30,6 +32,7 @@ type WeeklyAnalysisErrorCode =
   | "NOT_PRODUCTION"
   | "UNAUTHORIZED"
   | "USER_NOT_FOUND"
+  | "RATE_LIMITED"
   | "MANUAL_TRIGGER_FAILED";
 
 type WeeklyAnalysisTestErrorResponse = {
@@ -55,6 +58,27 @@ function buildErrorResponse(params: {
   return NextResponse.json(payload, {
     status: params.status,
   });
+}
+
+function isWeeklyAnalysisRateLimited(userId: string): boolean {
+  const now = Date.now();
+
+  for (const [trackedUserId, lastRequestAt] of weeklyAnalysisUserCooldownMap) {
+    if (now - lastRequestAt >= WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS) {
+      weeklyAnalysisUserCooldownMap.delete(trackedUserId);
+    }
+  }
+
+  const lastRequestAt = weeklyAnalysisUserCooldownMap.get(userId);
+  if (
+    typeof lastRequestAt === "number" &&
+    now - lastRequestAt < WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS
+  ) {
+    return true;
+  }
+
+  weeklyAnalysisUserCooldownMap.set(userId, now);
+  return false;
 }
 
 export async function POST() {
@@ -97,6 +121,16 @@ export async function POST() {
         status: 404,
         message: "Usuario nao encontrado",
         errorCode: "USER_NOT_FOUND",
+        correlationId,
+      });
+    }
+
+    if (isWeeklyAnalysisRateLimited(user.id)) {
+      return buildErrorResponse({
+        status: 429,
+        message:
+          "Aguarde 1 minuto antes de tentar novamente a analise semanal.",
+        errorCode: "RATE_LIMITED",
         correlationId,
       });
     }
@@ -159,4 +193,8 @@ export async function POST() {
       correlationId,
     });
   }
+}
+
+export function __resetWeeklyAnalysisRateLimitStateForTests() {
+  weeklyAnalysisUserCooldownMap.clear();
 }

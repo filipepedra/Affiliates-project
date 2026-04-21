@@ -44,11 +44,13 @@ async function runCheck(
       details: "ok",
     };
   } catch (error) {
+    const prismaCode = getPrismaCode(error);
+
     return {
       name,
       ok: false,
       details: getErrorSummary(error),
-      ...(getPrismaCode(error) ? { prismaCode: getPrismaCode(error) } : {}),
+      ...(prismaCode ? { prismaCode } : {}),
     };
   }
 }

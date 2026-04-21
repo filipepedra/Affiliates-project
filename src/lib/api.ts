@@ -1261,6 +1261,12 @@ export const createTransactionSplit = async (
 };
 
 type WeeklyAnalysisRuntimeOutcome = "skipped" | "queued" | "sent" | "failed";
+type WeeklyAnalysisErrorCode =
+  | "NOT_PRODUCTION"
+  | "UNAUTHORIZED"
+  | "USER_NOT_FOUND"
+  | "RATE_LIMITED"
+  | "MANUAL_TRIGGER_FAILED";
 
 type WeeklyAnalysisTestSuccessResponse = {
   success: true;
@@ -1283,8 +1289,8 @@ type WeeklyAnalysisTestSuccessResponse = {
 type WeeklyAnalysisTestErrorResponse = {
   success: false;
   error: string;
-  errorCode?: string;
-  correlationId?: string;
+  errorCode: WeeklyAnalysisErrorCode;
+  correlationId: string;
 };
 
 type WeeklyAnalysisTestResponse =
@@ -1304,10 +1310,7 @@ export const triggerWeeklyAnalysisTest = async () => {
 
     if (!response.data.success) {
       throw buildApiError(
-        formatApiErrorMessage(
-          response.data.error || "Erro ao disparar a analise semanal",
-          response.data.correlationId
-        ),
+        formatApiErrorMessage(response.data.error, response.data.correlationId),
         response.data.errorCode,
         response.status,
         response.data.correlationId

@@ -442,13 +442,19 @@ WhatsApp delivery status semantics for the MVP:
 
 ## Debug Checklist
 
-If a manual trigger fails:
+If the settings-button trigger fails (`POST /api/settings/notifications/weekly-analysis`):
 
-1. Check route log entries `manual_weekly_digest_trigger_requested` and `weekly_analysis_manual_test_failed`.
-2. Inspect the Sentry event for `component=manual-trigger` or `component=runtime`.
-3. Capture the `correlationId` returned to the client and use it to join API/UI reports with backend logs/Sentry.
-4. Confirm the stage tag matches the failing step.
-5. Check whether the runtime returned sanitized identifiers (`notificationRunRef`, `notificationDeliveryRef`) for DB lookup.
+1. Check route log entry `weekly_analysis_manual_test_failed`.
+2. Capture the `correlationId` returned to the client and use it to join API/UI reports with backend logs/Sentry.
+3. Inspect the Sentry event for `component=manual-trigger` and `stage=manual-trigger`.
+4. Confirm the response `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_FAILED`).
+
+If the admin trigger fails (`POST /api/admin/notifications/weekly-digest/trigger`):
+
+1. Check route log entries `manual_weekly_digest_trigger_requested` and `manual_weekly_digest_trigger_failed`.
+2. Inspect Sentry events for `component=manual-trigger` or `component=runtime`.
+3. Confirm the stage tag matches the failing step.
+4. Check whether the runtime returned sanitized identifiers (`notificationRunRef`, `notificationDeliveryRef`) for DB lookup.
 
 Before production validation, run the schema health guard:
 
