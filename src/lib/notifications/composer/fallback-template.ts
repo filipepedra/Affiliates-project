@@ -44,7 +44,7 @@ function buildTemplateTitle(facts: ComposerFacts): string {
     weekly_digest_cashflow_focus: "Resumo da sua semana",
     weekly_digest_expenses_focus: "Resumo das suas despesas na semana",
     weekly_digest_income_focus: "Resumo das suas receitas na semana",
-    weekly_digest_insufficient_signal: "Resumo semanal em preparação",
+    weekly_digest_insufficient_signal: "Sem movimentações nesta semana",
   };
 
   const explicit =
@@ -71,7 +71,7 @@ function buildDefaultSummary(facts: ComposerFacts): string {
     facts.candidate.contentBrief.headlineAngle ===
     "weekly_digest_insufficient_signal"
   ) {
-    return `Ainda não há sinais suficientes em ${periodLabel} para um resumo mais específico desta semana.`;
+    return `Não houve movimentações nas suas contas em ${periodLabel}.`;
   }
 
   if (facts.candidate.theme === "expenses") {
@@ -100,7 +100,7 @@ function buildTemplateSummary(facts: ComposerFacts): string {
     facts.candidate.contentBrief.headlineAngle ===
     "weekly_digest_insufficient_signal"
   ) {
-    return `Ainda não há sinais suficientes em ${periodLabel} para um resumo mais específico desta semana.`;
+    return `Não houve movimentações nas suas contas em ${periodLabel}.`;
   }
 
   if (
@@ -144,7 +144,7 @@ function buildDefaultHighlightText(facts: ComposerFacts): string {
     facts.candidate.contentBrief.headlineAngle ===
     "weekly_digest_insufficient_signal"
   ) {
-    return "Ainda sem sinal suficiente para destacar um insight desta semana.";
+    return "Não houve movimentações nas suas contas neste período.";
   }
 
   if (facts.candidate.theme === "expenses") {

@@ -6,7 +6,6 @@ export type MetaCloudConfig = {
   phoneNumberId: string;
   accessToken: string;
   weeklyDigestTemplateName: string;
-  interactionSigningSecret: string;
   requestTimeoutMs: number;
 };
 
@@ -14,17 +13,30 @@ export type MetaCloudTemplateMapping = {
   providerTemplateName: string;
   providerLanguage: MetaCloudTemplateLanguageCode;
   bodyText: string;
-  quickReplyButtons?: Array<{
-    index: number;
-    payload: string;
-    text: string;
-  }>;
+  quickReplyPayload?: string | null;
 };
 
 export type MetaCloudTemplateParameter = {
   type: "text";
   text: string;
 };
+
+export type MetaCloudButtonParameter = {
+  type: "payload";
+  payload: string;
+};
+
+export type MetaCloudTemplateComponent =
+  | {
+      type: "body";
+      parameters: [MetaCloudTemplateParameter];
+    }
+  | {
+      type: "button";
+      sub_type: "quick_reply";
+      index: string;
+      parameters: [MetaCloudButtonParameter];
+    };
 
 export type MetaCloudSendRequest = {
   messaging_product: "whatsapp";
@@ -36,23 +48,7 @@ export type MetaCloudSendRequest = {
     language: {
       code: MetaCloudTemplateLanguageCode;
     };
-    components: Array<
-      | {
-          type: "body";
-          parameters: [MetaCloudTemplateParameter];
-        }
-      | {
-          type: "button";
-          sub_type: "quick_reply";
-          index: string;
-          parameters: [
-            {
-              type: "payload";
-              payload: string;
-            },
-          ];
-        }
-    >;
+    components: MetaCloudTemplateComponent[];
   };
 };
 

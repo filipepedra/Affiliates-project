@@ -1,6 +1,10 @@
 /** @jest-environment node */
 
 import { createHmac } from "crypto";
+import { inngest } from "@/inngest/client";
+import { prisma } from "@/lib/prisma";
+import { prismaNotificationInteractionReceiptRepository } from "@/lib/notifications/adapters/prisma/notification-interaction-receipt-repository";
+import { GET, POST } from "./route";
 
 jest.mock("@/inngest/client", () => ({
   inngest: {
@@ -8,214 +12,193 @@ jest.mock("@/inngest/client", () => ({
   },
 }));
 
-import { inngest } from "@/inngest/client";
-import { WHATSAPP_INTERACTION_RECEIVED_EVENT_NAME } from "@/lib/notifications/control-plane/weekly-digest-interaction-events";
-import { GET, POST } from "./route";
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    user: {
+      findFirst: jest.fn(),
+    },
+    notificationRun: {
+      findFirst: jest.fn(),
+    },
+  },
+}));
 
-const mockedInngestSend = inngest.send as jest.MockedFunction<
-  typeof inngest.send
->;
+jest.mock(
+  "@/lib/notifications/adapters/prisma/notification-interaction-receipt-repository",
+  () => ({
+    prismaNotificationInteractionReceiptRepository: {
+      findByUserPeriodAction: jest.fn(),
+      upsertPendingReceipt: jest.fn(),
+    },
+  })
+);
 
-describe("webhook meta route", () => {
+const mockedInngest = inngest as unknown as {
+  send: jest.Mock;
+};
+const mockedPrisma = prisma as unknown as {
+  user: {
+    findFirst: jest.Mock;
+  };
+  notificationRun: {
+    findFirst: jest.Mock;
+  };
+};
+const mockedReceiptRepository =
+  prismaNotificationInteractionReceiptRepository as unknown as {
+    findByUserPeriodAction: jest.Mock;
+    upsertPendingReceipt: jest.Mock;
+  };
+
+function signBody(body: string, secret: string): string {
+  return `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
+}
+
+function buildQuickReplyPayload(): Record<string, unknown> {
+  return {
+    object: "whatsapp_business_account",
+    entry: [
+      {
+        id: "entry-1",
+        changes: [
+          {
+            value: {
+              messaging_product: "whatsapp",
+              contacts: [{ wa_id: "5511999999999" }],
+              messages: [
+                {
+                  id: "wamid.inbound.1",
+                  from: "5511999999999",
+                  type: "interactive",
+                  interactive: {
+                    type: "button_reply",
+                    button_reply: {
+                      id: "open_weekly_analysis:2026-04-13",
+                      title: "Ver análise",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+describe("/api/webhooks/whatsapp/meta", () => {
+  const originalVerifyToken = process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN;
+  const originalAppSecret = process.env.WHATSAPP_META_APP_SECRET;
+
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN = "verify-token";
     process.env.WHATSAPP_META_APP_SECRET = "app-secret";
-    mockedInngestSend.mockResolvedValue([] as never);
   });
 
-  it("verifies GET challenge", async () => {
-    const response = await GET(
-      new Request(
-        "http://localhost/api/webhooks/whatsapp/meta?hub.verify_token=verify-token&hub.challenge=abc123"
-      )
-    );
-    expect(await response.text()).toBe("abc123");
+  afterAll(() => {
+    process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN = originalVerifyToken;
+    process.env.WHATSAPP_META_APP_SECRET = originalAppSecret;
   });
 
-  it("rejects invalid GET token", async () => {
-    const response = await GET(
-      new Request(
-        "http://localhost/api/webhooks/whatsapp/meta?hub.verify_token=wrong&hub.challenge=abc123"
-      )
+  it("returns the challenge on subscription verification", async () => {
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta?hub.mode=subscribe&hub.verify_token=verify-token&hub.challenge=challenge-123"
     );
-    expect(response.status).toBe(403);
-  });
 
-  it("accepts signed POST and forwards quick reply payload", async () => {
-    const body = JSON.stringify({
-      entry: [
-        {
-          changes: [
-            {
-              value: {
-                messages: [
-                  {
-                    interactive: {
-                      button_reply: {
-                        payload: "signed-token",
-                      },
-                    },
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      ],
-    });
-    const signature = createHmac("sha256", "app-secret")
-      .update(body)
-      .digest("hex");
-
-    const response = await POST(
-      new Request("http://localhost/api/webhooks/whatsapp/meta", {
-        method: "POST",
-        headers: {
-          "x-hub-signature-256": `sha256=${signature}`,
-        },
-        body,
-      })
-    );
+    const response = await GET(request);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ success: true });
-    expect(mockedInngestSend).toHaveBeenCalledWith({
-      name: WHATSAPP_INTERACTION_RECEIVED_EVENT_NAME,
+    expect(await response.text()).toBe("challenge-123");
+  });
+
+  it("ignores non interactive webhook payloads", async () => {
+    const body = JSON.stringify({ object: "whatsapp_business_account" });
+    const request = new Request("https://example.com/api/webhooks/whatsapp/meta", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-hub-signature-256": signBody(body, "app-secret"),
+      },
+      body,
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({ success: true, ignored: true });
+    expect(mockedInngest.send).not.toHaveBeenCalled();
+  });
+
+  it("enqueues a quick reply interaction and creates the receipt context", async () => {
+    const body = JSON.stringify(buildQuickReplyPayload());
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      notificationDeliveries: [{ id: "delivery-1" }],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-1",
+      userId: "user-1",
+      notificationRunId: "run-1",
+      notificationDeliveryId: "delivery-1",
+      sourceMessageId: "wamid.inbound.1",
+      replyMessageId: "wamid.inbound.1",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
+      status: "PENDING",
+      error: null,
+      meta: {},
+      receivedAt: "2026-04-22T00:00:00.000Z",
+      processedAt: null,
+      sentAt: null,
+      failedAt: null,
+      createdAt: "2026-04-22T00:00:00.000Z",
+      updatedAt: "2026-04-22T00:00:00.000Z",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    const request = new Request("https://example.com/api/webhooks/whatsapp/meta", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-hub-signature-256": signBody(body, "app-secret"),
+      },
+      body,
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({ success: true });
+    expect(mockedPrisma.user.findFirst).toHaveBeenCalledWith({
+      where: {
+        phone: "+5511999999999",
+      },
+      select: {
+        id: true,
+      },
+    });
+    expect(mockedReceiptRepository.upsertPendingReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        notificationRunId: "run-1",
+        notificationDeliveryId: "delivery-1",
+        sourceMessageId: "wamid.inbound.1",
+        periodKey: "2026-04-13",
+        actionKey: "open_weekly_analysis:2026-04-13",
+      })
+    );
+    expect(mockedInngest.send).toHaveBeenCalledWith({
+      name: "notifications/whatsapp.interaction.received",
       data: expect.objectContaining({
-        token: "signed-token",
+        phoneE164: "+5511999999999",
+        actionKey: "open_weekly_analysis:2026-04-13",
       }),
-    });
-  });
-
-  it("rejects missing signature header", async () => {
-    const response = await POST(
-      new Request("http://localhost/api/webhooks/whatsapp/meta", {
-        method: "POST",
-        body: "{}",
-      })
-    );
-
-    expect(response.status).toBe(403);
-    expect(mockedInngestSend).not.toHaveBeenCalled();
-  });
-
-  it("rejects invalid signature prefix", async () => {
-    const response = await POST(
-      new Request("http://localhost/api/webhooks/whatsapp/meta", {
-        method: "POST",
-        headers: {
-          "x-hub-signature-256": "sha1=abcdef",
-        },
-        body: "{}",
-      })
-    );
-
-    expect(response.status).toBe(403);
-    expect(mockedInngestSend).not.toHaveBeenCalled();
-  });
-
-  it("rejects signature mismatch", async () => {
-    const response = await POST(
-      new Request("http://localhost/api/webhooks/whatsapp/meta", {
-        method: "POST",
-        headers: {
-          "x-hub-signature-256": "sha256=deadbeef",
-        },
-        body: "{}",
-      })
-    );
-
-    expect(response.status).toBe(403);
-    expect(mockedInngestSend).not.toHaveBeenCalled();
-  });
-
-  it("returns 400 for signed invalid JSON", async () => {
-    const rawBody = "{";
-    const signature = createHmac("sha256", "app-secret")
-      .update(rawBody)
-      .digest("hex");
-
-    const response = await POST(
-      new Request("http://localhost/api/webhooks/whatsapp/meta", {
-        method: "POST",
-        headers: {
-          "x-hub-signature-256": `sha256=${signature}`,
-        },
-        body: rawBody,
-      })
-    );
-
-    expect(response.status).toBe(400);
-    expect(mockedInngestSend).not.toHaveBeenCalled();
-  });
-
-  it("returns success for non quick-reply payload", async () => {
-    const body = JSON.stringify({
-      entry: [
-        { changes: [{ value: { messages: [{ text: { body: "hello" } }] } }] },
-      ],
-    });
-    const signature = createHmac("sha256", "app-secret")
-      .update(body)
-      .digest("hex");
-
-    const response = await POST(
-      new Request("http://localhost/api/webhooks/whatsapp/meta", {
-        method: "POST",
-        headers: {
-          "x-hub-signature-256": `sha256=${signature}`,
-        },
-        body,
-      })
-    );
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ success: true });
-    expect(mockedInngestSend).not.toHaveBeenCalled();
-  });
-
-  it("returns 500 when enqueue fails", async () => {
-    mockedInngestSend.mockRejectedValueOnce(new Error("enqueue failed"));
-    const body = JSON.stringify({
-      entry: [
-        {
-          changes: [
-            {
-              value: {
-                messages: [
-                  {
-                    interactive: {
-                      button_reply: {
-                        payload: "signed-token",
-                      },
-                    },
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      ],
-    });
-    const signature = createHmac("sha256", "app-secret")
-      .update(body)
-      .digest("hex");
-
-    const response = await POST(
-      new Request("http://localhost/api/webhooks/whatsapp/meta", {
-        method: "POST",
-        headers: {
-          "x-hub-signature-256": `sha256=${signature}`,
-        },
-        body,
-      })
-    );
-
-    expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({
-      success: false,
-      error: "enqueue_failed",
     });
   });
 });

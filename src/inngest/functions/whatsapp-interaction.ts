@@ -1,68 +1,314 @@
-import { handleWeeklyDigestInteraction } from "@/lib/notifications/control-plane/weekly-digest-interaction";
-import {
-  WHATSAPP_INTERACTION_RECEIVED_EVENT_NAME,
-  type WhatsAppInteractionReceivedEventData,
-} from "@/lib/notifications/control-plane/weekly-digest-interaction-events";
+import * as Sentry from "@sentry/nextjs";
+import { hashNotificationRef } from "@/lib/notifications/observability";
+import { getWeeklyPeriodFromWeekRef, buildWeeklySnapshot } from "@/lib/notifications/weekly-snapshot";
+import { normalizePhone } from "@/lib/notifications/phone-resolver";
+import { prisma } from "@/lib/prisma";
 import { inngest } from "../client";
+import {
+  buildWeeklyAnalysisFollowupText,
+  buildWeeklyAnalysisPayloadsForPeriod,
+  countWeeklyTransactions,
+  parseWeeklyAnalysisQuickReplyActionKey,
+} from "@/lib/notifications/control-plane/weekly-analysis-flow";
+import { prismaNotificationInteractionReceiptRepository } from "@/lib/notifications/adapters/prisma/notification-interaction-receipt-repository";
+import { sendMetaCloudTextMessage } from "@/lib/notifications/delivery/whatsapp/meta-cloud-text-sender";
 
-function requireInteractionSecret(
-  env: NodeJS.ProcessEnv = process.env
-): string {
-  const value = env.WHATSAPP_INTERACTION_SIGNING_SECRET?.trim();
-  if (!value) {
-    throw new Error("Missing WHATSAPP_INTERACTION_SIGNING_SECRET");
-  }
+type WhatsAppWeeklyInteractionEventData = {
+  sourceMessageId: string;
+  replyMessageId?: string | null;
+  phoneE164: string;
+  actionKey: string;
+  buttonLabel?: string | null;
+  receivedAt: string;
+};
 
-  return value;
+const receiptRepository = prismaNotificationInteractionReceiptRepository;
+
+function normalizeRecipientPhone(rawPhone: string): string | null {
+  const candidate = rawPhone.trim().startsWith("+")
+    ? rawPhone.trim()
+    : `+${rawPhone.trim()}`;
+  const normalized = normalizePhone(candidate);
+  return normalized.status === "normalized" ? normalized.phoneE164 : null;
 }
 
-function parseInteractionEventData(
-  eventData: unknown
-): WhatsAppInteractionReceivedEventData {
-  if (!eventData || typeof eventData !== "object") {
-    throw new Error("Invalid interaction event payload");
-  }
-
-  const token = (eventData as { token?: unknown }).token;
-  const rawBodyHash = (eventData as { rawBodyHash?: unknown }).rawBodyHash;
-  if (typeof token !== "string" || typeof rawBodyHash !== "string") {
-    throw new Error("Invalid interaction event payload");
-  }
-
-  return { token, rawBodyHash };
-}
-
-export async function processWhatsAppInteractionReceived(params: {
-  payload: WhatsAppInteractionReceivedEventData;
-  interactionSecret: string;
+function buildInteractionLogContext(params: {
+  stage: string;
+  userRef?: string | null;
+  periodKey?: string | null;
+  actionKey?: string | null;
+  sourceMessageId?: string | null;
+  receiptId?: string | null;
+  providerMessageId?: string | null;
+  status?: string | null;
+  error?: string | null;
 }) {
-  return handleWeeklyDigestInteraction({
-    token: params.payload.token,
-    rawBodyHash: params.payload.rawBodyHash,
-    secret: params.interactionSecret,
-  });
+  return {
+    feature: "notifications-weekly-digest",
+    component: "control-plane",
+    ...params,
+  };
 }
 
-export const whatsappInteractionReceived = inngest.createFunction(
+export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
   {
-    id: "notifications-whatsapp-interaction-received",
-    name: "Notifications WhatsApp Interaction Received",
-    retries: 2,
+    id: "whatsapp-weekly-analysis-interaction",
+    name: "WhatsApp Weekly Analysis Interaction",
+    retries: 3,
+    concurrency: {
+      limit: 1,
+      key: "event.data.sourceMessageId",
+    },
   },
-  { event: WHATSAPP_INTERACTION_RECEIVED_EVENT_NAME },
-  async ({ event }) => {
-    const payload = parseInteractionEventData(
-      (event as { data?: unknown }).data ?? null
-    );
+  { event: "notifications/whatsapp.interaction.received" },
+  async ({ event, step }) => {
+    const data = event.data as WhatsAppWeeklyInteractionEventData;
+    const parsedAction = parseWeeklyAnalysisQuickReplyActionKey(data.actionKey);
+    if (!parsedAction) {
+      return { status: "ignored" as const, reason: "unsupported_action" };
+    }
 
-    const result = await processWhatsAppInteractionReceived({
-      payload,
-      interactionSecret: requireInteractionSecret(),
+    const normalizedPhone = normalizeRecipientPhone(data.phoneE164);
+    if (!normalizedPhone) {
+      throw new Error("Incoming WhatsApp phone could not be normalized.");
+    }
+
+    const user = await step.run("resolve-user", async () => {
+      const resolvedUser = await prisma.user.findUnique({
+        where: {
+          phone: normalizedPhone,
+        },
+        select: {
+          id: true,
+          phone: true,
+        },
+      });
+
+      if (!resolvedUser) {
+        throw new Error("Could not resolve the WhatsApp recipient user.");
+      }
+
+      return resolvedUser;
     });
 
-    return {
-      ok: true,
-      status: result.status,
-    };
+    const period = getWeeklyPeriodFromWeekRef(parsedAction.periodKey);
+    const receipt = await step.run("ensure-receipt", async () => {
+      const existing = await receiptRepository.findByUserPeriodAction({
+        userId: user.id,
+        periodKey: parsedAction.periodKey,
+        actionKey: data.actionKey,
+      });
+
+      if (existing) {
+        if (existing.status === "SENT") {
+          return existing;
+        }
+
+        if (existing.status === "PROCESSING") {
+          return existing;
+        }
+
+        if (existing.status === "FAILED" || existing.status === "IGNORED") {
+          return receiptRepository.upsertPendingReceipt({
+            userId: user.id,
+            notificationRunId: existing.notificationRunId,
+            notificationDeliveryId: existing.notificationDeliveryId,
+            sourceMessageId: data.sourceMessageId,
+            replyMessageId: data.replyMessageId ?? null,
+            periodKey: parsedAction.periodKey,
+            actionKey: data.actionKey,
+            meta: {
+              source: "webhook",
+              phoneE164: normalizedPhone,
+              buttonLabel: data.buttonLabel ?? null,
+              receivedAt: data.receivedAt,
+            },
+            receivedAt: data.receivedAt,
+          });
+        }
+      }
+
+      const notificationRun = await prisma.notificationRun.findFirst({
+        where: {
+          userId: user.id,
+          notificationType: "weekly_digest",
+          periodKey: parsedAction.periodKey,
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+        select: {
+          id: true,
+          notificationDeliveries: {
+            orderBy: {
+              createdAt: "desc",
+            },
+            take: 1,
+            select: {
+              id: true,
+            },
+          },
+        },
+      });
+
+      const notificationDelivery = notificationRun?.notificationDeliveries[0];
+      if (!notificationRun || !notificationDelivery) {
+        throw new Error("Could not find the weekly analysis run context.");
+      }
+
+      return receiptRepository.createPendingReceipt({
+        userId: user.id,
+        notificationRunId: notificationRun.id,
+        notificationDeliveryId: notificationDelivery.id,
+        sourceMessageId: data.sourceMessageId,
+        replyMessageId: data.replyMessageId ?? null,
+        periodKey: parsedAction.periodKey,
+        actionKey: data.actionKey,
+        meta: {
+          source: "webhook",
+          phoneE164: normalizedPhone,
+          buttonLabel: data.buttonLabel ?? null,
+          receivedAt: data.receivedAt,
+        },
+        receivedAt: data.receivedAt,
+      });
+    });
+
+    if (receipt.status === "SENT") {
+      return {
+        status: "ignored" as const,
+        reason: "already_sent",
+        receiptId: receipt.id,
+      };
+    }
+
+    const claimed = await step.run("claim-receipt", async () =>
+      receiptRepository.claimPendingReceipt({
+        id: receipt.id,
+        meta: {
+          sourceMessageId: data.sourceMessageId,
+          buttonLabel: data.buttonLabel ?? null,
+        },
+        processedAt: new Date().toISOString(),
+      })
+    );
+
+    if (!claimed) {
+      return {
+        status: "ignored" as const,
+        reason: "already_processing",
+        receiptId: receipt.id,
+      };
+    }
+
+    try {
+      const hasMovement = await step.run("count-period-transactions", async () =>
+        countWeeklyTransactions({
+          prisma,
+          userId: user.id,
+          period,
+        })
+      );
+
+      const payloads = await step.run("build-followup-payloads", async () =>
+        buildWeeklyAnalysisPayloadsForPeriod({
+          input: {
+            userId: user.id,
+            trigger: "manual",
+            dryRun: false,
+            maxNotifications: 1,
+            period,
+            idempotency: {
+              runId: `interaction:${data.sourceMessageId}`,
+              idempotencyKey: `notif:${user.id}:weekly_digest:${parsedAction.periodKey}:interaction`,
+              periodKey: parsedAction.periodKey,
+            },
+          },
+          snapshot: await buildWeeklySnapshot({
+            userId: user.id,
+            period,
+          }),
+          hasMovement: hasMovement > 0,
+          actionKey: data.actionKey,
+        })
+      );
+
+      const payload = payloads[0];
+      if (!payload) {
+        throw new Error("Weekly analysis follow-up payload was empty.");
+      }
+
+      const messageBody = buildWeeklyAnalysisFollowupText(payload);
+      const sendResult = await step.run("send-followup-message", async () =>
+        sendMetaCloudTextMessage({
+          destination: normalizedPhone,
+          body: messageBody,
+          replyMessageId: data.replyMessageId ?? data.sourceMessageId,
+        })
+      );
+
+      const updatedReceipt = await step.run("mark-receipt-sent", async () =>
+        receiptRepository.markSent({
+          id: claimed.id,
+          replyMessageId: data.replyMessageId ?? data.sourceMessageId,
+          meta: {
+            providerMessageId: sendResult.providerMessageId,
+            sourceMessageId: data.sourceMessageId,
+            buttonLabel: data.buttonLabel ?? null,
+          },
+          sentAt: new Date().toISOString(),
+        })
+      );
+
+      console.info(
+        "weekly_analysis_interaction_followup_sent",
+        buildInteractionLogContext({
+          stage: "sent",
+          userRef: hashNotificationRef(user.id),
+          periodKey: parsedAction.periodKey,
+          actionKey: data.actionKey,
+          sourceMessageId: data.sourceMessageId,
+          receiptId: updatedReceipt.id,
+          providerMessageId: sendResult.providerMessageId,
+          status: updatedReceipt.status,
+        })
+      );
+
+      return {
+        status: "sent" as const,
+        receiptId: updatedReceipt.id,
+        providerMessageId: sendResult.providerMessageId,
+      };
+    } catch (error) {
+      await step.run("mark-receipt-failed", async () =>
+        receiptRepository.markFailed({
+          id: claimed.id,
+          status: "FAILED",
+          error: error instanceof Error ? error.message : "Unknown failure",
+          meta: {
+            sourceMessageId: data.sourceMessageId,
+            buttonLabel: data.buttonLabel ?? null,
+          },
+          failedAt: new Date().toISOString(),
+        })
+      );
+
+      Sentry.captureException(error, {
+        tags: {
+          feature: "notifications-weekly-digest",
+          component: "control-plane",
+          stage: "webhook_followup",
+        },
+        extra: {
+          userRef: hashNotificationRef(user.id),
+          periodKey: parsedAction.periodKey,
+          actionKey: data.actionKey,
+          receiptId: claimed.id,
+          sourceMessageId: data.sourceMessageId,
+        },
+      });
+
+      throw error;
+    }
   }
 );

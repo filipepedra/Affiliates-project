@@ -1,0 +1,138 @@
+/** @jest-environment node */
+
+import { auth } from "@clerk/nextjs/server";
+import { prisma } from "@/lib/prisma";
+import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
+import { POST } from "./route";
+
+jest.mock("@clerk/nextjs/server", () => ({
+  auth: jest.fn(),
+}));
+
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    user: {
+      findUnique: jest.fn(),
+    },
+  },
+}));
+
+jest.mock(
+  "@/lib/notifications/control-plane/weekly-analysis-manual-trigger",
+  () => ({
+    runWeeklyAnalysisManualTestForUser: jest.fn(),
+  })
+);
+
+const mockedAuth = auth as jest.MockedFunction<typeof auth>;
+const mockedRunWeeklyAnalysisManualTestForUser =
+  runWeeklyAnalysisManualTestForUser as jest.MockedFunction<
+    typeof runWeeklyAnalysisManualTestForUser
+  >;
+const mockedPrisma = prisma as unknown as {
+  user: {
+    findUnique: jest.Mock;
+  };
+};
+
+describe("/api/settings/notifications/weekly-analysis", () => {
+  const originalVercelEnv = process.env.VERCEL_ENV;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.VERCEL_ENV = "production";
+  });
+
+  afterAll(() => {
+    process.env.VERCEL_ENV = originalVercelEnv;
+  });
+
+  it("returns unauthorized without a Clerk session", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({ userId: null });
+
+    const response = await POST();
+
+    expect(response.status).toBe(401);
+  });
+
+  it("dispatches the manual test for the authenticated user", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+    });
+    mockedRunWeeklyAnalysisManualTestForUser.mockResolvedValue({
+      selection: {
+        periodKey: "2026-04-13",
+        hasMovement: true,
+        period: {
+          kind: "calendar_week",
+          weekDefinition: "monday_to_sunday",
+          timezone: "America/Sao_Paulo",
+          weekRef: "2026-04-13",
+          startAt: "2026-04-13T03:00:00.000Z",
+          endAt: "2026-04-20T02:59:59.999Z",
+        },
+      },
+      runtime: {
+        notificationKind: "weekly_digest",
+        outcome: "queued",
+        run: {
+          id: "run-1",
+          userId: "user-1",
+          status: "COMPLETED",
+          triggerSource: "manual",
+          notificationType: "weekly_digest",
+          periodKey: "2026-04-13",
+          dedupeKey: "notif:user-1:weekly_digest:2026-04-13",
+          meta: {},
+          error: null,
+          startedAt: "2026-04-13T03:00:00.000Z",
+          finishedAt: "2026-04-13T03:00:01.000Z",
+          createdAt: "2026-04-13T03:00:00.000Z",
+          updatedAt: "2026-04-13T03:00:01.000Z",
+        },
+        delivery: {
+          id: "delivery-1",
+          notificationRunId: "run-1",
+          userId: "user-1",
+          channel: "WHATSAPP",
+          status: "QUEUED",
+          dedupeKey: "weekly_digest:whatsapp:user-1:2026-04-13",
+          periodKey: "2026-04-13",
+          destination: "+5511999999999",
+          attemptCount: 1,
+          providerMessageId: "wamid.123",
+          error: null,
+          meta: {},
+          queuedAt: "2026-04-13T03:00:01.000Z",
+          sentAt: null,
+          failedAt: null,
+          createdAt: "2026-04-13T03:00:00.000Z",
+          updatedAt: "2026-04-13T03:00:01.000Z",
+        },
+        snapshot: null,
+        candidates: [],
+        selectedCandidates: [],
+        payloads: [],
+        skipReasonCodes: [],
+      },
+    });
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledWith({
+      userId: "user-1",
+    });
+    expect(payload.data.selection).toEqual({
+      periodKey: "2026-04-13",
+      hasMovement: true,
+      startAt: "2026-04-13T03:00:00.000Z",
+      endAt: "2026-04-20T02:59:59.999Z",
+    });
+    expect(payload.data.trigger.runtimeOutcome).toBe("queued");
+  });
+});

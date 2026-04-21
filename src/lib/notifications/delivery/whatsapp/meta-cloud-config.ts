@@ -79,10 +79,8 @@ export function readMetaCloudConfig(
   const accessToken = env.WHATSAPP_META_ACCESS_TOKEN?.trim();
   const weeklyDigestTemplateName =
     env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME?.trim();
-  const interactionSigningSecret =
-    env.WHATSAPP_INTERACTION_SIGNING_SECRET?.trim();
 
-  if (!accessToken || !weeklyDigestTemplateName || !interactionSigningSecret) {
+  if (!accessToken || !weeklyDigestTemplateName) {
     throw createMetaCloudConfigError();
   }
 
@@ -92,7 +90,6 @@ export function readMetaCloudConfig(
     phoneNumberId,
     accessToken,
     weeklyDigestTemplateName,
-    interactionSigningSecret,
     requestTimeoutMs: parseRequestTimeoutMs(
       env.WHATSAPP_META_REQUEST_TIMEOUT_MS
     ),
