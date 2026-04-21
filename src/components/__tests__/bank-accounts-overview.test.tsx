@@ -1,8 +1,7 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 
-const push = jest.fn();
 const mockUseHomeFinancialSummary = jest.fn();
 
 jest.mock("@/hooks/use-accounts", () => ({
@@ -22,19 +21,12 @@ jest.mock("@/hooks/use-home-financial-summary", () => ({
   useHomeFinancialSummary: () => mockUseHomeFinancialSummary(),
 }));
 
-jest.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push,
-  }),
-}));
-
 jest.mock("@/components/bank-logo", () => ({
   BankLogo: () => <div data-testid="bank-logo" />,
 }));
 
 describe("BankAccountsOverview", () => {
   beforeEach(() => {
-    push.mockClear();
     mockUseHomeFinancialSummary.mockReturnValue({
       homeFinancialSummary: {
         totalBalance: 1500,
@@ -55,7 +47,7 @@ describe("BankAccountsOverview", () => {
     });
   });
 
-  it("replaces card placeholders with canonical totals and keeps navigation", () => {
+  it("replaces card placeholders with canonical totals in the new shell", () => {
     render(<BankAccountsOverview />);
 
     expect(screen.queryByText("Em breve")).not.toBeInTheDocument();
@@ -63,10 +55,9 @@ describe("BankAccountsOverview", () => {
     expect(screen.getByText("R$ 37.176,43")).toBeInTheDocument();
     expect(screen.getByText("R$ 2.000,00")).toBeInTheDocument();
     expect(screen.getByText("R$ 750,00")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Saldo total"));
-
-    expect(push).toHaveBeenCalledWith("/financas");
+    expect(screen.getByText("Enviar")).toBeInTheDocument();
+    expect(screen.getByText("Receber")).toBeInTheDocument();
+    expect(screen.getByText("Dividir")).toBeInTheDocument();
   });
 
   it("shows loading skeletons while the home summary query is pending", () => {
