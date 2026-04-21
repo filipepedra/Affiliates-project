@@ -42,9 +42,10 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1
-    FROM information_schema.tables
+    FROM information_schema.columns
     WHERE table_schema = 'public'
       AND table_name = 'NotificationInteractionReceipt'
+      AND column_name = 'provider'
   ) THEN
     ALTER TABLE "NotificationInteractionReceipt"
       ADD COLUMN IF NOT EXISTS "notificationRunId" TEXT,
@@ -57,6 +58,11 @@ BEGIN
       ADD COLUMN IF NOT EXISTS "processedAt" TIMESTAMP(3),
       ADD COLUMN IF NOT EXISTS "sentAt" TIMESTAMP(3),
       ADD COLUMN IF NOT EXISTS "failedAt" TIMESTAMP(3);
+
+    ALTER TABLE "NotificationInteractionReceipt"
+      ALTER COLUMN "notificationRunId" SET NOT NULL,
+      ALTER COLUMN "notificationDeliveryId" SET NOT NULL,
+      ALTER COLUMN "sourceMessageId" SET NOT NULL;
   END IF;
 END
 $$;
