@@ -10,6 +10,7 @@ import {
   hashNotificationRef,
   WEEKLY_DIGEST_COMPONENT,
   WEEKLY_DIGEST_STAGE,
+  type WeeklyDigestStage,
 } from "@/lib/notifications/observability";
 import { NotificationDeliverySendError } from "@/lib/notifications";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
@@ -21,6 +22,7 @@ import {
 export const dynamic = "force-dynamic";
 const WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS = 60_000;
 const weeklyAnalysisUserCooldownMap = new Map<string, number>();
+const knownWeeklyDigestStages = new Set(Object.values(WEEKLY_DIGEST_STAGE));
 
 type WeeklyAnalysisTestSuccessResponse = {
   success: true;
@@ -231,19 +233,35 @@ export async function POST() {
 }
 
 function getRuntimeStage(error: unknown): string {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "stage" in error &&
-    typeof error.stage === "string"
-  ) {
-    return error.stage;
+  const stage = extractRuntimeStage(error);
+
+  if (stage) {
+    return stage;
   }
 
   return WEEKLY_DIGEST_STAGE.manualTrigger;
 }
 
+function extractRuntimeStage(error: unknown): WeeklyDigestStage | null {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "stage" in error &&
+    typeof error.stage === "string" &&
+    isKnownWeeklyDigestStage(error.stage)
+  ) {
+    return error.stage;
+  }
+
+  return null;
+}
+
+function isKnownWeeklyDigestStage(stage: string): stage is WeeklyDigestStage {
+  return knownWeeklyDigestStages.has(stage as WeeklyDigestStage);
+}
+
 function isKnownRequestConflict(error: unknown): boolean {
+  // This route currently performs no other Prisma writes, so P2002 maps to the idempotency conflict.
   return (
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === "P2002"

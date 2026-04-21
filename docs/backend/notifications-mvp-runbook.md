@@ -349,7 +349,8 @@ Behavior:
 - sends the first WhatsApp template with the quick reply `Ver análise`
 - persists the normal `NotificationRun` / `NotificationDelivery` trail
 - encodes the selected week inside the quick reply payload so the inbound webhook can route the confirmation to the correct analysis week
-- always returns `correlationId` in the response body; failures return a stable `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `MANUAL_TRIGGER_FAILED`)
+- always returns `correlationId` in the response body; failures return a stable `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`)
+- the in-process 60s cooldown is best-effort for the current serverless instance topology; the live run idempotency key is the durable anti-collision boundary
 
 Inbound transition:
 
@@ -472,7 +473,7 @@ If the settings-button trigger fails (`POST /api/settings/notifications/weekly-a
 1. Check route log entry `weekly_analysis_manual_test_failed`.
 2. Capture the `correlationId` returned to the client and use it to join API/UI reports with backend logs/Sentry.
 3. Inspect the Sentry event for `component=manual-trigger` and `stage=manual-trigger`.
-4. Confirm the response `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_FAILED`).
+4. Confirm the response `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`).
 
 If the admin trigger fails (`POST /api/admin/notifications/weekly-digest/trigger`):
 

@@ -199,6 +199,22 @@ describe("WhatsAppNotificationSettings", () => {
     });
   });
 
+  it("shows a generic fallback when weekly analysis fails without an Error object", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+    mockedTriggerWeeklyAnalysisTest.mockRejectedValueOnce("boom");
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Receber Análise Semanal" })
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Não foi possível disparar a análise semanal."
+    );
+  });
+
   it("blocks weekly_digest activation on toggle click when user has no valid phone", async () => {
     mockedGetNotificationSettings.mockResolvedValue({
       ...baseSettings,

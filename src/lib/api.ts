@@ -1305,34 +1305,6 @@ export type WeeklyAnalysisTestResult =
     correlationId: string;
   };
 
-function resolveWeeklyAnalysisErrorMessage(
-  payload: WeeklyAnalysisTestErrorResponse
-): string {
-  if (payload.error) {
-    return payload.error;
-  }
-
-  switch (payload.errorCode) {
-    case "NOT_PRODUCTION":
-      return "Disponivel apenas em producao.";
-    case "UNAUTHORIZED":
-      return "Nao autorizado";
-    case "USER_NOT_FOUND":
-      return "Usuario nao encontrado";
-    case "RATE_LIMITED":
-      return "Aguarde 1 minuto antes de tentar novamente a analise semanal.";
-    case "MANUAL_TRIGGER_TEMPLATE_REJECTED":
-      return "Template WhatsApp rejeitado pelo provedor.";
-    case "MANUAL_TRIGGER_PROVIDER_ERROR":
-      return "Falha do provedor ao enviar a analise semanal.";
-    case "MANUAL_TRIGGER_CONFLICT":
-      return "Conflito ao registrar o disparo manual. Tente novamente.";
-    case "MANUAL_TRIGGER_FAILED":
-    default:
-      return "Falha ao disparar a analise semanal.";
-  }
-}
-
 export const triggerWeeklyAnalysisTest = async () => {
   try {
     const response = await api.post<WeeklyAnalysisTestResponse>(
@@ -1341,10 +1313,7 @@ export const triggerWeeklyAnalysisTest = async () => {
 
     if (!response.data.success) {
       throw buildApiError(
-        formatApiErrorMessage(
-          resolveWeeklyAnalysisErrorMessage(response.data),
-          response.data.correlationId
-        ),
+        formatApiErrorMessage(response.data.error, response.data.correlationId),
         response.data.errorCode,
         response.status,
         response.data.correlationId

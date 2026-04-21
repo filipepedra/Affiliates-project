@@ -298,6 +298,37 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(payload.correlationId).toEqual(expect.any(String));
   });
 
+  it("returns MANUAL_TRIGGER_PROVIDER_ERROR for other provider send failures", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+    });
+    mockedRunWeeklyAnalysisManualTestForUser.mockRejectedValue(
+      new NotificationDeliverySendError({
+        message: "provider unavailable",
+        normalizedError: {
+          provider: "meta_cloud_api",
+          failureClass: "retryable",
+          reasonCode: "provider_unavailable",
+          httpStatus: 503,
+          providerTraceId: "trace-456",
+        },
+      })
+    );
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(502);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_PROVIDER_ERROR");
+    expect(payload.error).toBe(
+      "Falha do provedor ao enviar a analise semanal."
+    );
+    expect(payload.correlationId).toEqual(expect.any(String));
+  });
+
   it("returns MANUAL_TRIGGER_CONFLICT on idempotency unique conflict", async () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({
       userId: "clerk-user-1",
