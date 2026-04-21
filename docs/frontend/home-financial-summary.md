@@ -10,21 +10,17 @@ This endpoint centralizes the totals shown in the `BankAccountsOverview` card so
 ```ts
 {
   totalBalance: number;
-  income: {
-    currentPeriodTotal: number;
-  }
-  expenses: {
-    currentPeriodTotal: number;
-  }
+  income: { currentPeriodTotal: number };
+  expenses: { currentPeriodTotal: number };
   creditCards: {
     totalBill: number;
     totalLimit: number;
-  }
+  };
   period: {
     start: string;
     end: string;
     label: string;
-  }
+  };
 }
 ```
 

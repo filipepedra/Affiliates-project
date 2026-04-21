@@ -52,14 +52,6 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`mobile/auth-bridge.md`](./mobile/auth-bridge.md) - Bridge contract for native auth handshake (#517), dual-channel backend auth compatibility rules (#518), and Open Finance consent callback deep-link relay (#519)
 - [`mobile/native-login-local-debug.md`](./mobile/native-login-local-debug.md) - Local iOS runbook to debug native login (release build, deep link checks, and log capture)
 
-### GTM
-
-- [`../company/canon/company-facts.md`](../company/canon/company-facts.md) - Canonical Teller product truth for public content framing, preferred descriptions, and forbidden positioning
-- [`../initiatives/gtm/canon/brand-profile.md`](../initiatives/gtm/canon/brand-profile.md) - GTM canon for content jobs, differentiators, safe outcome framing, and CTA policy
-- [`../initiatives/gtm/canon/icp.md`](../initiatives/gtm/canon/icp.md) - GTM canon for default audience, secondary audiences, pains, safe outcomes, and topic territory
-- [`../initiatives/gtm/canon/style.md`](../initiatives/gtm/canon/style.md) - GTM canon for editorial voice, claims policy, abstention rules, and draft-validity checklist
-- [`gtm/content-system-brief-inputs-and-guardrails.md`](./gtm/content-system-brief-inputs-and-guardrails.md) - Operational guide for Teller content canon, brief defaults, draft contract, fail-fast checks, and review rubric for issues #638, #639, #640, and #642
-
 ### Project Structure
 
 ```
