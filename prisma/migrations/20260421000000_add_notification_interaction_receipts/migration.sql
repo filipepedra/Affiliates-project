@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS "NotificationInteractionReceipt" (
 
 DO $$
 BEGIN
+  -- Legacy schema path: upgrade existing receipt tables to the new shape.
   IF EXISTS (
     SELECT 1
     FROM information_schema.columns
