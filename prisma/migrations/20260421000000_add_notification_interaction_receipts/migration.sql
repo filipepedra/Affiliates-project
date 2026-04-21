@@ -38,6 +38,36 @@ CREATE TABLE IF NOT EXISTS "NotificationInteractionReceipt" (
     CONSTRAINT "NotificationInteractionReceipt_pkey" PRIMARY KEY ("id")
 );
 
+DO $$
+BEGIN
+  -- Legacy schema path: upgrade existing receipt tables to the new shape.
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'NotificationInteractionReceipt'
+      AND column_name = 'provider'
+  ) THEN
+    ALTER TABLE "NotificationInteractionReceipt"
+      ADD COLUMN IF NOT EXISTS "notificationRunId" TEXT,
+      ADD COLUMN IF NOT EXISTS "notificationDeliveryId" TEXT,
+      ADD COLUMN IF NOT EXISTS "sourceMessageId" TEXT,
+      ADD COLUMN IF NOT EXISTS "replyMessageId" TEXT,
+      ADD COLUMN IF NOT EXISTS "status" "NotificationInteractionReceiptStatus" NOT NULL DEFAULT 'PENDING',
+      ADD COLUMN IF NOT EXISTS "error" TEXT,
+      ADD COLUMN IF NOT EXISTS "meta" JSONB NOT NULL DEFAULT '{}',
+      ADD COLUMN IF NOT EXISTS "processedAt" TIMESTAMP(3),
+      ADD COLUMN IF NOT EXISTS "sentAt" TIMESTAMP(3),
+      ADD COLUMN IF NOT EXISTS "failedAt" TIMESTAMP(3);
+
+    ALTER TABLE "NotificationInteractionReceipt"
+      ALTER COLUMN "notificationRunId" SET NOT NULL,
+      ALTER COLUMN "notificationDeliveryId" SET NOT NULL,
+      ALTER COLUMN "sourceMessageId" SET NOT NULL;
+  END IF;
+END
+$$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS "NotificationInteractionReceipt_sourceMessageId_key" ON "NotificationInteractionReceipt"("sourceMessageId");
 CREATE UNIQUE INDEX IF NOT EXISTS "NotificationInteractionReceipt_userId_periodKey_actionKey_key" ON "NotificationInteractionReceipt"("userId", "periodKey", "actionKey");
 CREATE INDEX IF NOT EXISTS "NotificationInteractionReceipt_notificationRunId_idx" ON "NotificationInteractionReceipt"("notificationRunId");

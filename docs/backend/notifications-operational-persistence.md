@@ -110,8 +110,9 @@ Represents one logical inbound quick-reply interaction for a specific weekly dig
 
 - Unique key: `userId + periodKey + actionKey`
 - Dedupes repeat clicks for the same period/action so the follow-up analysis is sent only once
-- `providerRef` stores a stable audit reference for the inbound webhook payload
-- Application logic (future repositories/services/jobs) must keep these fields consistent when creating/updating deliveries
+- `sourceMessageId` stores the inbound WhatsApp message id and is unique for replay dedupe
+- `meta` stores sanitized webhook/provider audit context for debugging and traceability
+- Application logic (future repositories/services/jobs) must keep these fields consistent when creating/updating receipts
 
 ## Status Enums
 
@@ -134,6 +135,14 @@ Represents one logical inbound quick-reply interaction for a specific weekly dig
 - `SENT`
 - `FAILED`
 - `SKIPPED`
+
+### `NotificationInteractionReceiptStatus`
+
+- `PENDING`
+- `PROCESSING`
+- `SENT`
+- `FAILED`
+- `IGNORED`
 
 ## Dedupe Strategy
 
