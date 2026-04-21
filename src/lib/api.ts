@@ -1241,6 +1241,43 @@ export const createTransactionSplit = async (
   }
 };
 
+export type WeeklyAnalysisTestResponse = {
+  success: true;
+  data: {
+    selection: {
+      periodKey: string;
+      hasMovement: boolean;
+      startAt: string;
+      endAt: string;
+    };
+    trigger: {
+      success: boolean;
+      runtimeOutcome: "skipped" | "queued" | "sent" | "failed";
+      reasonCodes: string[];
+    };
+  };
+};
+
+export const triggerWeeklyAnalysisTest = async () => {
+  try {
+    const response = await api.post<WeeklyAnalysisTestResponse>(
+      "/settings/notifications/weekly-analysis"
+    );
+
+    if (!response.data.success) {
+      throw buildApiError("Erro ao disparar a analise semanal");
+    }
+
+    return response.data.data;
+  } catch (error) {
+    const apiError = mapAxiosError(error);
+    if (apiError) {
+      throw apiError;
+    }
+    throw error;
+  }
+};
+
 export const deleteTransactionSplit = async (splitId: string) => {
   try {
     const response = await api.delete<TransactionSplitResponse>(

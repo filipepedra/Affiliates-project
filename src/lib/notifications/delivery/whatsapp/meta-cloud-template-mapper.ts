@@ -8,10 +8,8 @@ import type {
   MetaCloudTemplateLanguageCode,
   MetaCloudTemplateMapping,
 } from "./meta-cloud-types";
-import {
-  buildWeeklyDigestInteractionToken,
-  WEEKLY_DIGEST_INTERACTIVE_ACTION_KEY,
-} from "./interaction-token";
+
+const TEMPLATE_PARAMETER_MAX_LENGTH = 1024;
 
 function mapLocaleToProviderLanguage(
   locale: string
@@ -23,17 +21,25 @@ function mapLocaleToProviderLanguage(
   throw createMetaCloudLocaleError();
 }
 
+function sanitizeTemplateParameterText(raw: string): string {
+  const sanitized = raw
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (sanitized.length <= TEMPLATE_PARAMETER_MAX_LENGTH) {
+    return sanitized;
+  }
+
+  return sanitized.slice(0, TEMPLATE_PARAMETER_MAX_LENGTH);
+}
+
 export function mapMetaCloudTemplateRequest(params: {
   delivery: {
-    userId: string;
-    periodKey: string;
     destination: string | null;
   };
   payloads: NotificationPayload[];
-  config: Pick<
-    MetaCloudConfig,
-    "weeklyDigestTemplateName" | "interactionSigningSecret"
-  >;
+  config: Pick<MetaCloudConfig, "weeklyDigestTemplateName">;
 }): MetaCloudTemplateMapping {
   const { payloads, config } = params;
 
@@ -60,18 +66,7 @@ export function mapMetaCloudTemplateRequest(params: {
   return {
     providerTemplateName: config.weeklyDigestTemplateName,
     providerLanguage: mapLocaleToProviderLanguage(payload.content.locale),
-    bodyText,
-    quickReplyButtons: [
-      {
-        index: 0,
-        text: "Ver análise",
-        payload: buildWeeklyDigestInteractionToken({
-          secret: config.interactionSigningSecret,
-          userId: params.delivery.userId,
-          periodKey: params.delivery.periodKey,
-          actionKey: WEEKLY_DIGEST_INTERACTIVE_ACTION_KEY,
-        }),
-      },
-    ],
+    bodyText: sanitizeTemplateParameterText(bodyText),
+    quickReplyPayload: payload.content.cta?.actionKey ?? null,
   };
 }

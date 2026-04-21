@@ -7,7 +7,11 @@ import type {
 } from "../../ports";
 import { NotificationDeliverySendError } from "../../ports";
 import { createMetaCloudDeliveryAdapter } from "./meta-cloud-delivery-adapter";
-import type { MetaCloudConfig, MetaCloudSendRequest } from "./meta-cloud-types";
+import type {
+  MetaCloudConfig,
+  MetaCloudSendRequest,
+  MetaCloudTemplateComponent,
+} from "./meta-cloud-types";
 
 function buildConfig(
   overrides: Partial<MetaCloudConfig> = {}
@@ -18,7 +22,6 @@ function buildConfig(
     phoneNumberId: "phone-number-id",
     accessToken: "secret-token",
     weeklyDigestTemplateName: "weekly_digest_v1",
-    interactionSigningSecret: "interaction-secret",
     requestTimeoutMs: 10_000,
     ...overrides,
   };
@@ -223,15 +226,25 @@ describe("MetaCloudDeliveryAdapter", () => {
     );
     expect(request.template.name).toBe("weekly_digest_v1");
     expect(request.template.language.code).toBe("pt_BR");
-    expect(request.template.components[1]?.type).toBe("button");
-    const headerComponent = request.template.components[0];
-    if (headerComponent?.type !== "body") {
-      throw new Error("Expected body component");
-    }
+    const bodyComponent = request.template.components[0] as Extract<
+      MetaCloudTemplateComponent,
+      { type: "body" }
+    >;
 
-    expect(headerComponent.parameters[0]?.text).toBe(
-      "Resumo semanal\n\nSeu saldo ficou positivo.\n\n- Receitas cresceram.\n- Despesas ficaram sob controle."
+    expect(bodyComponent.parameters[0].text).toBe(
+      "Resumo semanal Seu saldo ficou positivo. - Receitas cresceram. - Despesas ficaram sob controle."
     );
+    expect(request.template.components[1]).toEqual({
+      type: "button",
+      sub_type: "quick_reply",
+      index: "0",
+      parameters: [
+        {
+          type: "payload",
+          payload: "ignored_cta",
+        },
+      ],
+    });
   });
 
   it("payload_count_guard", async () => {

@@ -231,6 +231,8 @@ Use this sequence for MVP operation in production-like environments: validate on
      - `WHATSAPP_META_API_VERSION`
      - `WHATSAPP_META_PHONE_NUMBER_ID`
      - `WHATSAPP_META_ACCESS_TOKEN`
+     - `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN`
+     - `WHATSAPP_META_APP_SECRET`
      - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
      - `WHATSAPP_META_REQUEST_TIMEOUT_MS` (default `10000`)
    - Keep scheduler enabled with `INNGEST_DISABLE_WEEKLY_DIGEST=false` (it is disabled only when value is exactly `true`).
@@ -304,6 +306,38 @@ How to read outcomes:
 - `sent`: simulated non-production scheduler path or future direct-sent transports
 - `failed`: unexpected runtime or provider failure
 - `skipped` + `no_weekly_transactions_in_period`: sem entradas/saídas no período; para análise manual, a resposta inclui `analysisSummary` com mensagem explícita ao usuário
+
+## Temporary Production Test Button
+
+For production validation without changing the scheduled cron path, the Notifications settings screen now exposes a temporary button below `Configurar telefone`:
+
+- label: `Receber Análise Semanal`
+- route: `POST /api/settings/notifications/weekly-analysis`
+- auth: current Clerk user session
+- scope: all authenticated users, not admin-only
+
+Behavior:
+
+- resolves the current user in the database
+- finds the latest complete week with movement, or falls back to the most recent complete week when no movement exists
+- reuses the weekly digest snapshot and payload pipeline
+- sends the first WhatsApp template with the quick reply `Ver análise`
+- persists the normal `NotificationRun` / `NotificationDelivery` trail
+- encodes the selected week inside the quick reply payload so the inbound webhook can route the confirmation to the correct analysis week
+
+Inbound transition:
+
+- `GET /api/webhooks/whatsapp/meta` is the Meta challenge endpoint
+- `POST /api/webhooks/whatsapp/meta` verifies `X-Hub-Signature-256` and enqueues the follow-up worker
+- the worker sends the second WhatsApp message as a text reply after the user taps `Ver análise`
+
+Operational expectations:
+
+- movement week: `runtimeOutcome="queued"` or `sent` depending on the provider transport path
+- no movement week: the first message still goes out and explains that there were no movements in the period
+- accepted live sends should expose a non-null `providerMessageId`
+- the follow-up receipt is deduped by `userId + periodKey + actionKey` and duplicate webhook deliveries should not resend the second message
+- the button is temporary and should be removed after validation
 
 ### Read-Only Monitoring Query (GET)
 

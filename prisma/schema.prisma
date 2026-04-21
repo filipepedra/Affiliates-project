@@ -316,7 +316,6 @@ model UnifiedTransactions {
   @@index([userId, monthYear])
   @@index([userId, transactionDate])
   @@index([userId, creditDebitType, transactionDate])
-  @@index([userId, sourceType, accountId, transactionDate(sort: Desc), id(sort: Desc)])
   @@index([userId, transactionDateTime])
   @@index([userId, creditDebitType, isInstallment, isBillPayment, isInvestment, transactionDateTime(sort: Desc)])
 }
@@ -448,21 +447,22 @@ model SyncJob {
 }
 
 model NotificationRun {
-  id                     String                 @id @default(cuid())
-  userId                 String
-  user                   User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status                 NotificationRunStatus  @default(PENDING)
-  triggerSource          String
-  notificationType       String
-  periodKey              String
-  dedupeKey              String                 @unique
-  meta                   Json                   @default("{}")
-  error                  String?
-  startedAt              DateTime?
-  finishedAt             DateTime?
-  createdAt              DateTime               @default(now())
-  updatedAt              DateTime               @updatedAt
-  notificationDeliveries NotificationDelivery[]
+  id                              String                           @id @default(cuid())
+  userId                          String
+  user                            User                             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status                          NotificationRunStatus            @default(PENDING)
+  triggerSource                   String
+  notificationType                String
+  periodKey                       String
+  dedupeKey                       String                           @unique
+  meta                            Json                             @default("{}")
+  error                           String?
+  startedAt                       DateTime?
+  finishedAt                      DateTime?
+  createdAt                       DateTime                         @default(now())
+  updatedAt                       DateTime                         @updatedAt
+  notificationDeliveries          NotificationDelivery[]
+  notificationInteractionReceipts NotificationInteractionReceipt[]
 
   @@index([userId])
   @@index([status])
@@ -475,25 +475,26 @@ model NotificationRun {
 }
 
 model NotificationDelivery {
-  id                String                     @id @default(cuid())
-  notificationRunId String
-  notificationRun   NotificationRun            @relation(fields: [notificationRunId], references: [id], onDelete: Cascade)
-  userId            String
-  user              User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  channel           NotificationChannel
-  status            NotificationDeliveryStatus @default(PENDING)
-  dedupeKey         String                     @unique
-  periodKey         String
-  destination       String?
-  attemptCount      Int                        @default(0)
-  providerMessageId String?
-  error             String?
-  meta              Json                       @default("{}")
-  queuedAt          DateTime?
-  sentAt            DateTime?
-  failedAt          DateTime?
-  createdAt         DateTime                   @default(now())
-  updatedAt         DateTime                   @updatedAt
+  id                              String                           @id @default(cuid())
+  notificationRunId               String
+  notificationRun                 NotificationRun                  @relation(fields: [notificationRunId], references: [id], onDelete: Cascade)
+  userId                          String
+  user                            User                             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel                         NotificationChannel
+  status                          NotificationDeliveryStatus       @default(PENDING)
+  dedupeKey                       String                           @unique
+  periodKey                       String
+  destination                     String?
+  attemptCount                    Int                              @default(0)
+  providerMessageId               String?
+  error                           String?
+  meta                            Json                             @default("{}")
+  queuedAt                        DateTime?
+  sentAt                          DateTime?
+  failedAt                        DateTime?
+  createdAt                       DateTime                         @default(now())
+  updatedAt                       DateTime                         @updatedAt
+  notificationInteractionReceipts NotificationInteractionReceipt[]
 
   @@unique([notificationRunId, channel])
   @@index([notificationRunId])
@@ -504,6 +505,34 @@ model NotificationDelivery {
   @@index([userId, status])
   @@index([userId, channel, createdAt])
   @@index([channel, status, createdAt])
+}
+
+model NotificationInteractionReceipt {
+  id                     String                               @id @default(cuid())
+  userId                 String
+  user                   User                                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notificationRunId      String
+  notificationRun        NotificationRun                      @relation(fields: [notificationRunId], references: [id], onDelete: Cascade)
+  notificationDeliveryId String
+  notificationDelivery   NotificationDelivery                 @relation(fields: [notificationDeliveryId], references: [id], onDelete: Cascade)
+  sourceMessageId        String                               @unique
+  replyMessageId         String?
+  periodKey              String
+  actionKey              String
+  status                 NotificationInteractionReceiptStatus @default(PENDING)
+  error                  String?
+  meta                   Json                                 @default("{}")
+  receivedAt             DateTime                             @default(now())
+  processedAt            DateTime?
+  sentAt                 DateTime?
+  failedAt               DateTime?
+  createdAt              DateTime                             @default(now())
+  updatedAt              DateTime                             @updatedAt
+
+  @@unique([userId, periodKey, actionKey])
+  @@index([notificationRunId])
+  @@index([notificationDeliveryId])
+  @@index([status, createdAt])
 }
 
 model NotificationConsentEvent {
@@ -517,69 +546,40 @@ model NotificationConsentEvent {
   createdAt  DateTime                     @default(now())
 }
 
-model NotificationPreference {
-  id               String   @id @default(cuid())
-  userId           String
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  notificationKind String
-  enabled          Boolean  @default(false)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-
-  @@unique([userId, notificationKind])
-  @@index([userId])
-  @@index([notificationKind])
-}
-
-model NotificationInteractionReceipt {
-  id          String   @id @default(cuid())
-  userId      String
-  periodKey   String
-  actionKey   String
-  provider    String
-  providerRef String?
-  receivedAt  DateTime
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@unique([userId, periodKey, actionKey])
-  @@index([userId, periodKey])
-}
-
 model User {
-  id                           String                        @id @default(cuid())
-  clerkId                      String                        @unique
-  createdAt                    DateTime                      @default(now())
-  updatedAt                    DateTime                      @updatedAt
-  email                        String                        @unique
-  name                         String?
-  imageUrl                     String?
-  imageUrlSyncedAt             DateTime?
-  cpf                          String                        @unique
-  phone                        String?                       @unique
-  phoneSource                  NotificationContactSource?
-  whatsappOptIn                Boolean                       @default(false)
-  whatsappOptInAt              DateTime?
-  accessLevel                  AccessLevel                   @default(USER)
-  monthStartDay                Int                           @default(1)
-  userAccountAccesses          UserAccountAccess[]
-  consents                     Consent[]
-  creditCards                  CreditCard[]
-  creditCardTransactions       CreditCardTransaction[]
-  manualTransactions           ManualTransaction[]
-  syncJobs                     SyncJob[]
-  notificationRuns             NotificationRun[]
-  notificationDeliveries       NotificationDelivery[]
-  notificationConsentEvents    NotificationConsentEvent[]
-  notificationPreferences      NotificationPreference[]
-  groupsCreated                SplitGroup[]                  @relation("SplitGroupCreatedBy")
-  groupMemberships             SplitGroupMember[]
-  groupInvitationsSent         SplitGroupInvitation[]        @relation("SplitGroupInvitationInvitedBy")
-  transactionSplitsCreated     TransactionSplit[]            @relation("TransactionSplitCreatedBy")
-  transactionSplitParticipants TransactionSplitParticipant[]
-  settlementsCreated           SplitSettlement[]             @relation("SplitSettlementCreatedBy")
-  settlementsAsPayer           SplitSettlement[]             @relation("SplitSettlementPayer")
-  settlementsAsRecipient       SplitSettlement[]             @relation("SplitSettlementRecipient")
+  id                              String                           @id @default(cuid())
+  clerkId                         String                           @unique
+  createdAt                       DateTime                         @default(now())
+  updatedAt                       DateTime                         @updatedAt
+  email                           String                           @unique
+  name                            String?
+  imageUrl                        String?
+  imageUrlSyncedAt                DateTime?
+  cpf                             String                           @unique
+  phone                           String?                          @unique
+  phoneSource                     NotificationContactSource?
+  whatsappOptIn                   Boolean                          @default(false)
+  whatsappOptInAt                 DateTime?
+  accessLevel                     AccessLevel                      @default(USER)
+  monthStartDay                   Int                              @default(1)
+  userAccountAccesses             UserAccountAccess[]
+  consents                        Consent[]
+  creditCards                     CreditCard[]
+  creditCardTransactions          CreditCardTransaction[]
+  manualTransactions              ManualTransaction[]
+  syncJobs                        SyncJob[]
+  notificationRuns                NotificationRun[]
+  notificationDeliveries          NotificationDelivery[]
+  notificationInteractionReceipts NotificationInteractionReceipt[]
+  notificationConsentEvents       NotificationConsentEvent[]
+  groupsCreated                   SplitGroup[]                     @relation("SplitGroupCreatedBy")
+  groupMemberships                SplitGroupMember[]
+  groupInvitationsSent            SplitGroupInvitation[]           @relation("SplitGroupInvitationInvitedBy")
+  transactionSplitsCreated        TransactionSplit[]               @relation("TransactionSplitCreatedBy")
+  transactionSplitParticipants    TransactionSplitParticipant[]
+  settlementsCreated              SplitSettlement[]                @relation("SplitSettlementCreatedBy")
+  settlementsAsPayer              SplitSettlement[]                @relation("SplitSettlementPayer")
+  settlementsAsRecipient          SplitSettlement[]                @relation("SplitSettlementRecipient")
 
   @@index([whatsappOptIn])
 }
@@ -774,4 +774,12 @@ enum NotificationDeliveryStatus {
   SENT
   FAILED
   SKIPPED
+}
+
+enum NotificationInteractionReceiptStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  IGNORED
 }

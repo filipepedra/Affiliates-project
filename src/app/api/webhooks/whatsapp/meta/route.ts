@@ -1,121 +1,297 @@
-import { createHash, createHmac, timingSafeEqual } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
+import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
-import { WHATSAPP_INTERACTION_RECEIVED_EVENT_NAME } from "@/lib/notifications/control-plane/weekly-digest-interaction-events";
 import { inngest } from "@/inngest/client";
+import { prisma } from "@/lib/prisma";
+import { normalizePhone } from "@/lib/notifications/phone-resolver";
+import { parseWeeklyAnalysisQuickReplyActionKey } from "@/lib/notifications/control-plane/weekly-analysis-flow";
+import { prismaNotificationInteractionReceiptRepository } from "@/lib/notifications/adapters/prisma/notification-interaction-receipt-repository";
 
-export const dynamic = "force-dynamic";
+type WhatsAppMetaWebhookChangeValue = {
+  messaging_product?: string;
+  metadata?: {
+    display_phone_number?: string;
+    phone_number_id?: string;
+  };
+  contacts?: Array<{
+    wa_id?: string;
+  }>;
+  messages?: Array<{
+    id?: string;
+    from?: string;
+    timestamp?: string;
+    type?: string;
+    interactive?: {
+      type?: string;
+      button_reply?: {
+        id?: string;
+        title?: string;
+      };
+    };
+  }>;
+};
 
-function getEnv(name: string): string {
-  const value = process.env[name]?.trim();
+type WhatsAppMetaWebhookPayload = {
+  object?: string;
+  entry?: Array<{
+    id?: string;
+    changes?: Array<{
+      value?: WhatsAppMetaWebhookChangeValue;
+    }>;
+  }>;
+};
+
+type QuickReplyWebhookEvent = {
+  sourceMessageId: string;
+  replyMessageId: string | null;
+  phoneE164: string;
+  actionKey: string;
+  buttonLabel: string | null;
+  receivedAt: string;
+};
+
+function getVerifyToken(): string {
+  const value = process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN?.trim();
   if (!value) {
-    throw new Error(`Missing ${name}`);
+    throw new Error("WHATSAPP_META_WEBHOOK_VERIFY_TOKEN is missing.");
   }
+
   return value;
 }
 
-function verifySignature(rawBody: string, headerValue: string | null): boolean {
-  if (!headerValue?.startsWith("sha256=")) {
-    return false;
+function getAppSecret(): string {
+  const value = process.env.WHATSAPP_META_APP_SECRET?.trim();
+  if (!value) {
+    throw new Error("WHATSAPP_META_APP_SECRET is missing.");
   }
-  const expected = createHmac("sha256", getEnv("WHATSAPP_META_APP_SECRET"))
+
+  return value;
+}
+
+function normalizeIncomingPhone(raw: string | null | undefined): string | null {
+  if (!raw?.trim()) {
+    return null;
+  }
+
+  const candidate = raw.trim().startsWith("+") ? raw.trim() : `+${raw.trim()}`;
+  const normalized = normalizePhone(candidate);
+  return normalized.status === "normalized" ? normalized.phoneE164 : null;
+}
+
+function verifyMetaWebhookSignature(
+  rawBody: string,
+  headerValue: string | null
+) {
+  const secret = getAppSecret();
+
+  if (!headerValue?.trim()) {
+    throw new Error("Missing X-Hub-Signature-256 header.");
+  }
+
+  const expected = `sha256=${createHmac("sha256", secret)
     .update(rawBody)
-    .digest();
-  const actual = Buffer.from(headerValue.slice("sha256=".length), "hex");
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
+    .digest("hex")}`;
+  const provided = headerValue.trim();
+  const expectedBuffer = Buffer.from(expected);
+  const providedBuffer = Buffer.from(provided);
+
+  if (
+    expectedBuffer.length !== providedBuffer.length ||
+    !timingSafeEqual(expectedBuffer, providedBuffer)
+  ) {
+    throw new Error("Invalid Meta webhook signature.");
+  }
 }
 
-function extractQuickReplyPayload(body: unknown): string | null {
-  if (!body || typeof body !== "object") {
+function extractQuickReplyEvent(
+  payload: WhatsAppMetaWebhookPayload
+): QuickReplyWebhookEvent | null {
+  const changeValue = payload.entry?.[0]?.changes?.[0]?.value;
+  const message = changeValue?.messages?.[0];
+
+  if (!message || message.type !== "interactive") {
     return null;
   }
 
-  const entry = (body as { entry?: unknown }).entry;
-  if (!Array.isArray(entry)) {
+  const buttonReply = message.interactive?.button_reply;
+  if (!buttonReply?.id) {
     return null;
   }
 
-  const changes = (entry[0] as { changes?: unknown } | undefined)?.changes;
-  if (!Array.isArray(changes)) {
+  const actionKey = buttonReply.id.trim();
+  const parsedAction = parseWeeklyAnalysisQuickReplyActionKey(actionKey);
+  if (!parsedAction) {
     return null;
   }
 
-  const value = (changes[0] as { value?: unknown } | undefined)?.value;
-  if (!value || typeof value !== "object") {
+  const phoneE164 = normalizeIncomingPhone(
+    message.from ?? changeValue?.contacts?.[0]?.wa_id
+  );
+  if (!phoneE164) {
     return null;
   }
 
-  const messages = (value as { messages?: unknown }).messages;
-  if (!Array.isArray(messages)) {
+  if (!message.id) {
     return null;
   }
 
-  const message = messages[0] as
-    | {
-        interactive?: {
-          button_reply?: {
-            payload?: unknown;
-          };
-        };
-      }
-    | undefined;
-  const payload = message?.interactive?.button_reply?.payload;
-
-  return typeof payload === "string" ? payload : null;
+  return {
+    sourceMessageId: message.id,
+    replyMessageId: message.id,
+    phoneE164,
+    actionKey,
+    buttonLabel: buttonReply.title?.trim() || null,
+    receivedAt: new Date().toISOString(),
+  };
 }
 
-function buildWebhookResponse(body: string) {
-  return new Response(body, {
-    status: 200,
-    headers: {
-      "content-type": "text/plain; charset=utf-8",
+async function getLatestWeeklyAnalysisContext(params: {
+  userId: string;
+  periodKey: string;
+}) {
+  return prisma.notificationRun.findFirst({
+    where: {
+      userId: params.userId,
+      notificationType: "weekly_digest",
+      periodKey: params.periodKey,
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+    select: {
+      id: true,
+      notificationDeliveries: {
+        orderBy: {
+          createdAt: "desc",
+        },
+        take: 1,
+        select: {
+          id: true,
+        },
+      },
     },
   });
 }
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const mode = url.searchParams.get("hub.mode");
   const verifyToken = url.searchParams.get("hub.verify_token");
   const challenge = url.searchParams.get("hub.challenge");
-  if (verifyToken !== getEnv("WHATSAPP_META_WEBHOOK_VERIFY_TOKEN")) {
-    return NextResponse.json({ success: false }, { status: 403 });
+
+  if (mode === "subscribe" && verifyToken === getVerifyToken() && challenge) {
+    return new Response(challenge, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+      },
+    });
   }
-  return buildWebhookResponse(challenge ?? "");
+
+  return new Response("Forbidden", { status: 403 });
 }
 
 export async function POST(request: Request) {
-  const rawBody = await request.text();
-  if (!verifySignature(rawBody, request.headers.get("x-hub-signature-256"))) {
-    return NextResponse.json({ success: false }, { status: 403 });
-  }
-
-  let body: unknown;
   try {
-    body = JSON.parse(rawBody);
-  } catch {
-    return NextResponse.json(
-      { success: false, error: "invalid_json" },
-      { status: 400 }
+    const rawBody = await request.text();
+    verifyMetaWebhookSignature(
+      rawBody,
+      request.headers.get("x-hub-signature-256")
     );
-  }
-  const payload = extractQuickReplyPayload(body);
-  if (!payload) {
-    return NextResponse.json({ success: true });
-  }
 
-  try {
-    await inngest.send({
-      name: WHATSAPP_INTERACTION_RECEIVED_EVENT_NAME,
-      data: {
-        token: payload,
-        rawBodyHash: createHash("sha256").update(rawBody).digest("hex"),
+    const body = JSON.parse(rawBody) as WhatsAppMetaWebhookPayload;
+    const event = extractQuickReplyEvent(body);
+
+    if (!event) {
+      return NextResponse.json({ success: true, ignored: true });
+    }
+
+    const user = await prisma.user.findFirst({
+      where: {
+        phone: event.phoneE164,
+      },
+      select: {
+        id: true,
       },
     });
-  } catch {
+
+    if (!user) {
+      throw new Error("Webhook quick reply could not be resolved to a user.");
+    }
+
+    const periodKey = parseWeeklyAnalysisQuickReplyActionKey(
+      event.actionKey
+    )!.periodKey;
+    const context = await getLatestWeeklyAnalysisContext({
+      userId: user.id,
+      periodKey,
+    });
+
+    const delivery = context?.notificationDeliveries[0];
+    if (!context || !delivery) {
+      throw new Error(
+        "Webhook quick reply could not find the weekly analysis context."
+      );
+    }
+
+    const existingReceipt =
+      await prismaNotificationInteractionReceiptRepository.findByUserPeriodAction(
+        {
+          userId: user.id,
+          periodKey,
+          actionKey: event.actionKey,
+        }
+      );
+
+    if (
+      existingReceipt?.status === "SENT" ||
+      existingReceipt?.status === "PROCESSING" ||
+      existingReceipt?.status === "PENDING"
+    ) {
+      return NextResponse.json({ success: true, ignored: true });
+    }
+
+    await prismaNotificationInteractionReceiptRepository.upsertPendingReceipt({
+      userId: user.id,
+      notificationRunId: context.id,
+      notificationDeliveryId: delivery.id,
+      sourceMessageId: event.sourceMessageId,
+      replyMessageId: event.replyMessageId,
+      periodKey,
+      actionKey: event.actionKey,
+      meta: {
+        source: "webhook",
+        phoneE164: event.phoneE164,
+        buttonLabel: event.buttonLabel,
+        receivedAt: event.receivedAt,
+      },
+      receivedAt: event.receivedAt,
+    });
+
+    await inngest.send({
+      name: "notifications/whatsapp.interaction.received",
+      data: event,
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    Sentry.captureException(error, {
+      tags: {
+        feature: "notifications-weekly-digest",
+        component: "control-plane",
+        stage: "webhook",
+      },
+    });
+
+    const message =
+      error instanceof Error ? error.message : "Webhook processing failed";
+
     return NextResponse.json(
-      { success: false, error: "enqueue_failed" },
-      { status: 500 }
+      {
+        success: false,
+        error: message,
+      },
+      { status: /signature|verify/i.test(message) ? 401 : 500 }
     );
   }
-
-  return NextResponse.json({ success: true });
 }
