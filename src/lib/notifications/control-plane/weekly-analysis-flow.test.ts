@@ -1,6 +1,10 @@
 /** @jest-environment node */
 
-import { buildWeeklyAnalysisFollowupText, buildWeeklyAnalysisQuickReplyActionKey, parseWeeklyAnalysisQuickReplyActionKey } from "./weekly-analysis-flow";
+import {
+  buildWeeklyAnalysisFollowupText,
+  buildWeeklyAnalysisQuickReplyActionKey,
+  parseWeeklyAnalysisQuickReplyActionKey,
+} from "./weekly-analysis-flow";
 import type { NotificationPayload } from "../contracts";
 
 describe("weekly-analysis-flow helpers", () => {
@@ -11,7 +15,9 @@ describe("weekly-analysis-flow helpers", () => {
     expect(parseWeeklyAnalysisQuickReplyActionKey(actionKey)).toEqual({
       periodKey: "2026-04-13",
     });
-    expect(parseWeeklyAnalysisQuickReplyActionKey("open_weekly_analysis")).toBeNull();
+    expect(
+      parseWeeklyAnalysisQuickReplyActionKey("open_weekly_analysis")
+    ).toBeNull();
   });
 
   it("renders a friendly follow-up message from the payload", () => {
@@ -26,7 +32,8 @@ describe("weekly-analysis-flow helpers", () => {
       },
       content: {
         title: "Sem movimentações nesta semana",
-        summary: "Não houve movimentações nas suas contas em 13/04/2026 a 19/04/2026.",
+        summary:
+          "Não houve movimentações nas suas contas em 13/04/2026 a 19/04/2026.",
         highlights: [
           {
             text: "Não houve movimentações nas suas contas neste período.",
@@ -46,6 +53,8 @@ describe("weekly-analysis-flow helpers", () => {
 
     expect(text).toContain("🌿");
     expect(text).toContain("Sem movimentações nesta semana");
-    expect(text).toContain("Não houve movimentações nas suas contas neste período.");
+    expect(text).toContain(
+      "Não houve movimentações nas suas contas neste período."
+    );
   });
 });

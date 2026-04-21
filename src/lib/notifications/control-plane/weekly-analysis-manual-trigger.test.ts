@@ -1,9 +1,7 @@
 /** @jest-environment node */
 
 import { prisma } from "@/lib/prisma";
-import {
-  resolveLatestWeeklyAnalysisSelection,
-} from "./weekly-analysis-manual-trigger";
+import { resolveLatestWeeklyAnalysisSelection } from "./weekly-analysis-manual-trigger";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {

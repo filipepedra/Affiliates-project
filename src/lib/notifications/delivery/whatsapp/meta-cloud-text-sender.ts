@@ -8,7 +8,11 @@ import {
   extractMetaCloudProviderMessageId,
   extractMetaCloudTraceId,
 } from "./delivery-errors";
-import type { MetaCloudConfig, MetaCloudErrorResponse, MetaCloudSuccessResponse } from "./meta-cloud-types";
+import type {
+  MetaCloudConfig,
+  MetaCloudErrorResponse,
+  MetaCloudSuccessResponse,
+} from "./meta-cloud-types";
 
 type MetaCloudTextMessageSenderOptions = {
   config?: MetaCloudConfig;
@@ -79,7 +83,10 @@ export async function sendMetaCloudTextMessage(
   const config = options.config ?? readMetaCloudConfig();
   const requestBody = buildTextRequestBody(params);
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), config.requestTimeoutMs);
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    config.requestTimeoutMs
+  );
   let response: Response;
 
   try {

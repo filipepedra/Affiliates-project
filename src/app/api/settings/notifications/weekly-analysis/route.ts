@@ -2,7 +2,10 @@ import * as Sentry from "@sentry/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hashNotificationRef, WEEKLY_DIGEST_STAGE } from "@/lib/notifications/observability";
+import {
+  hashNotificationRef,
+  WEEKLY_DIGEST_STAGE,
+} from "@/lib/notifications/observability";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
 import {
   serializeManualWeeklyDigestTriggerResponse,

@@ -1,6 +1,14 @@
-import type { NotificationInteractionReceiptStatus, NotificationInteractionReceipt } from "@prisma/client";
+import type {
+  NotificationInteractionReceiptStatus,
+  NotificationInteractionReceipt,
+} from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { mergeMeta, toDate, toInputMeta, toMetaRecord } from "./prisma-notification-utils";
+import {
+  mergeMeta,
+  toDate,
+  toInputMeta,
+  toMetaRecord,
+} from "./prisma-notification-utils";
 
 type NotificationInteractionReceiptRepositoryPrismaClient = Pick<
   typeof prisma,
@@ -97,8 +105,12 @@ export type NotificationInteractionReceiptRepositoryPort = {
     meta?: Record<string, unknown>;
     sentAt?: string;
   }): Promise<PersistedNotificationInteractionReceipt>;
-  markFailed(params: UpdateNotificationInteractionReceiptParams): Promise<PersistedNotificationInteractionReceipt>;
-  markIgnored(params: UpdateNotificationInteractionReceiptParams): Promise<PersistedNotificationInteractionReceipt>;
+  markFailed(
+    params: UpdateNotificationInteractionReceiptParams
+  ): Promise<PersistedNotificationInteractionReceipt>;
+  markIgnored(
+    params: UpdateNotificationInteractionReceiptParams
+  ): Promise<PersistedNotificationInteractionReceipt>;
 };
 
 export function createPrismaNotificationInteractionReceiptRepository(
@@ -164,8 +176,8 @@ export function createPrismaNotificationInteractionReceiptRepository(
     },
 
     async findByUserPeriodAction(params) {
-      const record = await prismaClient.notificationInteractionReceipt.findUnique(
-        {
+      const record =
+        await prismaClient.notificationInteractionReceipt.findUnique({
           where: {
             userId_periodKey_actionKey: {
               userId: params.userId,
@@ -173,15 +185,14 @@ export function createPrismaNotificationInteractionReceiptRepository(
               actionKey: params.actionKey,
             },
           },
-        }
-      );
+        });
 
       return record ? serializeReceipt(record) : null;
     },
 
     async claimPendingReceipt(params) {
-      const existing = await prismaClient.notificationInteractionReceipt.findUnique(
-        {
+      const existing =
+        await prismaClient.notificationInteractionReceipt.findUnique({
           where: {
             id: params.id,
           },
@@ -189,15 +200,14 @@ export function createPrismaNotificationInteractionReceiptRepository(
             status: true,
             meta: true,
           },
-        }
-      );
+        });
 
       if (!existing || existing.status !== "PENDING") {
         return null;
       }
 
-      const updatedCount = await prismaClient.notificationInteractionReceipt.updateMany(
-        {
+      const updatedCount =
+        await prismaClient.notificationInteractionReceipt.updateMany({
           where: {
             id: params.id,
             status: "PENDING",
@@ -208,35 +218,32 @@ export function createPrismaNotificationInteractionReceiptRepository(
             meta: mergeMeta(existing.meta, params.meta),
             error: null,
           },
-        }
-      );
+        });
 
       if (updatedCount.count === 0) {
         return null;
       }
 
-      const updated = await prismaClient.notificationInteractionReceipt.findUniqueOrThrow(
-        {
+      const updated =
+        await prismaClient.notificationInteractionReceipt.findUniqueOrThrow({
           where: {
             id: params.id,
           },
-        }
-      );
+        });
 
       return serializeReceipt(updated);
     },
 
     async markSent(params) {
-      const existing = await prismaClient.notificationInteractionReceipt.findUniqueOrThrow(
-        {
+      const existing =
+        await prismaClient.notificationInteractionReceipt.findUniqueOrThrow({
           where: {
             id: params.id,
           },
           select: {
             meta: true,
           },
-        }
-      );
+        });
 
       const updated = await prismaClient.notificationInteractionReceipt.update({
         where: { id: params.id },
@@ -253,16 +260,15 @@ export function createPrismaNotificationInteractionReceiptRepository(
     },
 
     async markFailed(params) {
-      const existing = await prismaClient.notificationInteractionReceipt.findUniqueOrThrow(
-        {
+      const existing =
+        await prismaClient.notificationInteractionReceipt.findUniqueOrThrow({
           where: {
             id: params.id,
           },
           select: {
             meta: true,
           },
-        }
-      );
+        });
 
       const updated = await prismaClient.notificationInteractionReceipt.update({
         where: { id: params.id },
@@ -278,16 +284,15 @@ export function createPrismaNotificationInteractionReceiptRepository(
     },
 
     async markIgnored(params) {
-      const existing = await prismaClient.notificationInteractionReceipt.findUniqueOrThrow(
-        {
+      const existing =
+        await prismaClient.notificationInteractionReceipt.findUniqueOrThrow({
           where: {
             id: params.id,
           },
           select: {
             meta: true,
           },
-        }
-      );
+        });
 
       const updated = await prismaClient.notificationInteractionReceipt.update({
         where: { id: params.id },

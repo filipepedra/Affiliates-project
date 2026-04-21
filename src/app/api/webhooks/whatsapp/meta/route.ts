@@ -4,9 +4,7 @@ import { NextResponse } from "next/server";
 import { inngest } from "@/inngest/client";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/notifications/phone-resolver";
-import {
-  parseWeeklyAnalysisQuickReplyActionKey,
-} from "@/lib/notifications/control-plane/weekly-analysis-flow";
+import { parseWeeklyAnalysisQuickReplyActionKey } from "@/lib/notifications/control-plane/weekly-analysis-flow";
 import { prismaNotificationInteractionReceiptRepository } from "@/lib/notifications/adapters/prisma/notification-interaction-receipt-repository";
 
 type WhatsAppMetaWebhookChangeValue = {
@@ -80,7 +78,10 @@ function normalizeIncomingPhone(raw: string | null | undefined): string | null {
   return normalized.status === "normalized" ? normalized.phoneE164 : null;
 }
 
-function verifyMetaWebhookSignature(rawBody: string, headerValue: string | null) {
+function verifyMetaWebhookSignature(
+  rawBody: string,
+  headerValue: string | null
+) {
   const secret = getAppSecret();
 
   if (!headerValue?.trim()) {
@@ -218,7 +219,9 @@ export async function POST(request: Request) {
       throw new Error("Webhook quick reply could not be resolved to a user.");
     }
 
-    const periodKey = parseWeeklyAnalysisQuickReplyActionKey(event.actionKey)!.periodKey;
+    const periodKey = parseWeeklyAnalysisQuickReplyActionKey(
+      event.actionKey
+    )!.periodKey;
     const context = await getLatestWeeklyAnalysisContext({
       userId: user.id,
       periodKey,
@@ -226,7 +229,9 @@ export async function POST(request: Request) {
 
     const delivery = context?.notificationDeliveries[0];
     if (!context || !delivery) {
-      throw new Error("Webhook quick reply could not find the weekly analysis context.");
+      throw new Error(
+        "Webhook quick reply could not find the weekly analysis context."
+      );
     }
 
     const existingReceipt =
@@ -238,32 +243,30 @@ export async function POST(request: Request) {
         }
       );
 
-    if (existingReceipt?.status === "SENT") {
+    if (
+      existingReceipt?.status === "SENT" ||
+      existingReceipt?.status === "PROCESSING" ||
+      existingReceipt?.status === "PENDING"
+    ) {
       return NextResponse.json({ success: true, ignored: true });
     }
 
-    if (
-      !existingReceipt ||
-      existingReceipt.status === "FAILED" ||
-      existingReceipt.status === "IGNORED"
-    ) {
-      await prismaNotificationInteractionReceiptRepository.upsertPendingReceipt({
-        userId: user.id,
-        notificationRunId: context.id,
-        notificationDeliveryId: delivery.id,
-        sourceMessageId: event.sourceMessageId,
-        replyMessageId: event.replyMessageId,
-        periodKey,
-        actionKey: event.actionKey,
-        meta: {
-          source: "webhook",
-          phoneE164: event.phoneE164,
-          buttonLabel: event.buttonLabel,
-          receivedAt: event.receivedAt,
-        },
+    await prismaNotificationInteractionReceiptRepository.upsertPendingReceipt({
+      userId: user.id,
+      notificationRunId: context.id,
+      notificationDeliveryId: delivery.id,
+      sourceMessageId: event.sourceMessageId,
+      replyMessageId: event.replyMessageId,
+      periodKey,
+      actionKey: event.actionKey,
+      meta: {
+        source: "webhook",
+        phoneE164: event.phoneE164,
+        buttonLabel: event.buttonLabel,
         receivedAt: event.receivedAt,
-      });
-    }
+      },
+      receivedAt: event.receivedAt,
+    });
 
     await inngest.send({
       name: "notifications/whatsapp.interaction.received",

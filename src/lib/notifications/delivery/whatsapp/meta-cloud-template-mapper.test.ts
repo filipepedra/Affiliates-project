@@ -4,7 +4,9 @@ import type { NotificationPayload } from "../../contracts";
 import { NotificationDeliverySendError } from "../../ports";
 import { mapMetaCloudTemplateRequest } from "./meta-cloud-template-mapper";
 
-function buildPayload(overrides?: Partial<NotificationPayload>): NotificationPayload {
+function buildPayload(
+  overrides?: Partial<NotificationPayload>
+): NotificationPayload {
   return {
     id: "payload-1",
     notificationKind: "weekly_digest",

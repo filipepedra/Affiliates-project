@@ -115,14 +115,17 @@ describe("/api/webhooks/whatsapp/meta", () => {
 
   it("ignores non interactive webhook payloads", async () => {
     const body = JSON.stringify({ object: "whatsapp_business_account" });
-    const request = new Request("https://example.com/api/webhooks/whatsapp/meta", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-hub-signature-256": signBody(body, "app-secret"),
-      },
-      body,
-    });
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
 
     const response = await POST(request);
     const payload = await response.json();
@@ -161,14 +164,17 @@ describe("/api/webhooks/whatsapp/meta", () => {
     });
     mockedInngest.send.mockResolvedValue(undefined);
 
-    const request = new Request("https://example.com/api/webhooks/whatsapp/meta", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-hub-signature-256": signBody(body, "app-secret"),
-      },
-      body,
-    });
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
 
     const response = await POST(request);
     const payload = await response.json();
@@ -200,5 +206,53 @@ describe("/api/webhooks/whatsapp/meta", () => {
         actionKey: "open_weekly_analysis:2026-04-13",
       }),
     });
+  });
+
+  it("ignores quick reply webhooks when a receipt is already pending", async () => {
+    const body = JSON.stringify(buildQuickReplyPayload());
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      notificationDeliveries: [{ id: "delivery-1" }],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
+      id: "receipt-1",
+      userId: "user-1",
+      notificationRunId: "run-1",
+      notificationDeliveryId: "delivery-1",
+      sourceMessageId: "wamid.inbound.1",
+      replyMessageId: "wamid.inbound.1",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
+      status: "PENDING",
+      error: null,
+      meta: {},
+      receivedAt: "2026-04-22T00:00:00.000Z",
+      processedAt: null,
+      sentAt: null,
+      failedAt: null,
+      createdAt: "2026-04-22T00:00:00.000Z",
+      updatedAt: "2026-04-22T00:00:00.000Z",
+    });
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({ success: true, ignored: true });
+    expect(mockedReceiptRepository.upsertPendingReceipt).not.toHaveBeenCalled();
+    expect(mockedInngest.send).not.toHaveBeenCalled();
   });
 });

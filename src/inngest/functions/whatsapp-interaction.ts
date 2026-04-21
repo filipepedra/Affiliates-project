@@ -1,6 +1,9 @@
 import * as Sentry from "@sentry/nextjs";
 import { hashNotificationRef } from "@/lib/notifications/observability";
-import { getWeeklyPeriodFromWeekRef, buildWeeklySnapshot } from "@/lib/notifications/weekly-snapshot";
+import {
+  getWeeklyPeriodFromWeekRef,
+  buildWeeklySnapshot,
+} from "@/lib/notifications/weekly-snapshot";
 import { normalizePhone } from "@/lib/notifications/phone-resolver";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "../client";
@@ -104,6 +107,10 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
           return existing;
         }
 
+        if (existing.status === "PENDING") {
+          return existing;
+        }
+
         if (existing.status === "PROCESSING") {
           return existing;
         }
@@ -202,12 +209,14 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
     }
 
     try {
-      const hasMovement = await step.run("count-period-transactions", async () =>
-        countWeeklyTransactions({
-          prisma,
-          userId: user.id,
-          period,
-        })
+      const hasMovement = await step.run(
+        "count-period-transactions",
+        async () =>
+          countWeeklyTransactions({
+            prisma,
+            userId: user.id,
+            period,
+          })
       );
 
       const payloads = await step.run("build-followup-payloads", async () =>

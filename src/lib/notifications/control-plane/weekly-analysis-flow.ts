@@ -1,4 +1,11 @@
-import { createNotificationPayloadRenderer, generateInsightCandidates, type InsightCandidate, type NotificationPayload, type NotificationRunInput, type NotificationSnapshot } from "@/lib/notifications";
+import {
+  createNotificationPayloadRenderer,
+  generateInsightCandidates,
+  type InsightCandidate,
+  type NotificationPayload,
+  type NotificationRunInput,
+  type NotificationSnapshot,
+} from "@/lib/notifications";
 import type { WeeklySnapshotPeriod } from "@/lib/notifications/weekly-snapshot";
 
 const QUICK_REPLY_PREFIX = "open_weekly_analysis" as const;
@@ -164,10 +171,12 @@ function normalizeMessageText(value: string): string {
   return value.normalize("NFC").replace(/\s+/g, " ").trim();
 }
 
-export function buildWeeklyAnalysisFollowupText(payload: NotificationPayload): string {
-  const highlights = payload.content.highlights.slice(0, 3).map(highlight =>
-    `• ${normalizeMessageText(highlight.text)}`
-  );
+export function buildWeeklyAnalysisFollowupText(
+  payload: NotificationPayload
+): string {
+  const highlights = payload.content.highlights
+    .slice(0, 3)
+    .map(highlight => `• ${normalizeMessageText(highlight.text)}`);
 
   const intro =
     payload.content.title === "Sem movimentações nesta semana"
