@@ -1,8 +1,9 @@
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 
 const mockUseHomeFinancialSummary = jest.fn();
+const mockPush = jest.fn();
 
 jest.mock("@/hooks/use-accounts", () => ({
   useAccounts: () => ({
@@ -21,12 +22,19 @@ jest.mock("@/hooks/use-home-financial-summary", () => ({
   useHomeFinancialSummary: () => mockUseHomeFinancialSummary(),
 }));
 
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: mockPush,
+  }),
+}));
+
 jest.mock("@/components/bank-logo", () => ({
   BankLogo: () => <div data-testid="bank-logo" />,
 }));
 
 describe("BankAccountsOverview", () => {
   beforeEach(() => {
+    mockPush.mockReset();
     mockUseHomeFinancialSummary.mockReturnValue({
       homeFinancialSummary: {
         totalBalance: 1500,
@@ -58,6 +66,9 @@ describe("BankAccountsOverview", () => {
     expect(screen.getByText("Enviar")).toBeInTheDocument();
     expect(screen.getByText("Receber")).toBeInTheDocument();
     expect(screen.getByText("Dividir")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /dividir/i }));
+    expect(mockPush).toHaveBeenCalledWith("/split-group");
   });
 
   it("shows loading skeletons while the home summary query is pending", () => {

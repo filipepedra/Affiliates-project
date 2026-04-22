@@ -17,6 +17,7 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { useHomeFinancialSummary } from "@/hooks/use-home-financial-summary";
 import { cn, formatCurrency } from "@/lib/utils";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 const cardSurfaceClassName =
   "teller-minimal-shadow border border-[#E6EAEF] bg-white";
@@ -32,14 +33,22 @@ interface ActionShortcutProps {
   icon: ReactNode;
   iconClassName?: string;
   label: string;
+  onClick?: () => void;
 }
 
-function ActionShortcut({ icon, iconClassName, label }: ActionShortcutProps) {
-  return (
-    <div className="flex flex-col items-center gap-1">
+function ActionShortcut({
+  icon,
+  iconClassName,
+  label,
+  onClick,
+}: ActionShortcutProps) {
+  const content = (
+    <>
       <span
         className={cn(
-          "teller-minimal-shadow cursor-pointer transition-shadow hover:teller-hover-shadow flex h-11 w-11 items-center justify-center rounded-full border border-[#E6EAEF] bg-white",
+          "teller-minimal-shadow flex h-11 w-11 items-center justify-center rounded-full border border-[#E6EAEF] bg-white",
+          onClick &&
+            "cursor-pointer transition-shadow hover:teller-hover-shadow",
           iconClassName
         )}
       >
@@ -48,7 +57,21 @@ function ActionShortcut({ icon, iconClassName, label }: ActionShortcutProps) {
       <span className="text-sm font-semibold text-[rgba(0,0,0,0.85)]">
         {label}
       </span>
-    </div>
+    </>
+  );
+
+  if (!onClick) {
+    return <div className="flex flex-col items-center gap-1">{content}</div>;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex flex-col items-center gap-1"
+    >
+      {content}
+    </button>
   );
 }
 
@@ -87,6 +110,7 @@ function SummaryInfoCard({
 }
 
 export function BankAccountsOverview() {
+  const router = useRouter();
   const { accounts } = useAccounts();
   const {
     homeFinancialSummary,
@@ -160,6 +184,7 @@ export function BankAccountsOverview() {
         <ActionShortcut
           icon={<FeatherDivide className="h-7 w-7" strokeWidth={1.85} />}
           label="Dividir"
+          onClick={() => router.push("/split-group")}
         />
       </div>
 
