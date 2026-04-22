@@ -216,7 +216,7 @@ export function BankAccountsOverview() {
           title="Cartões"
           className="rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[18px] rounded-br-[8px]"
         >
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <div className="space-y-1">
               <p className="text-sm font-medium leading-4 text-[rgba(0,0,0,0.5)]">
                 Fatura
@@ -249,7 +249,7 @@ export function BankAccountsOverview() {
           title="Análises"
           className="rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[8px] rounded-br-[18px]"
         >
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <div className="space-y-1">
               <p className="text-sm font-medium leading-4 text-[rgba(0,0,0,0.5)]">
                 Receitas
