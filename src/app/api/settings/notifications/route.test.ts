@@ -469,7 +469,7 @@ describe("/api/settings/notifications", () => {
     expect(response.status).toBe(200);
     expect(payload.fallbackPhone).toEqual({
       e164: "+5511998887777",
-      display: "+5511998887777",
+      display: "+55 (11) 99888-7777",
     });
     expect(payload.notificationPreferences.weekly_digest.enabled).toBe(false);
     expect(usersById[user.id]?.whatsappOptIn).toBe(false);
