@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Badge } from "@/components/ui/badge";
 import {
   Collapsible,
@@ -17,9 +18,31 @@ import {
   XCircleIcon,
 } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { isValidElement } from "react";
+import { isValidElement, useEffect, useState } from "react";
 
-import { CodeBlock } from "./code-block";
+type ToolCodeBlockProps = {
+  code: string;
+  language: "json";
+};
+
+const ClientCodeBlock = dynamic<ToolCodeBlockProps>(
+  () => import("./code-block").then(mod => mod.CodeBlock),
+  { ssr: false }
+);
+
+const ToolCodeBlock = ({ code }: { code: string }) => {
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  if (!isClient) {
+    return <pre className="overflow-x-auto p-3 text-xs">{code}</pre>;
+  }
+
+  return <ClientCodeBlock code={code} language="json" />;
+};
 
 export type ToolProps = ComponentProps<typeof Collapsible>;
 
@@ -122,7 +145,7 @@ export const ToolInput = ({ className, input, ...props }: ToolInputProps) => (
       Parameters
     </h4>
     <div className="rounded-md bg-muted/50">
-      <CodeBlock code={JSON.stringify(input, null, 2)} language="json" />
+      <ToolCodeBlock code={JSON.stringify(input, null, 2)} />
     </div>
   </div>
 );
@@ -145,11 +168,9 @@ export const ToolOutput = ({
   let Output = <div>{output as ReactNode}</div>;
 
   if (typeof output === "object" && !isValidElement(output)) {
-    Output = (
-      <CodeBlock code={JSON.stringify(output, null, 2)} language="json" />
-    );
+    Output = <ToolCodeBlock code={JSON.stringify(output, null, 2)} />;
   } else if (typeof output === "string") {
-    Output = <CodeBlock code={output} language="json" />;
+    Output = <ToolCodeBlock code={output} />;
   }
 
   return (

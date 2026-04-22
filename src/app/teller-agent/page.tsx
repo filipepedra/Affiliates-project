@@ -1,6 +1,9 @@
-import { AgentChatPage } from "@/components/agent-chat-page";
+"use client";
 
-export default function TellerAgentPage() {
+import { AgentChatPage } from "@/components/agent-chat-page";
+import { withAuth } from "@/hoc/withAuth";
+
+function TellerAgentPage() {
   return (
     <AgentChatPage
       api="/api/teller-agent"
@@ -8,3 +11,5 @@ export default function TellerAgentPage() {
     />
   );
 }
+
+export default withAuth(TellerAgentPage);
