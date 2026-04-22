@@ -36,10 +36,10 @@ interface ActionShortcutProps {
 
 function ActionShortcut({ icon, iconClassName, label }: ActionShortcutProps) {
   return (
-    <div className="flex flex-col items-center gap-1.5">
+    <div className="flex flex-col items-center gap-1">
       <span
         className={cn(
-          "flex h-12 w-12 items-center justify-center rounded-full border border-[#E6EAEF] bg-white shadow-[0px_1px_4px_rgba(0,0,0,0.05)]",
+          "flex h-11 w-11 items-center justify-center rounded-full border border-[#E6EAEF] bg-white shadow-[0px_1px_4px_rgba(0,0,0,0.05)]",
           iconClassName
         )}
       >
@@ -133,22 +133,22 @@ export function BankAccountsOverview() {
 
   return (
     <section className="mx-auto flex w-full max-w-[360px] flex-col items-center gap-4 pb-4 pt-1">
-      <div className="mt-4 flex w-full max-w-[320px] flex-col items-center gap-1 text-center">
-        <div className="flex flex-col items-center gap-1.5">
+      <div className="mt-2 flex w-full max-w-[320px] flex-col items-center gap-1 text-center">
+        <div className="flex flex-col items-center gap-1">
           <span className="text-sm font-medium text-[rgba(0,0,0,0.5)]">
             Saldo total
           </span>
           {isLoadingHomeFinancialSummary ? (
             <Skeleton className="h-16 w-[235px] max-w-full" />
           ) : (
-            <span className="text-[2.95rem] font-semibold leading-none tracking-[-0.045em] text-[rgba(0,0,0,0.88)] md:text-5xl">
+            <span className="text-[2.7rem] font-semibold leading-none tracking-[-0.04em] text-[rgba(0,0,0,0.88)] md:text-5xl">
               {formatCurrency(totalBalance)}
             </span>
           )}
         </div>
       </div>
 
-      <div className="mt-0.5 flex w-full max-w-[220px] items-start justify-between">
+      <div className="mt-0.5 flex w-full max-w-[210px] items-start justify-between">
         <ActionShortcut
           icon={<FeatherArrowUp className="h-7 w-7" strokeWidth={1.85} />}
           label="Enviar"
@@ -165,7 +165,7 @@ export function BankAccountsOverview() {
 
       <div
         className={cn(
-          "mt-7 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left",
+          "mt-5 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left",
           cardSurfaceClassName
         )}
       >
