@@ -31,6 +31,7 @@ import {
   useCategoryTransactions,
   type CategoryTransaction,
 } from "@/hooks/use-category-transactions";
+import type { QueryControlOptions } from "@/hooks/unified-transactions-shared";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
@@ -64,11 +65,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
 type UseUnifiedTransactionsHook = (
-  type: Parameters<typeof useUnifiedTransactions>[0]
+  type: Parameters<typeof useUnifiedTransactions>[0],
+  options?: QueryControlOptions
 ) => ReturnType<typeof useUnifiedTransactions>;
 type UseUnifiedTransactionsForMonthHook = (
   type: Parameters<typeof useUnifiedTransactionsForMonth>[0],
-  monthIndex: Parameters<typeof useUnifiedTransactionsForMonth>[1]
+  monthIndex: Parameters<typeof useUnifiedTransactionsForMonth>[1],
+  options?: QueryControlOptions
 ) => ReturnType<typeof useUnifiedTransactionsForMonth>;
 type UseAccountTransactionsHook = (
   accountIds: Parameters<typeof useAccountTransactions>[0],
@@ -84,9 +87,13 @@ type UseCreditCardStatementTransactionsHook = (
 type UseCategoryTransactionsHook = (
   type: Parameters<typeof useCategoryTransactions>[0],
   monthIndex: Parameters<typeof useCategoryTransactions>[1],
-  categoryName: Parameters<typeof useCategoryTransactions>[2]
+  categoryName: Parameters<typeof useCategoryTransactions>[2],
+  options?: QueryControlOptions
 ) => ReturnType<typeof useCategoryTransactions>;
-type UseUserSplitsHook = (months?: number) => ReturnType<typeof useUserSplits>;
+type UseUserSplitsHook = (
+  months?: number,
+  options?: QueryControlOptions
+) => ReturnType<typeof useUserSplits>;
 type UseInitialMonthHook = (
   view: "expenses" | "income" | "result",
   chartData: Parameters<typeof useInitialMonth>[0],
@@ -273,6 +280,7 @@ export function FinancesView({
   const { user } = useCurrentUser();
   const effectiveMonthStartDay = monthStartDay ?? user?.monthStartDay ?? 1;
   const resolvedInitialView = resolveInitialView(initialView, variant);
+  const shouldLoadAnalysisData = variant === "admin" || variant === "analysis";
 
   const [currentView, setCurrentView] =
     useState<FinancesViewKey>(resolvedInitialView);
@@ -393,7 +401,7 @@ export function FinancesView({
     splitsByTransactionId,
     isLoading: isSplitsLoading,
     isError: isSplitsError,
-  } = useUserSplitsHook();
+  } = useUserSplitsHook(undefined, { enabled: shouldLoadAnalysisData });
 
   const areSplitsReady = !isSplitsLoading && !isSplitsError;
   const effectiveSplits = useMemo(
@@ -413,12 +421,16 @@ export function FinancesView({
     data: expenseData,
     isLoading: isExpenseLoading,
     isError: isExpenseError,
-  } = useUnifiedTransactionsHook("expenses");
+  } = useUnifiedTransactionsHook("expenses", {
+    enabled: shouldLoadAnalysisData,
+  });
   const {
     data: incomeData,
     isLoading: isIncomeLoading,
     isError: isIncomeError,
-  } = useUnifiedTransactionsHook("income");
+  } = useUnifiedTransactionsHook("income", {
+    enabled: shouldLoadAnalysisData,
+  });
 
   // Calculate raw chart data for expenses (before split adjustments)
   const rawExpenseChartData = useMemo<ChartDataItem[]>(
@@ -486,9 +498,13 @@ export function FinancesView({
   const incomeMonthIndex = validatedIncomeMonth ?? 0;
 
   const { data: rawSelectedExpenseCategories } =
-    useUnifiedTransactionsForMonthHook("expenses", expenseMonthIndex);
+    useUnifiedTransactionsForMonthHook("expenses", expenseMonthIndex, {
+      enabled: shouldLoadAnalysisData,
+    });
   const { data: rawSelectedIncomeCategories } =
-    useUnifiedTransactionsForMonthHook("income", incomeMonthIndex);
+    useUnifiedTransactionsForMonthHook("income", incomeMonthIndex, {
+      enabled: shouldLoadAnalysisData,
+    });
 
   const selectedExpensePeriod = monthPeriods[expenseMonthIndex];
   const selectedIncomePeriod = monthPeriods[incomeMonthIndex];
@@ -561,7 +577,8 @@ export function FinancesView({
   } = useCategoryTransactionsHook(
     "expenses",
     expenseMonthIndex,
-    selectedExpenseCategory
+    selectedExpenseCategory,
+    { enabled: shouldLoadAnalysisData }
   );
 
   const expenseCategoryTransactions = useMemo(() => {
@@ -607,7 +624,8 @@ export function FinancesView({
   } = useCategoryTransactionsHook(
     "income",
     incomeMonthIndex,
-    selectedIncomeCategory
+    selectedIncomeCategory,
+    { enabled: shouldLoadAnalysisData }
   );
 
   const incomeCategoryTransactions = useMemo(() => {

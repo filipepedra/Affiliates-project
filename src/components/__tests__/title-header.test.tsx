@@ -86,4 +86,23 @@ describe("TitleHeader", () => {
 
     expect(handleAction).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps a shrinkable center title track for long dynamic titles", () => {
+    render(
+      <TitleHeader
+        titleText="Um titulo muito longo que precisa encolher sem invadir os botoes laterais"
+        backButtonFunction={() => {}}
+        menuButtonFunction={() => {}}
+      />
+    );
+
+    const heading = screen.getByRole("heading", {
+      name: /Um titulo muito longo/,
+    });
+
+    expect(heading.parentElement).toHaveClass(
+      "grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]"
+    );
+    expect(heading).toHaveClass("w-full", "min-w-0", "truncate", "text-center");
+  });
 });

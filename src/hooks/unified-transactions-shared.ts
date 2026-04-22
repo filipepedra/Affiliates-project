@@ -32,6 +32,10 @@ interface UnifiedTransactionsQueryOptions {
   placeholderData?: UnifiedTransactionData;
 }
 
+export interface QueryControlOptions {
+  enabled?: boolean;
+}
+
 export function useUnifiedTransactionsQuery({
   queryKey,
   fetcher,
@@ -183,17 +187,23 @@ export function createUnifiedTransactionsHooks({
 }: UnifiedTransactionsFactoryParams) {
   function useUnifiedTransactions(
     type: "expenses" | "income",
-    userId?: string
+    userIdOrOptions?: string | QueryControlOptions,
+    maybeOptions?: QueryControlOptions
   ) {
     const creditDebitType: CreditDebitType =
       type === "expenses" ? "DEBITO" : "CREDITO";
+    const userId =
+      typeof userIdOrOptions === "string" ? userIdOrOptions : undefined;
+    const options =
+      typeof userIdOrOptions === "string" ? maybeOptions : userIdOrOptions;
 
     const params = { creditDebitType, userId } as const;
 
     return useUnifiedTransactionsQuery({
       queryKey: buildQueryKey(params),
       fetcher: () => fetcher(params),
-      enabled: getEnabled ? getEnabled(params) : true,
+      enabled:
+        (getEnabled ? getEnabled(params) : true) && (options?.enabled ?? true),
       placeholderData: getPlaceholderData?.(params),
     });
   }
@@ -201,9 +211,14 @@ export function createUnifiedTransactionsHooks({
   function useUnifiedTransactionsForMonth(
     type: "expenses" | "income",
     monthIndex: number,
-    userId?: string
+    userIdOrOptions?: string | QueryControlOptions,
+    maybeOptions?: QueryControlOptions
   ) {
-    const { data, ...rest } = useUnifiedTransactions(type, userId);
+    const { data, ...rest } = useUnifiedTransactions(
+      type,
+      userIdOrOptions,
+      maybeOptions
+    );
     const { categoriesWithPercentages, monthlyTotal } =
       getMonthlyCategoryPercentages(data, monthIndex);
 
@@ -220,7 +235,8 @@ export function createUnifiedTransactionsHooks({
 interface CategoryTransactionsFactoryParams<TTransaction> {
   useAggregatedHook: (
     type: "expenses" | "income",
-    userId?: string
+    userIdOrOptions?: string | QueryControlOptions,
+    maybeOptions?: QueryControlOptions
   ) => UseQueryResult<UnifiedTransactionData, Error>;
   buildQueryKey: (params: {
     creditDebitType: CreditDebitType;
@@ -253,16 +269,22 @@ export function createCategoryTransactionsHook<TTransaction>({
     type: "expenses" | "income",
     monthIndex: number,
     categoryName: string | null,
-    userId?: string
+    userIdOrOptions?: string | QueryControlOptions,
+    maybeOptions?: QueryControlOptions
   ) {
     const creditDebitType: CreditDebitType =
       type === "expenses" ? "DEBITO" : "CREDITO";
+    const userId =
+      typeof userIdOrOptions === "string" ? userIdOrOptions : undefined;
+    const options =
+      typeof userIdOrOptions === "string" ? maybeOptions : userIdOrOptions;
 
-    const aggregatedQuery = useAggregatedHook(type, userId);
+    const aggregatedQuery = useAggregatedHook(type, userId, options);
 
     const enabled =
-      getEnabled?.({ creditDebitType, categoryName, userId }) ??
-      (!!categoryName && (userId === undefined || !!userId));
+      (getEnabled?.({ creditDebitType, categoryName, userId }) ??
+        (!!categoryName && (userId === undefined || !!userId))) &&
+      (options?.enabled ?? true);
 
     const transactionsQuery = useQuery<TTransaction[], Error>({
       queryKey: buildQueryKey({

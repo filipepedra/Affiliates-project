@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import axios from "axios";
 import { createCategoryTransactionsHook } from "./unified-transactions-shared";
+import type { QueryControlOptions } from "./unified-transactions-shared";
 import { useUnifiedTransactions } from "./use-unified-transactions";
 import { useCurrentUser } from "./use-current-user";
 import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
@@ -77,7 +78,8 @@ interface CategoryTransactionsResponse {
 export function useCategoryTransactions(
   type: "expenses" | "income",
   monthIndex: number,
-  categoryName: string | null
+  categoryName: string | null,
+  options?: QueryControlOptions
 ) {
   const { user } = useCurrentUser();
   const normalizedCategoryName = categoryName
@@ -117,5 +119,5 @@ export function useCategoryTransactions(
     [user?.monthStartDay]
   );
 
-  return hookWithMonthStart(type, monthIndex, normalizedCategoryName);
+  return hookWithMonthStart(type, monthIndex, normalizedCategoryName, options);
 }

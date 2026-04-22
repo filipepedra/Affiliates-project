@@ -6,12 +6,17 @@ import {
   ChartBar as PhosphorChartBar,
   CreditCard as PhosphorCreditCard,
 } from "@phosphor-icons/react";
+import {
+  ArrowDown as FeatherArrowDown,
+  ArrowUp as FeatherArrowUp,
+  Divide as FeatherDivide,
+} from "react-feather";
 import { BankLogo } from "@/components/bank-logo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useHomeFinancialSummary } from "@/hooks/use-home-financial-summary";
 import { cn, formatCurrency } from "@/lib/utils";
-import { ArrowDown, ArrowUp, Divide } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 const cardSurfaceClassName =
@@ -190,15 +195,30 @@ export function BankAccountsOverview() {
 
       <div className="mt-0.5 flex w-full max-w-[210px] items-start justify-between">
         <ActionShortcut
-          icon={<ArrowUp className="h-7 w-7" strokeWidth={1.85} />}
+          icon={
+            <FeatherArrowUp
+              className="h-7 w-7 translate-y-[0.5px]"
+              strokeWidth={1.85}
+            />
+          }
           label="Enviar"
         />
         <ActionShortcut
-          icon={<ArrowDown className="h-7 w-7" strokeWidth={1.85} />}
+          icon={
+            <FeatherArrowDown
+              className="h-7 w-7 translate-y-px"
+              strokeWidth={1.85}
+            />
+          }
           label="Receber"
         />
         <ActionShortcut
-          icon={<Divide className="h-7 w-7" strokeWidth={1.85} />}
+          icon={
+            <FeatherDivide
+              className="h-7 w-7 translate-y-[0.5px]"
+              strokeWidth={1.85}
+            />
+          }
           label="Dividir"
           onClick={() => router.push("/split-group")}
         />
