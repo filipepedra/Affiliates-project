@@ -63,10 +63,13 @@ export function TitleHeader({
           <button
             type="button"
             onClick={menuButtonFunction}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground transition hover:bg-muted"
+            className="group inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-muted-foreground/40 bg-white shadow-sm transition hover:border-muted-foreground/80"
             aria-label={menuButtonAriaLabel}
           >
-            <MoreVertical className="h-6 w-6" aria-hidden />
+            <MoreVertical
+              className="h-6 w-6 text-black transition group-hover:text-primary"
+              aria-hidden
+            />
           </button>
         ) : null}
       </div>

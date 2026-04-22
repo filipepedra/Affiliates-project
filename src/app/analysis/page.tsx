@@ -36,6 +36,7 @@ function AnalysisPage() {
         </div>
 
         <AnalysisFinancesContent />
+        {/* Analysis keeps the manual drawer at the page level so the header CTA owns the single drawer instance. */}
         <ManualTransactionDrawer
           open={isManualTransactionDrawerOpen}
           onOpenChange={setIsManualTransactionDrawerOpen}

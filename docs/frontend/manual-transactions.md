@@ -30,13 +30,8 @@ flowchart TD
 ## Entry Points
 
 - The CTA label is `Adicionar transação`.
-- The CTA is visible only in the unified analysis views:
-  - `Gastos`
-  - `Receitas`
-  - `Resultado`
-- The CTA is not shown in:
-  - `Contas`
-  - `Cartões`
+- On `/analysis`, the CTA is the header action button and stays visible regardless of whether the user is on `Gastos`, `Receitas`, or `Resultado`.
+- The inline CTA inside `FinancesView` is intentionally disabled for the `/analysis` variant to avoid rendering a second manual-transaction trigger inside the content area.
 - The split group item page also exposes manual entry inside the existing `+ Adicionar item` drawer through the round header icon button. This does not change `/analysis`.
 
 ## Drawer Fields

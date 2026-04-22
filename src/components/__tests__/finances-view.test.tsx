@@ -1202,4 +1202,36 @@ describe("FinancesView split transaction merging", () => {
     expect(incomeMonthSetter).toHaveBeenCalledWith(3);
     expect(resultMonthSetter).not.toHaveBeenCalled();
   });
+
+  it("falls back to Gastos when analysis receives an unsupported initial view", () => {
+    render(
+      <FinancesView hooks={hooks} variant="analysis" initialView="contas" />
+    );
+
+    expect(screen.getByRole("tab", { name: "Gastos" })).toHaveAttribute(
+      "data-state",
+      "active"
+    );
+  });
+
+  it("forces the Contas view for the accounts variant", () => {
+    render(
+      <FinancesView hooks={hooks} variant="accounts" initialView="resultado" />
+    );
+
+    expect(screen.getByText("Saldo total")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  });
+
+  it("forces the Cartões view for the credit-cards variant", () => {
+    render(
+      <FinancesView
+        hooks={hooks}
+        variant="credit-cards"
+        initialView="resultado"
+      />
+    );
+
+    expect(screen.getByTestId("credit-cards-overview")).toBeInTheDocument();
+  });
 });

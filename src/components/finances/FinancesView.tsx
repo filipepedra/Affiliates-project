@@ -106,10 +106,7 @@ export type FinancesViewKey =
   | "receitas"
   | "resultado";
 
-export type AnalysisFinancesViewKey =
-  | "financas"
-  | "receitas"
-  | "resultado";
+export type AnalysisFinancesViewKey = "financas" | "receitas" | "resultado";
 
 type FinancesViewVariant = "admin" | "analysis" | "credit-cards" | "accounts";
 
@@ -277,9 +274,8 @@ export function FinancesView({
   const effectiveMonthStartDay = monthStartDay ?? user?.monthStartDay ?? 1;
   const resolvedInitialView = resolveInitialView(initialView, variant);
 
-  const [currentView, setCurrentView] = useState<FinancesViewKey>(
-    resolvedInitialView
-  );
+  const [currentView, setCurrentView] =
+    useState<FinancesViewKey>(resolvedInitialView);
 
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<
     string | null
@@ -303,13 +299,6 @@ export function FinancesView({
     [accountSelectionScopeKey, allAccountIds]
   );
   const previousSelectedAccountsResetKeyRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    setCurrentView(resolveInitialView(initialView, variant));
-    setSelectedExpenseCategory(null);
-    setSelectedIncomeCategory(null);
-    setIsManualTransactionDrawerOpen(false);
-  }, [initialView, variant]);
 
   useEffect(() => {
     setSelectedAccountIds(currentSelectedAccountIds => {
@@ -827,9 +816,7 @@ export function FinancesView({
     );
   }, [selectedIncomeCategories]);
 
-  const handleViewChange = (
-    view: FinancesViewKey
-  ) => {
+  const handleViewChange = (view: FinancesViewKey) => {
     setCurrentView(view);
     setSelectedExpenseCategory(null);
     setSelectedIncomeCategory(null);
@@ -1022,7 +1009,7 @@ export function FinancesView({
                 handleViewChange(value as AnalysisFinancesViewKey)
               }
             >
-              <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl bg-[#f1f5f9] p-1 sm:w-auto">
+              <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl bg-muted p-1 sm:w-auto">
                 <TabsTrigger value="financas">Gastos</TabsTrigger>
                 <TabsTrigger value="receitas">Receitas</TabsTrigger>
                 <TabsTrigger value="resultado">Resultado</TabsTrigger>
@@ -1399,9 +1386,7 @@ export function AnalysisFinancesContent(props: SharedFinancesContentProps) {
   );
 }
 
-export function CreditCardsFinancesContent(
-  props: SharedFinancesContentProps
-) {
+export function CreditCardsFinancesContent(props: SharedFinancesContentProps) {
   return (
     <FinancesView {...props} variant="credit-cards" initialView="cartoes" />
   );

@@ -6,23 +6,18 @@ import {
   ChartBar as PhosphorChartBar,
   CreditCard as PhosphorCreditCard,
 } from "@phosphor-icons/react";
-import {
-  ArrowDown as FeatherArrowDown,
-  ArrowUp as FeatherArrowUp,
-  Divide as FeatherDivide,
-} from "react-feather";
 import { BankLogo } from "@/components/bank-logo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useHomeFinancialSummary } from "@/hooks/use-home-financial-summary";
 import { cn, formatCurrency } from "@/lib/utils";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Divide } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 const cardSurfaceClassName =
-  "teller-minimal-shadow border border-[#E6EAEF] bg-white";
+  "teller-minimal-shadow border border-border bg-white";
 const secondaryCardSurfaceClassName =
-  "teller-minimal-shadow border border-[#E9EDF3] bg-white";
+  "teller-minimal-shadow border border-border bg-white";
 
 const accountLogoScaleByBank: Record<string, string> = {
   "banco do brasil": "scale-[0.78]",
@@ -46,7 +41,7 @@ function ActionShortcut({
     <>
       <span
         className={cn(
-          "teller-minimal-shadow flex h-11 w-11 items-center justify-center rounded-full border border-[#E6EAEF] bg-white",
+          "teller-minimal-shadow flex h-11 w-11 items-center justify-center rounded-full border border-border bg-white",
           onClick &&
             "cursor-pointer transition-shadow hover:teller-hover-shadow",
           iconClassName
@@ -54,14 +49,21 @@ function ActionShortcut({
       >
         {icon}
       </span>
-      <span className="text-sm font-semibold text-[rgba(0,0,0,0.85)]">
-        {label}
-      </span>
+      <span className="text-sm font-semibold text-black/85">{label}</span>
     </>
   );
 
   if (!onClick) {
-    return <div className="flex flex-col items-center gap-1">{content}</div>;
+    return (
+      <button
+        type="button"
+        disabled
+        aria-disabled="true"
+        className="flex flex-col items-center gap-1 disabled:cursor-not-allowed"
+      >
+        {content}
+      </button>
+    );
   }
 
   return (
@@ -94,13 +96,13 @@ function SummaryInfoCard({
     "flex min-h-[150px] w-full flex-col border px-[14px] pb-4 pt-3.5 text-left",
     secondaryCardSurfaceClassName,
     onClick &&
-      "cursor-pointer transition-shadow hover:teller-hover-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0630ea] focus-visible:ring-offset-2",
+      "cursor-pointer transition-shadow hover:teller-hover-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
     className
   );
 
   const content = (
     <>
-      <div className="mb-4 flex items-center gap-[5px] text-[rgba(0,0,0,0.5)]">
+      <div className="mb-4 flex items-center gap-[5px] text-black/50">
         <span className="flex shrink-0 items-center justify-center">
           {icon}
         </span>
@@ -149,7 +151,9 @@ export function BankAccountsOverview() {
 
     if (hasSummaryError) {
       return (
-        <span className="text-sm font-medium text-[#7D7D84]">Em breve</span>
+        <span className="text-sm font-medium text-muted-foreground">
+          Em breve
+        </span>
       );
     }
 
@@ -173,13 +177,11 @@ export function BankAccountsOverview() {
     <section className="mx-auto flex w-full max-w-[360px] flex-col items-center gap-4 pb-4 pt-1">
       <div className="mt-2 flex w-full max-w-[320px] flex-col items-center gap-1 text-center">
         <div className="flex flex-col items-center gap-1">
-          <span className="text-sm font-medium text-[rgba(0,0,0,0.5)]">
-            Saldo total
-          </span>
+          <span className="text-sm font-medium text-black/50">Saldo total</span>
           {isLoadingHomeFinancialSummary ? (
             <Skeleton className="h-16 w-[235px] max-w-full" />
           ) : (
-            <span className="text-[2.7rem] font-semibold leading-none tracking-[-0.04em] text-[rgba(0,0,0,0.88)] md:text-5xl">
+            <span className="text-[2.7rem] font-semibold leading-none tracking-[-0.04em] text-black/90 md:text-5xl">
               {formatCurrency(totalBalance)}
             </span>
           )}
@@ -188,15 +190,15 @@ export function BankAccountsOverview() {
 
       <div className="mt-0.5 flex w-full max-w-[210px] items-start justify-between">
         <ActionShortcut
-          icon={<FeatherArrowUp className="h-7 w-7" strokeWidth={1.85} />}
+          icon={<ArrowUp className="h-7 w-7" strokeWidth={1.85} />}
           label="Enviar"
         />
         <ActionShortcut
-          icon={<FeatherArrowDown className="h-7 w-7" strokeWidth={1.85} />}
+          icon={<ArrowDown className="h-7 w-7" strokeWidth={1.85} />}
           label="Receber"
         />
         <ActionShortcut
-          icon={<FeatherDivide className="h-7 w-7" strokeWidth={1.85} />}
+          icon={<Divide className="h-7 w-7" strokeWidth={1.85} />}
           label="Dividir"
           onClick={() => router.push("/split-group")}
         />
@@ -206,11 +208,11 @@ export function BankAccountsOverview() {
         type="button"
         onClick={() => router.push("/accounts")}
         className={cn(
-          "teller-minimal-shadow mt-5 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left transition-shadow hover:teller-hover-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0630ea] focus-visible:ring-offset-2",
+          "mt-5 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left transition-shadow hover:teller-hover-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
           cardSurfaceClassName
         )}
       >
-        <div className="mb-4 flex items-center gap-[5px] text-[rgba(0,0,0,0.5)]">
+        <div className="mb-4 flex items-center gap-[5px] text-black/50">
           <span className="flex shrink-0 items-center justify-center">
             <PhosphorBank size={18} weight="regular" />
           </span>
@@ -220,7 +222,9 @@ export function BankAccountsOverview() {
         </div>
 
         {accounts.length === 0 ? (
-          <p className="text-sm text-[#7D7D84]">Nenhuma conta conectada</p>
+          <p className="text-sm text-muted-foreground">
+            Nenhuma conta conectada
+          </p>
         ) : (
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {accounts.map(account => (
@@ -228,7 +232,7 @@ export function BankAccountsOverview() {
                 key={account.id}
                 className="flex min-w-fit items-center gap-[6px] whitespace-nowrap"
               >
-                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F3F4F6]">
+                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted">
                   <div
                     className={cn(
                       "flex items-center justify-center",
@@ -242,7 +246,7 @@ export function BankAccountsOverview() {
                     />
                   </div>
                 </div>
-                <span className="text-base font-medium leading-5 text-[rgba(0,0,0,0.75)]">
+                <span className="text-base font-medium leading-5 text-black/75">
                   {formatCurrency(account.balance.available)}
                 </span>
               </div>
@@ -255,30 +259,30 @@ export function BankAccountsOverview() {
         <SummaryInfoCard
           icon={<PhosphorCreditCard size={18} weight="regular" />}
           title="Cartões"
-          className="cursor-pointer transition-shadow hover:teller-hover-shadow rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[18px] rounded-br-[8px]"
+          className="rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[18px] rounded-br-[8px]"
           onClick={() => router.push("/credit-cards")}
         >
           <div className="space-y-2.5">
             <div className="space-y-1">
-              <p className="text-sm font-medium leading-4 text-[rgba(0,0,0,0.5)]">
+              <p className="text-sm font-medium leading-4 text-black/50">
                 Fatura
               </p>
-              <div className="text-[rgba(0,0,0,0.75)]">
+              <div className="text-black/75">
                 {renderSummaryMetric(
                   homeFinancialSummary?.creditCards.totalBill ?? 0,
-                  "text-base text-[rgba(0,0,0,0.75)]",
+                  "text-base text-black/75",
                   "w-[82px]"
                 )}
               </div>
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-medium leading-4 text-[rgba(0,0,0,0.5)]">
+              <p className="text-sm font-medium leading-4 text-black/50">
                 Limite
               </p>
-              <div className="text-[rgba(0,0,0,0.75)]">
+              <div className="text-black/75">
                 {renderSummaryMetric(
                   homeFinancialSummary?.creditCards.totalLimit ?? 0,
-                  "text-base text-[rgba(0,0,0,0.75)]",
+                  "text-base text-black/75",
                   "w-[96px]"
                 )}
               </div>
@@ -289,32 +293,32 @@ export function BankAccountsOverview() {
         <SummaryInfoCard
           icon={<PhosphorChartBar size={18} weight="regular" />}
           title="Análises"
-          className="cursor-pointer transition-shadow hover:teller-hover-shadow rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[8px] rounded-br-[18px]"
+          className="rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[8px] rounded-br-[18px]"
           onClick={() => router.push("/analysis")}
         >
           <div className="space-y-2.5">
             <div className="space-y-1">
-              <p className="text-sm font-medium leading-4 text-[rgba(0,0,0,0.5)]">
+              <p className="text-sm font-medium leading-4 text-black/50">
                 Receitas
               </p>
-              <div className="flex items-center gap-1 text-[#60AF16]">
+              <div className="flex items-center gap-1 text-[hsl(var(--income))]">
                 <ArrowUp className="h-4 w-4" strokeWidth={2.35} />
                 {renderSummaryMetric(
                   homeFinancialSummary?.income.currentPeriodTotal ?? 0,
-                  "text-base text-[#60AF16]",
+                  "text-base text-[hsl(var(--income))]",
                   "w-[82px]"
                 )}
               </div>
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-medium leading-4 text-[rgba(0,0,0,0.5)]">
+              <p className="text-sm font-medium leading-4 text-black/50">
                 Gastos
               </p>
-              <div className="flex items-center gap-1 text-[#EC3030]">
+              <div className="flex items-center gap-1 text-[hsl(var(--expense))]">
                 <ArrowDown className="h-4 w-4" strokeWidth={2.35} />
                 {renderSummaryMetric(
                   homeFinancialSummary?.expenses.currentPeriodTotal ?? 0,
-                  "text-base text-[#EC3030]",
+                  "text-base text-[hsl(var(--expense))]",
                   "w-[82px]"
                 )}
               </div>

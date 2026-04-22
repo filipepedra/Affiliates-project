@@ -71,6 +71,14 @@ describe("BankAccountsOverview", () => {
     expect(mockPush).toHaveBeenCalledWith("/split-group");
   });
 
+  it("keeps unavailable shortcuts in the accessibility tree as disabled buttons", () => {
+    render(<BankAccountsOverview />);
+
+    expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Receber" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dividir" })).not.toBeDisabled();
+  });
+
   it("routes home cards to /analysis, /credit-cards, and /accounts", () => {
     render(<BankAccountsOverview />);
 
