@@ -68,7 +68,7 @@ describe("TellerButton", () => {
     expect(embeddedAgent).toHaveAttribute("data-layout", "drawer");
     expect(embeddedAgent).toHaveAttribute(
       "data-placeholder",
-      "Pergunte sobre seus dados financeiros..."
+      "Fale com a Teller"
     );
   });
 });

@@ -31,6 +31,36 @@ flowchart TD
 - `src/mastra/index.ts` registers `tellerAgent` in the Mastra runtime.
 - `src/mastra/storage.ts` creates the shared Postgres-backed Mastra storage singleton.
 
+## Shared Composer
+
+`AgentChatPage` now owns a Teller-specific shared composer that is reused unchanged across both supported surfaces:
+
+- `drawer`: the authenticated floating Teller drawer in the app shell.
+- `page`: the standalone `/teller-agent` authenticated page.
+
+The interaction model stays the same on both surfaces, with only responsive spacing and width treatment changing between drawer and full-page layouts. The composer keeps the same chat transport and submit path to `/api/teller-agent`; this redesign is intentionally UI-only.
+
+### Neutral State
+
+With an empty input, the composer shows:
+
+- a leading `+` button that opens the quick-action menu,
+- a capsule-style text field with the placeholder `Fale com a Teller`,
+- an inert microphone button on the trailing side.
+
+The quick-action menu is a controlled popover anchored to the composer. It renders as a larger Teller-styled card with a scrollable list of options, top and bottom edge-fade affordances, and no business-action side effects in the current version.
+
+### Typing State
+
+As soon as the user starts typing:
+
+- the `+` trigger collapses away,
+- the text field expands into that space,
+- the microphone swaps into the submit button,
+- sending still posts the current message through the existing `useChat` flow and clears the input back to the neutral state.
+
+Selecting a quick action only fills the input with that option title and focuses the field; it never auto-submits or bypasses the normal chat send path.
+
 ## Core Behavior
 
 The agent is designed to answer in PT-BR and avoid inventing facts. For any factual, database-backed answer, it must call `get_user_data` and filter by the authenticated user through the required `{{current_user_id}}` placeholder. The instructions intentionally expose only a curated schema surface rather than the full Prisma schema, keeping the tool contract narrow and easier to reason about.

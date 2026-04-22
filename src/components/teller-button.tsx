@@ -18,7 +18,12 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
   };
 
   return (
-    <Drawer open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
+    <Drawer
+      open={isDrawerOpen}
+      onOpenChange={setIsDrawerOpen}
+      handleOnly
+      repositionInputs={false}
+    >
       <button
         onClick={handleButtonClick}
         className={`
@@ -59,7 +64,7 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
         <AgentChatPage
           api="/api/teller-agent"
           layout="drawer"
-          placeholder="Pergunte sobre seus dados financeiros..."
+          placeholder="Fale com a Teller"
         />
       </DrawerContent>
     </Drawer>

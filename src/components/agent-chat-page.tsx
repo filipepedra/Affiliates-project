@@ -3,8 +3,23 @@
 import "@/app/globals.css";
 
 import { useChat } from "@ai-sdk/react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  Bell,
+  CircleDollarSign,
+  Goal,
+  Mic,
+  PiggyBank,
+  Plus,
+  ScanSearch,
+  Send,
+  Users,
+  WalletCards,
+  type LucideIcon,
+} from "lucide-react";
+import { usePostHog } from "posthog-js/react";
 import { DefaultChatTransport, ToolUIPart } from "ai";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Conversation,
   ConversationContent,
@@ -16,17 +31,20 @@ import {
   MessageResponse,
 } from "@/components/ai-elements/message";
 import {
-  PromptInput,
-  PromptInputBody,
-  PromptInputTextarea,
-} from "@/components/ai-elements/prompt-input";
-import {
   Tool,
   ToolContent,
   ToolHeader,
   ToolInput,
   ToolOutput,
 } from "@/components/ai-elements/tool";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Textarea } from "@/components/ui/textarea";
+import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
+import { cn } from "@/lib/utils";
 
 type AgentChatPageProps = {
   api: string;
@@ -34,12 +52,72 @@ type AgentChatPageProps = {
   placeholder?: string;
 };
 
+type QuickAction = {
+  id: string;
+  title: string;
+  subtitle: string;
+  icon: LucideIcon;
+};
+
+const QUICK_ACTIONS: QuickAction[] = [
+  {
+    id: "pix",
+    title: "Fazer PIX",
+    subtitle: "Envie ou receba via Pix",
+    icon: WalletCards,
+  },
+  {
+    id: "split-expenses",
+    title: "Dividir gastos",
+    subtitle: "Organize despesas com outras pessoas",
+    icon: Users,
+  },
+  {
+    id: "billing",
+    title: "Cobranca",
+    subtitle: "Gere uma cobranca para acompanhar pagamentos",
+    icon: CircleDollarSign,
+  },
+  {
+    id: "financial-analysis",
+    title: "Analise financeira",
+    subtitle: "Entenda melhor sua vida financeira",
+    icon: ScanSearch,
+  },
+  {
+    id: "alerts",
+    title: "Criar alertas",
+    subtitle: "Receba avisos importantes no momento certo",
+    icon: Bell,
+  },
+  {
+    id: "goals",
+    title: "Criar metas",
+    subtitle: "Defina objetivos e acompanhe seu progresso",
+    icon: Goal,
+  },
+  {
+    id: "financial-planning",
+    title: "Planejamento financeiro",
+    subtitle: "Monte um plano para seus proximos passos",
+    icon: PiggyBank,
+  },
+];
+
+const COMPOSER_PLACEHOLDER = "Fale com a Teller";
+
 export function AgentChatPage({
   api,
   layout = "page",
-  placeholder = "Type your message...",
+  placeholder = COMPOSER_PLACEHOLDER,
 }: AgentChatPageProps) {
   const [input, setInput] = useState("");
+  const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
+  const [showTopFade, setShowTopFade] = useState(false);
+  const [showBottomFade, setShowBottomFade] = useState(false);
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const posthog = usePostHog();
 
   const { messages, setMessages, sendMessage, status } = useChat({
     transport: new DefaultChatTransport({ api }),
@@ -60,28 +138,115 @@ export function AgentChatPage({
     void fetchMessages();
   }, [api, setMessages]);
 
-  const handleSubmit = async () => {
-    if (!input.trim()) {
+  const hasInput = input.length > 0;
+  const isReady = status === "ready";
+  const isDrawerLayout = layout === "drawer";
+
+  useEffect(() => {
+    if (hasInput) {
+      setIsQuickActionsOpen(false);
+    }
+  }, [hasInput]);
+
+  const updateScrollAffordances = useCallback(() => {
+    const viewport = scrollAreaRef.current;
+
+    if (!viewport) {
+      setShowTopFade(false);
+      setShowBottomFade(false);
+      return;
+    }
+
+    const nextShowTopFade = viewport.scrollTop > 8;
+    const nextShowBottomFade =
+      viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop > 8;
+
+    setShowTopFade(nextShowTopFade);
+    setShowBottomFade(nextShowBottomFade);
+  }, []);
+
+  useEffect(() => {
+    if (!isQuickActionsOpen) {
+      return;
+    }
+
+    const viewport = scrollAreaRef.current;
+
+    if (!viewport) {
+      return;
+    }
+
+    updateScrollAffordances();
+    viewport.addEventListener("scroll", updateScrollAffordances);
+    window.addEventListener("resize", updateScrollAffordances);
+
+    return () => {
+      viewport.removeEventListener("scroll", updateScrollAffordances);
+      window.removeEventListener("resize", updateScrollAffordances);
+    };
+  }, [isQuickActionsOpen, updateScrollAffordances]);
+
+  const handleComposerMenuOpenChange = (nextOpen: boolean) => {
+    setIsQuickActionsOpen(nextOpen);
+
+    if (nextOpen) {
+      posthog?.capture(TELLER_AGENT_ANALYTICS.composerMenuOpened, {
+        surface: layout,
+      });
+    }
+  };
+
+  const handleQuickActionSelect = (action: QuickAction) => {
+    setInput(action.title);
+    setIsQuickActionsOpen(false);
+    posthog?.capture(TELLER_AGENT_ANALYTICS.composerOptionSelected, {
+      surface: layout,
+      optionId: action.id,
+    });
+
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+  };
+
+  const handleSubmit = () => {
+    if (!input.trim() || !isReady) {
       return;
     }
 
     sendMessage({ text: input });
     setInput("");
+    setIsQuickActionsOpen(false);
   };
 
-  const isDrawerLayout = layout === "drawer";
+  const handleTextareaKeyDown = (
+    event: React.KeyboardEvent<HTMLTextAreaElement>
+  ) => {
+    if (
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    handleSubmit();
+  };
 
   return (
     <div
-      className={`relative flex size-full w-full flex-col ${
-        isDrawerLayout ? "min-h-0 p-0 md:p-6" : "h-screen p-6"
-      }`}
+      className={cn(
+        "relative flex size-full w-full flex-col",
+        isDrawerLayout ? "min-h-0 p-0 md:p-6" : "h-screen p-4 md:p-6"
+      )}
       data-layout={layout}
     >
       <div
-        className={`flex h-full flex-col ${
+        className={cn(
+          "flex h-full flex-col",
           isDrawerLayout ? "md:mx-auto md:w-full md:max-w-[40rem]" : ""
-        }`}
+        )}
       >
         <Conversation className="h-full">
           <ConversationContent>
@@ -90,7 +255,10 @@ export function AgentChatPage({
                 {message.parts?.map((part, index) => {
                   if (part.type === "text") {
                     return (
-                      <Message key={`${message.id}-${index}`} from={message.role}>
+                      <Message
+                        key={`${message.id}-${index}`}
+                        from={message.role}
+                      >
                         <MessageContent>
                           <MessageResponse>{part.text}</MessageResponse>
                         </MessageContent>
@@ -127,20 +295,185 @@ export function AgentChatPage({
           </ConversationContent>
         </Conversation>
 
-        <PromptInput
-          onSubmit={handleSubmit}
-          className={isDrawerLayout ? "mt-6" : "mt-20"}
+        <Popover
+          open={isQuickActionsOpen}
+          onOpenChange={handleComposerMenuOpenChange}
         >
-          <PromptInputBody>
-            <PromptInputTextarea
-              onChange={event => setInput(event.target.value)}
-              className="md:leading-10"
-              value={input}
-              placeholder={placeholder}
-              disabled={status !== "ready"}
-            />
-          </PromptInputBody>
-        </PromptInput>
+          <form
+            onSubmit={event => {
+              event.preventDefault();
+              handleSubmit();
+            }}
+            className={cn(
+              "relative w-full px-4",
+              isDrawerLayout ? "mt-4 md:mt-6" : "mt-8 md:mt-20"
+            )}
+          >
+            <div className="relative">
+              <AnimatePresence>
+                {isQuickActionsOpen ? (
+                  <PopoverContent
+                    forceMount
+                    align={isDrawerLayout ? "start" : "center"}
+                    side="top"
+                    sideOffset={16}
+                    data-vaul-no-drag=""
+                    className={cn(
+                      "w-[min(100vw-2rem,26rem)] rounded-[2rem] border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(248,250,255,0.96)_100%)] p-2 shadow-[0_22px_60px_-32px_rgba(25,66,212,0.55),0_24px_48px_-24px_rgba(15,23,42,0.32)] backdrop-blur-xl",
+                      isDrawerLayout ? "mb-1" : "mb-2"
+                    )}
+                    onOpenAutoFocus={event => event.preventDefault()}
+                  >
+                    <div className="relative">
+                      <div
+                        aria-hidden="true"
+                        className={cn(
+                          "pointer-events-none absolute inset-x-0 top-0 z-10 h-12 rounded-t-[1.75rem] bg-gradient-to-b from-white via-white/95 to-transparent transition-opacity",
+                          showTopFade ? "opacity-100" : "opacity-0"
+                        )}
+                      />
+                      <div
+                        aria-hidden="true"
+                        className={cn(
+                          "pointer-events-none absolute inset-x-0 bottom-0 z-10 h-14 rounded-b-[1.75rem] bg-gradient-to-t from-white via-white/95 to-transparent transition-opacity",
+                          showBottomFade ? "opacity-100" : "opacity-0"
+                        )}
+                      />
+                      <div
+                        ref={scrollAreaRef}
+                        data-vaul-no-drag=""
+                        className="h-[20.5rem] overflow-y-auto overscroll-contain rounded-[1.75rem] pr-2 touch-pan-y"
+                        style={{ WebkitOverflowScrolling: "touch" }}
+                      >
+                        <div className="space-y-1.5 p-2">
+                          {QUICK_ACTIONS.map(action => {
+                            const ActionIcon = action.icon;
+
+                            return (
+                              <button
+                                key={action.id}
+                                type="button"
+                                className="flex w-full items-start gap-3 rounded-[1.5rem] px-4 py-3 text-left transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                                onClick={() => handleQuickActionSelect(action)}
+                              >
+                                <div className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                                  <ActionIcon className="h-5 w-5" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-slate-900">
+                                    {action.title}
+                                  </p>
+                                  <p className="mt-0.5 text-sm leading-5 text-slate-500">
+                                    {action.subtitle}
+                                  </p>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </PopoverContent>
+                ) : null}
+              </AnimatePresence>
+
+              <div
+                className={cn(
+                  "flex items-center gap-3",
+                  isDrawerLayout ? "min-h-12" : "min-h-12 md:px-1"
+                )}
+              >
+                <AnimatePresence initial={false}>
+                  {!hasInput ? (
+                    <motion.div
+                      key="quick-actions-trigger"
+                      initial={{ opacity: 0, scale: 0.88, width: 0 }}
+                      animate={{ opacity: 1, scale: 1, width: 48 }}
+                      exit={{ opacity: 0, scale: 0.88, width: 0 }}
+                      transition={{ duration: 0.18, ease: "easeOut" }}
+                      className="shrink-0 overflow-hidden"
+                    >
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Abrir ações rápidas"
+                          data-testid="quick-actions-trigger"
+                          disabled={!isReady}
+                          className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-50/80 text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Plus className="h-7 w-7" strokeWidth={1.9} />
+                        </button>
+                      </PopoverTrigger>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+
+                <motion.div
+                  layout
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                  className="min-w-0 flex-1"
+                >
+                  <div
+                    className={cn(
+                      "h-12 rounded-full bg-slate-50/80 px-4 transition-colors",
+                      hasInput
+                        ? "shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
+                        : ""
+                    )}
+                  >
+                    <Textarea
+                      ref={textareaRef}
+                      name="message"
+                      onChange={event => setInput(event.target.value)}
+                      onKeyDown={handleTextareaKeyDown}
+                      className={cn(
+                        "h-12 min-h-12 max-h-12 resize-none overflow-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:leading-6",
+                        isDrawerLayout ? "" : "md:py-3"
+                      )}
+                      value={input}
+                      placeholder={placeholder}
+                      disabled={!isReady}
+                    />
+                  </div>
+                </motion.div>
+
+                <AnimatePresence initial={false} mode="wait">
+                  {hasInput ? (
+                    <motion.button
+                      key="send-button"
+                      type="submit"
+                      aria-label="Enviar mensagem"
+                      data-testid="submit-button"
+                      disabled={!input.trim() || !isReady}
+                      initial={{ opacity: 0, scale: 0.88, y: 6 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.88, y: 6 }}
+                      transition={{ duration: 0.18, ease: "easeOut" }}
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_14px_28px_-18px_rgba(25,66,212,0.95)] transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Send className="h-5 w-5" />
+                    </motion.button>
+                  ) : (
+                    <motion.button
+                      key="mic-button"
+                      type="button"
+                      aria-label="Microfone"
+                      data-testid="microphone-button"
+                      disabled
+                      initial={{ opacity: 0, scale: 0.88, y: 6 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.88, y: 6 }}
+                      transition={{ duration: 0.18, ease: "easeOut" }}
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500"
+                    >
+                      <Mic className="h-5 w-5" />
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+          </form>
+        </Popover>
       </div>
     </div>
   );

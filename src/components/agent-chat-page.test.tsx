@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mockSetMessages = jest.fn();
 const mockSendMessage = jest.fn();
+const mockPosthogCapture = jest.fn();
 
 jest.mock("@/app/globals.css", () => ({}));
 
@@ -25,6 +26,48 @@ jest.mock("ai", () => ({
   },
 }));
 
+jest.mock("framer-motion", () => ({
+  AnimatePresence: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
+  motion: new Proxy(
+    {},
+    {
+      get:
+        (_target, key) =>
+        ({
+          children,
+          ...props
+        }: React.HTMLAttributes<HTMLElement> & {
+          initial?: unknown;
+          animate?: unknown;
+          exit?: unknown;
+          transition?: unknown;
+          layout?: boolean;
+        }) => {
+          const cleanedProps = { ...props } as Record<string, unknown>;
+          delete cleanedProps.initial;
+          delete cleanedProps.animate;
+          delete cleanedProps.exit;
+          delete cleanedProps.transition;
+          delete cleanedProps.layout;
+
+          return React.createElement(
+            typeof key === "string" ? key : "div",
+            cleanedProps as React.HTMLAttributes<HTMLDivElement>,
+            children
+          );
+        },
+    }
+  ),
+}));
+
+jest.mock("posthog-js/react", () => ({
+  usePostHog: () => ({
+    capture: mockPosthogCapture,
+  }),
+}));
+
 jest.mock("@/components/ai-elements/conversation", () => ({
   Conversation: ({
     children,
@@ -32,7 +75,11 @@ jest.mock("@/components/ai-elements/conversation", () => ({
   }: {
     children: ReactNode;
     className?: string;
-  }) => <div data-testid="conversation" className={className}>{children}</div>,
+  }) => (
+    <div data-testid="conversation" className={className}>
+      {children}
+    </div>
+  ),
   ConversationContent: ({ children }: { children: ReactNode }) => (
     <div>{children}</div>
   ),
@@ -49,24 +96,6 @@ jest.mock("@/components/ai-elements/message", () => ({
   ),
 }));
 
-jest.mock("@/components/ai-elements/prompt-input", () => ({
-  PromptInput: ({
-    children,
-    className,
-  }: {
-    children: ReactNode;
-    className?: string;
-  }) => <div data-testid="prompt-input" className={className}>{children}</div>,
-  PromptInputBody: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-  PromptInputTextarea: ({
-    placeholder,
-  }: {
-    placeholder?: string;
-  }) => <textarea placeholder={placeholder} />,
-}));
-
 jest.mock("@/components/ai-elements/tool", () => ({
   Tool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   ToolContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -75,6 +104,73 @@ jest.mock("@/components/ai-elements/tool", () => ({
   ToolOutput: () => <div />,
 }));
 
+jest.mock("@/components/ui/textarea", () => ({
+  Textarea: React.forwardRef<
+    HTMLTextAreaElement,
+    React.ComponentProps<"textarea">
+  >(({ children, ...props }, ref) => (
+    <textarea ref={ref} {...props}>
+      {children}
+    </textarea>
+  )),
+}));
+
+jest.mock("@/components/ui/popover", () => {
+  const React = require("react") as typeof import("react");
+
+  const PopoverContext = React.createContext<{
+    open: boolean;
+    onOpenChange?: (open: boolean) => void;
+  } | null>(null);
+
+  return {
+    Popover: ({
+      children,
+      open = false,
+      onOpenChange,
+    }: {
+      children: ReactNode;
+      open?: boolean;
+      onOpenChange?: (open: boolean) => void;
+    }) => (
+      <PopoverContext.Provider value={{ open, onOpenChange }}>
+        <div>{children}</div>
+      </PopoverContext.Provider>
+    ),
+    PopoverTrigger: ({ children }: { children: React.ReactElement }) => {
+      const context = React.useContext(PopoverContext);
+
+      return React.cloneElement(children, {
+        onClick: (event: React.MouseEvent<HTMLElement>) => {
+          children.props.onClick?.(event);
+          context?.onOpenChange?.(!context.open);
+        },
+      });
+    },
+    PopoverContent: ({ children }: { children: ReactNode }) => {
+      const context = React.useContext(PopoverContext);
+
+      if (!context?.open) {
+        return null;
+      }
+
+      return <div data-testid="quick-actions-popover">{children}</div>;
+    },
+  };
+});
+
+jest.mock("@/components/ui/scroll-area", () => ({
+  ScrollArea: React.forwardRef<
+    HTMLDivElement,
+    { children: ReactNode; className?: string }
+  >(({ children, className }, ref) => (
+    <div ref={ref} className={className}>
+      <div data-radix-scroll-area-viewport="">{children}</div>
+    </div>
+  )),
+}));
+
+import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { AgentChatPage } from "./agent-chat-page";
 
 describe("AgentChatPage", () => {
@@ -86,7 +182,7 @@ describe("AgentChatPage", () => {
     }) as jest.Mock;
   });
 
-  it("uses page layout classes by default", async () => {
+  it("shows the neutral composer controls by default", async () => {
     const { container } = render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
@@ -96,11 +192,87 @@ describe("AgentChatPage", () => {
     const layout = container.firstChild as HTMLElement;
     expect(layout).toHaveAttribute("data-layout", "page");
     expect(layout.className).toContain("h-screen");
-    expect(screen.getByTestId("prompt-input").className).toContain("mt-20");
+    expect(
+      screen.getByRole("button", { name: "Abrir ações rápidas" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Microfone" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Fale com a Teller")
+    ).toBeInTheDocument();
   });
 
-  it("uses drawer layout without page-height sizing", async () => {
-    const { container } = render(
+  it("swaps to the typing state and sends the message before resetting", async () => {
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "Quero ajuda com PIX" } });
+
+    expect(
+      screen.queryByRole("button", { name: "Abrir ações rápidas" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Microfone" })
+    ).not.toBeInTheDocument();
+
+    const submitButton = screen.getByRole("button", {
+      name: "Enviar mensagem",
+    });
+    expect(submitButton).toBeInTheDocument();
+
+    fireEvent.click(submitButton);
+
+    expect(mockSendMessage).toHaveBeenCalledWith({
+      text: "Quero ajuda com PIX",
+    });
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText("Fale com a Teller")).toHaveValue("");
+      expect(
+        screen.getByRole("button", { name: "Abrir ações rápidas" })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Microfone" })
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("fills the input when selecting a quick action without auto-submitting", async () => {
+    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir ações rápidas" })
+    );
+
+    expect(screen.getByTestId("quick-actions-popover")).toBeInTheDocument();
+    expect(mockPosthogCapture).toHaveBeenCalledWith(
+      TELLER_AGENT_ANALYTICS.composerMenuOpened,
+      { surface: "drawer" }
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Fazer PIX/i }));
+
+    expect(screen.getByDisplayValue("Fazer PIX")).toBeInTheDocument();
+    expect(mockSendMessage).not.toHaveBeenCalled();
+    expect(mockPosthogCapture).toHaveBeenCalledWith(
+      TELLER_AGENT_ANALYTICS.composerOptionSelected,
+      { surface: "drawer", optionId: "pix" }
+    );
+  });
+
+  it("keeps placeholder and layout parity across page and drawer surfaces", async () => {
+    const { container, rerender } = render(
       <AgentChatPage api="/api/teller-agent" layout="drawer" />
     );
 
@@ -108,10 +280,21 @@ describe("AgentChatPage", () => {
       expect(mockSetMessages).toHaveBeenCalledWith([]);
     });
 
-    const layout = container.firstChild as HTMLElement;
-    expect(layout).toHaveAttribute("data-layout", "drawer");
-    expect(layout.className).toContain("min-h-0");
-    expect(layout.className).not.toContain("h-screen");
-    expect(screen.getByTestId("prompt-input").className).toContain("mt-6");
+    const drawerLayout = container.firstChild as HTMLElement;
+    expect(drawerLayout).toHaveAttribute("data-layout", "drawer");
+    expect(drawerLayout.className).toContain("min-h-0");
+    expect(drawerLayout.className).not.toContain("h-screen");
+    expect(
+      screen.getByPlaceholderText("Fale com a Teller")
+    ).toBeInTheDocument();
+
+    rerender(<AgentChatPage api="/api/teller-agent" layout="page" />);
+
+    const pageLayout = container.firstChild as HTMLElement;
+    expect(pageLayout).toHaveAttribute("data-layout", "page");
+    expect(pageLayout.className).toContain("h-screen");
+    expect(
+      screen.getByPlaceholderText("Fale com a Teller")
+    ).toBeInTheDocument();
   });
 });
