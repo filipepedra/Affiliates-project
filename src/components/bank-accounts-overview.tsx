@@ -21,6 +21,11 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 const cardSurfaceClassName =
   "border border-[#E6EAEF] bg-white shadow-[0px_1px_4px_rgba(0,0,0,0.05)]";
 
+const accountLogoScaleByBank: Record<string, string> = {
+  "banco do brasil": "scale-[0.78]",
+  bb: "scale-[0.78]",
+};
+
 interface ActionShortcutProps {
   icon: ReactNode;
   iconClassName?: string;
@@ -119,6 +124,11 @@ export function BankAccountsOverview() {
     ? fallbackTotalBalance
     : homeFinancialSummary.totalBalance;
 
+  const getAccountLogoScaleClassName = (bankName?: string) => {
+    const normalizedBankName = bankName?.trim().toLowerCase() ?? "";
+    return accountLogoScaleByBank[normalizedBankName] ?? "";
+  };
+
   return (
     <section className="mx-auto flex w-full max-w-[360px] flex-col items-center gap-5 pb-4 pt-1">
       <div className="mt-3 flex w-full max-w-[320px] flex-col items-center gap-1 text-center">
@@ -176,11 +186,18 @@ export function BankAccountsOverview() {
                 className="flex min-w-fit items-center gap-[6px] whitespace-nowrap"
               >
                 <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F3F4F6]">
-                  <BankLogo
-                    logo={account.organization.logo || undefined}
-                    name={account.bankName.shortName}
-                    size="sm"
-                  />
+                  <div
+                    className={cn(
+                      "flex items-center justify-center",
+                      getAccountLogoScaleClassName(account.bankName.shortName)
+                    )}
+                  >
+                    <BankLogo
+                      logo={account.organization.logo || undefined}
+                      name={account.bankName.shortName}
+                      size="sm"
+                    />
+                  </div>
                 </div>
                 <span className="text-base font-medium leading-5 text-[rgba(0,0,0,0.75)]">
                   {formatCurrency(account.balance.available)}
