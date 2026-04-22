@@ -1,8 +1,8 @@
-# `/cartoes`
+# `/credit-cards`
 
 ## Overview
 
-The `/cartoes` page now uses the shared compact credit-card selector that also powers `/financas` and `/admin/financas`. Instead of a carousel, it renders a multi-select list of credit-card rows where all visible cards start selected, clicking a card while all are selected isolates that card, clicking a selected card in a subset deselects it, and the last selected card stays selected. The summary total and the statement list both reflect only the selected subset.
+`/credit-cards` is the canonical authenticated user route for the shared compact credit-card selector. `/cartoes` remains only as a compatibility redirect to `/credit-cards`. The page uses the same selector that also powers the `Cartões` section inside `/admin/financas`. Instead of a carousel, it renders a multi-select list of credit-card rows where all visible cards start selected, clicking a card while all are selected isolates that card, clicking a selected card in a subset deselects it, and the last selected card stays selected. The summary total and the statement list both reflect only the selected subset.
 
 Selector rows are ordered by `selectedBill.billTotalAmount DESC`, with cards that do not have a selected bill rendered last. Each row shows the card network label as the primary title and keeps the institution logo inside the same light-gray circular container used by the shared bank-account selector.
 
@@ -12,7 +12,7 @@ The statement list continues to use unified transactions, hides future-dated row
 
 ```mermaid
 flowchart LR
-  Selector[Shared multi-select credit card list] --> UserHook[/cartoes statement hook]
+  Selector[Shared multi-select credit card list] --> UserHook[/credit-cards statement hook]
   Selector --> AdminHook[/admin/financas statement hook]
   UserHook --> UserApi[/api/unified-transactions view=transactions statementMode=1]
   AdminHook --> AdminApi[/api/admin/unified-transactions view=transactions statementMode=1]
@@ -26,7 +26,7 @@ flowchart LR
 
 - The selector still uses the existing credit-card endpoints and card serializers.
 - The statement list uses unified transactions with `view=transactions`, `statementMode=1`, `creditCardAccountIds[]=<selected-card-id>`, `limit=20`, and cursor pagination. Single-card callers may still send `creditCardAccountId` only as a backward-compatible fallback.
-- `/cartoes` uses the public statement hook and `/api/unified-transactions`; `/admin/financas` keeps its own admin hook but targets the same shared statement-list component contract through `/api/admin/unified-transactions`.
+- `/credit-cards` uses the public statement hook and `/api/unified-transactions`; `/admin/financas` keeps its own admin hook but targets the same shared statement-list component contract through `/api/admin/unified-transactions`.
 - When multiple cards are selected, the top summary sums only the selected cards' `selectedBill.billTotalAmount`.
 
 ## Statement behavior
@@ -44,8 +44,8 @@ flowchart LR
 ## Serialized transaction fields used by the page
 
 - `dateTime` uses unified `transactionDate`, not the original purchase timestamp.
-- Because `/cartoes` receives the financial date in `dateTime`, the row subtitle does not render `HH:mm`; it only shows safe metadata such as installment label and payment type.
-- `category` is exposed on the serialized transaction contract for downstream UI use, but `/cartoes` does not render category UI yet.
+- Because `/credit-cards` receives the financial date in `dateTime`, the row subtitle does not render `HH:mm`; it only shows safe metadata such as installment label and payment type.
+- `category` is exposed on the serialized transaction contract for downstream UI use, but `/credit-cards` does not render category UI yet.
 - `installment` is exposed as `{ current, total, label } | null`.
 
 ## Installment label rules

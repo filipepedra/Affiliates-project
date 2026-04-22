@@ -66,9 +66,9 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
         <Image
           src="/icons/logo_negativo.svg"
           alt="Teller"
-          width={96}
-          height={24}
-          className="h-6 w-auto"
+          width={104}
+          height={26}
+          className="h-7 w-auto"
         />
       </button>
       <DrawerContent className="h-[90vh] md:h-[80vh]">

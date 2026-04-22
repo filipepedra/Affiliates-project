@@ -46,6 +46,7 @@ import {
   CheckCircle,
   List,
   LogOut,
+  MoreVertical,
   PencilLine,
   Receipt,
 } from "lucide-react";
@@ -2949,8 +2950,11 @@ function GroupExpensesPage() {
         <TitleHeader
           titleText={group?.name || "Grupo"}
           backButtonFunction={() => router.push("/split-group")}
-          menuButtonFunction={() => setGroupActionsDrawerOpen(true)}
-          menuButtonAriaLabel="Abrir ações do grupo"
+          rightIconButton={{
+            ariaLabel: "Abrir ações do grupo",
+            icon: <MoreVertical className="h-6 w-6" aria-hidden />,
+            onClick: () => setGroupActionsDrawerOpen(true),
+          }}
         />
       </div>
 

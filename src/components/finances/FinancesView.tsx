@@ -31,6 +31,7 @@ import {
   useCategoryTransactions,
   type CategoryTransaction,
 } from "@/hooks/use-category-transactions";
+import type { QueryControlOptions } from "@/hooks/unified-transactions-shared";
 import { CreditCardsOverview } from "@/components/credit-cards-overview";
 import { BankLogo } from "@/components/bank-logo";
 import { useInitialMonth } from "@/hooks/use-initial-month";
@@ -59,15 +60,18 @@ import {
 import { calculateMonthlyAverage } from "@/hooks/unified-transactions-shared";
 import { ManualTransactionDrawer } from "@/components/manual-transaction-drawer";
 import { cn, formatCurrency } from "@/lib/utils";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type UseAccountsHook = () => ReturnType<typeof useAccounts>;
 type UseCreditCardsHook = () => ReturnType<typeof useCreditCards>;
 type UseUnifiedTransactionsHook = (
-  type: Parameters<typeof useUnifiedTransactions>[0]
+  type: Parameters<typeof useUnifiedTransactions>[0],
+  options?: QueryControlOptions
 ) => ReturnType<typeof useUnifiedTransactions>;
 type UseUnifiedTransactionsForMonthHook = (
   type: Parameters<typeof useUnifiedTransactionsForMonth>[0],
-  monthIndex: Parameters<typeof useUnifiedTransactionsForMonth>[1]
+  monthIndex: Parameters<typeof useUnifiedTransactionsForMonth>[1],
+  options?: QueryControlOptions
 ) => ReturnType<typeof useUnifiedTransactionsForMonth>;
 type UseAccountTransactionsHook = (
   accountIds: Parameters<typeof useAccountTransactions>[0],
@@ -83,9 +87,13 @@ type UseCreditCardStatementTransactionsHook = (
 type UseCategoryTransactionsHook = (
   type: Parameters<typeof useCategoryTransactions>[0],
   monthIndex: Parameters<typeof useCategoryTransactions>[1],
-  categoryName: Parameters<typeof useCategoryTransactions>[2]
+  categoryName: Parameters<typeof useCategoryTransactions>[2],
+  options?: QueryControlOptions
 ) => ReturnType<typeof useCategoryTransactions>;
-type UseUserSplitsHook = (months?: number) => ReturnType<typeof useUserSplits>;
+type UseUserSplitsHook = (
+  months?: number,
+  options?: QueryControlOptions
+) => ReturnType<typeof useUserSplits>;
 type UseInitialMonthHook = (
   view: "expenses" | "income" | "result",
   chartData: Parameters<typeof useInitialMonth>[0],
@@ -97,6 +105,38 @@ type ChartDataItem = {
   label: string;
   total: number;
 };
+
+export type FinancesViewKey =
+  | "financas"
+  | "cartoes"
+  | "contas"
+  | "receitas"
+  | "resultado";
+
+export type AnalysisFinancesViewKey = "financas" | "receitas" | "resultado";
+
+type FinancesViewVariant = "admin" | "analysis" | "credit-cards" | "accounts";
+
+function resolveInitialView(
+  initialView: FinancesViewKey,
+  variant: FinancesViewVariant
+): FinancesViewKey {
+  if (variant === "analysis") {
+    return ["financas", "receitas", "resultado"].includes(initialView)
+      ? initialView
+      : "financas";
+  }
+
+  if (variant === "credit-cards") {
+    return "cartoes";
+  }
+
+  if (variant === "accounts") {
+    return "contas";
+  }
+
+  return initialView;
+}
 
 function buildSplitTransactionsByCategory(
   splits: ReturnType<typeof useUserSplits>["splits"],
@@ -203,7 +243,9 @@ interface FinancesViewProps {
   hooks?: Partial<FinancesViewHooks>;
   monthStartDay?: number;
   accountSelectionScopeKey?: string;
-  initialView?: "financas" | "cartoes" | "contas" | "receitas" | "resultado";
+  initialView?: FinancesViewKey;
+  variant?: FinancesViewVariant;
+  showManualTransactionCta?: boolean;
 }
 
 export function FinancesView({
@@ -211,6 +253,8 @@ export function FinancesView({
   monthStartDay,
   accountSelectionScopeKey,
   initialView = "financas",
+  variant = "admin",
+  showManualTransactionCta = true,
 }: FinancesViewProps) {
   const {
     useAccounts: useAccountsHook,
@@ -235,10 +279,11 @@ export function FinancesView({
   const { creditCards, isLoadingCreditCards = false } = useCreditCardsHook();
   const { user } = useCurrentUser();
   const effectiveMonthStartDay = monthStartDay ?? user?.monthStartDay ?? 1;
+  const resolvedInitialView = resolveInitialView(initialView, variant);
+  const shouldLoadAnalysisData = variant === "admin" || variant === "analysis";
 
-  const [currentView, setCurrentView] = useState<
-    "financas" | "cartoes" | "contas" | "receitas" | "resultado"
-  >(initialView);
+  const [currentView, setCurrentView] =
+    useState<FinancesViewKey>(resolvedInitialView);
 
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<
     string | null
@@ -356,7 +401,7 @@ export function FinancesView({
     splitsByTransactionId,
     isLoading: isSplitsLoading,
     isError: isSplitsError,
-  } = useUserSplitsHook();
+  } = useUserSplitsHook(undefined, { enabled: shouldLoadAnalysisData });
 
   const areSplitsReady = !isSplitsLoading && !isSplitsError;
   const effectiveSplits = useMemo(
@@ -376,12 +421,16 @@ export function FinancesView({
     data: expenseData,
     isLoading: isExpenseLoading,
     isError: isExpenseError,
-  } = useUnifiedTransactionsHook("expenses");
+  } = useUnifiedTransactionsHook("expenses", {
+    enabled: shouldLoadAnalysisData,
+  });
   const {
     data: incomeData,
     isLoading: isIncomeLoading,
     isError: isIncomeError,
-  } = useUnifiedTransactionsHook("income");
+  } = useUnifiedTransactionsHook("income", {
+    enabled: shouldLoadAnalysisData,
+  });
 
   // Calculate raw chart data for expenses (before split adjustments)
   const rawExpenseChartData = useMemo<ChartDataItem[]>(
@@ -449,9 +498,13 @@ export function FinancesView({
   const incomeMonthIndex = validatedIncomeMonth ?? 0;
 
   const { data: rawSelectedExpenseCategories } =
-    useUnifiedTransactionsForMonthHook("expenses", expenseMonthIndex);
+    useUnifiedTransactionsForMonthHook("expenses", expenseMonthIndex, {
+      enabled: shouldLoadAnalysisData,
+    });
   const { data: rawSelectedIncomeCategories } =
-    useUnifiedTransactionsForMonthHook("income", incomeMonthIndex);
+    useUnifiedTransactionsForMonthHook("income", incomeMonthIndex, {
+      enabled: shouldLoadAnalysisData,
+    });
 
   const selectedExpensePeriod = monthPeriods[expenseMonthIndex];
   const selectedIncomePeriod = monthPeriods[incomeMonthIndex];
@@ -524,7 +577,8 @@ export function FinancesView({
   } = useCategoryTransactionsHook(
     "expenses",
     expenseMonthIndex,
-    selectedExpenseCategory
+    selectedExpenseCategory,
+    { enabled: shouldLoadAnalysisData }
   );
 
   const expenseCategoryTransactions = useMemo(() => {
@@ -570,7 +624,8 @@ export function FinancesView({
   } = useCategoryTransactionsHook(
     "income",
     incomeMonthIndex,
-    selectedIncomeCategory
+    selectedIncomeCategory,
+    { enabled: shouldLoadAnalysisData }
   );
 
   const incomeCategoryTransactions = useMemo(() => {
@@ -779,9 +834,7 @@ export function FinancesView({
     );
   }, [selectedIncomeCategories]);
 
-  const handleViewChange = (
-    view: "financas" | "cartoes" | "contas" | "receitas" | "resultado"
-  ) => {
+  const handleViewChange = (view: FinancesViewKey) => {
     setCurrentView(view);
     setSelectedExpenseCategory(null);
     setSelectedIncomeCategory(null);
@@ -864,102 +917,136 @@ export function FinancesView({
   const shouldShowResultErrorState =
     isSplitsError || isExpenseError || isIncomeError;
   const shouldShowManualTransactionCta =
-    currentView === "financas" ||
-    currentView === "receitas" ||
-    currentView === "resultado";
+    showManualTransactionCta &&
+    (currentView === "financas" ||
+      currentView === "receitas" ||
+      currentView === "resultado");
+  const shouldRenderAdminShell = variant === "admin";
+  const shouldRenderAnalysisTabs = variant === "analysis";
+  const analysisTabValue: AnalysisFinancesViewKey =
+    currentView === "receitas" || currentView === "resultado"
+      ? currentView
+      : "financas";
 
   return (
     <SplitModeContext.Provider value={splitModeContextValue}>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <Drawer>
-            <DrawerTrigger asChild>
-              <div className="flex items-center gap-1 cursor-pointer">
-                <h1 className="text-3xl font-semibold tracking-tight">
-                  {currentView === "financas"
-                    ? "Gastos"
-                    : currentView === "cartoes"
-                      ? "Cartões"
-                      : currentView === "contas"
-                        ? "Contas"
-                        : currentView === "receitas"
-                          ? "Receitas"
-                          : "Resultado"}
-                </h1>
-                <ChevronsUpDown
-                  className="h-6 w-6 text-black"
-                  strokeWidth={3}
-                />
-              </div>
-            </DrawerTrigger>
-            <DrawerContent>
-              <div className="flex flex-col items-center justify-center h-full py-8 space-y-6">
-                {currentView !== "financas" && (
-                  <DrawerClose asChild>
-                    <button
-                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                      onClick={() => handleViewChange("financas")}
-                    >
-                      Gastos
-                    </button>
-                  </DrawerClose>
-                )}
-                {currentView !== "receitas" && (
-                  <DrawerClose asChild>
-                    <button
-                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                      onClick={() => handleViewChange("receitas")}
-                    >
-                      Receitas
-                    </button>
-                  </DrawerClose>
-                )}
-                {currentView !== "resultado" && (
-                  <DrawerClose asChild>
-                    <button
-                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                      onClick={() => handleViewChange("resultado")}
-                    >
-                      Resultado
-                    </button>
-                  </DrawerClose>
-                )}
-                {currentView !== "cartoes" && (
-                  <DrawerClose asChild>
-                    <button
-                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                      onClick={() => handleViewChange("cartoes")}
-                    >
-                      Cartões
-                    </button>
-                  </DrawerClose>
-                )}
-                {currentView !== "contas" && (
-                  <DrawerClose asChild>
-                    <button
-                      className="text-3xl font-semibold tracking-tight cursor-pointer hover:text-primary transition-colors"
-                      onClick={() => handleViewChange("contas")}
-                    >
-                      Contas
-                    </button>
-                  </DrawerClose>
-                )}
-              </div>
-            </DrawerContent>
-          </Drawer>
+        {shouldRenderAdminShell ? (
+          <div className="flex items-center justify-between">
+            <Drawer>
+              <DrawerTrigger asChild>
+                <div className="flex cursor-pointer items-center gap-1">
+                  <h1 className="text-3xl font-semibold tracking-tight">
+                    {currentView === "financas"
+                      ? "Gastos"
+                      : currentView === "cartoes"
+                        ? "Cartões"
+                        : currentView === "contas"
+                          ? "Contas"
+                          : currentView === "receitas"
+                            ? "Receitas"
+                            : "Resultado"}
+                  </h1>
+                  <ChevronsUpDown
+                    className="h-6 w-6 text-black"
+                    strokeWidth={3}
+                  />
+                </div>
+              </DrawerTrigger>
+              <DrawerContent>
+                <div className="flex h-full flex-col items-center justify-center space-y-6 py-8">
+                  {currentView !== "financas" && (
+                    <DrawerClose asChild>
+                      <button
+                        className="cursor-pointer text-3xl font-semibold tracking-tight transition-colors hover:text-primary"
+                        onClick={() => handleViewChange("financas")}
+                      >
+                        Gastos
+                      </button>
+                    </DrawerClose>
+                  )}
+                  {currentView !== "receitas" && (
+                    <DrawerClose asChild>
+                      <button
+                        className="cursor-pointer text-3xl font-semibold tracking-tight transition-colors hover:text-primary"
+                        onClick={() => handleViewChange("receitas")}
+                      >
+                        Receitas
+                      </button>
+                    </DrawerClose>
+                  )}
+                  {currentView !== "resultado" && (
+                    <DrawerClose asChild>
+                      <button
+                        className="cursor-pointer text-3xl font-semibold tracking-tight transition-colors hover:text-primary"
+                        onClick={() => handleViewChange("resultado")}
+                      >
+                        Resultado
+                      </button>
+                    </DrawerClose>
+                  )}
+                  {currentView !== "cartoes" && (
+                    <DrawerClose asChild>
+                      <button
+                        className="cursor-pointer text-3xl font-semibold tracking-tight transition-colors hover:text-primary"
+                        onClick={() => handleViewChange("cartoes")}
+                      >
+                        Cartões
+                      </button>
+                    </DrawerClose>
+                  )}
+                  {currentView !== "contas" && (
+                    <DrawerClose asChild>
+                      <button
+                        className="cursor-pointer text-3xl font-semibold tracking-tight transition-colors hover:text-primary"
+                        onClick={() => handleViewChange("contas")}
+                      >
+                        Contas
+                      </button>
+                    </DrawerClose>
+                  )}
+                </div>
+              </DrawerContent>
+            </Drawer>
 
-          {shouldShowManualTransactionCta ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsManualTransactionDrawerOpen(true)}
+            {shouldShowManualTransactionCta ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsManualTransactionDrawerOpen(true)}
+              >
+                Adicionar transação
+              </Button>
+            ) : null}
+          </div>
+        ) : shouldRenderAnalysisTabs ? (
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <Tabs
+              value={analysisTabValue}
+              onValueChange={value =>
+                handleViewChange(value as AnalysisFinancesViewKey)
+              }
             >
-              Adicionar transação
-            </Button>
-          ) : null}
-        </div>
+              <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl bg-muted p-1 sm:w-auto">
+                <TabsTrigger value="financas">Gastos</TabsTrigger>
+                <TabsTrigger value="receitas">Receitas</TabsTrigger>
+                <TabsTrigger value="resultado">Resultado</TabsTrigger>
+              </TabsList>
+            </Tabs>
 
-        {isManualTransactionDrawerOpen ? (
+            {shouldShowManualTransactionCta ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsManualTransactionDrawerOpen(true)}
+              >
+                Adicionar transação
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {showManualTransactionCta && isManualTransactionDrawerOpen ? (
           <ManualTransactionDrawer
             open={isManualTransactionDrawerOpen}
             onOpenChange={setIsManualTransactionDrawerOpen}
@@ -1298,6 +1385,33 @@ export function FinancesView({
       </div>
     </SplitModeContext.Provider>
   );
+}
+
+interface SharedFinancesContentProps {
+  hooks?: Partial<FinancesViewHooks>;
+  monthStartDay?: number;
+  accountSelectionScopeKey?: string;
+}
+
+export function AnalysisFinancesContent(props: SharedFinancesContentProps) {
+  return (
+    <FinancesView
+      {...props}
+      variant="analysis"
+      initialView="financas"
+      showManualTransactionCta={false}
+    />
+  );
+}
+
+export function CreditCardsFinancesContent(props: SharedFinancesContentProps) {
+  return (
+    <FinancesView {...props} variant="credit-cards" initialView="cartoes" />
+  );
+}
+
+export function AccountsFinancesContent(props: SharedFinancesContentProps) {
+  return <FinancesView {...props} variant="accounts" initialView="contas" />;
 }
 
 export default FinancesView;

@@ -150,8 +150,8 @@ docs/
 │   ├── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay, and global-account + UserAccountAccess model)
 │   └── sync-job-state-and-progress.md          # SyncJob state semantics and mode transitions
 ├── frontend/
-│   ├── cartoes.md                            # /cartoes statement list on unified transactions, admin parity, Brazil-today cutoff, and installment label fallback
+│   ├── cartoes.md                            # /credit-cards statement list on unified transactions, admin parity, Brazil-today cutoff, and installment label fallback
 │   ├── components.md                          # Frontend component docs (e.g., CategoryIcon, EmptyState) and category display/style helpers
-│   ├── manual-transactions.md                # Manual transaction creation drawer on /financas, validation, badge behavior, and raw-list scope boundary
+│   ├── manual-transactions.md                # Manual transaction creation drawer on /analysis, validation, badge behavior, and raw-list scope boundary
 │   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
 ```

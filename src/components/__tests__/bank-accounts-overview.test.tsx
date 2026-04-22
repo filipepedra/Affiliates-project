@@ -2,8 +2,8 @@ import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 
-const push = jest.fn();
 const mockUseHomeFinancialSummary = jest.fn();
+const mockPush = jest.fn();
 
 jest.mock("@/hooks/use-accounts", () => ({
   useAccounts: () => ({
@@ -24,7 +24,7 @@ jest.mock("@/hooks/use-home-financial-summary", () => ({
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({
-    push,
+    push: mockPush,
   }),
 }));
 
@@ -34,7 +34,7 @@ jest.mock("@/components/bank-logo", () => ({
 
 describe("BankAccountsOverview", () => {
   beforeEach(() => {
-    push.mockClear();
+    mockPush.mockReset();
     mockUseHomeFinancialSummary.mockReturnValue({
       homeFinancialSummary: {
         totalBalance: 1500,
@@ -55,7 +55,7 @@ describe("BankAccountsOverview", () => {
     });
   });
 
-  it("replaces card placeholders with canonical totals and keeps navigation", () => {
+  it("replaces card placeholders with canonical totals in the new shell", () => {
     render(<BankAccountsOverview />);
 
     expect(screen.queryByText("Em breve")).not.toBeInTheDocument();
@@ -63,10 +63,32 @@ describe("BankAccountsOverview", () => {
     expect(screen.getByText("R$ 37.176,43")).toBeInTheDocument();
     expect(screen.getByText("R$ 2.000,00")).toBeInTheDocument();
     expect(screen.getByText("R$ 750,00")).toBeInTheDocument();
+    expect(screen.getByText("Enviar")).toBeInTheDocument();
+    expect(screen.getByText("Receber")).toBeInTheDocument();
+    expect(screen.getByText("Dividir")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Saldo total"));
+    fireEvent.click(screen.getByRole("button", { name: /dividir/i }));
+    expect(mockPush).toHaveBeenCalledWith("/split-group");
+  });
 
-    expect(push).toHaveBeenCalledWith("/financas");
+  it("keeps unavailable shortcuts in the accessibility tree as disabled buttons", () => {
+    render(<BankAccountsOverview />);
+
+    expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Receber" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Dividir" })).not.toBeDisabled();
+  });
+
+  it("routes home cards to /analysis, /credit-cards, and /accounts", () => {
+    render(<BankAccountsOverview />);
+
+    fireEvent.click(screen.getByRole("button", { name: /contas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /cartões/i }));
+    fireEvent.click(screen.getByRole("button", { name: /análises/i }));
+
+    expect(mockPush).toHaveBeenNthCalledWith(1, "/accounts");
+    expect(mockPush).toHaveBeenNthCalledWith(2, "/credit-cards");
+    expect(mockPush).toHaveBeenNthCalledWith(3, "/analysis");
   });
 
   it("shows loading skeletons while the home summary query is pending", () => {

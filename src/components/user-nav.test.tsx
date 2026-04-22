@@ -97,6 +97,9 @@ describe("UserNav settings drawers", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Notificações/i }));
     expect(mockPush).toHaveBeenCalledWith("/notifications");
+    expect(
+      screen.queryByRole("button", { name: /Dividir gastos/i })
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Início do mês/i }));
     expect(screen.getByTestId("month-start-settings")).toBeInTheDocument();

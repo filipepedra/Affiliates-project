@@ -18,7 +18,6 @@ import {
   Unplug,
   Headphones,
   Calendar,
-  SquareDivide,
   BellRing,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -65,10 +64,6 @@ export function UserNav() {
 
   const handleMonthStart = () => {
     setShowMonthStartSettings(true);
-  };
-
-  const handleExpenseSplitting = () => {
-    router.push("/split-group");
   };
 
   const handleNotificationSettings = () => {
@@ -154,14 +149,6 @@ export function UserNav() {
           >
             <BellRing className="mr-2 h-4 w-4" />
             <span>Notificações</span>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onClick={handleExpenseSplitting}
-            className="cursor-pointer py-3"
-          >
-            <SquareDivide className="mr-2 h-4 w-4" />
-            <span>Dividir gastos</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem

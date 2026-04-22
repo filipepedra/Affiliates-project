@@ -207,6 +207,25 @@ describe("FinancesView split transaction merging", () => {
     accountIds: string[];
     options?: Record<string, unknown>;
   }> = [];
+  let useUnifiedTransactionsCalls: Array<{
+    type: "expenses" | "income";
+    options?: Record<string, unknown>;
+  }> = [];
+  let useUnifiedTransactionsForMonthCalls: Array<{
+    type: "expenses" | "income";
+    monthIndex: number;
+    options?: Record<string, unknown>;
+  }> = [];
+  let useCategoryTransactionsCalls: Array<{
+    type: "expenses" | "income";
+    monthIndex: number;
+    categoryName: string | null;
+    options?: Record<string, unknown>;
+  }> = [];
+  let useUserSplitsCalls: Array<{
+    months?: number;
+    options?: Record<string, unknown>;
+  }> = [];
   let splitsIsLoading = false;
   let splitsIsError = false;
 
@@ -222,8 +241,12 @@ describe("FinancesView split transaction merging", () => {
         creditCards: [],
         isLoadingCreditCards: false,
       }) as unknown as ReturnType<FinancesViewHooks["useCreditCards"]>,
-    useUnifiedTransactions: (type: "expenses" | "income") =>
-      ({
+    useUnifiedTransactions: (type: "expenses" | "income", options) => {
+      useUnifiedTransactionsCalls.push({
+        type,
+        options: options as Record<string, unknown> | undefined,
+      });
+      return {
         data: {
           monthlyTotals:
             type === "expenses"
@@ -232,16 +255,27 @@ describe("FinancesView split transaction merging", () => {
         },
         isLoading: type === "expenses" ? expenseIsLoading : incomeIsLoading,
         isError: type === "expenses" ? expenseIsError : incomeIsError,
-      }) as unknown as ReturnType<FinancesViewHooks["useUnifiedTransactions"]>,
-    useUnifiedTransactionsForMonth: (type: "expenses" | "income") =>
-      ({
+      } as unknown as ReturnType<FinancesViewHooks["useUnifiedTransactions"]>;
+    },
+    useUnifiedTransactionsForMonth: (
+      type: "expenses" | "income",
+      monthIndex,
+      options
+    ) => {
+      useUnifiedTransactionsForMonthCalls.push({
+        type,
+        monthIndex,
+        options: options as Record<string, unknown> | undefined,
+      });
+      return {
         data:
           type === "expenses"
             ? rawSelectedExpenseCategories
             : rawSelectedIncomeCategories,
-      }) as unknown as ReturnType<
+      } as unknown as ReturnType<
         FinancesViewHooks["useUnifiedTransactionsForMonth"]
-      >,
+      >;
+    },
     useAccountTransactions: (accountIds, options) => {
       useAccountTransactionsCalls.push({
         accountIds: [...accountIds],
@@ -262,8 +296,19 @@ describe("FinancesView split transaction merging", () => {
         refetch: jest.fn(),
       } as unknown as ReturnType<FinancesViewHooks["useAccountTransactions"]>;
     },
-    useCategoryTransactions: (type: "expenses" | "income") =>
-      ({
+    useCategoryTransactions: (
+      type: "expenses" | "income",
+      monthIndex,
+      categoryName,
+      options
+    ) => {
+      useCategoryTransactionsCalls.push({
+        type,
+        monthIndex,
+        categoryName,
+        options: options as Record<string, unknown> | undefined,
+      });
+      return {
         transactions:
           type === "expenses"
             ? rawExpenseCategoryTransactions
@@ -274,16 +319,22 @@ describe("FinancesView split transaction merging", () => {
           type === "expenses"
             ? expenseCategoryMonthlyData
             : incomeCategoryMonthlyData,
-      }) as unknown as ReturnType<FinancesViewHooks["useCategoryTransactions"]>,
-    useUserSplits: () =>
-      ({
+      } as unknown as ReturnType<FinancesViewHooks["useCategoryTransactions"]>;
+    },
+    useUserSplits: (months, options) => {
+      useUserSplitsCalls.push({
+        months,
+        options: options as Record<string, unknown> | undefined,
+      });
+      return {
         splits,
         splitsByTransactionId: Object.fromEntries(
           splits.map(split => [split.unifiedTransactionId, split])
         ),
         isLoading: splitsIsLoading,
         isError: splitsIsError,
-      }) as unknown as ReturnType<FinancesViewHooks["useUserSplits"]>,
+      } as unknown as ReturnType<FinancesViewHooks["useUserSplits"]>;
+    },
     useInitialMonth: (view: "expenses" | "income" | "result") =>
       ({
         expenses: [5, expenseMonthSetter],
@@ -353,6 +404,9 @@ describe("FinancesView split transaction merging", () => {
     expenseIsError = false;
     incomeIsLoading = false;
     incomeIsError = false;
+    useUnifiedTransactionsCalls = [];
+    useUnifiedTransactionsForMonthCalls = [];
+    useCategoryTransactionsCalls = [];
     accounts = [
       {
         id: "account-1",
@@ -370,6 +424,7 @@ describe("FinancesView split transaction merging", () => {
       },
     ];
     useAccountTransactionsCalls = [];
+    useUserSplitsCalls = [];
     splitsIsLoading = false;
     splitsIsError = false;
   });
@@ -1201,5 +1256,103 @@ describe("FinancesView split transaction merging", () => {
     expect(expenseMonthSetter).toHaveBeenCalledWith(1);
     expect(incomeMonthSetter).toHaveBeenCalledWith(3);
     expect(resultMonthSetter).not.toHaveBeenCalled();
+  });
+
+  it("falls back to Gastos when analysis receives an unsupported initial view", () => {
+    render(
+      <FinancesView hooks={hooks} variant="analysis" initialView="contas" />
+    );
+
+    expect(screen.getByRole("tab", { name: "Gastos" })).toHaveAttribute(
+      "data-state",
+      "active"
+    );
+  });
+
+  it("forces the Contas view for the accounts variant", () => {
+    render(
+      <FinancesView hooks={hooks} variant="accounts" initialView="resultado" />
+    );
+
+    expect(screen.getByText("Saldo total")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(useUnifiedTransactionsCalls).toEqual(
+      expect.arrayContaining([
+        { type: "expenses", options: { enabled: false } },
+        { type: "income", options: { enabled: false } },
+      ])
+    );
+    expect(
+      useUnifiedTransactionsCalls.every(call => call.options?.enabled === false)
+    ).toBe(true);
+    expect(useUnifiedTransactionsForMonthCalls).toEqual(
+      expect.arrayContaining([
+        { type: "expenses", monthIndex: 5, options: { enabled: false } },
+        { type: "income", monthIndex: 5, options: { enabled: false } },
+      ])
+    );
+    expect(
+      useUnifiedTransactionsForMonthCalls.every(
+        call => call.options?.enabled === false
+      )
+    ).toBe(true);
+    expect(useCategoryTransactionsCalls).toEqual(
+      expect.arrayContaining([
+        {
+          type: "expenses",
+          monthIndex: 5,
+          categoryName: null,
+          options: { enabled: false },
+        },
+        {
+          type: "income",
+          monthIndex: 5,
+          categoryName: null,
+          options: { enabled: false },
+        },
+      ])
+    );
+    expect(
+      useCategoryTransactionsCalls.every(
+        call => call.options?.enabled === false
+      )
+    ).toBe(true);
+    expect(useUserSplitsCalls).toEqual(
+      expect.arrayContaining([
+        { months: undefined, options: { enabled: false } },
+      ])
+    );
+    expect(
+      useUserSplitsCalls.every(call => call.options?.enabled === false)
+    ).toBe(true);
+  });
+
+  it("forces the Cartões view for the credit-cards variant", () => {
+    render(
+      <FinancesView
+        hooks={hooks}
+        variant="credit-cards"
+        initialView="resultado"
+      />
+    );
+
+    expect(screen.getByTestId("credit-cards-overview")).toBeInTheDocument();
+    expect(useUnifiedTransactionsCalls).toEqual(
+      expect.arrayContaining([
+        { type: "expenses", options: { enabled: false } },
+        { type: "income", options: { enabled: false } },
+      ])
+    );
+    expect(
+      useUnifiedTransactionsCalls.every(call => call.options?.enabled === false)
+    ).toBe(true);
+    expect(useUserSplitsCalls).toEqual(
+      expect.arrayContaining([
+        { months: undefined, options: { enabled: false } },
+      ])
+    );
+    expect(
+      useUserSplitsCalls.every(call => call.options?.enabled === false)
+    ).toBe(true);
   });
 });

@@ -256,7 +256,7 @@ export function MonthlyAnalysis({
       : selectedMonthTotal;
 
   return (
-    <Card className="border-0 shadow-none">
+    <Card className="border-0 bg-transparent shadow-none">
       <CardContent className="px-0">
         <ChartContainer config={chartConfig}>
           <BarChart accessibilityLayer data={chartData}>
