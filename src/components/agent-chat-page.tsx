@@ -399,7 +399,7 @@ export function AgentChatPage({
                           aria-label="Abrir ações rápidas"
                           data-testid="quick-actions-trigger"
                           disabled={!isReady}
-                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-50/80 text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary text-slate-700 transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Plus className="h-7 w-7" strokeWidth={1.9} />
                         </button>
@@ -415,7 +415,7 @@ export function AgentChatPage({
                 >
                   <div
                     className={cn(
-                      "flex h-12 items-center gap-2 rounded-full bg-slate-50/80 px-4 transition-colors",
+                      "flex h-12 items-center gap-2 rounded-full bg-secondary px-4 transition-colors",
                       hasInput
                         ? "shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
                         : ""

@@ -201,6 +201,10 @@ describe("AgentChatPage", () => {
     expect(
       screen.getByPlaceholderText("Fale com a Teller")
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Abrir ações rápidas" }).className
+    ).toContain("bg-secondary");
+    expect(container.innerHTML).toContain("rounded-full bg-secondary px-4");
   });
 
   it("swaps to the typing state and sends the message before resetting", async () => {
