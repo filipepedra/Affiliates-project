@@ -241,6 +241,7 @@ interface FinancesViewProps {
   accountSelectionScopeKey?: string;
   initialView?: FinancesViewKey;
   variant?: FinancesViewVariant;
+  showManualTransactionCta?: boolean;
 }
 
 export function FinancesView({
@@ -249,6 +250,7 @@ export function FinancesView({
   accountSelectionScopeKey,
   initialView = "financas",
   variant = "admin",
+  showManualTransactionCta = true,
 }: FinancesViewProps) {
   const {
     useAccounts: useAccountsHook,
@@ -910,9 +912,10 @@ export function FinancesView({
   const shouldShowResultErrorState =
     isSplitsError || isExpenseError || isIncomeError;
   const shouldShowManualTransactionCta =
-    currentView === "financas" ||
-    currentView === "receitas" ||
-    currentView === "resultado";
+    showManualTransactionCta &&
+    (currentView === "financas" ||
+      currentView === "receitas" ||
+      currentView === "resultado");
   const shouldRenderAdminShell = variant === "admin";
   const shouldRenderAnalysisTabs = variant === "analysis";
   const analysisTabValue: AnalysisFinancesViewKey =
@@ -1026,17 +1029,19 @@ export function FinancesView({
               </TabsList>
             </Tabs>
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsManualTransactionDrawerOpen(true)}
-            >
-              Adicionar transação
-            </Button>
+            {shouldShowManualTransactionCta ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsManualTransactionDrawerOpen(true)}
+              >
+                Adicionar transação
+              </Button>
+            ) : null}
           </div>
         ) : null}
 
-        {isManualTransactionDrawerOpen ? (
+        {showManualTransactionCta && isManualTransactionDrawerOpen ? (
           <ManualTransactionDrawer
             open={isManualTransactionDrawerOpen}
             onOpenChange={setIsManualTransactionDrawerOpen}
@@ -1384,7 +1389,14 @@ interface SharedFinancesContentProps {
 }
 
 export function AnalysisFinancesContent(props: SharedFinancesContentProps) {
-  return <FinancesView {...props} variant="analysis" initialView="financas" />;
+  return (
+    <FinancesView
+      {...props}
+      variant="analysis"
+      initialView="financas"
+      showManualTransactionCta={false}
+    />
+  );
 }
 
 export function CreditCardsFinancesContent(

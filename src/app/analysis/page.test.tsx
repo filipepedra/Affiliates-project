@@ -24,9 +24,17 @@ jest.mock("@/components/title-header", () => ({
   TitleHeader: ({
     titleText,
     backButtonFunction,
+    rightIconButton,
+    rightAction,
   }: {
     titleText: string;
     backButtonFunction?: () => void;
+    rightIconButton?: {
+      ariaLabel: string;
+      icon: React.ReactNode;
+      onClick: () => void;
+    };
+    rightAction?: React.ReactNode;
   }) => (
     <div>
       <h1>{titleText}</h1>
@@ -35,6 +43,16 @@ jest.mock("@/components/title-header", () => ({
           Voltar
         </button>
       ) : null}
+      {rightIconButton ? (
+        <button
+          type="button"
+          onClick={rightIconButton.onClick}
+          aria-label={rightIconButton.ariaLabel}
+        >
+          {rightIconButton.icon}
+        </button>
+      ) : null}
+      {rightAction}
     </div>
   ),
 }));
@@ -56,6 +74,15 @@ jest.mock("@/components/finances/FinancesView", () => ({
       <div>Conteúdo de gastos</div>
     </div>
   ),
+}));
+
+jest.mock("@/components/manual-transaction-drawer", () => ({
+  ManualTransactionDrawer: ({
+    open,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  }) => <div>{open ? "Drawer aberto" : "Drawer fechado"}</div>,
 }));
 
 describe("AnalysisPage", () => {
@@ -84,5 +111,17 @@ describe("AnalysisPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
 
     expect(pushMock).toHaveBeenCalledWith("/");
+  });
+
+  it("opens the manual transaction drawer from the header action", () => {
+    render(<AnalysisPage />);
+
+    expect(screen.getByText("Drawer fechado")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar transação" })
+    );
+
+    expect(screen.getByText("Drawer aberto")).toBeInTheDocument();
   });
 });

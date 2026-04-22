@@ -25,8 +25,8 @@ function GroupsPage() {
 
   return (
     <Layout>
-      <div className="flex items-center justify-between pb-9">
-        <div>
+      <div className="pb-9">
+        <div className="w-full">
           <TitleHeader
             titleText="Dividir gastos"
             backButtonFunction={() => router.push("/")}

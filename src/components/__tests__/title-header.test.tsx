@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { Plus } from "lucide-react";
 import { TitleHeader } from "@/components/title-header";
 
 describe("TitleHeader", () => {
@@ -38,5 +39,51 @@ describe("TitleHeader", () => {
     fireEvent.click(button);
 
     expect(handleMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders a custom right action when provided", () => {
+    const handleAction = jest.fn();
+
+    render(
+      <TitleHeader
+        titleText="Dividir gastos"
+        rightAction={
+          <button type="button" onClick={handleAction} aria-label="Adicionar">
+            +
+          </button>
+        }
+      />
+    );
+
+    const button = screen.getByLabelText("Adicionar");
+    fireEvent.click(button);
+
+    expect(handleAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders a right icon button when provided", () => {
+    const handleAction = jest.fn();
+
+    render(
+      <TitleHeader
+        titleText="Dividir gastos"
+        rightIconButton={{
+          ariaLabel: "Adicionar transação",
+          icon: (
+            <Plus
+              size={22}
+              className="text-black transition group-hover:text-primary"
+              aria-hidden
+            />
+          ),
+          onClick: handleAction,
+        }}
+      />
+    );
+
+    const button = screen.getByLabelText("Adicionar transação");
+    fireEvent.click(button);
+
+    expect(handleAction).toHaveBeenCalledTimes(1);
   });
 });
