@@ -19,9 +19,9 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { ArrowDown, ArrowUp } from "lucide-react";
 
 const cardSurfaceClassName =
-  "border border-[#E6EAEF] bg-white shadow-[0px_1px_4px_rgba(0,0,0,0.05)]";
+  "teller-minimal-shadow border border-[#E6EAEF] bg-white";
 const secondaryCardSurfaceClassName =
-  "border border-[#E9EDF3] bg-white shadow-[0px_1px_3px_rgba(0,0,0,0.04)]";
+  "teller-minimal-shadow border border-[#E9EDF3] bg-white";
 
 const accountLogoScaleByBank: Record<string, string> = {
   "banco do brasil": "scale-[0.78]",
@@ -39,7 +39,7 @@ function ActionShortcut({ icon, iconClassName, label }: ActionShortcutProps) {
     <div className="flex flex-col items-center gap-1">
       <span
         className={cn(
-          "flex h-11 w-11 items-center justify-center rounded-full border border-[#E6EAEF] bg-white shadow-[0px_1px_4px_rgba(0,0,0,0.05)]",
+          "teller-minimal-shadow flex h-11 w-11 items-center justify-center rounded-full border border-[#E6EAEF] bg-white",
           iconClassName
         )}
       >

@@ -89,6 +89,12 @@
   }
 }
 
+@layer utilities {
+  .teller-minimal-shadow {
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  }
+}
+
 /* PWA Safe Areas */
 .safe-area-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0);
