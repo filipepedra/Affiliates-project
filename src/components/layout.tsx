@@ -23,7 +23,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
   const shouldShowSyncBar = syncJob.isVisible;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAFAFA]">
+    <div className="flex min-h-screen flex-col bg-background">
       <MobileBridgeAuthEmitter />
       <SplashScreen />
       <SyncProgressBar
@@ -36,7 +36,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         isVisible={shouldShowSyncBar}
       />
       <header
-        className={`sticky z-40 border-b bg-[#FAFAFA] safe-area-top ${
+        className={`sticky z-40 border-b bg-background safe-area-top ${
           shouldShowSyncBar ? "top-[64px]" : "top-0"
         }`}
       >
