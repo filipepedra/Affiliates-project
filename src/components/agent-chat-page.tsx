@@ -4,6 +4,7 @@ import "@/app/globals.css";
 
 import { useChat } from "@ai-sdk/react";
 import { AnimatePresence, motion } from "framer-motion";
+import { ArrowUp } from "react-feather";
 import {
   Bell,
   CircleDollarSign,
@@ -12,7 +13,6 @@ import {
   PiggyBank,
   Plus,
   ScanSearch,
-  Send,
   Users,
   WalletCards,
   type LucideIcon,
@@ -387,10 +387,10 @@ export function AgentChatPage({
                   {!hasInput ? (
                     <motion.div
                       key="quick-actions-trigger"
-                      initial={{ opacity: 0, scale: 0.88, width: 0 }}
+                      initial={{ opacity: 0, scale: 0.9, width: 0 }}
                       animate={{ opacity: 1, scale: 1, width: 48 }}
-                      exit={{ opacity: 0, scale: 0.88, width: 0 }}
-                      transition={{ duration: 0.18, ease: "easeOut" }}
+                      exit={{ opacity: 0, scale: 0.9, width: 0 }}
+                      transition={{ duration: 0.16, ease: "easeOut" }}
                       className="shrink-0 overflow-hidden"
                     >
                       <PopoverTrigger asChild>
@@ -399,7 +399,7 @@ export function AgentChatPage({
                           aria-label="Abrir ações rápidas"
                           data-testid="quick-actions-trigger"
                           disabled={!isReady}
-                          className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-50/80 text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-50/80 text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Plus className="h-7 w-7" strokeWidth={1.9} />
                         </button>
@@ -415,7 +415,7 @@ export function AgentChatPage({
                 >
                   <div
                     className={cn(
-                      "h-12 rounded-full bg-slate-50/80 px-4 transition-colors",
+                      "flex h-12 items-center gap-2 rounded-full bg-slate-50/80 px-4 transition-colors",
                       hasInput
                         ? "shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
                         : ""
@@ -427,49 +427,61 @@ export function AgentChatPage({
                       onChange={event => setInput(event.target.value)}
                       onKeyDown={handleTextareaKeyDown}
                       className={cn(
-                        "h-12 min-h-12 max-h-12 resize-none overflow-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:leading-6",
+                        "h-12 min-h-12 max-h-12 flex-1 resize-none overflow-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:leading-6",
                         isDrawerLayout ? "" : "md:py-3"
                       )}
                       value={input}
                       placeholder={placeholder}
                       disabled={!isReady}
                     />
+
+                    <motion.button
+                      type={hasInput ? "submit" : "button"}
+                      aria-label={hasInput ? "Enviar mensagem" : "Microfone"}
+                      data-testid={
+                        hasInput ? "submit-button" : "microphone-button"
+                      }
+                      disabled={hasInput ? !input.trim() || !isReady : true}
+                      animate={{
+                        opacity: 1,
+                        scale: 1,
+                      }}
+                      transition={{ duration: 0.16, ease: "easeOut" }}
+                      className={cn(
+                        "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
+                        hasInput
+                          ? "bg-primary text-primary-foreground shadow-[0_14px_28px_-18px_rgba(25,66,212,0.95)] transition-transform hover:scale-[1.02] focus-visible:ring-primary/30 disabled:opacity-50"
+                          : "text-slate-500 focus-visible:ring-primary/25 disabled:opacity-100"
+                      )}
+                    >
+                      <AnimatePresence initial={false} mode="popLayout">
+                        {hasInput ? (
+                          <motion.span
+                            key="send-icon"
+                            initial={{ opacity: 0, scale: 0.82, y: 2 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.82, y: -2 }}
+                            transition={{ duration: 0.14, ease: "easeOut" }}
+                            className="flex items-center justify-center"
+                          >
+                            <ArrowUp size={20} strokeWidth={2.25} />
+                          </motion.span>
+                        ) : (
+                          <motion.span
+                            key="mic-icon"
+                            initial={{ opacity: 0, scale: 0.82, y: 2 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.82, y: -2 }}
+                            transition={{ duration: 0.14, ease: "easeOut" }}
+                            className="flex items-center justify-center"
+                          >
+                            <Mic className="h-5 w-5" />
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </motion.button>
                   </div>
                 </motion.div>
-
-                <AnimatePresence initial={false} mode="wait">
-                  {hasInput ? (
-                    <motion.button
-                      key="send-button"
-                      type="submit"
-                      aria-label="Enviar mensagem"
-                      data-testid="submit-button"
-                      disabled={!input.trim() || !isReady}
-                      initial={{ opacity: 0, scale: 0.88, y: 6 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.88, y: 6 }}
-                      transition={{ duration: 0.18, ease: "easeOut" }}
-                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_14px_28px_-18px_rgba(25,66,212,0.95)] transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Send className="h-5 w-5" />
-                    </motion.button>
-                  ) : (
-                    <motion.button
-                      key="mic-button"
-                      type="button"
-                      aria-label="Microfone"
-                      data-testid="microphone-button"
-                      disabled
-                      initial={{ opacity: 0, scale: 0.88, y: 6 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.88, y: 6 }}
-                      transition={{ duration: 0.18, ease: "easeOut" }}
-                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500"
-                    >
-                      <Mic className="h-5 w-5" />
-                    </motion.button>
-                  )}
-                </AnimatePresence>
               </div>
             </div>
           </form>
