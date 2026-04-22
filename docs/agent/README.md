@@ -24,6 +24,7 @@ flowchart TD
 - `src/app/api/teller-agent/route.ts` handles authenticated chat streaming and user-scoped memory recall.
 - `src/app/teller-agent/page.tsx` exposes the browser UI by reusing the shared `AgentChatPage`.
 - `src/mastra/index.ts` registers `tellerAgent` in the Mastra runtime.
+- `src/mastra/storage.ts` creates the shared Postgres-backed Mastra storage singleton.
 
 ## Core Behavior
 
@@ -75,7 +76,7 @@ The `/api/teller-agent` route calls `requireUser()` before any agent execution. 
 - `thread = teller-agent:<local-user-id>`
 - `resource = teller-agent-chat:<local-user-id>`
 
-This prevents one authenticated user's conversation history from leaking into another user's recall path.
+This prevents one authenticated user's conversation history from leaking into another user's recall path. The memory is now durable in the same PostgreSQL database configured by `DATABASE_URL`, using Mastra-managed tables in the default `public` schema rather than a local `mastra.db` file. The user-facing contract stays the same: one authenticated user keeps one continuous Teller Agent thread across reloads and app restarts.
 
 ## Observability
 

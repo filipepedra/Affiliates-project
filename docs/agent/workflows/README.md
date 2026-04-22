@@ -1,6 +1,6 @@
 ## Overview
 
-This folder exists to hold Teller Agent workflow documentation as the agent grows beyond a single chat-plus-tool loop. Today, the Teller Agent does not have a dedicated Mastra workflow object of its own, and `src/mastra/index.ts` registers `tellerAgent` directly. Keeping this folder now makes the future split explicit and avoids mixing high-level agent behavior docs with tool-specific details. Until dedicated workflows exist, the effective execution flow is the authenticated route calling the agent with request context and memory.
+This folder exists to hold Teller Agent workflow documentation as the agent grows beyond a single chat-plus-tool loop. Today, the Teller Agent does not have a dedicated Mastra workflow object of its own, and `src/mastra/index.ts` registers `tellerAgent` directly. Keeping this folder now makes the future split explicit and avoids mixing high-level agent behavior docs with tool-specific details. Until dedicated workflows exist, the effective execution flow is the authenticated route calling the agent with request context and durable Postgres-backed memory.
 
 ## Diagram
 
@@ -17,6 +17,7 @@ flowchart TD
 - There is no Teller-specific workflow entry under `workflows` in `src/mastra/index.ts`.
 - The Teller path is currently agent-driven rather than workflow-driven.
 - Chat memory and recall are handled in `src/app/api/teller-agent/route.ts`, not by a dedicated workflow orchestration layer.
+- Mastra persists that memory through the shared Postgres store configured in `src/mastra/storage.ts`, while the route continues to scope it as one thread per authenticated user.
 
 ## What Should Live Here Later
 
