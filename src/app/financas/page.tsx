@@ -1,15 +1,5 @@
-"use client";
+import { notFound } from "next/navigation";
 
-import { withAuth } from "@/hoc/withAuth";
-import { Layout } from "@/components/layout";
-import { FinancesView } from "@/components/finances/FinancesView";
-
-function ExpensesPage() {
-  return (
-    <Layout>
-      <FinancesView />
-    </Layout>
-  );
+export default function FinancasPage() {
+  notFound();
 }
-
-export default withAuth(ExpensesPage);

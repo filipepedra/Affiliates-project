@@ -71,6 +71,18 @@ describe("BankAccountsOverview", () => {
     expect(mockPush).toHaveBeenCalledWith("/split-group");
   });
 
+  it("routes home cards to /analysis, /credit-cards, and /accounts", () => {
+    render(<BankAccountsOverview />);
+
+    fireEvent.click(screen.getByRole("button", { name: /contas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /cartões/i }));
+    fireEvent.click(screen.getByRole("button", { name: /análises/i }));
+
+    expect(mockPush).toHaveBeenNthCalledWith(1, "/accounts");
+    expect(mockPush).toHaveBeenNthCalledWith(2, "/credit-cards");
+    expect(mockPush).toHaveBeenNthCalledWith(3, "/analysis");
+  });
+
   it("shows loading skeletons while the home summary query is pending", () => {
     mockUseHomeFinancialSummary.mockReturnValue({
       homeFinancialSummary: null,

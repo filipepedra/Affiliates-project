@@ -80,6 +80,7 @@ interface SummaryInfoCardProps {
   title: string;
   className?: string;
   children: ReactNode;
+  onClick?: () => void;
 }
 
 function SummaryInfoCard({
@@ -87,15 +88,18 @@ function SummaryInfoCard({
   title,
   className,
   children,
+  onClick,
 }: SummaryInfoCardProps) {
-  return (
-    <div
-      className={cn(
-        "flex min-h-[150px] w-full flex-col border px-[14px] pb-4 pt-3.5 text-left",
-        secondaryCardSurfaceClassName,
-        className
-      )}
-    >
+  const cardClassName = cn(
+    "flex min-h-[150px] w-full flex-col border px-[14px] pb-4 pt-3.5 text-left",
+    secondaryCardSurfaceClassName,
+    onClick &&
+      "cursor-pointer transition-shadow hover:teller-hover-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0630ea] focus-visible:ring-offset-2",
+    className
+  );
+
+  const content = (
+    <>
       <div className="mb-4 flex items-center gap-[5px] text-[rgba(0,0,0,0.5)]">
         <span className="flex shrink-0 items-center justify-center">
           {icon}
@@ -105,7 +109,17 @@ function SummaryInfoCard({
         </span>
       </div>
       {children}
-    </div>
+    </>
+  );
+
+  if (!onClick) {
+    return <div className={cardClassName}>{content}</div>;
+  }
+
+  return (
+    <button type="button" onClick={onClick} className={cardClassName}>
+      {content}
+    </button>
   );
 }
 
@@ -188,9 +202,11 @@ export function BankAccountsOverview() {
         />
       </div>
 
-      <div
+      <button
+        type="button"
+        onClick={() => router.push("/accounts")}
         className={cn(
-          "teller-minimal-shadow cursor-pointer transition-shadow hover:teller-hover-shadow mt-5 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left",
+          "teller-minimal-shadow mt-5 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left transition-shadow hover:teller-hover-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0630ea] focus-visible:ring-offset-2",
           cardSurfaceClassName
         )}
       >
@@ -233,13 +249,14 @@ export function BankAccountsOverview() {
             ))}
           </div>
         )}
-      </div>
+      </button>
 
       <div className="-mt-1 grid w-full grid-cols-2 gap-2.5">
         <SummaryInfoCard
           icon={<PhosphorCreditCard size={18} weight="regular" />}
           title="Cartões"
           className="cursor-pointer transition-shadow hover:teller-hover-shadow rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[18px] rounded-br-[8px]"
+          onClick={() => router.push("/credit-cards")}
         >
           <div className="space-y-2.5">
             <div className="space-y-1">
@@ -273,6 +290,7 @@ export function BankAccountsOverview() {
           icon={<PhosphorChartBar size={18} weight="regular" />}
           title="Análises"
           className="cursor-pointer transition-shadow hover:teller-hover-shadow rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[8px] rounded-br-[18px]"
+          onClick={() => router.push("/analysis")}
         >
           <div className="space-y-2.5">
             <div className="space-y-1">
