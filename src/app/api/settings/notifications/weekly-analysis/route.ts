@@ -14,6 +14,7 @@ import {
 } from "@/lib/notifications/observability";
 import { NotificationDeliverySendError } from "@/lib/notifications";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
+import { getMetaCloudConfigSafeDiagnostics } from "@/lib/notifications/delivery/whatsapp/meta-cloud-config";
 import {
   serializeManualWeeklyDigestTriggerResponse,
   type ManualWeeklyDigestTriggerResponse,
@@ -43,6 +44,7 @@ type WeeklyAnalysisErrorCode =
   | "UNAUTHORIZED"
   | "USER_NOT_FOUND"
   | "RATE_LIMITED"
+  | "MANUAL_TRIGGER_CONFIGURATION_MISSING"
   | "MANUAL_TRIGGER_TEMPLATE_REJECTED"
   | "MANUAL_TRIGGER_PROVIDER_ERROR"
   | "MANUAL_TRIGGER_CONFLICT"
@@ -140,6 +142,16 @@ export async function POST() {
     }
     internalUserId = user.id;
 
+    const configDiagnostics = getMetaCloudConfigSafeDiagnostics();
+    if (hasConfigValidationFailure(configDiagnostics)) {
+      return buildConfigMissingErrorResponse({
+        correlationId,
+        internalUserId: user.id,
+        clerkUserId,
+        configDiagnostics,
+      });
+    }
+
     if (isWeeklyAnalysisRateLimited(user.id)) {
       return buildErrorResponse({
         status: 429,
@@ -184,6 +196,10 @@ export async function POST() {
   } catch (error) {
     const stage = getRuntimeStage(error);
     const classifiedError = classifyManualTriggerError(error);
+    const configDiagnostics =
+      classifiedError.errorCode === "MANUAL_TRIGGER_CONFIGURATION_MISSING"
+        ? getMetaCloudConfigSafeDiagnostics()
+        : null;
     const userRef = internalUserId ? hashNotificationRef(internalUserId) : null;
     const clerkUserRef = clerkUserId ? hashNotificationRef(clerkUserId) : null;
 
@@ -198,6 +214,10 @@ export async function POST() {
       providerHttpStatus: classifiedError.providerHttpStatus,
       providerCode: classifiedError.providerCode,
       providerTraceId: classifiedError.providerTraceId,
+      configMissingKeys: configDiagnostics?.missingKeys,
+      configInvalidKeys: configDiagnostics?.invalidKeys,
+      configBaseUrlFormat: configDiagnostics?.baseUrlFormat,
+      configUsesDefaultBaseUrl: configDiagnostics?.usedDefaultBaseUrl,
       errorClass: getObservabilityErrorClass(error),
     });
 
@@ -220,6 +240,10 @@ export async function POST() {
         providerHttpStatus: classifiedError.providerHttpStatus,
         providerCode: classifiedError.providerCode,
         providerTraceId: classifiedError.providerTraceId,
+        configMissingKeys: configDiagnostics?.missingKeys,
+        configInvalidKeys: configDiagnostics?.invalidKeys,
+        configBaseUrlFormat: configDiagnostics?.baseUrlFormat,
+        configUsesDefaultBaseUrl: configDiagnostics?.usedDefaultBaseUrl,
       },
     });
 
@@ -230,6 +254,71 @@ export async function POST() {
       correlationId,
     });
   }
+}
+
+function hasConfigValidationFailure(configDiagnostics: {
+  missingKeys: string[];
+  invalidKeys: string[];
+}): boolean {
+  return (
+    configDiagnostics.missingKeys.length > 0 ||
+    configDiagnostics.invalidKeys.length > 0
+  );
+}
+
+function buildConfigMissingErrorResponse(params: {
+  correlationId: string;
+  internalUserId: string;
+  clerkUserId: string;
+  configDiagnostics: ReturnType<typeof getMetaCloudConfigSafeDiagnostics>;
+}) {
+  const userRef = hashNotificationRef(params.internalUserId);
+  const clerkUserRef = hashNotificationRef(params.clerkUserId);
+
+  console.error("weekly_analysis_manual_trigger_config_preflight_failed", {
+    correlationId: params.correlationId,
+    userRef,
+    clerkUserRef,
+    runtimeStage: "config_preflight",
+    failureClass: "config_error",
+    errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+    configMissingKeys: params.configDiagnostics.missingKeys,
+    configInvalidKeys: params.configDiagnostics.invalidKeys,
+    configBaseUrlFormat: params.configDiagnostics.baseUrlFormat,
+    configUsesDefaultBaseUrl: params.configDiagnostics.usedDefaultBaseUrl,
+  });
+
+  const sentryError = new Error(
+    "WhatsApp manual trigger config preflight failed"
+  );
+  Sentry.captureException(sentryError, {
+    tags: {
+      ...buildWeeklyDigestSentryTags({
+        component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+        stage: "config_preflight",
+        deliveryMode: "real",
+      }),
+      failure_class: "config_error",
+    },
+    extra: {
+      correlationId: params.correlationId,
+      userRef,
+      clerkUserRef,
+      errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+      configMissingKeys: params.configDiagnostics.missingKeys,
+      configInvalidKeys: params.configDiagnostics.invalidKeys,
+      configBaseUrlFormat: params.configDiagnostics.baseUrlFormat,
+      configUsesDefaultBaseUrl: params.configDiagnostics.usedDefaultBaseUrl,
+    },
+  });
+
+  return buildErrorResponse({
+    status: 503,
+    message:
+      "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente.",
+    errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+    correlationId: params.correlationId,
+  });
 }
 
 function getRuntimeStage(error: unknown): string {
@@ -284,6 +373,20 @@ function classifyManualTriggerError(
 ): ClassifiedManualTriggerError {
   if (error instanceof NotificationDeliverySendError) {
     const normalized = error.normalizedError;
+
+    if (normalized.reasonCode === "configuration_missing") {
+      return {
+        status: 503,
+        errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+        message:
+          "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente.",
+        failureClass: "config_error",
+        providerReasonCode: normalized.reasonCode,
+        providerHttpStatus: normalized.httpStatus,
+        providerCode: normalized.providerCode,
+        providerTraceId: normalized.providerTraceId,
+      };
+    }
 
     if (normalized.reasonCode === "template_request_rejected") {
       const providerCode = normalized.providerCode ?? "desconhecido";
