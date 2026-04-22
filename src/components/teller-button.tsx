@@ -55,7 +55,7 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
           className="h-6 w-auto"
         />
       </button>
-      <DrawerContent className="h-[90vh] md:h-[80vh]">
+      <DrawerContent className="h-[90vh] px-0 md:h-[80vh] md:px-0 lg:px-0">
         <AgentChatPage
           api="/api/teller-agent"
           layout="drawer"

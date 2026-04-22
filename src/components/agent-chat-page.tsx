@@ -73,12 +73,16 @@ export function AgentChatPage({
 
   return (
     <div
-      className={`relative flex size-full w-full flex-col p-6 ${
-        isDrawerLayout ? "min-h-0" : "h-screen"
+      className={`relative flex size-full w-full flex-col ${
+        isDrawerLayout ? "min-h-0 p-0 md:p-6" : "h-screen p-6"
       }`}
       data-layout={layout}
     >
-      <div className="flex h-full flex-col">
+      <div
+        className={`flex h-full flex-col ${
+          isDrawerLayout ? "md:mx-auto md:w-full md:max-w-[40rem]" : ""
+        }`}
+      >
         <Conversation className="h-full">
           <ConversationContent>
             {messages.map(message => (
