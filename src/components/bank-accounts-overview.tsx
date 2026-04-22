@@ -39,7 +39,7 @@ function ActionShortcut({ icon, iconClassName, label }: ActionShortcutProps) {
     <div className="flex flex-col items-center gap-1">
       <span
         className={cn(
-          "teller-minimal-shadow flex h-11 w-11 items-center justify-center rounded-full border border-[#E6EAEF] bg-white",
+          "teller-minimal-shadow cursor-pointer transition-shadow hover:teller-hover-shadow flex h-11 w-11 items-center justify-center rounded-full border border-[#E6EAEF] bg-white",
           iconClassName
         )}
       >
@@ -165,7 +165,7 @@ export function BankAccountsOverview() {
 
       <div
         className={cn(
-          "mt-5 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left",
+          "teller-minimal-shadow cursor-pointer transition-shadow hover:teller-hover-shadow mt-5 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left",
           cardSurfaceClassName
         )}
       >
@@ -214,7 +214,7 @@ export function BankAccountsOverview() {
         <SummaryInfoCard
           icon={<PhosphorCreditCard size={18} weight="regular" />}
           title="Cartões"
-          className="rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[18px] rounded-br-[8px]"
+          className="cursor-pointer transition-shadow hover:teller-hover-shadow rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[18px] rounded-br-[8px]"
         >
           <div className="space-y-2.5">
             <div className="space-y-1">
@@ -247,7 +247,7 @@ export function BankAccountsOverview() {
         <SummaryInfoCard
           icon={<PhosphorChartBar size={18} weight="regular" />}
           title="Análises"
-          className="rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[8px] rounded-br-[18px]"
+          className="cursor-pointer transition-shadow hover:teller-hover-shadow rounded-tl-[8px] rounded-tr-[8px] rounded-bl-[8px] rounded-br-[18px]"
         >
           <div className="space-y-2.5">
             <div className="space-y-1">
