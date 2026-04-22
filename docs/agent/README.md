@@ -1,20 +1,23 @@
 ## Overview
 
-This document is the entrypoint for the Teller Agent documentation in this repository. The current implementation is a Mastra-based authenticated chat agent that answers questions in Brazilian Portuguese and uses a narrow SQL read tool to retrieve user-scoped financial data. It has its own route surface, request context, memory scope, and observability boundaries. Use this page to understand the high-level shape first, then drill into `tools/` and `workflows/` for focused details.
+This document is the entrypoint for the Teller Agent documentation in this repository. The current implementation is a Mastra-based authenticated chat agent that answers questions in Brazilian Portuguese and uses a narrow SQL read tool to retrieve user-scoped financial data. The main product entrypoint is now the Teller drawer on the authenticated app shell, while `/teller-agent` remains available as a standalone fallback/debug surface that reuses the same chat UI. Use this page to understand the high-level shape first, then drill into `tools/` and `workflows/` for focused details.
 
 ## Diagram
 
 ```mermaid
 flowchart TD
-  A["/teller-agent page"] --> B["/api/teller-agent"]
-  B --> C["requireUser()"]
-  C --> D["RequestContext"]
-  D --> E["tellerAgent"]
-  E --> F["get_user_data tool"]
-  F --> G["Read-only Prisma SQL"]
-  G --> H[("PostgreSQL")]
-  E --> I["Mastra memory"]
-  B --> J["Sentry/PostHog exception boundary"]
+  A["Authenticated Teller drawer"] --> B["AgentChatPage (drawer mode)"]
+  C["/teller-agent page"] --> D["AgentChatPage (page mode)"]
+  B --> E["/api/teller-agent"]
+  D --> E
+  E --> F["requireUser()"]
+  F --> G["RequestContext"]
+  G --> H["tellerAgent"]
+  H --> I["get_user_data tool"]
+  I --> J["Read-only Prisma SQL"]
+  J --> K[("PostgreSQL")]
+  H --> L["Mastra memory"]
+  E --> M["Sentry/PostHog exception boundary"]
 ```
 
 ## Runtime Surface
@@ -22,7 +25,9 @@ flowchart TD
 - `src/mastra/agents/teller-agent.ts` defines the Teller Agent instructions, model, tool wiring, and schema guidance.
 - `src/mastra/tools/get-user-data.ts` provides the only Teller-specific tool in the current implementation.
 - `src/app/api/teller-agent/route.ts` handles authenticated chat streaming and user-scoped memory recall.
-- `src/app/teller-agent/page.tsx` exposes the browser UI by reusing the shared `AgentChatPage`.
+- `src/components/agent-chat-page.tsx` is the shared chat surface used by both the drawer entrypoint and the standalone page, with explicit `drawer` and `page` layout modes.
+- `src/components/teller-button.tsx` is the primary user-facing entrypoint and opens the drawer-embedded Teller Agent UI.
+- `src/app/teller-agent/page.tsx` keeps the same conversation UI available as a standalone authenticated fallback/debug surface.
 - `src/mastra/index.ts` registers `tellerAgent` in the Mastra runtime.
 - `src/mastra/storage.ts` creates the shared Postgres-backed Mastra storage singleton.
 

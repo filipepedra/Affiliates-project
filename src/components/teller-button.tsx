@@ -1,35 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import { MessageCircleMore } from "lucide-react";
 import Image from "next/image";
+import { AgentChatPage } from "@/components/agent-chat-page";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { ChatInterface } from "@/components/chat-interface";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { toast } from "@/hooks/use-toast";
-import { AccessLevel } from "@prisma/client";
-import { useState } from "react";
 
 interface TellerButtonProps {
   className?: string;
 }
 
 export function TellerButton({ className = "" }: TellerButtonProps) {
-  const { user } = useCurrentUser();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const handleButtonClick = () => {
-    // Se não é admin, mostrar toast e não abrir o drawer
-    if (user?.accessLevel !== AccessLevel.ADMIN) {
-      toast({
-        title: "Em breve",
-        description: "Esta funcionalidade estará disponível em breve!",
-        duration: 3000,
-        variant: "default",
-      });
-      return;
-    }
-
-    // Se é admin, abrir o drawer normalmente
     setIsDrawerOpen(true);
   };
 
@@ -72,7 +56,11 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
         />
       </button>
       <DrawerContent className="h-[90vh] md:h-[80vh]">
-        <ChatInterface />
+        <AgentChatPage
+          api="/api/teller-agent"
+          layout="drawer"
+          placeholder="Pergunte sobre seus dados financeiros..."
+        />
       </DrawerContent>
     </Drawer>
   );

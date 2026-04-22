@@ -7,6 +7,7 @@ function TellerAgentPage() {
   return (
     <AgentChatPage
       api="/api/teller-agent"
+      layout="page"
       placeholder="Pergunte sobre seus dados financeiros..."
     />
   );

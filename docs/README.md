@@ -39,7 +39,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 
 ### Agent
 
-- [`agent/README.md`](./agent/README.md) - Teller Agent basics, runtime surface, auth/memory model, and observability boundaries
+- [`agent/README.md`](./agent/README.md) - Teller Agent basics, drawer-first entrypoint, standalone `/teller-agent` fallback/debug surface, auth/memory model, and observability boundaries
 - [`agent/tools/get-user-data.md`](./agent/tools/get-user-data.md) - `get_user_data` tool contract, SQL guardrails, execution model, and failure codes
 - [`agent/workflows/README.md`](./agent/workflows/README.md) - Current Teller Agent workflow status and the boundary between direct agent execution and future workflow docs
 

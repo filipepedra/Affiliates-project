@@ -1,9 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TellerButton } from "./teller-button";
-import { toast } from "@/hooks/use-toast";
 
-const mockUseCurrentUser = jest.fn();
 const mockDrawer = jest.fn();
 
 jest.mock("next/image", () => ({
@@ -11,16 +9,21 @@ jest.mock("next/image", () => ({
   default: (props: Record<string, unknown>) => <img alt="" {...props} />,
 }));
 
-jest.mock("@/hooks/use-current-user", () => ({
-  useCurrentUser: () => mockUseCurrentUser(),
-}));
-
-jest.mock("@/hooks/use-toast", () => ({
-  toast: jest.fn(),
-}));
-
-jest.mock("@/components/chat-interface", () => ({
-  ChatInterface: () => <div data-testid="chat-interface">Chat Interface</div>,
+jest.mock("@/components/agent-chat-page", () => ({
+  AgentChatPage: (props: {
+    api: string;
+    layout: "drawer" | "page";
+    placeholder?: string;
+  }) => (
+    <div
+      data-testid="agent-chat-page"
+      data-api={props.api}
+      data-layout={props.layout}
+      data-placeholder={props.placeholder}
+    >
+      Agent Chat Page
+    </div>
+  ),
 }));
 
 jest.mock("@/components/ui/drawer", () => ({
@@ -42,32 +45,7 @@ describe("TellerButton", () => {
     jest.clearAllMocks();
   });
 
-  it("shows default toast for non-admin users", () => {
-    mockUseCurrentUser.mockReturnValue({
-      user: {
-        accessLevel: "USER",
-      },
-    });
-
-    render(<TellerButton />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Teller" }));
-
-    expect(toast).toHaveBeenCalledWith({
-      title: "Em breve",
-      description: "Esta funcionalidade estará disponível em breve!",
-      duration: 3000,
-      variant: "default",
-    });
-  });
-
-  it("opens drawer for admin users and does not show toast", async () => {
-    mockUseCurrentUser.mockReturnValue({
-      user: {
-        accessLevel: "ADMIN",
-      },
-    });
-
+  it("opens drawer for authenticated non-admin users", async () => {
     render(<TellerButton />);
 
     fireEvent.click(screen.getByRole("button", { name: "Teller" }));
@@ -76,6 +54,21 @@ describe("TellerButton", () => {
       const lastCall = mockDrawer.mock.calls.at(-1)?.[0];
       expect(lastCall?.open).toBe(true);
     });
-    expect(toast).not.toHaveBeenCalled();
+    expect(screen.getByTestId("agent-chat-page")).toHaveAttribute(
+      "data-layout",
+      "drawer"
+    );
+  });
+
+  it("renders the embedded teller agent surface inside the drawer", () => {
+    render(<TellerButton />);
+
+    const embeddedAgent = screen.getByTestId("agent-chat-page");
+    expect(embeddedAgent).toHaveAttribute("data-api", "/api/teller-agent");
+    expect(embeddedAgent).toHaveAttribute("data-layout", "drawer");
+    expect(embeddedAgent).toHaveAttribute(
+      "data-placeholder",
+      "Pergunte sobre seus dados financeiros..."
+    );
   });
 });

@@ -30,11 +30,13 @@ import {
 
 type AgentChatPageProps = {
   api: string;
+  layout?: "page" | "drawer";
   placeholder?: string;
 };
 
 export function AgentChatPage({
   api,
+  layout = "page",
   placeholder = "Type your message...",
 }: AgentChatPageProps) {
   const [input, setInput] = useState("");
@@ -67,8 +69,15 @@ export function AgentChatPage({
     setInput("");
   };
 
+  const isDrawerLayout = layout === "drawer";
+
   return (
-    <div className="relative size-full h-screen w-full p-6">
+    <div
+      className={`relative flex size-full w-full flex-col p-6 ${
+        isDrawerLayout ? "min-h-0" : "h-screen"
+      }`}
+      data-layout={layout}
+    >
       <div className="flex h-full flex-col">
         <Conversation className="h-full">
           <ConversationContent>
@@ -114,7 +123,10 @@ export function AgentChatPage({
           </ConversationContent>
         </Conversation>
 
-        <PromptInput onSubmit={handleSubmit} className="mt-20">
+        <PromptInput
+          onSubmit={handleSubmit}
+          className={isDrawerLayout ? "mt-6" : "mt-20"}
+        >
           <PromptInputBody>
             <PromptInputTextarea
               onChange={event => setInput(event.target.value)}
