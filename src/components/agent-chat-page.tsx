@@ -20,7 +20,14 @@ import {
 } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
 import { DefaultChatTransport, ToolUIPart } from "ai";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   Conversation,
   ConversationContent,
@@ -106,6 +113,11 @@ const QUICK_ACTIONS: QuickAction[] = [
 ];
 
 const COMPOSER_PLACEHOLDER = "Fale com a Teller";
+const MAX_COMPOSER_LINES = 9;
+const COMPOSER_LINE_HEIGHT = 24;
+const COMPOSER_VERTICAL_PADDING = 12;
+const SINGLE_LINE_COMPOSER_HEIGHT =
+  COMPOSER_LINE_HEIGHT + COMPOSER_VERTICAL_PADDING * 2;
 
 export function AgentChatPage({
   api,
@@ -116,6 +128,13 @@ export function AgentChatPage({
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
   const [showTopFade, setShowTopFade] = useState(false);
   const [showBottomFade, setShowBottomFade] = useState(false);
+  const [isComposerMultiline, setIsComposerMultiline] = useState(false);
+  const [composerTextareaStyle, setComposerTextareaStyle] =
+    useState<CSSProperties>({
+      height: `${SINGLE_LINE_COMPOSER_HEIGHT}px`,
+      minHeight: `${SINGLE_LINE_COMPOSER_HEIGHT}px`,
+      overflowY: "hidden",
+    });
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const posthog = usePostHog();
@@ -148,6 +167,56 @@ export function AgentChatPage({
       setIsQuickActionsOpen(false);
     }
   }, [hasInput]);
+
+  const syncTextareaHeight = useCallback(() => {
+    const textarea = textareaRef.current;
+
+    if (!textarea) {
+      return;
+    }
+
+    textarea.style.height = "0px";
+
+    const styles = window.getComputedStyle(textarea);
+    const lineHeight =
+      Number.parseFloat(styles.lineHeight) || COMPOSER_LINE_HEIGHT;
+    const paddingTop =
+      Number.parseFloat(styles.paddingTop) || COMPOSER_VERTICAL_PADDING;
+    const paddingBottom =
+      Number.parseFloat(styles.paddingBottom) || COMPOSER_VERTICAL_PADDING;
+    const borderTop = Number.parseFloat(styles.borderTopWidth) || 0;
+    const borderBottom = Number.parseFloat(styles.borderBottomWidth) || 0;
+    const minHeight =
+      lineHeight + paddingTop + paddingBottom + borderTop + borderBottom;
+    const maxHeight =
+      lineHeight * MAX_COMPOSER_LINES +
+      paddingTop +
+      paddingBottom +
+      borderTop +
+      borderBottom;
+    const nextHeight = Math.min(
+      Math.max(textarea.scrollHeight + borderTop + borderBottom, minHeight),
+      maxHeight
+    );
+    const nextIsMultiline = nextHeight > minHeight + 1;
+    const nextOverflowY =
+      textarea.scrollHeight + borderTop + borderBottom > maxHeight
+        ? "auto"
+        : "hidden";
+
+    textarea.style.height = `${nextHeight}px`;
+    textarea.style.overflowY = nextOverflowY;
+    setIsComposerMultiline(nextIsMultiline);
+    setComposerTextareaStyle({
+      height: `${nextHeight}px`,
+      minHeight: `${minHeight}px`,
+      overflowY: nextOverflowY,
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    syncTextareaHeight();
+  }, [input, syncTextareaHeight]);
 
   const updateScrollAffordances = useCallback(() => {
     const viewport = scrollAreaRef.current;
@@ -446,7 +515,10 @@ export function AgentChatPage({
                 >
                   <div
                     className={cn(
-                      "flex h-12 items-center gap-2 rounded-full bg-secondary px-4 transition-colors",
+                      "flex gap-2 rounded-[2rem] bg-secondary px-4 transition-colors",
+                      isComposerMultiline
+                        ? "min-h-12 items-end"
+                        : "h-12 items-center",
                       hasInput
                         ? "shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
                         : ""
@@ -455,12 +527,15 @@ export function AgentChatPage({
                     <Textarea
                       ref={textareaRef}
                       name="message"
+                      rows={1}
                       onChange={event => setInput(event.target.value)}
                       onKeyDown={handleTextareaKeyDown}
                       className={cn(
-                        "h-12 min-h-12 max-h-12 flex-1 resize-none overflow-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:text-base md:leading-6",
+                        "box-border flex-1 resize-none overflow-y-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:text-base md:leading-6",
+                        isComposerMultiline ? "" : "h-12",
                         isDrawerLayout ? "" : "md:py-3"
                       )}
+                      style={composerTextareaStyle}
                       value={input}
                       placeholder={placeholder}
                       disabled={!isReady}
@@ -480,6 +555,7 @@ export function AgentChatPage({
                       transition={{ duration: 0.16, ease: "easeOut" }}
                       className={cn(
                         "relative flex h-[2.28rem] w-[2.28rem] shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
+                        hasInput && isComposerMultiline ? "mb-1.5" : "",
                         hasInput
                           ? "-mr-[0.5rem] bg-primary text-primary-foreground shadow-[0_14px_28px_-18px_rgba(25,66,212,0.95)] transition-transform hover:scale-[1.02] focus-visible:ring-primary/30 disabled:opacity-50"
                           : "-mr-[0.34rem] text-slate-500 focus-visible:ring-primary/25 disabled:opacity-100"

@@ -182,6 +182,10 @@ describe("AgentChatPage", () => {
     }) as jest.Mock;
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("shows the neutral composer controls by default", async () => {
     const { container } = render(<AgentChatPage api="/api/teller-agent" />);
 
@@ -204,7 +208,7 @@ describe("AgentChatPage", () => {
     expect(
       screen.getByRole("button", { name: "Abrir ações rápidas" }).className
     ).toContain("bg-secondary");
-    expect(container.innerHTML).toContain("rounded-full bg-secondary px-4");
+    expect(container.innerHTML).toContain("rounded-[2rem] bg-secondary px-4");
   });
 
   it("swaps to the typing state and sends the message before resetting", async () => {
@@ -248,6 +252,78 @@ describe("AgentChatPage", () => {
     });
   });
 
+  it("grows the composer until 9 lines and then enables textarea scroll", async () => {
+    jest.spyOn(window, "getComputedStyle").mockReturnValue({
+      lineHeight: "24px",
+      paddingTop: "12px",
+      paddingBottom: "12px",
+      borderTopWidth: "0px",
+      borderBottomWidth: "0px",
+    } as CSSStyleDeclaration);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    let scrollHeightValue = 120;
+    const originalScrollHeight = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "scrollHeight"
+    );
+
+    Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", {
+      configurable: true,
+      get: () => scrollHeightValue,
+    });
+
+    fireEvent.change(textarea, { target: { value: "Mensagem curta" } });
+
+    await waitFor(() => {
+      const resizedTextarea = screen.getByPlaceholderText(
+        "Fale com a Teller"
+      ) as HTMLTextAreaElement;
+
+      expect(resizedTextarea.style.height).toBe("120px");
+      expect(resizedTextarea.style.overflowY).toBe("hidden");
+    });
+
+    scrollHeightValue = 320;
+
+    const expandedTextarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    fireEvent.change(expandedTextarea, {
+      target: {
+        value: "Mensagem longa o suficiente para passar de nove linhas",
+      },
+    });
+
+    await waitFor(() => {
+      const resizedTextarea = screen.getByPlaceholderText(
+        "Fale com a Teller"
+      ) as HTMLTextAreaElement;
+
+      expect(resizedTextarea.style.height).toBe("240px");
+      expect(resizedTextarea.style.overflowY).toBe("auto");
+      expect(screen.getByTestId("submit-button").className).toContain("mb-1.5");
+    });
+
+    if (originalScrollHeight) {
+      Object.defineProperty(
+        HTMLTextAreaElement.prototype,
+        "scrollHeight",
+        originalScrollHeight
+      );
+    }
+  });
+
   it("fills the input when selecting a quick action without auto-submitting", async () => {
     render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
 
@@ -264,12 +340,14 @@ describe("AgentChatPage", () => {
       TELLER_AGENT_ANALYTICS.composerMenuOpened,
       { surface: "drawer" }
     );
-    expect(
-      screen.getByTestId("quick-actions-trigger")
-    ).toHaveAttribute("data-state", "open");
-    expect(
-      screen.getByTestId("quick-actions-trigger-icon")
-    ).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("quick-actions-trigger")).toHaveAttribute(
+      "data-state",
+      "open"
+    );
+    expect(screen.getByTestId("quick-actions-trigger-icon")).toHaveAttribute(
+      "data-state",
+      "open"
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /Fazer PIX/i }));
 

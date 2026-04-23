@@ -56,6 +56,7 @@ As soon as the user starts typing:
 
 - the `+` trigger collapses away,
 - the text field expands into that space,
+- the composer grows with the text until a 9-line cap, then the textarea itself scrolls,
 - the microphone swaps into the submit button,
 - sending still posts the current message through the existing `useChat` flow and clears the input back to the neutral state.
 
