@@ -1,40 +1,29 @@
 "use client";
 
+import { useState } from "react";
 import { MessageCircleMore } from "lucide-react";
 import Image from "next/image";
+import { AgentChatPage } from "@/components/agent-chat-page";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
-import { ChatInterface } from "@/components/chat-interface";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { toast } from "@/hooks/use-toast";
-import { AccessLevel } from "@prisma/client";
-import { useState } from "react";
 
 interface TellerButtonProps {
   className?: string;
 }
 
 export function TellerButton({ className = "" }: TellerButtonProps) {
-  const { user } = useCurrentUser();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const handleButtonClick = () => {
-    // Se não é admin, mostrar toast e não abrir o drawer
-    if (user?.accessLevel !== AccessLevel.ADMIN) {
-      toast({
-        title: "Em breve",
-        description: "Esta funcionalidade estará disponível em breve!",
-        duration: 3000,
-        variant: "default",
-      });
-      return;
-    }
-
-    // Se é admin, abrir o drawer normalmente
     setIsDrawerOpen(true);
   };
 
   return (
-    <Drawer open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
+    <Drawer
+      open={isDrawerOpen}
+      onOpenChange={setIsDrawerOpen}
+      handleOnly
+      repositionInputs={false}
+    >
       <button
         onClick={handleButtonClick}
         className={`
@@ -71,8 +60,12 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
           className="h-7 w-auto"
         />
       </button>
-      <DrawerContent className="h-[90vh] md:h-[80vh]">
-        <ChatInterface />
+      <DrawerContent className="h-[90vh] px-0 [&>div:nth-child(2)]:!pb-6 md:h-[80vh] md:px-0 lg:px-0">
+        <AgentChatPage
+          api="/api/teller-agent"
+          layout="drawer"
+          placeholder="Fale com a Teller"
+        />
       </DrawerContent>
     </Drawer>
   );

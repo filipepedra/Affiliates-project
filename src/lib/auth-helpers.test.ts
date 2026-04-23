@@ -47,6 +47,7 @@ describe("requireUser", () => {
     (clerkClient as unknown as jest.Mock).mockResolvedValue(mockClerkApi);
     prisma.user.findUnique.mockResolvedValue({
       id: "db-user-1",
+      clerkId: "user_web",
       email: "user@test.com",
       name: "User",
       cpf: "12345678900",

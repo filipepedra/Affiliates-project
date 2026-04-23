@@ -37,6 +37,12 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/open-finance/open-finance-tokens.md`](./backend/open-finance/open-finance-tokens.md) - Open Finance token model and flows
 - [`backend/open-finance/dcr-dcm-notes.md`](./backend/open-finance/dcr-dcm-notes.md) - DCR/DCM notes and ERRO_FLUXO_DCM handling
 
+### Agent
+
+- [`agent/README.md`](./agent/README.md) - Teller Agent basics, drawer-first entrypoint, standalone `/teller-agent` fallback/debug surface, auth/memory model, and observability boundaries
+- [`agent/tools/get-user-data.md`](./agent/tools/get-user-data.md) - `get_user_data` tool contract, SQL guardrails, execution model, and failure codes
+- [`agent/workflows/README.md`](./agent/workflows/README.md) - Current Teller Agent workflow status and the boundary between direct agent execution and future workflow docs
+
 ### Frontend
 
 - [`frontend/components.md`](./frontend/components.md) - Shared frontend components (e.g., CategoryIcon, EmptyState) and category display/style helpers
