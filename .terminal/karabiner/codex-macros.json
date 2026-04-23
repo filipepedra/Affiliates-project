@@ -2,7 +2,7 @@
   "title": "Codex Macros (CMUX + Warp)",
   "rules": [
     {
-      "description": "CMUX + Warp — ⌘⇧1 → / model enter 6 3",
+      "description": "CMUX + Warp — ⌘⇧1 → / model enter 4 3",
       "manipulators": [
         {
           "type": "basic",
@@ -30,7 +30,7 @@
             { "key_code": "e" },
             { "key_code": "l" },
             { "key_code": "return_or_enter" },
-            { "key_code": "6" },
+            { "key_code": "4" },
             { "key_code": "3" },
             { "key_code": "delete_or_backspace" }
           ]
