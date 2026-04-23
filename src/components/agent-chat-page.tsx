@@ -401,7 +401,7 @@ export function AgentChatPage({
                           data-testid="quick-actions-trigger"
                           data-state={isQuickActionsOpen ? "open" : "closed"}
                           disabled={!isReady}
-                          className="flex h-[2.85rem] w-[2.85rem] shrink-0 items-center justify-center rounded-full bg-secondary text-slate-500 transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="flex translate-y-[1px] h-[2.85rem] w-[2.85rem] shrink-0 items-center justify-center rounded-full bg-secondary text-slate-500 transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <motion.span
                             data-testid="quick-actions-trigger-icon"
@@ -493,9 +493,9 @@ export function AgentChatPage({
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.82, y: -2 }}
                             transition={{ duration: 0.14, ease: "easeOut" }}
-                            className="flex items-center justify-center"
+                            className="flex -translate-y-[1px] items-center justify-center"
                           >
-                            <ArrowUp size={20} strokeWidth={2.25} />
+                            <ArrowUp size={22} strokeWidth={2.25} />
                           </motion.span>
                         ) : (
                           <motion.span
