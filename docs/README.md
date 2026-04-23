@@ -124,7 +124,9 @@ const classifier = await accountClassifier(identifier.summary, creditDebitType);
 
 ### Key Environment Variables
 
-- `GOOGLE_API_KEY` - Required for LLM categorization
+- `GOOGLE_API_KEY` - Required for the shared Google LLM integrations
+- `GOOGLE_GENERATIVE_AI_API_KEY` - Required for Teller Agent Mastra Google models
+- `TELLER_AGENT_MODEL` - Optional explicit model override for the Teller Agent
 - Database connection strings
 - Clerk authentication keys
 - Sentry DSN
