@@ -10,6 +10,7 @@ import { inngest } from "../client";
 import {
   buildWeeklyAnalysisFollowupText,
   buildWeeklyAnalysisPayloadsForPeriod,
+  mapWeeklyAnalysisFallbackFailureClass,
   countWeeklyTransactions,
   parseWeeklyAnalysisQuickReplyActionKey,
 } from "@/lib/notifications/control-plane/weekly-analysis-flow";
@@ -219,7 +220,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
           })
       );
 
-      const payloads = await step.run("build-followup-payloads", async () =>
+      const composition = await step.run("build-followup-payloads", async () =>
         buildWeeklyAnalysisPayloadsForPeriod({
           input: {
             userId: user.id,
@@ -242,12 +243,51 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
         })
       );
 
-      const payload = payloads[0];
+      const payload = composition.payloads[0];
       if (!payload) {
         throw new Error("Weekly analysis follow-up payload was empty.");
       }
 
       const messageBody = buildWeeklyAnalysisFollowupText(payload);
+      const userRef = hashNotificationRef(user.id);
+      const periodRef = hashNotificationRef(parsedAction.periodKey);
+      const receiptRef = hashNotificationRef(claimed.id);
+      const sourceMessageRef = hashNotificationRef(data.sourceMessageId);
+
+      console.info("weekly_analysis_followup_composition_outcome", {
+        feature: "notifications-weekly-digest",
+        component: "control-plane",
+        stage: "webhook_followup_ai_generation",
+        generationMode: composition.generationMode,
+        fallbackReason: composition.fallbackReason ?? null,
+        charCount: messageBody.length,
+        highlightCount: payload.content.highlights.slice(0, 3).length,
+        userRef,
+        periodRef,
+        receiptRef,
+        sourceMessageRef,
+      });
+
+      if (composition.generationMode === "fallback" && composition.fallbackReason) {
+        Sentry.captureMessage("Weekly analysis follow-up AI generation failed", {
+          level: "warning",
+          tags: {
+            feature: "notifications-weekly-digest",
+            component: "control-plane",
+            stage: "webhook_followup_ai_generation",
+            failure_class: mapWeeklyAnalysisFallbackFailureClass(
+              composition.fallbackReason
+            ),
+          },
+          extra: {
+            userRef,
+            periodKey: parsedAction.periodKey,
+            receiptId: claimed.id,
+            fallbackReason: composition.fallbackReason,
+          },
+        });
+      }
+
       const sendResult = await step.run("send-followup-message", async () =>
         sendMetaCloudTextMessage({
           destination: normalizedPhone,
@@ -273,7 +313,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
         "weekly_analysis_interaction_followup_sent",
         buildInteractionLogContext({
           stage: "sent",
-          userRef: hashNotificationRef(user.id),
+          userRef,
           periodKey: parsedAction.periodKey,
           actionKey: data.actionKey,
           sourceMessageId: data.sourceMessageId,

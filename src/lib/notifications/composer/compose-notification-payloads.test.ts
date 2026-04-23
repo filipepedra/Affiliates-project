@@ -202,6 +202,7 @@ function buildTimeoutError(): Error {
 function setupRenderer(
   options: {
     invokeModel?: jest.Mock;
+    styleProfile?: "default" | "weekly_analysis_followup";
   } = {}
 ) {
   const invokeModel =
@@ -224,6 +225,7 @@ function setupRenderer(
       invokeModel,
       captureException,
       logger,
+      styleProfile: options.styleProfile,
     }),
   };
 }
@@ -656,5 +658,27 @@ describe("createNotificationPayloadRenderer", () => {
       "tags",
     ]);
     expect(payload).not.toHaveProperty("providerMessageId");
+  });
+
+  it("uses weekly analysis follow-up style instructions when requested", async () => {
+    const setup = setupRenderer({
+      styleProfile: "weekly_analysis_followup",
+    });
+
+    await setup.renderer.renderPayloads({
+      input: buildInput(),
+      snapshot: buildSnapshot(),
+      selectedCandidates: [buildCandidate()],
+    });
+
+    const firstCall = setup.invokeModel.mock.calls[0]?.[0] as
+      | { prompt?: string }
+      | undefined;
+    expect(firstCall?.prompt).toContain(
+      "Contexto: follow-up do quick reply da analise semanal."
+    );
+    expect(firstCall?.prompt).toContain(
+      "Nao calcule nem mencione saldo liquido."
+    );
   });
 });

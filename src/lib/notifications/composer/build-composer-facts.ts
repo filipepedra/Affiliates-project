@@ -33,6 +33,19 @@ type ComposerFactBreakdown = {
   formattedRank?: string;
 };
 
+type WeeklyAnalysisDerivedFacts = {
+  totalExpenses?: string;
+  totalIncome?: string;
+  incomeCents?: number | null;
+  largestExpenseCategoryLabel?: string;
+  largestExpenseCategoryAmount?: string;
+  largestExpenseCategoryCommonness:
+    | "common"
+    | "higher_than_usual"
+    | "lower_than_usual"
+    | "no_previous_data";
+};
+
 export type ComposerFacts = {
   locale: "pt-BR";
   notificationKind: string;
@@ -66,6 +79,7 @@ export type ComposerFacts = {
     metrics: ComposerFactMetric[];
     breakdowns: ComposerFactBreakdown[];
   };
+  weeklyAnalysis: WeeklyAnalysisDerivedFacts;
   promptFacts: string[];
   allowedNumericTokens: Set<string>;
 };
@@ -242,6 +256,29 @@ function findBreakdownItem(
   return breakdown?.items.find(item => item.key === itemKey) ?? null;
 }
 
+function findBreakdown(
+  snapshot: NotificationSnapshot,
+  sectionKey: string,
+  breakdownKey: string
+): SnapshotBreakdownItem[] {
+  const section = snapshot[sectionKey as keyof NotificationSnapshot];
+
+  if (
+    !section ||
+    typeof section !== "object" ||
+    !("breakdowns" in section) ||
+    !Array.isArray(section.breakdowns)
+  ) {
+    return [];
+  }
+
+  const breakdown = section.breakdowns.find(
+    candidateBreakdown => candidateBreakdown.key === breakdownKey
+  );
+
+  return breakdown?.items ?? [];
+}
+
 function sanitizePromptText(value: string): string {
   return value
     .replace(/\r\n|\r|\n/g, " ")
@@ -344,7 +381,96 @@ function buildPromptFacts(params: {
     promptFacts.push(parts.join(" | "));
   }
 
+  if (facts.weeklyAnalysis.totalExpenses) {
+    promptFacts.push(
+      `weekly_analysis.total_expenses=${facts.weeklyAnalysis.totalExpenses}`
+    );
+  }
+  if (
+    facts.weeklyAnalysis.totalIncome &&
+    (facts.weeklyAnalysis.incomeCents ?? 0) > 0
+  ) {
+    promptFacts.push(
+      `weekly_analysis.total_income=${facts.weeklyAnalysis.totalIncome}`
+    );
+  }
+  if (
+    facts.weeklyAnalysis.largestExpenseCategoryLabel &&
+    facts.weeklyAnalysis.largestExpenseCategoryAmount
+  ) {
+    promptFacts.push(
+      `weekly_analysis.largest_expense_category=${sanitizePromptText(
+        facts.weeklyAnalysis.largestExpenseCategoryLabel
+      )} | amount=${facts.weeklyAnalysis.largestExpenseCategoryAmount}`
+    );
+  }
+  promptFacts.push(
+    `weekly_analysis.largest_expense_category_commonness=${facts.weeklyAnalysis.largestExpenseCategoryCommonness}`
+  );
+
   return promptFacts;
+}
+
+function buildWeeklyAnalysisDerivedFacts(
+  snapshot: NotificationSnapshot
+): WeeklyAnalysisDerivedFacts {
+  const totalExpensesMetric = findMetric(snapshot, "expenses", "total_expenses");
+  const totalIncomeMetric = findMetric(snapshot, "income", "total_income");
+  const largestCurrent = findBreakdown(
+    snapshot,
+    "expenses",
+    "largest_expense_category"
+  )[0];
+
+  const previousAll = findBreakdown(
+    snapshot,
+    "expenses",
+    "expense_categories_all_previous_week"
+  );
+
+  const previousMatch = largestCurrent
+    ? previousAll.find(item => item.label === largestCurrent.label)
+    : null;
+
+  const currentAmount = largestCurrent?.amount ?? null;
+  const previousAmount = previousMatch?.amount ?? null;
+
+  let commonness: WeeklyAnalysisDerivedFacts["largestExpenseCategoryCommonness"] =
+    "no_previous_data";
+  if (
+    currentAmount !== null &&
+    currentAmount !== undefined &&
+    previousAmount !== null &&
+    previousAmount !== undefined &&
+    previousAmount > 0
+  ) {
+    const ratio = currentAmount / previousAmount;
+    if (ratio >= 0.8 && ratio <= 1.2) {
+      commonness = "common";
+    } else if (ratio > 1.2) {
+      commonness = "higher_than_usual";
+    } else {
+      commonness = "lower_than_usual";
+    }
+  }
+
+  return {
+    totalExpenses:
+      totalExpensesMetric?.unit === "currency_cents"
+        ? formatNumericValue(totalExpensesMetric.value, "currency_cents")
+        : undefined,
+    totalIncome:
+      totalIncomeMetric?.unit === "currency_cents"
+        ? formatNumericValue(totalIncomeMetric.value, "currency_cents")
+        : undefined,
+    incomeCents: totalIncomeMetric?.value ?? null,
+    largestExpenseCategoryLabel: largestCurrent?.label,
+    largestExpenseCategoryAmount:
+      largestCurrent?.amount !== null && largestCurrent?.amount !== undefined
+        ? formatNumericValue(largestCurrent.amount, "currency_cents")
+        : undefined,
+    largestExpenseCategoryCommonness: commonness,
+  };
 }
 export function buildComposerFacts(params: {
   input: NotificationRunInput;
@@ -444,6 +570,7 @@ export function buildComposerFacts(params: {
         metrics,
         breakdowns,
       },
+      weeklyAnalysis: buildWeeklyAnalysisDerivedFacts(snapshot),
     };
 
   const promptFacts = buildPromptFacts({ facts: baseFacts });

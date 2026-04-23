@@ -11,6 +11,7 @@ export {
   type NotificationComposerCaptureException,
   type NotificationComposerLogger,
   type NotificationComposerModelInvoker,
+  type NotificationComposerStyleProfile,
 } from "./compose-single-notification-payload";
 export { buildComposerFacts, type ComposerFacts } from "./build-composer-facts";
 export { buildFallbackContent } from "./fallback-template";

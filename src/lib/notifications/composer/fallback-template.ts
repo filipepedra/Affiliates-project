@@ -3,9 +3,21 @@ import type {
   NotificationPayloadHighlight,
 } from "../contracts";
 import type { ComposerFacts } from "./build-composer-facts";
+import type { NotificationComposerStyleProfile } from "./compose-single-notification-payload";
 
 function normalizeContentText(value: string): string {
   return value.normalize("NFC").replace(/\s+/g, " ").trim();
+}
+
+function formatIsoDate(isoDateTime: string): string {
+  const datePart = isoDateTime.split("T")[0] ?? isoDateTime;
+  const [year, month, day] = datePart.split("-");
+
+  if (!year || !month || !day) {
+    return datePart;
+  }
+
+  return `${day}/${month}/${year}`;
 }
 
 function findMetric(
@@ -221,8 +233,89 @@ function buildFallbackHighlights(
 
 export function buildFallbackContent(params: {
   facts: ComposerFacts;
+  styleProfile?: NotificationComposerStyleProfile;
 }): NotificationPayloadContent {
-  const { facts } = params;
+  const { facts, styleProfile = "default" } = params;
+
+  if (styleProfile === "weekly_analysis_followup") {
+    const title = `Análise de ${formatIsoDate(facts.period.startAt)} a ${formatIsoDate(
+      facts.period.endAt
+    )}`;
+    const totalExpenses = facts.weeklyAnalysis.totalExpenses;
+    const totalIncome = facts.weeklyAnalysis.totalIncome;
+    const incomeCents = facts.weeklyAnalysis.incomeCents ?? 0;
+    const categoryLabel = facts.weeklyAnalysis.largestExpenseCategoryLabel;
+    const categoryAmount = facts.weeklyAnalysis.largestExpenseCategoryAmount;
+
+    const summaryParts = [];
+    if (totalExpenses) {
+      summaryParts.push(`Nesta semana, você gastou ${totalExpenses}.`);
+    } else {
+      summaryParts.push("Nesta semana, consolidamos seus gastos do período.");
+    }
+    if (incomeCents > 0 && totalIncome) {
+      summaryParts.push(`Entrou ${totalIncome} de receita.`);
+    }
+
+    const commonnessTextByCode: Record<
+      ComposerFacts["weeklyAnalysis"]["largestExpenseCategoryCommonness"],
+      string
+    > = {
+      common: "Esse padrão parece comum para você em semanas recentes.",
+      higher_than_usual: "Esse valor ficou acima do seu padrão semanal recente.",
+      lower_than_usual: "Esse valor ficou abaixo do seu padrão semanal recente.",
+      no_previous_data:
+        "Ainda não há base suficiente para comparar esse padrão semanal.",
+    };
+
+    const highlights: NotificationPayloadHighlight[] = [];
+    if (categoryLabel && categoryAmount) {
+      highlights.push({
+        id: "weekly_analysis_top_category",
+        text: `${categoryLabel}: ${categoryAmount}.`,
+      });
+    }
+    highlights.push({
+      id: "weekly_analysis_category_commonness",
+      text: commonnessTextByCode[facts.weeklyAnalysis.largestExpenseCategoryCommonness],
+    });
+
+    const motivationalByCode: Record<
+      ComposerFacts["weeklyAnalysis"]["largestExpenseCategoryCommonness"],
+      string
+    > = {
+      common:
+        "Seu ritmo está consistente. Pequenos ajustes já fazem diferença ao longo do tempo. 🙌",
+      higher_than_usual:
+        "Tudo bem ter uma semana mais pesada; o importante é ajustar aos poucos para não virar hábito. 💛",
+      lower_than_usual:
+        "Mandou bem em reduzir gastos nessa semana. Vale comemorar esse avanço! 🎉",
+      no_previous_data:
+        "Você está construindo seu histórico financeiro; siga em frente, um passo por semana. 🚀",
+    };
+    highlights.push({
+      id: "weekly_analysis_motivational",
+      text: motivationalByCode[facts.weeklyAnalysis.largestExpenseCategoryCommonness],
+    });
+
+    while (highlights.length > 3) {
+      highlights.pop();
+    }
+
+    return {
+      title: normalizeContentText(title),
+      summary: normalizeContentText(summaryParts.join(" ")),
+      highlights,
+      ...(facts.candidate.contentBrief.ctaIntent
+        ? {
+            cta: {
+              ...facts.candidate.contentBrief.ctaIntent,
+            },
+          }
+        : {}),
+      locale: facts.locale,
+    };
+  }
 
   return {
     title: normalizeContentText(buildTemplateTitle(facts)),

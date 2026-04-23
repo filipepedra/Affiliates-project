@@ -12,6 +12,7 @@ import {
   type NotificationComposerCaptureException,
   type NotificationComposerLogger,
   type NotificationComposerModelInvoker,
+  type NotificationComposerStyleProfile,
 } from "./compose-single-notification-payload";
 
 const DEFAULT_COMPOSER_TIMEOUT_MS = 15000;
@@ -26,6 +27,7 @@ export type NotificationComposerDeps = {
   invokeModel?: NotificationComposerModelInvoker;
   captureException?: NotificationComposerCaptureException;
   logger?: NotificationComposerLogger;
+  styleProfile?: NotificationComposerStyleProfile;
 };
 
 function buildTimeoutError(timeoutMs: number): Error {
@@ -88,6 +90,7 @@ export async function composeNotificationPayloads(
     process.env.NOTIFICATIONS_COMPOSER_TIMEOUT_MS,
     DEFAULT_COMPOSER_TIMEOUT_MS
   );
+  const styleProfile = deps.styleProfile ?? "default";
   const payloads: NotificationPayload[] = [];
 
   logger.info("Notification composer start", {
@@ -110,6 +113,7 @@ export async function composeNotificationPayloads(
       timeoutMs,
       invokeModel,
       captureException,
+      styleProfile,
     });
 
     if (result.usedFallback && result.fallbackReason) {
