@@ -69,6 +69,7 @@ Scheduler stages:
 Manual trigger stage:
 
 - `manual_trigger`
+- `config_preflight`
 
 Common operational fields:
 
@@ -259,7 +260,7 @@ Use this sequence for MVP operation in production-like environments: validate on
      - `WHATSAPP_META_PHONE_NUMBER_ID`
      - `WHATSAPP_META_ACCESS_TOKEN`
    - Create and approve the weekly digest template in `pt_BR` and set `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`.
-   - Define `WHATSAPP_META_API_VERSION` in `vNN.N` format (for example, `v23.0`).
+  - Define `WHATSAPP_META_API_VERSION` in `v<digits>.<digits>` format (for example, `v23.0`).
 
 2. Technical preflight
 
@@ -273,9 +274,9 @@ Use this sequence for MVP operation in production-like environments: validate on
   - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
   - `WHATSAPP_META_REQUEST_TIMEOUT_MS` (default `10000`)
 - Format constraints for the weekly-analysis path:
-  - `WHATSAPP_META_API_VERSION` must match `vNN.N` (example: `v23.0`)
+  - `WHATSAPP_META_API_VERSION` must match `v<digits>.<digits>` (regex: `^v\\d+\\.\\d+$`; example: `v23.0`)
   - `WHATSAPP_META_PHONE_NUMBER_ID` must be digits only
-  - `WHATSAPP_META_API_BASE_URL` must be HTTPS on `facebook.com` or `*.facebook.com`, without credentials or custom path
+  - `WHATSAPP_META_API_BASE_URL` must be HTTPS on `graph.facebook.com`, without credentials or custom path
   - `WHATSAPP_META_ACCESS_TOKEN` must be non-empty
   - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME` must be the approved quick-reply template v3
 - Keep scheduler enabled with `INNGEST_DISABLE_WEEKLY_DIGEST=false` (it is disabled only when value is exactly `true`).
@@ -493,6 +494,7 @@ If the settings-button trigger fails (`POST /api/settings/notifications/weekly-a
 3. Inspect the Sentry event for `component=manual-trigger` and `stage=manual-trigger` or `stage=config_preflight`.
 4. Confirm the response `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_CONFIGURATION_MISSING`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`).
 5. If `MANUAL_TRIGGER_CONFIGURATION_MISSING`, fix missing/invalid key names from safe diagnostics and validate `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME` points to approved quick-reply v3.
+6. `WHATSAPP_META_API_BASE_URL` is optional: when omitted, it defaults to `https://graph.facebook.com` and therefore does not appear in `configMissingKeys` (only in `configInvalidKeys` when explicitly set to an invalid value).
 
 If the admin trigger fails (`POST /api/admin/notifications/weekly-digest/trigger`):
 

@@ -35,6 +35,7 @@ function sanitizeTemplateParameterText(raw: string): string {
 }
 
 function requiresBodyParameter(templateName: string): boolean {
+  // weekly_digest_v3 uses a static body approved in Meta; only the quick-reply payload is dynamic.
   return templateName.trim().toLowerCase() !== "weekly_digest_v3";
 }
 

@@ -107,7 +107,8 @@ describe("mapMetaCloudTemplateRequest", () => {
       },
     });
 
-    expect(result.bodyText.length).toBe(1024);
+    expect(result.bodyText).not.toBeNull();
+    expect(result.bodyText?.length).toBe(1024);
   });
 
   it("omits body text mapping for weekly_digest_v3 static-body template", () => {

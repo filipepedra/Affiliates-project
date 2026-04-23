@@ -19,10 +19,9 @@ import {
   serializeManualWeeklyDigestTriggerResponse,
   type ManualWeeklyDigestTriggerResponse,
 } from "@/lib/serializers/notification-manual-trigger";
+import { isWeeklyAnalysisRateLimited } from "./rate-limit-state";
 
 export const dynamic = "force-dynamic";
-const WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS = 60_000;
-const weeklyAnalysisUserCooldownMap = new Map<string, number>();
 const knownWeeklyDigestStages = new Set(Object.values(WEEKLY_DIGEST_STAGE));
 
 type WeeklyAnalysisTestSuccessResponse = {
@@ -75,27 +74,6 @@ function buildErrorResponse(params: {
   });
 }
 
-function isWeeklyAnalysisRateLimited(userId: string): boolean {
-  const now = Date.now();
-
-  for (const [trackedUserId, lastRequestAt] of weeklyAnalysisUserCooldownMap) {
-    if (now - lastRequestAt >= WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS) {
-      weeklyAnalysisUserCooldownMap.delete(trackedUserId);
-    }
-  }
-
-  const lastRequestAt = weeklyAnalysisUserCooldownMap.get(userId);
-  if (
-    typeof lastRequestAt === "number" &&
-    now - lastRequestAt < WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS
-  ) {
-    return true;
-  }
-
-  weeklyAnalysisUserCooldownMap.set(userId, now);
-  return false;
-}
-
 export async function POST() {
   const correlationId = randomUUID();
   let clerkUserId: string | null = null;
@@ -123,6 +101,16 @@ export async function POST() {
       });
     }
 
+    const configDiagnostics = getMetaCloudConfigSafeDiagnostics();
+    if (hasConfigValidationFailure(configDiagnostics)) {
+      return buildConfigMissingErrorResponse({
+        correlationId,
+        internalUserId: null,
+        clerkUserId,
+        configDiagnostics,
+      });
+    }
+
     const user = await prisma.user.findUnique({
       where: {
         clerkId: clerkUserId,
@@ -141,16 +129,6 @@ export async function POST() {
       });
     }
     internalUserId = user.id;
-
-    const configDiagnostics = getMetaCloudConfigSafeDiagnostics();
-    if (hasConfigValidationFailure(configDiagnostics)) {
-      return buildConfigMissingErrorResponse({
-        correlationId,
-        internalUserId: user.id,
-        clerkUserId,
-        configDiagnostics,
-      });
-    }
 
     if (isWeeklyAnalysisRateLimited(user.id)) {
       return buildErrorResponse({
@@ -240,8 +218,8 @@ export async function POST() {
         providerHttpStatus: classifiedError.providerHttpStatus,
         providerCode: classifiedError.providerCode,
         providerTraceId: classifiedError.providerTraceId,
-        configMissingKeys: configDiagnostics?.missingKeys,
-        configInvalidKeys: configDiagnostics?.invalidKeys,
+        configMissingKeyCount: configDiagnostics?.missingKeys.length,
+        configInvalidKeyCount: configDiagnostics?.invalidKeys.length,
         configBaseUrlFormat: configDiagnostics?.baseUrlFormat,
         configUsesDefaultBaseUrl: configDiagnostics?.usedDefaultBaseUrl,
       },
@@ -268,11 +246,13 @@ function hasConfigValidationFailure(configDiagnostics: {
 
 function buildConfigMissingErrorResponse(params: {
   correlationId: string;
-  internalUserId: string;
+  internalUserId: string | null;
   clerkUserId: string;
   configDiagnostics: ReturnType<typeof getMetaCloudConfigSafeDiagnostics>;
 }) {
-  const userRef = hashNotificationRef(params.internalUserId);
+  const userRef = params.internalUserId
+    ? hashNotificationRef(params.internalUserId)
+    : null;
   const clerkUserRef = hashNotificationRef(params.clerkUserId);
 
   console.error("weekly_analysis_manual_trigger_config_preflight_failed", {
@@ -305,8 +285,8 @@ function buildConfigMissingErrorResponse(params: {
       userRef,
       clerkUserRef,
       errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
-      configMissingKeys: params.configDiagnostics.missingKeys,
-      configInvalidKeys: params.configDiagnostics.invalidKeys,
+      configMissingKeyCount: params.configDiagnostics.missingKeys.length,
+      configInvalidKeyCount: params.configDiagnostics.invalidKeys.length,
       configBaseUrlFormat: params.configDiagnostics.baseUrlFormat,
       configUsesDefaultBaseUrl: params.configDiagnostics.usedDefaultBaseUrl,
     },
@@ -429,8 +409,4 @@ function classifyManualTriggerError(
     message: "Falha ao disparar a analise semanal.",
     failureClass: "runtime_error",
   };
-}
-
-export function __resetWeeklyAnalysisRateLimitStateForTests() {
-  weeklyAnalysisUserCooldownMap.clear();
 }

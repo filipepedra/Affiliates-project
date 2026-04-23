@@ -26,8 +26,7 @@ function isValidApiBaseUrl(rawBaseUrl: string): boolean {
   }
 
   const hostname = parsedUrl.hostname.toLowerCase();
-  const isFacebookHost =
-    hostname === "facebook.com" || hostname.endsWith(".facebook.com");
+  const isGraphApiHost = hostname === "graph.facebook.com";
   const hasUnsafeCredentials = Boolean(
     parsedUrl.username || parsedUrl.password
   );
@@ -36,7 +35,7 @@ function isValidApiBaseUrl(rawBaseUrl: string): boolean {
 
   return !(
     parsedUrl.protocol !== "https:" ||
-    !isFacebookHost ||
+    !isGraphApiHost ||
     hasUnsafeCredentials ||
     hasUnexpectedPath
   );
@@ -88,14 +87,6 @@ function parseRequestTimeoutMs(rawValue?: string): number {
 export function readMetaCloudConfig(
   env: NodeJS.ProcessEnv = process.env
 ): MetaCloudConfig {
-  const diagnostics = getMetaCloudConfigSafeDiagnostics(env);
-  if (
-    diagnostics.missingKeys.length > 0 ||
-    diagnostics.invalidKeys.length > 0
-  ) {
-    throw createMetaCloudConfigError();
-  }
-
   const apiBaseUrl = parseAndValidateApiBaseUrl(
     env.WHATSAPP_META_API_BASE_URL?.trim() || DEFAULT_META_API_BASE_URL
   );
@@ -107,12 +98,16 @@ export function readMetaCloudConfig(
   const weeklyDigestTemplateName =
     env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME?.trim();
 
+  if (!accessToken || !weeklyDigestTemplateName) {
+    throw createMetaCloudConfigError();
+  }
+
   return {
     apiBaseUrl,
     apiVersion,
     phoneNumberId,
-    accessToken,
-    weeklyDigestTemplateName,
+    accessToken: env.WHATSAPP_META_ACCESS_TOKEN!.trim(),
+    weeklyDigestTemplateName: env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME!.trim(),
     requestTimeoutMs: parseRequestTimeoutMs(
       env.WHATSAPP_META_REQUEST_TIMEOUT_MS
     ),

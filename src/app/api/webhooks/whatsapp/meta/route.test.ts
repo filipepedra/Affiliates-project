@@ -299,8 +299,89 @@ describe("/api/webhooks/whatsapp/meta", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload).toEqual({ success: true, ignored: true });
+    expect(payload).toEqual({
+      success: true,
+      ignored: true,
+      statusesHandled: 0,
+    });
     expect(mockedReceiptRepository.upsertPendingReceipt).not.toHaveBeenCalled();
+    expect(mockedInngest.send).not.toHaveBeenCalled();
+  });
+
+  it("keeps statusesHandled when quick reply is ignored as duplicate", async () => {
+    const payloadObject = buildQuickReplyPayload() as {
+      entry: Array<{ changes: Array<{ value: Record<string, unknown> }> }>;
+    };
+    const changeValue = payloadObject.entry[0]?.changes[0]?.value;
+    if (changeValue) {
+      Object.assign(changeValue, {
+        statuses: [
+          {
+            id: "wamid.outbound.dup",
+            status: "delivered",
+            recipient_id: "5511999999999",
+            timestamp: "1776949000",
+          },
+        ],
+      });
+    }
+    const body = JSON.stringify(payloadObject);
+
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
+      id: "delivery-dup",
+      status: "QUEUED",
+      destination: "+5511999999999",
+      meta: { provider: "meta_cloud_api" },
+    });
+    mockedPrisma.notificationDelivery.update.mockResolvedValue({
+      id: "delivery-dup",
+    });
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      notificationDeliveries: [{ id: "delivery-1" }],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
+      id: "receipt-1",
+      userId: "user-1",
+      notificationRunId: "run-1",
+      notificationDeliveryId: "delivery-1",
+      sourceMessageId: "wamid.inbound.1",
+      replyMessageId: "wamid.inbound.1",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
+      status: "PENDING",
+      error: null,
+      meta: {},
+      receivedAt: "2026-04-22T00:00:00.000Z",
+      processedAt: null,
+      sentAt: null,
+      failedAt: null,
+      createdAt: "2026-04-22T00:00:00.000Z",
+      updatedAt: "2026-04-22T00:00:00.000Z",
+    });
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({
+      success: true,
+      ignored: true,
+      statusesHandled: 1,
+    });
     expect(mockedInngest.send).not.toHaveBeenCalled();
   });
 

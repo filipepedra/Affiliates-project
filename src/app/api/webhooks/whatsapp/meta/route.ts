@@ -203,10 +203,10 @@ function extractDeliveryStatusEvents(
         const firstError = statusEvent.errors?.[0];
         const error =
           providerStatus === "failed"
-            ? (firstError?.message?.trim() ||
+            ? firstError?.message?.trim() ||
               firstError?.details?.trim() ||
               firstError?.title?.trim() ||
-              "WhatsApp delivery failed at provider")
+              "WhatsApp delivery failed at provider"
             : null;
 
         events.push({
@@ -357,7 +357,8 @@ export async function POST(request: Request) {
 
     const body = JSON.parse(rawBody) as WhatsAppMetaWebhookPayload;
     const deliveryStatusEvents = extractDeliveryStatusEvents(body);
-    const handledStatuses = await applyDeliveryStatusEvents(deliveryStatusEvents);
+    const handledStatuses =
+      await applyDeliveryStatusEvents(deliveryStatusEvents);
     const event = extractQuickReplyEvent(body);
 
     if (!event && handledStatuses === 0) {
@@ -365,7 +366,10 @@ export async function POST(request: Request) {
     }
 
     if (!event) {
-      return NextResponse.json({ success: true, statusesHandled: handledStatuses });
+      return NextResponse.json({
+        success: true,
+        statusesHandled: handledStatuses,
+      });
     }
 
     const user = await prisma.user.findFirst({
@@ -410,7 +414,11 @@ export async function POST(request: Request) {
       existingReceipt?.status === "PROCESSING" ||
       existingReceipt?.status === "PENDING"
     ) {
-      return NextResponse.json({ success: true, ignored: true });
+      return NextResponse.json({
+        success: true,
+        ignored: true,
+        statusesHandled: handledStatuses,
+      });
     }
 
     await prismaNotificationInteractionReceiptRepository.upsertPendingReceipt({
