@@ -75,18 +75,6 @@ const QUICK_ACTIONS: QuickAction[] = [
     icon: WalletCards,
   },
   {
-    id: "split-expenses",
-    title: "Dividir gastos",
-    subtitle: "Organize despesas com outras pessoas",
-    icon: Users,
-  },
-  {
-    id: "billing",
-    title: "Cobrança",
-    subtitle: "Gere uma cobrança",
-    icon: CircleDollarSign,
-  },
-  {
     id: "financial-analysis",
     title: "Análise financeira",
     subtitle: "Entenda melhor sua vida financeira",
@@ -109,6 +97,18 @@ const QUICK_ACTIONS: QuickAction[] = [
     title: "Planejamento financeiro",
     subtitle: "Monte um plano para seus proximos passos",
     icon: PiggyBank,
+  },
+  {
+    id: "billing",
+    title: "Cobrança",
+    subtitle: "Gere uma cobrança",
+    icon: CircleDollarSign,
+  },
+  {
+    id: "split-expenses",
+    title: "Dividir gastos",
+    subtitle: "Organize despesas com outras pessoas",
+    icon: Users,
   },
 ];
 
@@ -387,6 +387,7 @@ export function AgentChatPage({
                     align={isDrawerLayout ? "start" : "center"}
                     side="top"
                     sideOffset={16}
+                    portalled={!isDrawerLayout}
                     data-vaul-no-drag=""
                     className={cn(
                       "w-[min(100vw-2rem,26rem)] rounded-[2rem] border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(248,250,255,0.96)_100%)] p-2 shadow-[0_22px_60px_-32px_rgba(25,66,212,0.55),0_24px_48px_-24px_rgba(15,23,42,0.32)] backdrop-blur-xl",

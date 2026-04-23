@@ -147,14 +147,27 @@ jest.mock("@/components/ui/popover", () => {
         },
       });
     },
-    PopoverContent: ({ children }: { children: ReactNode }) => {
+    PopoverContent: ({
+      children,
+      portalled = true,
+    }: {
+      children: ReactNode;
+      portalled?: boolean;
+    }) => {
       const context = React.useContext(PopoverContext);
 
       if (!context?.open) {
         return null;
       }
 
-      return <div data-testid="quick-actions-popover">{children}</div>;
+      return (
+        <div
+          data-testid="quick-actions-popover"
+          data-portalled={String(portalled)}
+        >
+          {children}
+        </div>
+      );
     },
   };
 });
@@ -336,6 +349,10 @@ describe("AgentChatPage", () => {
     );
 
     expect(screen.getByTestId("quick-actions-popover")).toBeInTheDocument();
+    expect(screen.getByTestId("quick-actions-popover")).toHaveAttribute(
+      "data-portalled",
+      "false"
+    );
     expect(mockPosthogCapture).toHaveBeenCalledWith(
       TELLER_AGENT_ANALYTICS.composerMenuOpened,
       { surface: "drawer" }
@@ -349,6 +366,17 @@ describe("AgentChatPage", () => {
       "open"
     );
 
+    const billingAction = screen.getByRole("button", {
+      name: /Cobrança/i,
+    });
+    const splitExpensesAction = screen.getByRole("button", {
+      name: /Dividir gastos/i,
+    });
+
+    expect(billingAction.compareDocumentPosition(splitExpensesAction)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+
     fireEvent.click(screen.getByRole("button", { name: /Fazer PIX/i }));
 
     expect(screen.getByDisplayValue("Fazer PIX")).toBeInTheDocument();
@@ -356,6 +384,23 @@ describe("AgentChatPage", () => {
     expect(mockPosthogCapture).toHaveBeenCalledWith(
       TELLER_AGENT_ANALYTICS.composerOptionSelected,
       { surface: "drawer", optionId: "pix" }
+    );
+  });
+
+  it("keeps the quick-actions popover portalled on the page layout", async () => {
+    render(<AgentChatPage api="/api/teller-agent" layout="page" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir ações rápidas" })
+    );
+
+    expect(screen.getByTestId("quick-actions-popover")).toHaveAttribute(
+      "data-portalled",
+      "true"
     );
   });
 
