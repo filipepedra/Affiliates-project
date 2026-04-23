@@ -75,13 +75,13 @@ const QUICK_ACTIONS: QuickAction[] = [
   },
   {
     id: "billing",
-    title: "Cobranca",
-    subtitle: "Gere uma cobranca para acompanhar pagamentos",
+    title: "Cobrança",
+    subtitle: "Gere uma cobrança",
     icon: CircleDollarSign,
   },
   {
     id: "financial-analysis",
-    title: "Analise financeira",
+    title: "Análise financeira",
     subtitle: "Entenda melhor sua vida financeira",
     icon: ScanSearch,
   },
@@ -357,7 +357,7 @@ export function AgentChatPage({
                                 className="flex w-full items-start gap-3 rounded-[1.5rem] px-4 py-3 text-left transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
                                 onClick={() => handleQuickActionSelect(action)}
                               >
-                                <div className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                                <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                                   <ActionIcon className="h-5 w-5" />
                                 </div>
                                 <div className="min-w-0">
