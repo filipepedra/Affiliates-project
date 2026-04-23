@@ -14,9 +14,9 @@ import {
   UserRound,
   Wallet,
 } from "lucide-react";
-import { WelcomeBanner } from "@/components/welcome-banner";
 import { BankLogo } from "@/components/bank-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/empty-state";
 import { Logo } from "@/components/logo";
 import { TellerButton } from "@/components/teller-button";
 import { formatCurrency } from "@/lib/utils";
@@ -195,7 +195,15 @@ function HomeScreenStory({
 
         <main className="flex-1 container px-6 md:px-12 py-14 md:py-20 pb-32 flex flex-col">
           <div className="flex-1 flex flex-col w-full md:w-1/2 md:mx-auto">
-            {showWelcome ? <WelcomeBanner /> : null}
+            {showWelcome ? (
+              <EmptyState
+                icon={<Landmark className="h-6 w-6" />}
+                titleText="Conecte sua primeira conta"
+                bodyText="Conecte seu banco para começar a acompanhar suas finanças no Teller."
+                ctaText="Conectar banco"
+                ctaFunction={() => undefined}
+              />
+            ) : null}
             <HomeOverviewMock accounts={accounts} />
           </div>
         </main>
