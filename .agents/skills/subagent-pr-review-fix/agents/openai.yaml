@@ -4,5 +4,6 @@ interface:
   default_prompt: >
     Use $subagent-pr-review-fix to resolve the current PR, delegate the full
     pr-review-fix workflow to one pr_review_fixer subagent, wait for
-    completion, and return the consolidated final report with status and
-    blockers.
+    completion, and return: (1) final status, (2) execution summary, and
+    (3) the full final report verbatim in the exact format required by
+    pr-review-fix.

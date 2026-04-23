@@ -1,6 +1,6 @@
 ---
 name: subagent-pr-review-fix
-description: Execute the full `pr-review-fix` workflow in a separate thread by delegating to a single `pr_review_fixer` subagent, waiting for completion, and reporting the final consolidated result in the main thread. Use when the user wants PR review fixing isolated from the main conversation.
+description: Execute the full `pr-review-fix` workflow in a separate thread by delegating to a single `pr_review_fixer` subagent, waiting for completion, and returning the full final report in the main thread. Use when the user wants PR review fixing isolated from the main conversation.
 metadata:
   short-description: Run pr-review-fix in one pr_review_fixer subagent
 ---
@@ -60,13 +60,10 @@ PR context:
 
 - Make it explicit that execution occurred in a separate subagent thread.
 - Preserve the subagent status: `completed`, `partially completed`, or `blocked`.
-- Include the subagent output in main thread without changing structure.
+- Return the full final report from the subagent in the main thread without changing structure.
+- Copy the subagent's `Full final report` section verbatim.
+- Do not summarize, rewrite, sanitize again, collapse items, or omit reviewer sections from that `Full final report`.
 
 ## Output Rules
 
-- Keep the main-thread response concise and operational.
-- Do not dump the entire subagent conversation unless the user asks for it.
-- When blocked, include:
-  - concrete blocker
-  - what was attempted
-  - smallest next action needed from the user
+- Return: (1) final status, (2) execution summary, and (3) the full final report verbatim in the exact format required by pr-review-fix
