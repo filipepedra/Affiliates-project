@@ -381,32 +381,34 @@ function buildPromptFacts(params: {
     promptFacts.push(parts.join(" | "));
   }
 
-  if (facts.weeklyAnalysis.totalExpenses) {
+  if (facts.notificationKind === "weekly_digest") {
+    if (facts.weeklyAnalysis.totalExpenses) {
+      promptFacts.push(
+        `weekly_analysis.total_expenses=${facts.weeklyAnalysis.totalExpenses}`
+      );
+    }
+    if (
+      facts.weeklyAnalysis.totalIncome &&
+      (facts.weeklyAnalysis.incomeCents ?? 0) > 0
+    ) {
+      promptFacts.push(
+        `weekly_analysis.total_income=${facts.weeklyAnalysis.totalIncome}`
+      );
+    }
+    if (
+      facts.weeklyAnalysis.largestExpenseCategoryLabel &&
+      facts.weeklyAnalysis.largestExpenseCategoryAmount
+    ) {
+      promptFacts.push(
+        `weekly_analysis.largest_expense_category=${sanitizePromptText(
+          facts.weeklyAnalysis.largestExpenseCategoryLabel
+        )} | amount=${facts.weeklyAnalysis.largestExpenseCategoryAmount}`
+      );
+    }
     promptFacts.push(
-      `weekly_analysis.total_expenses=${facts.weeklyAnalysis.totalExpenses}`
+      `weekly_analysis.largest_expense_category_commonness=${facts.weeklyAnalysis.largestExpenseCategoryCommonness}`
     );
   }
-  if (
-    facts.weeklyAnalysis.totalIncome &&
-    (facts.weeklyAnalysis.incomeCents ?? 0) > 0
-  ) {
-    promptFacts.push(
-      `weekly_analysis.total_income=${facts.weeklyAnalysis.totalIncome}`
-    );
-  }
-  if (
-    facts.weeklyAnalysis.largestExpenseCategoryLabel &&
-    facts.weeklyAnalysis.largestExpenseCategoryAmount
-  ) {
-    promptFacts.push(
-      `weekly_analysis.largest_expense_category=${sanitizePromptText(
-        facts.weeklyAnalysis.largestExpenseCategoryLabel
-      )} | amount=${facts.weeklyAnalysis.largestExpenseCategoryAmount}`
-    );
-  }
-  promptFacts.push(
-    `weekly_analysis.largest_expense_category_commonness=${facts.weeklyAnalysis.largestExpenseCategoryCommonness}`
-  );
 
   return promptFacts;
 }
@@ -416,11 +418,11 @@ function buildWeeklyAnalysisDerivedFacts(
 ): WeeklyAnalysisDerivedFacts {
   const totalExpensesMetric = findMetric(snapshot, "expenses", "total_expenses");
   const totalIncomeMetric = findMetric(snapshot, "income", "total_income");
-  const largestCurrent = findBreakdown(
+  const [largestCurrent] = findBreakdown(
     snapshot,
     "expenses",
     "largest_expense_category"
-  )[0];
+  );
 
   const previousAll = findBreakdown(
     snapshot,
@@ -437,13 +439,7 @@ function buildWeeklyAnalysisDerivedFacts(
 
   let commonness: WeeklyAnalysisDerivedFacts["largestExpenseCategoryCommonness"] =
     "no_previous_data";
-  if (
-    currentAmount !== null &&
-    currentAmount !== undefined &&
-    previousAmount !== null &&
-    previousAmount !== undefined &&
-    previousAmount > 0
-  ) {
+  if (currentAmount != null && previousAmount != null && previousAmount > 0) {
     const ratio = currentAmount / previousAmount;
     if (ratio >= 0.8 && ratio <= 1.2) {
       commonness = "common";
@@ -570,7 +566,12 @@ export function buildComposerFacts(params: {
         metrics,
         breakdowns,
       },
-      weeklyAnalysis: buildWeeklyAnalysisDerivedFacts(snapshot),
+      weeklyAnalysis:
+        candidate.notificationKind === "weekly_digest"
+          ? buildWeeklyAnalysisDerivedFacts(snapshot)
+          : {
+              largestExpenseCategoryCommonness: "no_previous_data",
+            },
     };
 
   const promptFacts = buildPromptFacts({ facts: baseFacts });

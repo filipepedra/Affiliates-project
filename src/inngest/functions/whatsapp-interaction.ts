@@ -261,7 +261,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
         generationMode: composition.generationMode,
         fallbackReason: composition.fallbackReason ?? null,
         charCount: messageBody.length,
-        highlightCount: payload.content.highlights.slice(0, 3).length,
+        highlightCount: payload.content.highlights.length,
         userRef,
         periodRef,
         receiptRef,
@@ -269,22 +269,24 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
       });
 
       if (composition.generationMode === "fallback" && composition.fallbackReason) {
-        Sentry.captureMessage("Weekly analysis follow-up AI generation failed", {
-          level: "warning",
-          tags: {
-            feature: "notifications-weekly-digest",
-            component: "control-plane",
-            stage: "webhook_followup_ai_generation",
-            failure_class: mapWeeklyAnalysisFallbackFailureClass(
-              composition.fallbackReason
-            ),
-          },
-          extra: {
-            userRef,
-            periodKey: parsedAction.periodKey,
-            receiptId: claimed.id,
-            fallbackReason: composition.fallbackReason,
-          },
+        await step.run("record-ai-fallback-warning", async () => {
+          Sentry.captureMessage("Weekly analysis follow-up AI generation failed", {
+            level: "warning",
+            tags: {
+              feature: "notifications-weekly-digest",
+              component: "control-plane",
+              stage: "webhook_followup_ai_generation",
+              failure_class: mapWeeklyAnalysisFallbackFailureClass(
+                composition.fallbackReason
+              ),
+            },
+            extra: {
+              userRef,
+              periodKey: parsedAction.periodKey,
+              receiptRef,
+              fallbackReason: composition.fallbackReason,
+            },
+          });
         });
       }
 

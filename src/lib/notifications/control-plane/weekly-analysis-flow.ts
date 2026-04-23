@@ -273,7 +273,11 @@ function truncateCompactLine(value: string, maxChars: number): string {
   return `${compact}…`;
 }
 
-function clampWeeklyAnalysisMessage(lines: string[]): string {
+function clampWeeklyAnalysisMessage(params: {
+  lines: string[];
+  summaryLine: string;
+}): string {
+  const { lines, summaryLine } = params;
   const compactLines = [...lines];
   let rendered = compactLines.join("\n");
   if (rendered.length <= WEEKLY_ANALYSIS_MAX_TEXT_CHARS) {
@@ -294,9 +298,7 @@ function clampWeeklyAnalysisMessage(lines: string[]): string {
     }
   }
 
-  const summaryIndex = compactLines.findIndex((line, index) => {
-    return index >= 2 && !line.startsWith("• ") && line.length > 0;
-  });
+  const summaryIndex = compactLines.findIndex(line => line === summaryLine);
   if (summaryIndex >= 0) {
     const staticLength =
       compactLines.join("\n").length - compactLines[summaryIndex].length;
@@ -379,11 +381,15 @@ export function buildWeeklyAnalysisFollowupText(
 
   const fixedTitle = `Análise de ${formatIsoDate(payload.period.startAt)} a ${formatIsoDate(payload.period.endAt)}`;
 
-  return clampWeeklyAnalysisMessage([
+  const normalizedSummary = normalizeMessageText(payload.content.summary);
+  return clampWeeklyAnalysisMessage({
+    lines: [
     intro,
     fixedTitle,
-    normalizeMessageText(payload.content.summary),
+    normalizedSummary,
     ...highlights,
     buildMotivationalClosing(payload),
-  ]);
+    ],
+    summaryLine: normalizedSummary,
+  });
 }

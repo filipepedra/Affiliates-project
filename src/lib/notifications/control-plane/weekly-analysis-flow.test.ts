@@ -3,6 +3,7 @@
 import {
   buildWeeklyAnalysisFollowupText,
   buildWeeklyAnalysisQuickReplyActionKey,
+  mapWeeklyAnalysisFallbackFailureClass,
   parseWeeklyAnalysisQuickReplyActionKey,
 } from "./weekly-analysis-flow";
 import type { NotificationPayload } from "../contracts";
@@ -131,5 +132,24 @@ describe("weekly-analysis-flow helpers", () => {
 
     expect(first.length).toBeLessThanOrEqual(450);
     expect(first).toEqual(second);
+  });
+
+  it("maps fallback reason to sentry failure class with expected aliases", () => {
+    expect(mapWeeklyAnalysisFallbackFailureClass("timeout")).toBe("timeout");
+    expect(mapWeeklyAnalysisFallbackFailureClass("provider_error")).toBe(
+      "provider_error"
+    );
+    expect(mapWeeklyAnalysisFallbackFailureClass("schema_invalid")).toBe(
+      "schema_invalid"
+    );
+    expect(mapWeeklyAnalysisFallbackFailureClass("invalid_json")).toBe(
+      "invalid_json"
+    );
+    expect(mapWeeklyAnalysisFallbackFailureClass("numeric_guard")).toBe(
+      "numeric_guard_failed"
+    );
+    expect(
+      mapWeeklyAnalysisFallbackFailureClass("facts_construction")
+    ).toBe("unknown");
   });
 });

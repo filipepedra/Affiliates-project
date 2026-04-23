@@ -441,7 +441,7 @@ Derived `outcome` precedence:
   - `component=control-plane`
   - `stage=webhook_followup_ai_generation`
   - `failure_class` mapped from fallback reason (`timeout`, `provider_error`, `schema_invalid`, `invalid_json`, `numeric_guard_failed`, `unknown`)
-  - safe context only (`userRef`, `periodKey`, `receiptId`, `fallbackReason`)
+  - safe context only (`userRef`, `periodKey`, `receiptRef`, `fallbackReason`)
 
 ## Scheduler
 
