@@ -526,6 +526,22 @@ If delivery looks wrong:
 3. Review normalized provider metadata in `NotificationDelivery.meta`.
 4. Check whether the result is expected for `real` vs `simulated` mode.
 
+If template v3 is delivered but no second follow-up arrives after `Ver análise`:
+
+1. Capture the webhook `correlationId` and trace logs in this order: `webhook_received` -> `context_resolved` -> `event_enqueued` -> `followup_sent|followup_failed`.
+2. Validate Meta interactive context linkage:
+   - inbound click payload must include `messages[0].context.id` (the outbound template wamid)
+   - this wamid should map to `NotificationDelivery.providerMessageId` for the first message.
+3. Validate `NotificationInteractionReceipt` progression for the same click:
+   - `PENDING` right after webhook receipt
+   - `PROCESSING` when worker claims the receipt
+   - terminal state `SENT` or `FAILED` after worker execution.
+4. Confirm receipt references are populated (`notificationRunId`, `notificationDeliveryId`) and match the same canonical week from the quick reply action key.
+5. If canonical week is `YYYY-MM-DD` and runtime key is `YYYY-MM-DD:manualretry:<runId>`, treat it as expected compatibility:
+   - webhook context resolution first tries wamid linkage
+   - period fallback accepts both canonical and `:manualretry:` runtime variants for the same user.
+6. Use only hashed refs/handles in shared diagnostics; never expose raw tokens or secrets.
+
 ## Retryable vs Terminal Failures
 
 Treat as usually retryable:

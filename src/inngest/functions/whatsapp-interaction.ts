@@ -19,8 +19,15 @@ import { sendMetaCloudTextMessage } from "@/lib/notifications/delivery/whatsapp/
 type WhatsAppWeeklyInteractionEventData = {
   sourceMessageId: string;
   replyMessageId?: string | null;
+  contextMessageId?: string | null;
   phoneE164: string;
   actionKey: string;
+  canonicalPeriodKey?: string;
+  runtimePeriodKey?: string | null;
+  correlationId?: string;
+  receiptId?: string | null;
+  notificationRunId?: string | null;
+  notificationDeliveryId?: string | null;
   buttonLabel?: string | null;
   receivedAt: string;
 };
@@ -71,31 +78,68 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
       return { status: "ignored" as const, reason: "unsupported_action" };
     }
 
-    const normalizedPhone = normalizeRecipientPhone(data.phoneE164);
-    if (!normalizedPhone) {
-      throw new Error("Incoming WhatsApp phone could not be normalized.");
-    }
+    const period = getWeeklyPeriodFromWeekRef(parsedAction.periodKey);
+    const receipt = await step.run("resolve-receipt", async () => {
+      if (data.receiptId) {
+        const preResolved =
+          await prisma.notificationInteractionReceipt.findUnique({
+            where: {
+              id: data.receiptId,
+            },
+            select: {
+              id: true,
+              userId: true,
+              notificationRunId: true,
+              notificationDeliveryId: true,
+              sourceMessageId: true,
+              replyMessageId: true,
+              periodKey: true,
+              actionKey: true,
+              status: true,
+              error: true,
+              meta: true,
+              receivedAt: true,
+              processedAt: true,
+              sentAt: true,
+              failedAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          });
 
-    const user = await step.run("resolve-user", async () => {
-      const resolvedUser = await prisma.user.findUnique({
+        if (!preResolved) {
+          throw new Error("Could not find receipt referenced by webhook event.");
+        }
+
+        return {
+          ...preResolved,
+          receivedAt: preResolved.receivedAt.toISOString(),
+          processedAt: preResolved.processedAt?.toISOString() ?? null,
+          sentAt: preResolved.sentAt?.toISOString() ?? null,
+          failedAt: preResolved.failedAt?.toISOString() ?? null,
+          createdAt: preResolved.createdAt.toISOString(),
+          updatedAt: preResolved.updatedAt.toISOString(),
+        };
+      }
+
+      const normalizedPhone = normalizeRecipientPhone(data.phoneE164);
+      if (!normalizedPhone) {
+        throw new Error("Incoming WhatsApp phone could not be normalized.");
+      }
+
+      const user = await prisma.user.findUnique({
         where: {
           phone: normalizedPhone,
         },
         select: {
           id: true,
-          phone: true,
         },
       });
 
-      if (!resolvedUser) {
+      if (!user) {
         throw new Error("Could not resolve the WhatsApp recipient user.");
       }
 
-      return resolvedUser;
-    });
-
-    const period = getWeeklyPeriodFromWeekRef(parsedAction.periodKey);
-    const receipt = await step.run("ensure-receipt", async () => {
       const existing = await receiptRepository.findByUserPeriodAction({
         userId: user.id,
         periodKey: parsedAction.periodKey,
@@ -180,6 +224,50 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
         receivedAt: data.receivedAt,
       });
     });
+
+    const user = await step.run("resolve-user", async () => {
+      const resolvedUser = await prisma.user.findUnique({
+        where: {
+          id: receipt.userId,
+        },
+        select: {
+          id: true,
+          phone: true,
+        },
+      });
+
+      if (!resolvedUser) {
+        throw new Error("Could not resolve the WhatsApp recipient user.");
+      }
+
+      return resolvedUser;
+    });
+
+    const fallbackPhoneFromMeta =
+      receipt.meta && typeof receipt.meta === "object"
+        ? (receipt.meta as Record<string, unknown>).phoneE164
+        : null;
+    const notificationDelivery = await step.run("resolve-delivery", async () =>
+      prisma.notificationDelivery.findUnique({
+        where: {
+          id: receipt.notificationDeliveryId,
+        },
+        select: {
+          destination: true,
+        },
+      })
+    );
+    const normalizedPhone =
+      normalizeRecipientPhone(data.phoneE164) ||
+      normalizeRecipientPhone(
+        typeof fallbackPhoneFromMeta === "string" ? fallbackPhoneFromMeta : ""
+      ) ||
+      normalizeRecipientPhone(notificationDelivery?.destination ?? "") ||
+      normalizeRecipientPhone(user.phone ?? "");
+
+    if (!normalizedPhone) {
+      throw new Error("Incoming WhatsApp phone could not be normalized.");
+    }
 
     if (receipt.status === "SENT") {
       return {
@@ -272,7 +360,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
       console.info(
         "weekly_analysis_interaction_followup_sent",
         buildInteractionLogContext({
-          stage: "sent",
+          stage: "followup_sent",
           userRef: hashNotificationRef(user.id),
           periodKey: parsedAction.periodKey,
           actionKey: data.actionKey,
@@ -309,6 +397,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
           stage: "webhook_followup",
         },
         extra: {
+          correlationId: data.correlationId ?? null,
           userRef: hashNotificationRef(user.id),
           periodKey: parsedAction.periodKey,
           actionKey: data.actionKey,
@@ -316,6 +405,19 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
           sourceMessageId: data.sourceMessageId,
         },
       });
+
+      console.error(
+        "weekly_analysis_interaction_followup_failed",
+        buildInteractionLogContext({
+          stage: "followup_failed",
+          userRef: hashNotificationRef(user.id),
+          periodKey: parsedAction.periodKey,
+          actionKey: data.actionKey,
+          sourceMessageId: data.sourceMessageId,
+          receiptId: claimed.id,
+          error: error instanceof Error ? error.message : "Unknown failure",
+        })
+      );
 
       throw error;
     }
