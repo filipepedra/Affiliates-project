@@ -247,6 +247,35 @@ describe("MetaCloudDeliveryAdapter", () => {
     });
   });
 
+  it("template_mapping_weekly_digest_v3_skips_body_component", async () => {
+    const { adapter, sendParams, fetchMock } = buildAdapter({
+      config: buildConfig({
+        weeklyDigestTemplateName: "weekly_digest_v3",
+      }),
+    });
+
+    await adapter.send(sendParams);
+
+    const request = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body)
+    ) as MetaCloudSendRequest;
+
+    expect(request.template.name).toBe("weekly_digest_v3");
+    expect(request.template.components).toEqual([
+      {
+        type: "button",
+        sub_type: "quick_reply",
+        index: "0",
+        parameters: [
+          {
+            type: "payload",
+            payload: "open_app",
+          },
+        ],
+      },
+    ]);
+  });
+
   it("payload_count_guard", async () => {
     const { adapter, sendParams, fetchMock } = buildAdapter();
 

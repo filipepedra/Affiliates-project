@@ -29,6 +29,18 @@ type WhatsAppMetaWebhookChangeValue = {
       };
     };
   }>;
+  statuses?: Array<{
+    id?: string;
+    status?: string;
+    timestamp?: string;
+    recipient_id?: string;
+    errors?: Array<{
+      code?: number;
+      title?: string;
+      message?: string;
+      details?: string;
+    }>;
+  }>;
 };
 
 type WhatsAppMetaWebhookPayload = {
@@ -48,6 +60,16 @@ type QuickReplyWebhookEvent = {
   actionKey: string;
   buttonLabel: string | null;
   receivedAt: string;
+};
+
+type DeliveryStatusWebhookEvent = {
+  providerMessageId: string;
+  providerStatus: "sent" | "delivered" | "read" | "failed";
+  recipientId: string | null;
+  receivedAt: string;
+  error: string | null;
+  errorCode: number | null;
+  errorTitle: string | null;
 };
 
 function getVerifyToken(): string {
@@ -145,6 +167,140 @@ function extractQuickReplyEvent(
   };
 }
 
+function toISOStringFromUnixTimestamp(value: string | undefined): string {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    return new Date().toISOString();
+  }
+
+  return new Date(numericValue * 1000).toISOString();
+}
+
+function extractDeliveryStatusEvents(
+  payload: WhatsAppMetaWebhookPayload
+): DeliveryStatusWebhookEvent[] {
+  const events: DeliveryStatusWebhookEvent[] = [];
+
+  for (const entry of payload.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      for (const statusEvent of change.value?.statuses ?? []) {
+        const providerMessageId = statusEvent.id?.trim();
+        const providerStatus = statusEvent.status?.trim().toLowerCase();
+
+        if (!providerMessageId) {
+          continue;
+        }
+
+        if (
+          providerStatus !== "sent" &&
+          providerStatus !== "delivered" &&
+          providerStatus !== "read" &&
+          providerStatus !== "failed"
+        ) {
+          continue;
+        }
+
+        const firstError = statusEvent.errors?.[0];
+        const error =
+          providerStatus === "failed"
+            ? (firstError?.message?.trim() ||
+              firstError?.details?.trim() ||
+              firstError?.title?.trim() ||
+              "WhatsApp delivery failed at provider")
+            : null;
+
+        events.push({
+          providerMessageId,
+          providerStatus,
+          recipientId: statusEvent.recipient_id?.trim() || null,
+          receivedAt: toISOStringFromUnixTimestamp(statusEvent.timestamp),
+          error,
+          errorCode:
+            typeof firstError?.code === "number" ? firstError.code : null,
+          errorTitle: firstError?.title?.trim() || null,
+        });
+      }
+    }
+  }
+
+  return events;
+}
+
+function toRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+
+  return value as Record<string, unknown>;
+}
+
+async function applyDeliveryStatusEvents(events: DeliveryStatusWebhookEvent[]) {
+  let handled = 0;
+
+  for (const event of events) {
+    const delivery = await prisma.notificationDelivery.findFirst({
+      where: {
+        providerMessageId: event.providerMessageId,
+      },
+      select: {
+        id: true,
+        status: true,
+        destination: true,
+        meta: true,
+      },
+    });
+
+    if (!delivery) {
+      continue;
+    }
+
+    const mergedMeta = {
+      ...toRecord(delivery.meta),
+      providerStatus: event.providerStatus,
+      providerStatusAt: event.receivedAt,
+      providerStatusRecipientId: event.recipientId,
+      providerStatusErrorCode: event.errorCode,
+      providerStatusErrorTitle: event.errorTitle,
+    };
+
+    const isFailed = event.providerStatus === "failed";
+    if (isFailed) {
+      await prisma.notificationDelivery.update({
+        where: {
+          id: delivery.id,
+        },
+        data: {
+          status: "FAILED",
+          failedAt: new Date(event.receivedAt),
+          error: event.error,
+          meta: mergedMeta,
+        },
+      });
+      handled += 1;
+      continue;
+    }
+
+    if (delivery.status === "FAILED") {
+      continue;
+    }
+
+    await prisma.notificationDelivery.update({
+      where: {
+        id: delivery.id,
+      },
+      data: {
+        status: "SENT",
+        sentAt: new Date(event.receivedAt),
+        error: null,
+        meta: mergedMeta,
+      },
+    });
+    handled += 1;
+  }
+
+  return handled;
+}
+
 async function getLatestWeeklyAnalysisContext(params: {
   userId: string;
   periodKey: string;
@@ -200,10 +356,16 @@ export async function POST(request: Request) {
     );
 
     const body = JSON.parse(rawBody) as WhatsAppMetaWebhookPayload;
+    const deliveryStatusEvents = extractDeliveryStatusEvents(body);
+    const handledStatuses = await applyDeliveryStatusEvents(deliveryStatusEvents);
     const event = extractQuickReplyEvent(body);
 
-    if (!event) {
+    if (!event && handledStatuses === 0) {
       return NextResponse.json({ success: true, ignored: true });
+    }
+
+    if (!event) {
+      return NextResponse.json({ success: true, statusesHandled: handledStatuses });
     }
 
     const user = await prisma.user.findFirst({
@@ -273,7 +435,10 @@ export async function POST(request: Request) {
       data: event,
     });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      success: true,
+      statusesHandled: handledStatuses,
+    });
   } catch (error) {
     Sentry.captureException(error, {
       tags: {

@@ -12,7 +12,7 @@ export type MetaCloudConfig = {
 export type MetaCloudTemplateMapping = {
   providerTemplateName: string;
   providerLanguage: MetaCloudTemplateLanguageCode;
-  bodyText: string;
+  bodyText?: string | null;
   quickReplyPayload?: string | null;
 };
 
