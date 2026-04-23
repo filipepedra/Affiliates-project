@@ -406,7 +406,7 @@ export function AgentChatPage({
                       <div
                         aria-hidden="true"
                         className={cn(
-                          "pointer-events-none absolute inset-x-0 bottom-0 z-10 h-14 rounded-b-[1.75rem] bg-gradient-to-t from-white via-white/95 to-transparent transition-opacity",
+                          "pointer-events-none absolute inset-x-0 bottom-0 z-10 h-10 rounded-b-[1.75rem] bg-gradient-to-t from-white via-white/90 to-transparent transition-opacity",
                           showBottomFade ? "opacity-100" : "opacity-0"
                         )}
                       />
@@ -416,7 +416,7 @@ export function AgentChatPage({
                         className="h-[20.5rem] overflow-y-auto overscroll-contain rounded-[1.75rem] pr-2 touch-pan-y"
                         style={{ WebkitOverflowScrolling: "touch" }}
                       >
-                        <div className="space-y-1.5 p-2">
+                        <div className="space-y-1.5 px-2 pt-2 pb-1">
                           {QUICK_ACTIONS.map(action => {
                             const ActionIcon = action.icon;
 
