@@ -389,7 +389,7 @@ export function AgentChatPage({
                     <motion.div
                       key="quick-actions-trigger"
                       initial={{ opacity: 0, scale: 0.9, width: 0 }}
-                      animate={{ opacity: 1, scale: 1, width: 48 }}
+                      animate={{ opacity: 1, scale: 1, width: 46 }}
                       exit={{ opacity: 0, scale: 0.9, width: 0 }}
                       transition={{ duration: 0.16, ease: "easeOut" }}
                       className="shrink-0 overflow-hidden"
@@ -401,7 +401,7 @@ export function AgentChatPage({
                           data-testid="quick-actions-trigger"
                           data-state={isQuickActionsOpen ? "open" : "closed"}
                           disabled={!isReady}
-                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary text-slate-700 transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="flex h-[2.85rem] w-[2.85rem] shrink-0 items-center justify-center rounded-full bg-secondary text-slate-500 transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <motion.span
                             data-testid="quick-actions-trigger-icon"
@@ -479,7 +479,7 @@ export function AgentChatPage({
                       }}
                       transition={{ duration: 0.16, ease: "easeOut" }}
                       className={cn(
-                        "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
+                        "relative -mr-[0.34rem] flex h-[2.28rem] w-[2.28rem] shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
                         hasInput
                           ? "bg-primary text-primary-foreground shadow-[0_14px_28px_-18px_rgba(25,66,212,0.95)] transition-transform hover:scale-[1.02] focus-visible:ring-primary/30 disabled:opacity-50"
                           : "text-slate-500 focus-visible:ring-primary/25 disabled:opacity-100"
@@ -498,16 +498,16 @@ export function AgentChatPage({
                             <ArrowUp size={20} strokeWidth={2.25} />
                           </motion.span>
                         ) : (
-                          <motion.span
-                            key="mic-icon"
-                            initial={{ opacity: 0, scale: 0.82, y: 2 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.82, y: -2 }}
-                            transition={{ duration: 0.14, ease: "easeOut" }}
-                            className="flex items-center justify-center"
-                          >
-                            <Mic className="h-5 w-5" />
-                          </motion.span>
+                            <motion.span
+                              key="mic-icon"
+                              initial={{ opacity: 0, scale: 0.82, y: 2 }}
+                              animate={{ opacity: 1, scale: 1, y: 0 }}
+                              exit={{ opacity: 0, scale: 0.82, y: -2 }}
+                              transition={{ duration: 0.14, ease: "easeOut" }}
+                              className="flex items-center justify-center"
+                            >
+                              <Mic className="h-[1.38rem] w-[1.38rem]" />
+                            </motion.span>
                         )}
                       </AnimatePresence>
                     </motion.button>
