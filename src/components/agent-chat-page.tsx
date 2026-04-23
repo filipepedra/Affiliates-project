@@ -418,7 +418,7 @@ export function AgentChatPage({
                               transition={{ duration: 0.18, ease: "easeOut" }}
                               className="absolute inset-0 flex items-center justify-center"
                             >
-                              <Plus className="h-7 w-7" strokeWidth={1.9} />
+                              <Plus className="h-6.9 w-6.9" strokeWidth={1.9} />
                             </motion.span>
                             <motion.span
                               aria-hidden="true"
