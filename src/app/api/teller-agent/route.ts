@@ -3,10 +3,16 @@ import { handleChatStream } from "@mastra/ai-sdk";
 import { toAISdkMessages } from "@mastra/ai-sdk/ui";
 import { createUIMessageStreamResponse } from "ai";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { requireUser } from "@/lib/auth-helpers";
 import { captureServerException } from "@/lib/telemetry/server-exception";
 import { mastra } from "@/mastra";
+
+const AI_SDK_MESSAGE_VERSION = "v6" as const;
+const emptyChatParamsSchema = z.object({
+  messages: z.array(z.unknown()).optional(),
+});
 
 function buildMemoryScope(userId: string) {
   return {
@@ -29,6 +35,34 @@ function buildRequestContext(params: {
   return requestContext;
 }
 
+function parseChatParams(body: unknown) {
+  const parsed = emptyChatParamsSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return {};
+  }
+
+  return parsed.data;
+}
+
+function isNoPreviousMessagesError(error: unknown) {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  const errorWithCode = error as Error & { code?: unknown; status?: unknown };
+
+  if (errorWithCode.code === "NO_PREVIOUS_MESSAGES") {
+    return true;
+  }
+
+  if (errorWithCode.status === 404) {
+    return true;
+  }
+
+  return /no previous/i.test(error.message);
+}
+
 export async function POST(request: Request) {
   const authResult = await requireUser({
     request,
@@ -47,16 +81,17 @@ export async function POST(request: Request) {
   });
 
   try {
-    const params = await request.json();
+    const requestBody = await request.json();
+    const params = parseChatParams(requestBody);
+
     const stream = await handleChatStream({
       mastra,
       agentId: TELLER_AGENT_ANALYTICS.agentId,
-      version: "v6",
+      version: AI_SDK_MESSAGE_VERSION,
       params: {
-        ...params,
+        ...(params.messages ? { messages: params.messages } : {}),
         requestContext,
         memory: {
-          ...params.memory,
           ...buildMemoryScope(user.id),
         },
       },
@@ -100,7 +135,19 @@ export async function GET(request: Request) {
   }
 
   const { user, channel } = authResult;
-  const memory = await mastra.getAgentById(TELLER_AGENT_ANALYTICS.agentId).getMemory();
+  const agent = mastra.getAgentById(TELLER_AGENT_ANALYTICS.agentId);
+
+  if (!agent) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Nao consegui carregar o Teller Agent agora.",
+      },
+      { status: 500 }
+    );
+  }
+
+  const memory = await agent.getMemory();
   let response = null;
 
   try {
@@ -109,7 +156,7 @@ export async function GET(request: Request) {
       resourceId: buildMemoryScope(user.id).resource,
     });
   } catch (error) {
-    if (error instanceof Error && error.message.includes("No previous")) {
+    if (isNoPreviousMessagesError(error)) {
       response = null;
     } else {
       void captureServerException(error, {
@@ -130,7 +177,7 @@ export async function GET(request: Request) {
   }
 
   const uiMessages = toAISdkMessages(response?.messages || [], {
-    version: "v6",
+    version: AI_SDK_MESSAGE_VERSION,
   });
 
   return NextResponse.json(uiMessages);

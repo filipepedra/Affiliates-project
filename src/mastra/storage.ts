@@ -44,10 +44,6 @@ function createMastraStorage() {
 }
 
 export function getMastraStorage() {
-  if (process.env.NODE_ENV === "production") {
-    return createMastraStorage();
-  }
-
   const globalWithMastraStorage = globalThis as GlobalThisWithMastraStorage;
 
   if (!globalWithMastraStorage.mastraStorage) {

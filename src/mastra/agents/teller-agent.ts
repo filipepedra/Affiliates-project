@@ -2,6 +2,9 @@ import { Agent } from "@mastra/core/agent";
 import { Memory } from "@mastra/memory";
 import { getUserDataTool } from "../tools/get-user-data";
 
+export const TELLER_AGENT_MODEL =
+  process.env.TELLER_AGENT_MODEL ?? "google/gemini-3.1-pro-preview";
+
 const TELLER_AGENT_SCHEMA_GUIDE = `
 Superficie inicial de leitura no banco:
 - "UnifiedTransactions": transacoes unificadas; colunas uteis incluem "userId", "transactionDate", "transactionDateTime", "amount", "amountAbs", "creditDebitType", "transactionName", "category", "sourceType", "isInvestment", "isBillPayment", "isInstallment", "monthYear"
@@ -20,7 +23,7 @@ Superficie inicial de leitura no banco:
 export const tellerAgent = new Agent({
   id: "teller-agent",
   name: "Teller Agent",
-  model: "google/gemini-3.1-pro-preview",
+  model: TELLER_AGENT_MODEL,
   tools: { get_user_data: getUserDataTool },
   memory: new Memory(),
   instructions: async ({ requestContext }) => {

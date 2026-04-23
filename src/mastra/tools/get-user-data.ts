@@ -116,21 +116,15 @@ function validateSql(sql: string) {
   }
 }
 
-function escapeSqlStringLiteral(value: string) {
-  return `'${value.replace(/'/g, "''")}'`;
-}
-
-function injectCurrentUserPlaceholder(sql: string, userId: string) {
-  const escapedUserId = escapeSqlStringLiteral(userId);
-
+function injectCurrentUserPlaceholder(sql: string) {
   return sql
     .replace(
       new RegExp(`'${CURRENT_USER_PLACEHOLDER}'`, "g"),
-      escapedUserId
+      "$1"
     )
     .replace(
       new RegExp(CURRENT_USER_PLACEHOLDER.replace(/[{}]/g, "\\$&"), "g"),
-      escapedUserId
+      "$1"
     );
 }
 
@@ -193,7 +187,7 @@ function isTimeoutError(error: unknown) {
   );
 }
 
-async function runReadOnlySql(sql: string) {
+async function runReadOnlySql(sql: string, userId: string) {
   return prisma.$transaction(
     async tx => {
       await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
@@ -201,7 +195,7 @@ async function runReadOnlySql(sql: string) {
         `SET LOCAL statement_timeout = ${TOOL_TIMEOUT_MS}`
       );
 
-      return tx.$queryRawUnsafe<unknown[]>(sql);
+      return tx.$queryRawUnsafe<unknown[]>(sql, userId);
     },
     {
       maxWait: 1_000,
@@ -249,13 +243,13 @@ export async function executeGetUserData(
     throw error;
   }
 
-  const scopedSql = injectCurrentUserPlaceholder(normalizedSql, userId);
+  const scopedSql = injectCurrentUserPlaceholder(normalizedSql);
   const clampedSql = buildClampedSql(scopedSql);
   const referencedTables = inferReferencedTables(normalizedSql);
   const startedAt = Date.now();
 
   try {
-    const rows = await runReadOnlySql(clampedSql);
+    const rows = await runReadOnlySql(clampedSql, userId);
     const truncated = rows.length > TOOL_ROW_LIMIT;
     const safeRows = (truncated ? rows.slice(0, TOOL_ROW_LIMIT) : rows).map(row =>
       toJsonSafeValue(row)

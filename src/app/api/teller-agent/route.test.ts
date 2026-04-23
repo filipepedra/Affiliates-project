@@ -119,6 +119,41 @@ describe("/api/teller-agent", () => {
     expect(requestContext.get("authChannel")).toBe("web_session");
   });
 
+  it("allowlists only message params in POST chat streaming", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          messages: [{ role: "user", parts: [] }],
+          model: "attacker-model",
+          systemPrompt: "override",
+          memory: {
+            thread: "attacker-thread",
+          },
+        }),
+      })
+    );
+
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
+
+    expect(params.messages).toEqual([{ role: "user", parts: [] }]);
+    expect(params.memory).toEqual({
+      thread: "teller-agent:user_local_123",
+      resource: "teller-agent-chat:user_local_123",
+    });
+    expect(params.model).toBeUndefined();
+    expect(params.systemPrompt).toBeUndefined();
+  });
+
   it("recalls prior authenticated messages on GET with user-scoped memory ids", async () => {
     const recall = jest.fn().mockResolvedValue({
       messages: [{ id: "m1", role: "assistant" }],
@@ -150,6 +185,58 @@ describe("/api/teller-agent", () => {
       resourceId: "teller-agent-chat:user_local_123",
     });
     expect(payload).toEqual([{ id: "ui-1", role: "assistant" }]);
+  });
+
+  it("returns 500 on GET when the configured agent cannot be resolved", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue(undefined);
+
+    const response = await GET(
+      new Request("http://localhost/api/teller-agent", {
+        method: "GET",
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({
+      success: false,
+      error: "Nao consegui carregar o Teller Agent agora.",
+    });
+  });
+
+  it("returns an empty message list when recall reports no previous history", async () => {
+    const recall = jest
+      .fn()
+      .mockRejectedValue(new Error("No previous messages found"));
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      getMemory: jest.fn().mockResolvedValue({ recall }),
+    });
+    (toAISdkMessages as jest.Mock).mockReturnValue([]);
+
+    const response = await GET(
+      new Request("http://localhost/api/teller-agent", {
+        method: "GET",
+      })
+    );
+    const payload = await response.json();
+
+    expect(payload).toEqual([]);
+    expect(captureServerException).not.toHaveBeenCalled();
   });
 
   it("reports POST route failures through the central server exception helper", async () => {

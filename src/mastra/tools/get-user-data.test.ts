@@ -63,10 +63,11 @@ describe("get_user_data tool", () => {
       createRequestContext()
     );
 
-    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
+    expect(tx.$queryRawUnsafe).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRawUnsafe.mock.calls[0]?.[0]).toEqual(
       expect.stringContaining('SELECT * FROM "UnifiedTransactions"')
     );
-    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
+    expect(tx.$queryRawUnsafe.mock.calls[0]?.[0]).toEqual(
       expect.not.stringContaining("```")
     );
   });
@@ -114,11 +115,40 @@ describe("get_user_data tool", () => {
     );
 
     expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
-      expect.stringContaining("'user_local_123'")
+      expect.stringContaining('$1 AS "userId"'),
+      "user_local_123"
     );
-    expect(tx.$queryRawUnsafe).toHaveBeenCalledWith(
+    expect(tx.$queryRawUnsafe.mock.calls[0]?.[0]).toEqual(
       expect.not.stringContaining("{{current_user_id}}")
     );
+  });
+
+  it("rejects SQL that omits the authenticated-user placeholder", async () => {
+    setupTransactionMock();
+
+    await expect(
+      executeGetUserData(
+        {
+          sql: 'SELECT * FROM "UnifiedTransactions"',
+        },
+        createRequestContext()
+      )
+    ).rejects.toMatchObject({
+      code: "invalid_sql",
+      queryRejected: true,
+    });
+  });
+
+  it("rejects execution without an authenticated request context", async () => {
+    setupTransactionMock();
+
+    await expect(
+      executeGetUserData({
+        sql: 'SELECT * FROM "UnifiedTransactions" WHERE "userId" = {{current_user_id}}',
+      })
+    ).rejects.toMatchObject({
+      code: "missing_auth_context",
+    });
   });
 
   it("shapes timeout failures without manual tool telemetry", async () => {

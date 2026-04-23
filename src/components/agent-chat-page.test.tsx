@@ -213,8 +213,8 @@ describe("AgentChatPage", () => {
       screen.getByRole("button", { name: "Abrir ações rápidas" })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Microfone" })
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Microfone" })
+    ).not.toBeInTheDocument();
     expect(
       screen.getByPlaceholderText("Fale com a Teller")
     ).toBeInTheDocument();
@@ -260,8 +260,8 @@ describe("AgentChatPage", () => {
         screen.getByRole("button", { name: "Abrir ações rápidas" })
       ).toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Microfone" })
-      ).toBeInTheDocument();
+        screen.queryByRole("button", { name: "Microfone" })
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -379,12 +379,51 @@ describe("AgentChatPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Fazer PIX/i }));
 
-    expect(screen.getByDisplayValue("Fazer PIX")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Fazer PIX")).not.toBeInTheDocument();
     expect(mockSendMessage).not.toHaveBeenCalled();
-    expect(mockPosthogCapture).toHaveBeenCalledWith(
+    expect(screen.getAllByText("Em breve").length).toBeGreaterThan(0);
+    expect(mockPosthogCapture).not.toHaveBeenCalledWith(
       TELLER_AGENT_ANALYTICS.composerOptionSelected,
-      { surface: "drawer", optionId: "pix" }
+      expect.objectContaining({ optionId: "pix" })
     );
+  });
+
+  it("hydrates history defensively when the API returns a non-array payload", async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ messages: [] }),
+    }) as jest.Mock;
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+  });
+
+  it("aborts the history request on unmount", async () => {
+    const abortSignals: AbortSignal[] = [];
+
+    global.fetch = jest.fn().mockImplementation(
+      async (_input: string, init?: RequestInit) => {
+        abortSignals.push(init?.signal as AbortSignal);
+        return {
+          ok: true,
+          json: async () => [],
+        };
+      }
+    ) as jest.Mock;
+
+    const { unmount } = render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalled();
+    });
+
+    unmount();
+
+    expect(abortSignals).toHaveLength(1);
+    expect(abortSignals[0]?.aborted).toBe(true);
   });
 
   it("keeps the quick-actions popover portalled on the page layout", async () => {

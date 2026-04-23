@@ -62,11 +62,11 @@ describe("src/mastra/storage", () => {
     });
   });
 
-  it("reuses the singleton store across non-production reloads", () => {
+  it("reuses the singleton store across reloads in every environment", () => {
     process.env = {
       ...process.env,
       DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/teller",
-      NODE_ENV: "development",
+      NODE_ENV: "production",
     };
 
     const firstStore = { instance: "first" };

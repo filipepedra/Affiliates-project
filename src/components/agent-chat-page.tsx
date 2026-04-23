@@ -118,6 +118,13 @@ const COMPOSER_LINE_HEIGHT = 24;
 const COMPOSER_VERTICAL_PADDING = 12;
 const SINGLE_LINE_COMPOSER_HEIGHT =
   COMPOSER_LINE_HEIGHT + COMPOSER_VERTICAL_PADDING * 2;
+const UNAVAILABLE_QUICK_ACTION_IDS = new Set([
+  "pix",
+  "alerts",
+  "goals",
+  "financial-planning",
+  "billing",
+]);
 
 export function AgentChatPage({
   api,
@@ -144,18 +151,38 @@ export function AgentChatPage({
   });
 
   useEffect(() => {
-    const fetchMessages = async () => {
-      const response = await fetch(api);
-      if (!response.ok) {
-        setMessages([]);
-        return;
-      }
+    const abortController = new AbortController();
 
-      const data = await response.json();
-      setMessages([...data]);
+    const fetchMessages = async () => {
+      try {
+        const response = await fetch(api, {
+          signal: abortController.signal,
+        });
+
+        if (!response.ok) {
+          setMessages([]);
+          return;
+        }
+
+        const data = await response.json();
+        setMessages(Array.isArray(data) ? data : []);
+      } catch (error) {
+        if (
+          error instanceof DOMException &&
+          error.name === "AbortError"
+        ) {
+          return;
+        }
+
+        setMessages([]);
+      }
     };
 
     void fetchMessages();
+
+    return () => {
+      abortController.abort();
+    };
   }, [api, setMessages]);
 
   const hasInput = input.length > 0;
@@ -267,6 +294,10 @@ export function AgentChatPage({
   };
 
   const handleQuickActionSelect = (action: QuickAction) => {
+    if (UNAVAILABLE_QUICK_ACTION_IDS.has(action.id)) {
+      return;
+    }
+
     setInput(action.title);
     setIsQuickActionsOpen(false);
     posthog?.capture(TELLER_AGENT_ANALYTICS.composerOptionSelected, {
@@ -419,21 +450,37 @@ export function AgentChatPage({
                         <div className="space-y-1.5 px-2 pt-2 pb-1">
                           {QUICK_ACTIONS.map(action => {
                             const ActionIcon = action.icon;
+                            const isUnavailable = UNAVAILABLE_QUICK_ACTION_IDS.has(
+                              action.id
+                            );
 
                             return (
                               <button
                                 key={action.id}
                                 type="button"
-                                className="flex w-full items-start gap-3 rounded-[1.5rem] px-4 py-3 text-left transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                                aria-disabled={isUnavailable}
+                                className={cn(
+                                  "flex w-full items-start gap-3 rounded-[1.5rem] px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
+                                  isUnavailable
+                                    ? "cursor-default opacity-70"
+                                    : "hover:bg-primary/5"
+                                )}
                                 onClick={() => handleQuickActionSelect(action)}
                               >
                                 <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                                   <ActionIcon className="h-5 w-5" />
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-slate-900">
-                                    {action.title}
-                                  </p>
+                                  <div className="flex items-center gap-2">
+                                    <p className="text-sm font-semibold text-slate-900">
+                                      {action.title}
+                                    </p>
+                                    {isUnavailable ? (
+                                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                                        Em breve
+                                      </span>
+                                    ) : null}
+                                  </div>
                                   <p className="mt-0.5 text-sm leading-5 text-slate-500">
                                     {action.subtitle}
                                   </p>
@@ -544,10 +591,12 @@ export function AgentChatPage({
 
                     <motion.button
                       type={hasInput ? "submit" : "button"}
-                      aria-label={hasInput ? "Enviar mensagem" : "Microfone"}
+                      aria-hidden={!hasInput}
+                      aria-label={hasInput ? "Enviar mensagem" : undefined}
                       data-testid={
                         hasInput ? "submit-button" : "microphone-button"
                       }
+                      tabIndex={hasInput ? 0 : -1}
                       disabled={hasInput ? !input.trim() || !isReady : true}
                       animate={{
                         opacity: 1,

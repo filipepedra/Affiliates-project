@@ -59,7 +59,7 @@ The current guardrails are intentionally simple and explicit:
 2. Reject empty SQL.
 3. Reject multiple statements.
 4. Allow only `SELECT` or `WITH ... SELECT`.
-5. Reject obvious write-oriented SQL keywords such as `INSERT`, `UPDATE`, `DELETE`, `ALTER`, and `DROP`.
+5. Reject obvious write-oriented SQL keywords such as `INSERT`, `UPDATE`, `DELETE`, `ALTER`, `DROP`, `CREATE`, `TRUNCATE`, `GRANT`, `REVOKE`, `COMMENT`, `MERGE`, `CALL`, `COPY`, `REFRESH`, `REINDEX`, `VACUUM`, `ANALYZE`, and `DO`.
 6. Require the `{{current_user_id}}` placeholder in the query text.
 7. Replace the placeholder with the authenticated local user id on the server.
 8. Wrap the query in an outer `LIMIT 201`, return at most 200 rows, and surface `truncated: true` when clipping happens.
