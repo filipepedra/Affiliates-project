@@ -337,7 +337,7 @@ describe("AgentChatPage", () => {
     }
   });
 
-  it("fills the input when selecting a quick action without auto-submitting", async () => {
+  it("fills available quick actions while keeping PIX blocked", async () => {
     render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
 
     await waitFor(() => {
@@ -377,11 +377,23 @@ describe("AgentChatPage", () => {
       Node.DOCUMENT_POSITION_FOLLOWING
     );
 
+    fireEvent.click(billingAction);
+
+    expect(screen.getByDisplayValue("Cobrança")).toBeInTheDocument();
+    expect(mockSendMessage).not.toHaveBeenCalled();
+    expect(mockPosthogCapture).toHaveBeenCalledWith(
+      TELLER_AGENT_ANALYTICS.composerOptionSelected,
+      expect.objectContaining({ optionId: "billing", surface: "drawer" })
+    );
+
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Abrir ações rápidas/i }));
     fireEvent.click(screen.getByRole("button", { name: /Fazer PIX/i }));
 
     expect(screen.queryByDisplayValue("Fazer PIX")).not.toBeInTheDocument();
-    expect(mockSendMessage).not.toHaveBeenCalled();
-    expect(screen.getAllByText("Em breve").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Em breve")).toHaveLength(1);
     expect(mockPosthogCapture).not.toHaveBeenCalledWith(
       TELLER_AGENT_ANALYTICS.composerOptionSelected,
       expect.objectContaining({ optionId: "pix" })

@@ -118,13 +118,7 @@ const COMPOSER_LINE_HEIGHT = 24;
 const COMPOSER_VERTICAL_PADDING = 12;
 const SINGLE_LINE_COMPOSER_HEIGHT =
   COMPOSER_LINE_HEIGHT + COMPOSER_VERTICAL_PADDING * 2;
-const UNAVAILABLE_QUICK_ACTION_IDS = new Set([
-  "pix",
-  "alerts",
-  "goals",
-  "financial-planning",
-  "billing",
-]);
+const UNAVAILABLE_QUICK_ACTION_IDS = new Set(["pix"]);
 
 export function AgentChatPage({
   api,
@@ -458,7 +452,7 @@ export function AgentChatPage({
                                 className={cn(
                                   "flex w-full items-start gap-3 rounded-[1.5rem] px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
                                   isUnavailable
-                                    ? "cursor-default opacity-70"
+                                    ? "cursor-default"
                                     : "hover:bg-primary/5"
                                 )}
                                 onClick={() => handleQuickActionSelect(action)}
@@ -471,7 +465,7 @@ export function AgentChatPage({
                                     <p className="text-sm font-semibold text-slate-900">
                                       {action.title}
                                     </p>
-                                    {isUnavailable ? (
+                                    {action.id === "pix" ? (
                                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
                                         Em breve
                                       </span>
