@@ -260,7 +260,7 @@ export function AgentChatPage({
                         key={`${message.id}-${index}`}
                         from={message.role}
                       >
-                        <MessageContent>
+                        <MessageContent className="group-[.is-user]:rounded-[1.5rem]">
                           <MessageResponse>{part.text}</MessageResponse>
                         </MessageContent>
                       </Message>
@@ -458,7 +458,7 @@ export function AgentChatPage({
                       onChange={event => setInput(event.target.value)}
                       onKeyDown={handleTextareaKeyDown}
                       className={cn(
-                        "h-12 min-h-12 max-h-12 flex-1 resize-none overflow-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:leading-6",
+                        "h-12 min-h-12 max-h-12 flex-1 resize-none overflow-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:text-base md:leading-6",
                         isDrawerLayout ? "" : "md:py-3"
                       )}
                       value={input}
