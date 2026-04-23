@@ -479,10 +479,10 @@ export function AgentChatPage({
                       }}
                       transition={{ duration: 0.16, ease: "easeOut" }}
                       className={cn(
-                        "relative -mr-[0.34rem] flex h-[2.28rem] w-[2.28rem] shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
+                        "relative flex h-[2.28rem] w-[2.28rem] shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
                         hasInput
-                          ? "bg-primary text-primary-foreground shadow-[0_14px_28px_-18px_rgba(25,66,212,0.95)] transition-transform hover:scale-[1.02] focus-visible:ring-primary/30 disabled:opacity-50"
-                          : "text-slate-500 focus-visible:ring-primary/25 disabled:opacity-100"
+                          ? "-mr-[0.5rem] bg-primary text-primary-foreground shadow-[0_14px_28px_-18px_rgba(25,66,212,0.95)] transition-transform hover:scale-[1.02] focus-visible:ring-primary/30 disabled:opacity-50"
+                          : "-mr-[0.34rem] text-slate-500 focus-visible:ring-primary/25 disabled:opacity-100"
                       )}
                     >
                       <AnimatePresence initial={false} mode="popLayout">
@@ -498,16 +498,16 @@ export function AgentChatPage({
                             <ArrowUp size={20} strokeWidth={2.25} />
                           </motion.span>
                         ) : (
-                            <motion.span
-                              key="mic-icon"
-                              initial={{ opacity: 0, scale: 0.82, y: 2 }}
-                              animate={{ opacity: 1, scale: 1, y: 0 }}
-                              exit={{ opacity: 0, scale: 0.82, y: -2 }}
-                              transition={{ duration: 0.14, ease: "easeOut" }}
-                              className="flex items-center justify-center"
-                            >
-                              <Mic className="h-[1.38rem] w-[1.38rem]" />
-                            </motion.span>
+                          <motion.span
+                            key="mic-icon"
+                            initial={{ opacity: 0, scale: 0.82, y: 2 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.82, y: -2 }}
+                            transition={{ duration: 0.14, ease: "easeOut" }}
+                            className="flex items-center justify-center"
+                          >
+                            <Mic className="h-[1.38rem] w-[1.38rem]" />
+                          </motion.span>
                         )}
                       </AnimatePresence>
                     </motion.button>
