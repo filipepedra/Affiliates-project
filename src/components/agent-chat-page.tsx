@@ -15,6 +15,7 @@ import {
   ScanSearch,
   Users,
   WalletCards,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
@@ -398,10 +399,40 @@ export function AgentChatPage({
                           type="button"
                           aria-label="Abrir ações rápidas"
                           data-testid="quick-actions-trigger"
+                          data-state={isQuickActionsOpen ? "open" : "closed"}
                           disabled={!isReady}
                           className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary text-slate-700 transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <Plus className="h-7 w-7" strokeWidth={1.9} />
+                          <motion.span
+                            data-testid="quick-actions-trigger-icon"
+                            data-state={isQuickActionsOpen ? "open" : "closed"}
+                            className="relative flex h-7 w-7 items-center justify-center"
+                          >
+                            <motion.span
+                              aria-hidden="true"
+                              animate={{
+                                opacity: isQuickActionsOpen ? 0 : 1,
+                                scale: isQuickActionsOpen ? 0.88 : 1,
+                                rotate: isQuickActionsOpen ? 45 : 0,
+                              }}
+                              transition={{ duration: 0.18, ease: "easeOut" }}
+                              className="absolute inset-0 flex items-center justify-center"
+                            >
+                              <Plus className="h-7 w-7" strokeWidth={1.9} />
+                            </motion.span>
+                            <motion.span
+                              aria-hidden="true"
+                              animate={{
+                                opacity: isQuickActionsOpen ? 1 : 0,
+                                scale: isQuickActionsOpen ? 1 : 0.88,
+                                rotate: isQuickActionsOpen ? 0 : -45,
+                              }}
+                              transition={{ duration: 0.18, ease: "easeOut" }}
+                              className="absolute inset-0 flex items-center justify-center"
+                            >
+                              <X className="h-6 w-6" strokeWidth={2.1} />
+                            </motion.span>
+                          </motion.span>
                         </button>
                       </PopoverTrigger>
                     </motion.div>

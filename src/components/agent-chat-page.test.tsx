@@ -264,6 +264,12 @@ describe("AgentChatPage", () => {
       TELLER_AGENT_ANALYTICS.composerMenuOpened,
       { surface: "drawer" }
     );
+    expect(
+      screen.getByTestId("quick-actions-trigger")
+    ).toHaveAttribute("data-state", "open");
+    expect(
+      screen.getByTestId("quick-actions-trigger-icon")
+    ).toHaveAttribute("data-state", "open");
 
     fireEvent.click(screen.getByRole("button", { name: /Fazer PIX/i }));
 
@@ -273,6 +279,30 @@ describe("AgentChatPage", () => {
       TELLER_AGENT_ANALYTICS.composerOptionSelected,
       { surface: "drawer", optionId: "pix" }
     );
+  });
+
+  it("returns the quick-actions trigger to the plus state when the menu closes", async () => {
+    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    const getTrigger = () => screen.getByTestId("quick-actions-trigger");
+    const getIcon = () => screen.getByTestId("quick-actions-trigger-icon");
+
+    expect(getTrigger()).toHaveAttribute("data-state", "closed");
+    expect(getIcon()).toHaveAttribute("data-state", "closed");
+
+    fireEvent.click(getTrigger());
+
+    expect(getTrigger()).toHaveAttribute("data-state", "open");
+    expect(getIcon()).toHaveAttribute("data-state", "open");
+
+    fireEvent.click(getTrigger());
+
+    expect(getTrigger()).toHaveAttribute("data-state", "closed");
+    expect(getIcon()).toHaveAttribute("data-state", "closed");
   });
 
   it("keeps placeholder and layout parity across page and drawer surfaces", async () => {
