@@ -14,14 +14,14 @@ import {
 } from "@/lib/notifications/observability";
 import { NotificationDeliverySendError } from "@/lib/notifications";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
+import { getMetaCloudConfigSafeDiagnostics } from "@/lib/notifications/delivery/whatsapp/meta-cloud-config";
 import {
   serializeManualWeeklyDigestTriggerResponse,
   type ManualWeeklyDigestTriggerResponse,
 } from "@/lib/serializers/notification-manual-trigger";
+import { isWeeklyAnalysisRateLimited } from "./rate-limit-state";
 
 export const dynamic = "force-dynamic";
-const WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS = 60_000;
-const weeklyAnalysisUserCooldownMap = new Map<string, number>();
 const knownWeeklyDigestStages = new Set(Object.values(WEEKLY_DIGEST_STAGE));
 
 type WeeklyAnalysisTestSuccessResponse = {
@@ -43,6 +43,7 @@ type WeeklyAnalysisErrorCode =
   | "UNAUTHORIZED"
   | "USER_NOT_FOUND"
   | "RATE_LIMITED"
+  | "MANUAL_TRIGGER_CONFIGURATION_MISSING"
   | "MANUAL_TRIGGER_TEMPLATE_REJECTED"
   | "MANUAL_TRIGGER_PROVIDER_ERROR"
   | "MANUAL_TRIGGER_CONFLICT"
@@ -73,27 +74,6 @@ function buildErrorResponse(params: {
   });
 }
 
-function isWeeklyAnalysisRateLimited(userId: string): boolean {
-  const now = Date.now();
-
-  for (const [trackedUserId, lastRequestAt] of weeklyAnalysisUserCooldownMap) {
-    if (now - lastRequestAt >= WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS) {
-      weeklyAnalysisUserCooldownMap.delete(trackedUserId);
-    }
-  }
-
-  const lastRequestAt = weeklyAnalysisUserCooldownMap.get(userId);
-  if (
-    typeof lastRequestAt === "number" &&
-    now - lastRequestAt < WEEKLY_ANALYSIS_RATE_LIMIT_WINDOW_MS
-  ) {
-    return true;
-  }
-
-  weeklyAnalysisUserCooldownMap.set(userId, now);
-  return false;
-}
-
 export async function POST() {
   const correlationId = randomUUID();
   let clerkUserId: string | null = null;
@@ -118,6 +98,16 @@ export async function POST() {
         message: "Nao autorizado",
         errorCode: "UNAUTHORIZED",
         correlationId,
+      });
+    }
+
+    const configDiagnostics = getMetaCloudConfigSafeDiagnostics();
+    if (hasConfigValidationFailure(configDiagnostics)) {
+      return buildConfigMissingErrorResponse({
+        correlationId,
+        internalUserId: null,
+        clerkUserId,
+        configDiagnostics,
       });
     }
 
@@ -184,6 +174,10 @@ export async function POST() {
   } catch (error) {
     const stage = getRuntimeStage(error);
     const classifiedError = classifyManualTriggerError(error);
+    const configDiagnostics =
+      classifiedError.errorCode === "MANUAL_TRIGGER_CONFIGURATION_MISSING"
+        ? getMetaCloudConfigSafeDiagnostics()
+        : null;
     const userRef = internalUserId ? hashNotificationRef(internalUserId) : null;
     const clerkUserRef = clerkUserId ? hashNotificationRef(clerkUserId) : null;
 
@@ -198,6 +192,10 @@ export async function POST() {
       providerHttpStatus: classifiedError.providerHttpStatus,
       providerCode: classifiedError.providerCode,
       providerTraceId: classifiedError.providerTraceId,
+      configMissingKeys: configDiagnostics?.missingKeys,
+      configInvalidKeys: configDiagnostics?.invalidKeys,
+      configBaseUrlFormat: configDiagnostics?.baseUrlFormat,
+      configUsesDefaultBaseUrl: configDiagnostics?.usedDefaultBaseUrl,
       errorClass: getObservabilityErrorClass(error),
     });
 
@@ -220,6 +218,10 @@ export async function POST() {
         providerHttpStatus: classifiedError.providerHttpStatus,
         providerCode: classifiedError.providerCode,
         providerTraceId: classifiedError.providerTraceId,
+        configMissingKeyCount: configDiagnostics?.missingKeys.length,
+        configInvalidKeyCount: configDiagnostics?.invalidKeys.length,
+        configBaseUrlFormat: configDiagnostics?.baseUrlFormat,
+        configUsesDefaultBaseUrl: configDiagnostics?.usedDefaultBaseUrl,
       },
     });
 
@@ -230,6 +232,73 @@ export async function POST() {
       correlationId,
     });
   }
+}
+
+function hasConfigValidationFailure(configDiagnostics: {
+  missingKeys: string[];
+  invalidKeys: string[];
+}): boolean {
+  return (
+    configDiagnostics.missingKeys.length > 0 ||
+    configDiagnostics.invalidKeys.length > 0
+  );
+}
+
+function buildConfigMissingErrorResponse(params: {
+  correlationId: string;
+  internalUserId: string | null;
+  clerkUserId: string;
+  configDiagnostics: ReturnType<typeof getMetaCloudConfigSafeDiagnostics>;
+}) {
+  const userRef = params.internalUserId
+    ? hashNotificationRef(params.internalUserId)
+    : null;
+  const clerkUserRef = hashNotificationRef(params.clerkUserId);
+
+  console.error("weekly_analysis_manual_trigger_config_preflight_failed", {
+    correlationId: params.correlationId,
+    userRef,
+    clerkUserRef,
+    runtimeStage: "config_preflight",
+    failureClass: "config_error",
+    errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+    configMissingKeys: params.configDiagnostics.missingKeys,
+    configInvalidKeys: params.configDiagnostics.invalidKeys,
+    configBaseUrlFormat: params.configDiagnostics.baseUrlFormat,
+    configUsesDefaultBaseUrl: params.configDiagnostics.usedDefaultBaseUrl,
+  });
+
+  const sentryError = new Error(
+    "WhatsApp manual trigger config preflight failed"
+  );
+  Sentry.captureException(sentryError, {
+    tags: {
+      ...buildWeeklyDigestSentryTags({
+        component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+        stage: "config_preflight",
+        deliveryMode: "real",
+      }),
+      failure_class: "config_error",
+    },
+    extra: {
+      correlationId: params.correlationId,
+      userRef,
+      clerkUserRef,
+      errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+      configMissingKeyCount: params.configDiagnostics.missingKeys.length,
+      configInvalidKeyCount: params.configDiagnostics.invalidKeys.length,
+      configBaseUrlFormat: params.configDiagnostics.baseUrlFormat,
+      configUsesDefaultBaseUrl: params.configDiagnostics.usedDefaultBaseUrl,
+    },
+  });
+
+  return buildErrorResponse({
+    status: 503,
+    message:
+      "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente.",
+    errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+    correlationId: params.correlationId,
+  });
 }
 
 function getRuntimeStage(error: unknown): string {
@@ -285,6 +354,20 @@ function classifyManualTriggerError(
   if (error instanceof NotificationDeliverySendError) {
     const normalized = error.normalizedError;
 
+    if (normalized.reasonCode === "configuration_missing") {
+      return {
+        status: 503,
+        errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+        message:
+          "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente.",
+        failureClass: "config_error",
+        providerReasonCode: normalized.reasonCode,
+        providerHttpStatus: normalized.httpStatus,
+        providerCode: normalized.providerCode,
+        providerTraceId: normalized.providerTraceId,
+      };
+    }
+
     if (normalized.reasonCode === "template_request_rejected") {
       const providerCode = normalized.providerCode ?? "desconhecido";
       return {
@@ -326,8 +409,4 @@ function classifyManualTriggerError(
     message: "Falha ao disparar a analise semanal.",
     failureClass: "runtime_error",
   };
-}
-
-export function __resetWeeklyAnalysisRateLimitStateForTests() {
-  weeklyAnalysisUserCooldownMap.clear();
 }

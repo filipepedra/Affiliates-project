@@ -34,6 +34,11 @@ function sanitizeTemplateParameterText(raw: string): string {
   return sanitized.slice(0, TEMPLATE_PARAMETER_MAX_LENGTH);
 }
 
+function requiresBodyParameter(templateName: string): boolean {
+  // weekly_digest_v3 uses a static body approved in Meta; only the quick-reply payload is dynamic.
+  return templateName.trim().toLowerCase() !== "weekly_digest_v3";
+}
+
 export function mapMetaCloudTemplateRequest(params: {
   delivery: {
     destination: string | null;
@@ -66,7 +71,9 @@ export function mapMetaCloudTemplateRequest(params: {
   return {
     providerTemplateName: config.weeklyDigestTemplateName,
     providerLanguage: mapLocaleToProviderLanguage(payload.content.locale),
-    bodyText: sanitizeTemplateParameterText(bodyText),
+    bodyText: requiresBodyParameter(config.weeklyDigestTemplateName)
+      ? sanitizeTemplateParameterText(bodyText)
+      : null,
     quickReplyPayload: payload.content.cta?.actionKey ?? null,
   };
 }

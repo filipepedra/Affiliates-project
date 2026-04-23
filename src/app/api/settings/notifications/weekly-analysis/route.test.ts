@@ -6,7 +6,8 @@ import * as Sentry from "@sentry/nextjs";
 import { NotificationDeliverySendError } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
-import { __resetWeeklyAnalysisRateLimitStateForTests, POST } from "./route";
+import { resetWeeklyAnalysisRateLimitStateForTests } from "./rate-limit-state";
+import { POST } from "./route";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -60,15 +61,38 @@ function buildKnownRequestError(
 
 describe("/api/settings/notifications/weekly-analysis", () => {
   const originalVercelEnv = process.env.VERCEL_ENV;
+  const originalMetaEnv = {
+    WHATSAPP_META_API_BASE_URL: process.env.WHATSAPP_META_API_BASE_URL,
+    WHATSAPP_META_API_VERSION: process.env.WHATSAPP_META_API_VERSION,
+    WHATSAPP_META_PHONE_NUMBER_ID: process.env.WHATSAPP_META_PHONE_NUMBER_ID,
+    WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
+    WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME:
+      process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME,
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.VERCEL_ENV = "production";
-    __resetWeeklyAnalysisRateLimitStateForTests();
+    process.env.WHATSAPP_META_API_BASE_URL = "https://graph.facebook.com";
+    process.env.WHATSAPP_META_API_VERSION = "v23.0";
+    process.env.WHATSAPP_META_PHONE_NUMBER_ID = "123456789";
+    process.env.WHATSAPP_META_ACCESS_TOKEN = "meta-token";
+    process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME = "weekly_digest_v3";
+    resetWeeklyAnalysisRateLimitStateForTests();
   });
 
   afterAll(() => {
     process.env.VERCEL_ENV = originalVercelEnv;
+    process.env.WHATSAPP_META_API_BASE_URL =
+      originalMetaEnv.WHATSAPP_META_API_BASE_URL;
+    process.env.WHATSAPP_META_API_VERSION =
+      originalMetaEnv.WHATSAPP_META_API_VERSION;
+    process.env.WHATSAPP_META_PHONE_NUMBER_ID =
+      originalMetaEnv.WHATSAPP_META_PHONE_NUMBER_ID;
+    process.env.WHATSAPP_META_ACCESS_TOKEN =
+      originalMetaEnv.WHATSAPP_META_ACCESS_TOKEN;
+    process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME =
+      originalMetaEnv.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME;
   });
 
   it("returns unauthorized without a Clerk session", async () => {
@@ -105,6 +129,50 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(response.status).toBe(404);
     expect(payload.errorCode).toBe("USER_NOT_FOUND");
     expect(payload.correlationId).toEqual(expect.any(String));
+  });
+
+  it("returns MANUAL_TRIGGER_CONFIGURATION_MISSING when preflight fails", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    process.env.WHATSAPP_META_ACCESS_TOKEN = "";
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_CONFIGURATION_MISSING");
+    expect(payload.error).toBe(
+      "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente."
+    );
+    expect(payload.correlationId).toEqual(expect.any(String));
+    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+    expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
+    expect(mockedCaptureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "config_preflight",
+          failure_class: "config_error",
+        }),
+      })
+    );
+  });
+
+  it("returns MANUAL_TRIGGER_CONFIGURATION_MISSING when preflight fails on invalidKeys only", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    process.env.WHATSAPP_META_API_VERSION = "bad-version";
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_CONFIGURATION_MISSING");
+    expect(payload.correlationId).toEqual(expect.any(String));
+    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+    expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it("dispatches the manual test for the authenticated user", async () => {
@@ -251,7 +319,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
 
     const firstResponse = await POST();
     const firstPayload = await firstResponse.json();
-    __resetWeeklyAnalysisRateLimitStateForTests();
+    resetWeeklyAnalysisRateLimitStateForTests();
     const secondResponse = await POST();
     const secondPayload = await secondResponse.json();
 
@@ -325,6 +393,35 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(payload.errorCode).toBe("MANUAL_TRIGGER_PROVIDER_ERROR");
     expect(payload.error).toBe(
       "Falha do provedor ao enviar a analise semanal."
+    );
+    expect(payload.correlationId).toEqual(expect.any(String));
+  });
+
+  it("maps provider configuration_missing failures to MANUAL_TRIGGER_CONFIGURATION_MISSING", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+    });
+    mockedRunWeeklyAnalysisManualTestForUser.mockRejectedValue(
+      new NotificationDeliverySendError({
+        message: "configuration missing",
+        normalizedError: {
+          provider: "meta_cloud_api",
+          failureClass: "terminal",
+          reasonCode: "configuration_missing",
+        },
+      })
+    );
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_CONFIGURATION_MISSING");
+    expect(payload.error).toBe(
+      "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente."
     );
     expect(payload.correlationId).toEqual(expect.any(String));
   });

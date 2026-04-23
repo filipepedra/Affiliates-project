@@ -69,6 +69,7 @@ Scheduler stages:
 Manual trigger stage:
 
 - `manual_trigger`
+- `config_preflight`
 
 Common operational fields:
 
@@ -238,6 +239,17 @@ Expected behavior after this fix:
 - idempotency does not collide with a prior manual click in the same week
 - delivery can proceed if provider accepts the request
 
+### Configuration Missing (`configuration_missing`)
+
+When `POST /api/settings/notifications/weekly-analysis` fails with `errorCode=MANUAL_TRIGGER_CONFIGURATION_MISSING`, the route returns HTTP `503` and a PT-BR actionable message with `Ref: <correlationId>`.
+
+Operational behavior:
+
+- route preflight validates WhatsApp provider config before runtime execution
+- missing or invalid config emits one structured event: `weekly_analysis_manual_trigger_config_preflight_failed`
+- Sentry captures the failure with `feature=notifications-weekly-digest`, `component=manual-trigger`, `stage=config_preflight`, `failure_class=config_error`
+- diagnostics are safe and non-secret: missing/invalid key names only, plus base-url format status
+
 ## Operational Sequence (Meta Setup to Rollback)
 
 Use this sequence for MVP operation in production-like environments: validate one user manually first, then enable/keep scheduler.
@@ -248,25 +260,32 @@ Use this sequence for MVP operation in production-like environments: validate on
      - `WHATSAPP_META_PHONE_NUMBER_ID`
      - `WHATSAPP_META_ACCESS_TOKEN`
    - Create and approve the weekly digest template in `pt_BR` and set `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`.
-   - Define `WHATSAPP_META_API_VERSION` in `vNN.N` format (for example, `v23.0`).
+  - Define `WHATSAPP_META_API_VERSION` in `v<digits>.<digits>` format (for example, `v23.0`).
 
 2. Technical preflight
-   - Configure all WhatsApp env vars from `.env.sample` in the runtime environment:
-     - `WHATSAPP_META_API_BASE_URL` (default `https://graph.facebook.com`)
-     - `WHATSAPP_META_API_VERSION`
-     - `WHATSAPP_META_PHONE_NUMBER_ID`
-     - `WHATSAPP_META_ACCESS_TOKEN`
-     - `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN`
-     - `WHATSAPP_META_APP_SECRET`
-     - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
-     - `WHATSAPP_META_REQUEST_TIMEOUT_MS` (default `10000`)
-   - Keep scheduler enabled with `INNGEST_DISABLE_WEEKLY_DIGEST=false` (it is disabled only when value is exactly `true`).
-   - Confirm target user eligibility in DB (preference plus resolvable phone):
-     - `NotificationPreference.notificationKind = "weekly_digest"` with `enabled = true`
-     - `phone` present in E.164 or resolvable via Clerk fallback
-   - Confirm control-plane route is reachable in an authenticated admin session:
-     - `POST /api/admin/notifications/weekly-digest/trigger`
-     - `GET /api/admin/notifications/weekly-digest/trigger`
+
+- Configure all WhatsApp env vars from `.env.sample` in the runtime environment:
+  - `WHATSAPP_META_API_BASE_URL` (default `https://graph.facebook.com`)
+  - `WHATSAPP_META_API_VERSION`
+  - `WHATSAPP_META_PHONE_NUMBER_ID`
+  - `WHATSAPP_META_ACCESS_TOKEN`
+  - `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN`
+  - `WHATSAPP_META_APP_SECRET`
+  - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
+  - `WHATSAPP_META_REQUEST_TIMEOUT_MS` (default `10000`)
+- Format constraints for the weekly-analysis path:
+  - `WHATSAPP_META_API_VERSION` must match `v<digits>.<digits>` (regex: `^v\\d+\\.\\d+$`; example: `v23.0`)
+  - `WHATSAPP_META_PHONE_NUMBER_ID` must be digits only
+  - `WHATSAPP_META_API_BASE_URL` must be HTTPS on `graph.facebook.com`, without credentials or custom path
+  - `WHATSAPP_META_ACCESS_TOKEN` must be non-empty
+  - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME` must be the approved quick-reply template v3
+- Keep scheduler enabled with `INNGEST_DISABLE_WEEKLY_DIGEST=false` (it is disabled only when value is exactly `true`).
+- Confirm target user eligibility in DB (preference plus resolvable phone):
+  - `NotificationPreference.notificationKind = "weekly_digest"` with `enabled = true`
+  - `phone` present in E.164 or resolvable via Clerk fallback
+- Confirm control-plane route is reachable in an authenticated admin session:
+  - `POST /api/admin/notifications/weekly-digest/trigger`
+  - `GET /api/admin/notifications/weekly-digest/trigger`
 
 3. Dry run
    - Trigger `mode: "dry_run"` through `POST /api/admin/notifications/weekly-digest/trigger`.
@@ -349,7 +368,7 @@ Behavior:
 - sends the first WhatsApp template with the quick reply `Ver análise`
 - persists the normal `NotificationRun` / `NotificationDelivery` trail
 - encodes the selected week inside the quick reply payload so the inbound webhook can route the confirmation to the correct analysis week
-- always returns `correlationId` in the response body; failures return a stable `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`)
+- always returns `correlationId` in the response body; failures return a stable `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_CONFIGURATION_MISSING`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`)
 - the in-process 60s cooldown is best-effort for the current serverless instance topology; the live run idempotency key is the durable anti-collision boundary
 
 Inbound transition:
@@ -470,10 +489,12 @@ WhatsApp delivery status semantics for the MVP:
 
 If the settings-button trigger fails (`POST /api/settings/notifications/weekly-analysis`):
 
-1. Check route log entry `weekly_analysis_manual_test_failed`.
+1. Check route log entries `weekly_analysis_manual_test_failed` and `weekly_analysis_manual_trigger_config_preflight_failed`.
 2. Capture the `correlationId` returned to the client and use it to join API/UI reports with backend logs/Sentry.
-3. Inspect the Sentry event for `component=manual-trigger` and `stage=manual-trigger`.
-4. Confirm the response `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`).
+3. Inspect the Sentry event for `component=manual-trigger` and `stage=manual-trigger` or `stage=config_preflight`.
+4. Confirm the response `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_CONFIGURATION_MISSING`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`).
+5. If `MANUAL_TRIGGER_CONFIGURATION_MISSING`, fix missing/invalid key names from safe diagnostics and validate `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME` points to approved quick-reply v3.
+6. `WHATSAPP_META_API_BASE_URL` is optional: when omitted, it defaults to `https://graph.facebook.com` and therefore does not appear in `configMissingKeys` (only in `configInvalidKeys` when explicitly set to an invalid value).
 
 If the admin trigger fails (`POST /api/admin/notifications/weekly-digest/trigger`):
 

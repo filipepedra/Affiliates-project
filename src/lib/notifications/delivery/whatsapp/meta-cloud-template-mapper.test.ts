@@ -107,7 +107,22 @@ describe("mapMetaCloudTemplateRequest", () => {
       },
     });
 
-    expect(result.bodyText.length).toBe(1024);
+    expect(result.bodyText).not.toBeNull();
+    expect(result.bodyText?.length).toBe(1024);
+  });
+
+  it("omits body text mapping for weekly_digest_v3 static-body template", () => {
+    const result = mapMetaCloudTemplateRequest({
+      delivery: {
+        destination: "+5511999999999",
+      },
+      payloads: [buildPayload()],
+      config: {
+        weeklyDigestTemplateName: "weekly_digest_v3",
+      },
+    });
+
+    expect(result.bodyText).toBeNull();
   });
 
   it("throws when locale is not supported", () => {

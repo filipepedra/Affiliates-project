@@ -199,6 +199,37 @@ describe("WhatsAppNotificationSettings", () => {
     });
   });
 
+  it("surfaces configuration-missing backend feedback for weekly analysis trigger", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+    mockedTriggerWeeklyAnalysisTest.mockRejectedValueOnce(
+      Object.assign(
+        new Error(
+          "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente. Ref: corr-config-1"
+        ),
+        {
+          code: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+          correlationId: "corr-config-1",
+        }
+      )
+    );
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Receber Análise Semanal" })
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente. Ref: corr-config-1"
+    );
+    expect(toast).toHaveBeenCalledWith({
+      variant: "destructive",
+      description:
+        "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente. Ref: corr-config-1",
+    });
+  });
+
   it("shows a generic fallback when weekly analysis fails without an Error object", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
     mockedTriggerWeeklyAnalysisTest.mockRejectedValueOnce("boom");

@@ -35,7 +35,7 @@ function buildRequestBody(params: {
   template: {
     providerTemplateName: string;
     providerLanguage: MetaCloudSendRequest["template"]["language"]["code"];
-    bodyText: string;
+    bodyText?: string | null;
     quickReplyPayload?: string | null;
   };
 }): MetaCloudSendRequest {
@@ -44,8 +44,10 @@ function buildRequestBody(params: {
     throw createMetaCloudMissingDestinationError();
   }
 
-  const components: MetaCloudTemplateComponent[] = [
-    {
+  const components: MetaCloudTemplateComponent[] = [];
+
+  if (template.bodyText) {
+    components.push({
       type: "body",
       parameters: [
         {
@@ -53,8 +55,8 @@ function buildRequestBody(params: {
           text: template.bodyText,
         },
       ],
-    },
-  ];
+    });
+  }
 
   if (template.quickReplyPayload) {
     components.push({

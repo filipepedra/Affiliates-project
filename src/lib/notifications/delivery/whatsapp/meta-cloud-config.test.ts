@@ -1,7 +1,10 @@
 /** @jest-environment node */
 
 import { NotificationDeliverySendError } from "../../ports";
-import { readMetaCloudConfig } from "./meta-cloud-config";
+import {
+  getMetaCloudConfigSafeDiagnostics,
+  readMetaCloudConfig,
+} from "./meta-cloud-config";
 
 function buildEnv(
   overrides: Partial<Record<string, string>> = {}
@@ -114,5 +117,37 @@ describe("readMetaCloudConfig", () => {
         })
       )
     );
+  });
+
+  it("returns safe diagnostics for missing and invalid keys", () => {
+    const diagnostics = getMetaCloudConfigSafeDiagnostics(
+      buildEnv({
+        WHATSAPP_META_API_BASE_URL: "https://graph.facebook.com/custom-path",
+        WHATSAPP_META_API_VERSION: "bad-version",
+        WHATSAPP_META_PHONE_NUMBER_ID: "",
+        WHATSAPP_META_ACCESS_TOKEN: "",
+      })
+    );
+
+    expect(diagnostics).toEqual({
+      missingKeys: [
+        "WHATSAPP_META_PHONE_NUMBER_ID",
+        "WHATSAPP_META_ACCESS_TOKEN",
+      ],
+      invalidKeys: ["WHATSAPP_META_API_BASE_URL", "WHATSAPP_META_API_VERSION"],
+      usedDefaultBaseUrl: false,
+      baseUrlFormat: "invalid",
+    });
+  });
+
+  it("marks base url format valid when default base url is used", () => {
+    const diagnostics = getMetaCloudConfigSafeDiagnostics(
+      buildEnv({
+        WHATSAPP_META_API_BASE_URL: "",
+      })
+    );
+
+    expect(diagnostics.baseUrlFormat).toBe("valid");
+    expect(diagnostics.usedDefaultBaseUrl).toBe(true);
   });
 });

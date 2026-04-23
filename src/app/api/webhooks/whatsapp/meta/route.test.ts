@@ -20,6 +20,10 @@ jest.mock("@/lib/prisma", () => ({
     notificationRun: {
       findFirst: jest.fn(),
     },
+    notificationDelivery: {
+      findFirst: jest.fn(),
+      update: jest.fn(),
+    },
   },
 }));
 
@@ -42,6 +46,10 @@ const mockedPrisma = prisma as unknown as {
   };
   notificationRun: {
     findFirst: jest.Mock;
+  };
+  notificationDelivery: {
+    findFirst: jest.Mock;
+    update: jest.Mock;
   };
 };
 const mockedReceiptRepository =
@@ -77,6 +85,46 @@ function buildQuickReplyPayload(): Record<string, unknown> {
                       title: "Ver análise",
                     },
                   },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function buildStatusPayload(params: {
+  providerMessageId: string;
+  status: "sent" | "delivered" | "read" | "failed";
+  timestamp?: string;
+}) {
+  return {
+    object: "whatsapp_business_account",
+    entry: [
+      {
+        id: "entry-1",
+        changes: [
+          {
+            value: {
+              messaging_product: "whatsapp",
+              statuses: [
+                {
+                  id: params.providerMessageId,
+                  status: params.status,
+                  recipient_id: "5511999999999",
+                  timestamp: params.timestamp ?? "1776949000",
+                  errors:
+                    params.status === "failed"
+                      ? [
+                          {
+                            code: 131047,
+                            title: "Re-engagement message",
+                            message: "Cannot deliver message to this user",
+                          },
+                        ]
+                      : undefined,
                 },
               ],
             },
@@ -180,7 +228,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload).toEqual({ success: true });
+    expect(payload).toEqual({ success: true, statusesHandled: 0 });
     expect(mockedPrisma.user.findFirst).toHaveBeenCalledWith({
       where: {
         phone: "+5511999999999",
@@ -251,8 +299,194 @@ describe("/api/webhooks/whatsapp/meta", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload).toEqual({ success: true, ignored: true });
+    expect(payload).toEqual({
+      success: true,
+      ignored: true,
+      statusesHandled: 0,
+    });
     expect(mockedReceiptRepository.upsertPendingReceipt).not.toHaveBeenCalled();
     expect(mockedInngest.send).not.toHaveBeenCalled();
+  });
+
+  it("keeps statusesHandled when quick reply is ignored as duplicate", async () => {
+    const payloadObject = buildQuickReplyPayload() as {
+      entry: Array<{ changes: Array<{ value: Record<string, unknown> }> }>;
+    };
+    const changeValue = payloadObject.entry[0]?.changes[0]?.value;
+    if (changeValue) {
+      Object.assign(changeValue, {
+        statuses: [
+          {
+            id: "wamid.outbound.dup",
+            status: "delivered",
+            recipient_id: "5511999999999",
+            timestamp: "1776949000",
+          },
+        ],
+      });
+    }
+    const body = JSON.stringify(payloadObject);
+
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
+      id: "delivery-dup",
+      status: "QUEUED",
+      destination: "+5511999999999",
+      meta: { provider: "meta_cloud_api" },
+    });
+    mockedPrisma.notificationDelivery.update.mockResolvedValue({
+      id: "delivery-dup",
+    });
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      notificationDeliveries: [{ id: "delivery-1" }],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
+      id: "receipt-1",
+      userId: "user-1",
+      notificationRunId: "run-1",
+      notificationDeliveryId: "delivery-1",
+      sourceMessageId: "wamid.inbound.1",
+      replyMessageId: "wamid.inbound.1",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
+      status: "PENDING",
+      error: null,
+      meta: {},
+      receivedAt: "2026-04-22T00:00:00.000Z",
+      processedAt: null,
+      sentAt: null,
+      failedAt: null,
+      createdAt: "2026-04-22T00:00:00.000Z",
+      updatedAt: "2026-04-22T00:00:00.000Z",
+    });
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({
+      success: true,
+      ignored: true,
+      statusesHandled: 1,
+    });
+    expect(mockedInngest.send).not.toHaveBeenCalled();
+  });
+
+  it("marks delivery as SENT when status webhook reports delivered", async () => {
+    const body = JSON.stringify(
+      buildStatusPayload({
+        providerMessageId: "wamid.outbound.1",
+        status: "delivered",
+      })
+    );
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
+      id: "delivery-1",
+      status: "QUEUED",
+      destination: "+5511999999999",
+      meta: { provider: "meta_cloud_api" },
+    });
+    mockedPrisma.notificationDelivery.update.mockResolvedValue({
+      id: "delivery-1",
+    });
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({ success: true, statusesHandled: 1 });
+    expect(mockedPrisma.notificationDelivery.findFirst).toHaveBeenCalledWith({
+      where: {
+        providerMessageId: "wamid.outbound.1",
+      },
+      select: {
+        id: true,
+        status: true,
+        destination: true,
+        meta: true,
+      },
+    });
+    expect(mockedPrisma.notificationDelivery.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: "delivery-1",
+        },
+        data: expect.objectContaining({
+          status: "SENT",
+          error: null,
+        }),
+      })
+    );
+  });
+
+  it("marks delivery as FAILED when status webhook reports failed", async () => {
+    const body = JSON.stringify(
+      buildStatusPayload({
+        providerMessageId: "wamid.outbound.2",
+        status: "failed",
+      })
+    );
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
+      id: "delivery-2",
+      status: "QUEUED",
+      destination: "+5511999999999",
+      meta: { provider: "meta_cloud_api" },
+    });
+    mockedPrisma.notificationDelivery.update.mockResolvedValue({
+      id: "delivery-2",
+    });
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({ success: true, statusesHandled: 1 });
+    expect(mockedPrisma.notificationDelivery.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: "delivery-2",
+        },
+        data: expect.objectContaining({
+          status: "FAILED",
+          error: "Cannot deliver message to this user",
+        }),
+      })
+    );
   });
 });
