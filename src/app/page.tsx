@@ -106,9 +106,9 @@ function DashboardPage() {
           {homeConsentState.state === "reconnect" && (
             <EmptyState
               icon={<RefreshCcw />}
-              titleText="Reconecte suas contas"
-              bodyText="Suas conexões precisam ser refeitas para voltar a carregar seus dados na home."
-              ctaText="Reconectar banco"
+              titleText="Reconectar bancos"
+              bodyText="Suas conexões precisam ser refeitas para voltar a carregar seus dados."
+              ctaText="Reconectar"
               ctaFunction={() => router.push("/nova-conexao")}
             />
           )}
