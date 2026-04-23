@@ -256,7 +256,7 @@ export const WebPreviewConsole = ({
           {logs.length === 0 ? (
             <p className="text-muted-foreground">No console output</p>
           ) : (
-            logs.map((log) => (
+            logs.map(log => (
               <div
                 className={cn(
                   "text-xs",

@@ -45,7 +45,7 @@ const getHandleCoordsByPosition = (
   const handleType = handlePosition === Position.Left ? "target" : "source";
 
   const handle = node.internals.handleBounds?.[handleType]?.find(
-    (h) => h.position === handlePosition
+    h => h.position === handlePosition
   );
 
   if (!handle) {

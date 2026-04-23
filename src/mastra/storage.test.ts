@@ -33,17 +33,16 @@ describe("src/mastra/storage", () => {
       PostgresStore,
     }));
 
-    const {
-      getMastraStorage,
-      MISSING_DATABASE_URL_ERROR,
-    } = require("./storage") as typeof import("./storage");
+    const { getMastraStorage, MISSING_DATABASE_URL_ERROR } =
+      require("./storage") as typeof import("./storage");
 
     expect(() => getMastraStorage()).toThrow(MISSING_DATABASE_URL_ERROR);
     expect(PostgresStore).not.toHaveBeenCalled();
   });
 
   it("creates PostgresStore with the existing DATABASE_URL", () => {
-    process.env.DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/teller";
+    process.env.DATABASE_URL =
+      "postgresql://postgres:postgres@localhost:5432/teller";
 
     const mockedStore = { kind: "postgres-store" };
     const PostgresStore = jest.fn().mockImplementation(() => mockedStore);
@@ -52,7 +51,8 @@ describe("src/mastra/storage", () => {
       PostgresStore,
     }));
 
-    const { getMastraStorage } = require("./storage") as typeof import("./storage");
+    const { getMastraStorage } =
+      require("./storage") as typeof import("./storage");
     const storage = getMastraStorage();
 
     expect(storage).toBe(mockedStore);
@@ -82,7 +82,8 @@ describe("src/mastra/storage", () => {
 
     let firstLoadedStore: unknown;
     jest.isolateModules(() => {
-      const { getMastraStorage } = require("./storage") as typeof import("./storage");
+      const { getMastraStorage } =
+        require("./storage") as typeof import("./storage");
       firstLoadedStore = getMastraStorage();
     });
 
@@ -93,7 +94,8 @@ describe("src/mastra/storage", () => {
 
     let secondLoadedStore: unknown;
     jest.isolateModules(() => {
-      const { getMastraStorage } = require("./storage") as typeof import("./storage");
+      const { getMastraStorage } =
+        require("./storage") as typeof import("./storage");
       secondLoadedStore = getMastraStorage();
     });
 

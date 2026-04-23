@@ -404,15 +404,15 @@ describe("AgentChatPage", () => {
   it("aborts the history request on unmount", async () => {
     const abortSignals: AbortSignal[] = [];
 
-    global.fetch = jest.fn().mockImplementation(
-      async (_input: string, init?: RequestInit) => {
+    global.fetch = jest
+      .fn()
+      .mockImplementation(async (_input: string, init?: RequestInit) => {
         abortSignals.push(init?.signal as AbortSignal);
         return {
           ok: true,
           json: async () => [],
         };
-      }
-    ) as jest.Mock;
+      }) as jest.Mock;
 
     const { unmount } = render(<AgentChatPage api="/api/teller-agent" />);
 

@@ -12,8 +12,7 @@ const CURRENT_USER_PLACEHOLDER = "{{current_user_id}}";
 const SQL_CODE_FENCE_PATTERN = /```(?:sql)?\s*([\s\S]*?)```/gi;
 const SQL_BLOCKLIST_PATTERN =
   /\b(insert|update|delete|alter|drop|create|truncate|grant|revoke|comment|merge|call|copy|refresh|reindex|vacuum|analyze|do)\b/i;
-const SQL_TABLE_PATTERN =
-  /\b(?:from|join)\s+"?([A-Za-z_][A-Za-z0-9_]*)"?/gi;
+const SQL_TABLE_PATTERN = /\b(?:from|join)\s+"?([A-Za-z_][A-Za-z0-9_]*)"?/gi;
 
 const tellerAgentRequestContextSchema = z.object({
   userId: z.string().min(1),
@@ -118,10 +117,7 @@ function validateSql(sql: string) {
 
 function injectCurrentUserPlaceholder(sql: string) {
   return sql
-    .replace(
-      new RegExp(`'${CURRENT_USER_PLACEHOLDER}'`, "g"),
-      "$1"
-    )
+    .replace(new RegExp(`'${CURRENT_USER_PLACEHOLDER}'`, "g"), "$1")
     .replace(
       new RegExp(CURRENT_USER_PLACEHOLDER.replace(/[{}]/g, "\\$&"), "g"),
       "$1"
@@ -177,7 +173,9 @@ function inferReferencedTables(sql: string) {
 
 function isTimeoutError(error: unknown) {
   const message =
-    error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : String(error).toLowerCase();
 
   return (
     message.includes("statement timeout") ||
@@ -251,8 +249,8 @@ export async function executeGetUserData(
   try {
     const rows = await runReadOnlySql(clampedSql, userId);
     const truncated = rows.length > TOOL_ROW_LIMIT;
-    const safeRows = (truncated ? rows.slice(0, TOOL_ROW_LIMIT) : rows).map(row =>
-      toJsonSafeValue(row)
+    const safeRows = (truncated ? rows.slice(0, TOOL_ROW_LIMIT) : rows).map(
+      row => toJsonSafeValue(row)
     );
     const durationMs = Date.now() - startedAt;
 

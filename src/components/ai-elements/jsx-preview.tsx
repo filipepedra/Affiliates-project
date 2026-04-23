@@ -119,7 +119,7 @@ const completeJsxTag = (code: string) => {
     stack
       .slice()
       .reverse()
-      .map((tag) => `</${tag}>`)
+      .map(tag => `</${tag}>`)
       .join("")
   );
 };

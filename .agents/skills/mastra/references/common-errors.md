@@ -321,7 +321,7 @@ const tool = createTool({
     name: z.string(),
     age: z.number().optional(), // Make optional fields explicit
   }),
-  execute: async (input) => {
+  execute: async input => {
     // input is validated and typed
     return { result: `Hello ${input.name}` };
   },

@@ -167,10 +167,7 @@ export function AgentChatPage({
         const data = await response.json();
         setMessages(Array.isArray(data) ? data : []);
       } catch (error) {
-        if (
-          error instanceof DOMException &&
-          error.name === "AbortError"
-        ) {
+        if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
 
@@ -450,9 +447,8 @@ export function AgentChatPage({
                         <div className="space-y-1.5 px-2 pt-2 pb-1">
                           {QUICK_ACTIONS.map(action => {
                             const ActionIcon = action.icon;
-                            const isUnavailable = UNAVAILABLE_QUICK_ACTION_IDS.has(
-                              action.id
-                            );
+                            const isUnavailable =
+                              UNAVAILABLE_QUICK_ACTION_IDS.has(action.id);
 
                             return (
                               <button

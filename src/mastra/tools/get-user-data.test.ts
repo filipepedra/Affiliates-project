@@ -1,9 +1,6 @@
 /** @jest-environment node */
 
-import {
-  __private__,
-  executeGetUserData,
-} from "./get-user-data";
+import { __private__, executeGetUserData } from "./get-user-data";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -41,8 +38,8 @@ function setupTransactionMock(queryImplementation?: MockTx["$queryRawUnsafe"]) {
       queryImplementation ?? jest.fn().mockResolvedValue([{ total: 10 }]),
   };
 
-  prisma.$transaction.mockImplementation(async (callback: (value: MockTx) => Promise<unknown>) =>
-    callback(tx)
+  prisma.$transaction.mockImplementation(
+    async (callback: (value: MockTx) => Promise<unknown>) => callback(tx)
   );
 
   return tx;
@@ -153,7 +150,11 @@ describe("get_user_data tool", () => {
 
   it("shapes timeout failures without manual tool telemetry", async () => {
     setupTransactionMock(
-      jest.fn().mockRejectedValue(new Error("canceling statement due to statement timeout"))
+      jest
+        .fn()
+        .mockRejectedValue(
+          new Error("canceling statement due to statement timeout")
+        )
     );
 
     await expect(

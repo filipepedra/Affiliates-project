@@ -112,8 +112,8 @@ describe("/api/teller-agent", () => {
       })
     );
 
-    const requestContext = (handleChatStream as jest.Mock).mock.calls[0][0].params
-      .requestContext;
+    const requestContext = (handleChatStream as jest.Mock).mock.calls[0][0]
+      .params.requestContext;
     expect(requestContext.get("userId")).toBe("user_local_123");
     expect(requestContext.get("clerkUserId")).toBe("user_clerk_123");
     expect(requestContext.get("authChannel")).toBe("web_session");
@@ -247,7 +247,9 @@ describe("/api/teller-agent", () => {
         clerkId: "user_clerk_123",
       },
     });
-    (handleChatStream as jest.Mock).mockRejectedValue(new Error("stream failed"));
+    (handleChatStream as jest.Mock).mockRejectedValue(
+      new Error("stream failed")
+    );
 
     const response = await POST(
       new Request("http://localhost/api/teller-agent", {
