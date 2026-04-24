@@ -75,6 +75,11 @@ export async function POST(request: Request) {
     });
 
     const memory = await agent.getMemory({ requestContext });
+
+    if (!memory) {
+      throw new Error("Mastra memory is not configured");
+    }
+
     const recalledMessages = await recallThreadMessages({
       memory,
       threadId: memoryScope.thread,
@@ -124,10 +129,6 @@ export async function POST(request: Request) {
       return NextResponse.json(toUiMessages(latestMessages));
     }
 
-    if (!memory) {
-      throw new Error("Mastra memory is not configured");
-    }
-
     const existingThread = await memory.getThreadById({
       threadId: memoryScope.thread,
     });
@@ -140,30 +141,26 @@ export async function POST(request: Request) {
       });
     }
 
-    await memory.saveMessages({
-      messages: [
-        createBootstrapAssistantMessage({
-          id: createBootstrapMessageId(memoryScope.thread),
-          text: greetingText,
-          threadId: memoryScope.thread,
-          resourceId: memoryScope.resource,
-        }),
-      ],
-    });
-
-    const persistedMessages = await recallThreadMessages({
-      memory,
+    const bootstrapMessage = createBootstrapAssistantMessage({
+      id: createBootstrapMessageId(memoryScope.thread),
+      text: greetingText,
       threadId: memoryScope.thread,
       resourceId: memoryScope.resource,
+    });
+
+    // Concurrent bootstrap idempotency depends on storage treating duplicate
+    // deterministic message ids as a no-op for the already-persisted greeting.
+    await memory.saveMessages({
+      messages: [bootstrapMessage],
     });
 
     logBootstrapEvent("persisted_initial_message", {
       route: "teller-agent/bootstrap",
       userId: user.id,
-      messageCount: persistedMessages.length,
+      messageCount: 1,
     });
 
-    return NextResponse.json(toUiMessages(persistedMessages));
+    return NextResponse.json(toUiMessages([bootstrapMessage]));
   } catch (error) {
     logBootstrapEvent("failed", {
       route: "teller-agent/bootstrap",
@@ -172,7 +169,7 @@ export async function POST(request: Request) {
         error instanceof Error ? error.message : "unknown_bootstrap_failure",
     });
 
-    await captureServerException(error, {
+    void captureServerException(error, {
       source: "api-route",
       feature: "teller-agent",
       route: "teller-agent/bootstrap",

@@ -143,6 +143,11 @@ export function AgentChatPage({
   const { messages, setMessages, sendMessage, status } = useChat({
     transport: new DefaultChatTransport({ api }),
   });
+  const messagesRef = useRef(messages);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     const abortController = new AbortController();
@@ -164,9 +169,11 @@ export function AgentChatPage({
           ? hydratedMessages
           : [];
 
-        setMessages(nextMessages);
+        if (messagesRef.current.length === 0) {
+          setMessages(nextMessages);
+        }
 
-        if (nextMessages.length > 0) {
+        if (nextMessages.length > 0 || messagesRef.current.length > 0) {
           return;
         }
 
@@ -180,13 +187,18 @@ export function AgentChatPage({
         }
 
         const bootstrapMessages = await bootstrapResponse.json();
-        setMessages(Array.isArray(bootstrapMessages) ? bootstrapMessages : []);
+
+        if (messagesRef.current.length === 0) {
+          setMessages(Array.isArray(bootstrapMessages) ? bootstrapMessages : []);
+        }
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
 
-        setMessages([]);
+        if (messagesRef.current.length === 0) {
+          setMessages([]);
+        }
       }
     };
 

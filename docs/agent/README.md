@@ -10,19 +10,21 @@ flowchart TD
   C["/teller-agent page"] --> D["AgentChatPage (page mode)"]
   B --> E["GET /api/teller-agent"]
   D --> E
-  E --> F{"History exists?"}
-  F -- "yes" --> G["Render recalled messages"]
-  F -- "no" --> H["POST /api/teller-agent/bootstrap"]
-  H --> I["requireUser() + RequestContext"]
-  I --> J["tellerAgent.generate(..., toolChoice: none)"]
-  J --> K["Persist single assistant greeting in Mastra storage"]
-  K --> L["Return thread as UI messages"]
-  G --> M["Shared AgentChatPage state"]
-  L --> M
-  J --> N["No get_user_data tool calls during bootstrap"]
-  K --> O[("PostgreSQL")]
-  E --> P["Sentry/PostHog exception boundary"]
-  H --> P
+  E --> F{"GET successful?"}
+  F -- "no" --> G["Keep empty thread + composer active"]
+  F -- "yes" --> H{"History exists?"}
+  H -- "yes" --> I["Render recalled messages"]
+  H -- "no" --> J["POST /api/teller-agent/bootstrap"]
+  J --> K["requireUser() + RequestContext"]
+  K --> L["tellerAgent.generate(..., toolChoice: none)"]
+  L --> M["Persist single assistant greeting in Mastra storage"]
+  M --> N["Return thread as UI messages"]
+  I --> O["Shared AgentChatPage state"]
+  N --> O
+  L --> P["No get_user_data tool calls during bootstrap"]
+  M --> Q[("PostgreSQL")]
+  E --> R["Sentry/PostHog exception boundary"]
+  J --> R
 ```
 
 ## Runtime Surface
@@ -137,7 +139,7 @@ The Teller Agent routes call `requireUser()` before any agent execution. When au
 
 This prevents one authenticated user's conversation history from leaking into another user's recall path. The memory is now durable in the same PostgreSQL database configured by `DATABASE_URL`, using Mastra-managed tables in the default `public` schema rather than a local `mastra.db` file. The user-facing contract stays the same: one authenticated user keeps one continuous Teller Agent thread across reloads and app restarts.
 
-For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then persists a deterministic assistant message id directly through Mastra storage. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message.
+For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with `memory: { ...memoryScope, options: { readOnly: true, lastMessages: false } }` before persisting a deterministic assistant message id directly through Mastra storage. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message.
 
 ## Observability
 

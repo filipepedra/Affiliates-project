@@ -9,6 +9,16 @@ let mockInitialMessages: Array<{
   role: "user" | "assistant" | "system";
   parts: Array<{ type: "text"; text: string }>;
 }> = [];
+type PendingBootstrapResponse = {
+  ok: boolean;
+  json: () => Promise<
+    Array<{
+      id: string;
+      role: "assistant";
+      parts: Array<{ type: "text"; text: string }>;
+    }>
+  >;
+};
 
 jest.mock("@/app/globals.css", () => ({}));
 
@@ -29,11 +39,25 @@ jest.mock("@ai-sdk/react", () => {
             : nextMessages
         );
       }, []);
+      const sendMessage = React.useCallback(
+        ({ text }: { text: string }) => {
+          mockSendMessage({ text });
+          setMessagesState(currentMessages => [
+            ...currentMessages,
+            {
+              id: `sent-${currentMessages.length + 1}`,
+              role: "user",
+              parts: [{ type: "text", text }],
+            },
+          ]);
+        },
+        []
+      );
 
       return {
         messages,
         setMessages,
-        sendMessage: mockSendMessage,
+        sendMessage,
         status: "ready",
       };
     },
@@ -420,6 +444,72 @@ describe("AgentChatPage", () => {
     expect(mockSendMessage).toHaveBeenCalledWith({
       text: "Me ajuda com meu saldo",
     });
+  });
+
+  it("does not let late bootstrap hydration overwrite an active conversation", async () => {
+    let resolveBootstrap: ((value: PendingBootstrapResponse) => void) | null =
+      null;
+
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveBootstrap = resolve;
+          })
+      );
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, {
+      target: { value: "Mensagem enviada antes do bootstrap" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Enviar mensagem",
+      })
+    );
+
+    expect(resolveBootstrap).not.toBeNull();
+    if (!resolveBootstrap) {
+      throw new Error("Expected bootstrap request to still be pending");
+    }
+
+    const bootstrapResolver: (value: PendingBootstrapResponse) => void =
+      resolveBootstrap;
+
+    bootstrapResolver({
+      ok: true,
+      json: async () => [
+        {
+          id: "boot-1",
+          role: "assistant",
+          parts: [{ type: "text", text: "Oi, sou a Teller." }],
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(mockSendMessage).toHaveBeenCalledWith({
+        text: "Mensagem enviada antes do bootstrap",
+      });
+    });
+
+    expect(
+      screen.getByText("Mensagem enviada antes do bootstrap")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Oi, sou a Teller.")).not.toBeInTheDocument();
   });
 
   it("swaps to the typing state and sends the message before resetting", async () => {

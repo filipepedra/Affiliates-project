@@ -7,18 +7,20 @@ This folder exists to hold Teller Agent workflow documentation as the agent grow
 ```mermaid
 flowchart TD
   A["AgentChatPage mount"] --> B["GET /api/teller-agent"]
-  B --> C{"History exists?"}
-  C -- "yes" --> D["Render recalled thread"]
-  C -- "no" --> E["POST /api/teller-agent/bootstrap"]
-  E --> F["requireUser() + buildRequestContext()"]
-  F --> G["tellerAgent.generate(toolChoice: none)"]
-  G --> H["Persist one assistant greeting in Mastra storage"]
-  H --> I["Return updated thread"]
-  D --> J["Normal user chat continues"]
-  I --> J
-  J --> K["POST /api/teller-agent"]
-  K --> L["handleChatStream(... tellerAgent ...)"]
-  L --> M["get_user_data when needed"]
+  B --> C{"GET successful?"}
+  C -- "no" --> D["Keep empty thread + composer active"]
+  C -- "yes" --> E{"History exists?"}
+  E -- "yes" --> F["Render recalled thread"]
+  E -- "no" --> G["POST /api/teller-agent/bootstrap"]
+  G --> H["requireUser() + buildRequestContext()"]
+  H --> I["tellerAgent.generate(toolChoice: none)"]
+  I --> J["Persist one assistant greeting in Mastra storage"]
+  J --> K["Return updated thread"]
+  F --> L["Normal user chat continues"]
+  K --> L
+  L --> M["POST /api/teller-agent"]
+  M --> N["handleChatStream(... tellerAgent ...)"]
+  N --> O["get_user_data when needed"]
 ```
 
 ## Current State

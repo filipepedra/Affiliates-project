@@ -102,6 +102,11 @@ export async function GET(request: Request) {
   const { user, channel } = authResult;
   const agent = mastra.getAgentById(TELLER_AGENT_ANALYTICS.agentId);
   const memoryScope = buildMemoryScope(user.id);
+  const requestContext = buildRequestContext({
+    userId: user.id,
+    clerkUserId: user.clerkId,
+    authChannel: channel,
+  });
 
   if (!agent) {
     return NextResponse.json(
@@ -114,7 +119,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const memory = await agent.getMemory();
+    const memory = await agent.getMemory({ requestContext });
     const messages = await recallThreadMessages({
       memory,
       threadId: memoryScope.thread,

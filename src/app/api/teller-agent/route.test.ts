@@ -159,6 +159,7 @@ describe("/api/teller-agent", () => {
     const recall = jest.fn().mockResolvedValue({
       messages: [{ id: "m1", role: "assistant" }],
     });
+    const getMemory = jest.fn().mockResolvedValue({ recall });
 
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
@@ -168,7 +169,7 @@ describe("/api/teller-agent", () => {
       },
     });
     mastra.getAgentById.mockReturnValue({
-      getMemory: jest.fn().mockResolvedValue({ recall }),
+      getMemory,
     });
     (toAISdkMessages as jest.Mock).mockReturnValue([
       { id: "ui-1", role: "assistant" },
@@ -185,6 +186,15 @@ describe("/api/teller-agent", () => {
       threadId: "teller-agent:user_local_123",
       resourceId: "teller-agent-chat:user_local_123",
     });
+    expect(getMemory).toHaveBeenCalledWith({
+      requestContext: expect.objectContaining({
+        get: expect.any(Function),
+      }),
+    });
+    const requestContext = getMemory.mock.calls[0][0].requestContext;
+    expect(requestContext.get("userId")).toBe("user_local_123");
+    expect(requestContext.get("clerkUserId")).toBe("user_clerk_123");
+    expect(requestContext.get("authChannel")).toBe("web_session");
     expect(payload).toEqual([{ id: "ui-1", role: "assistant" }]);
   });
 
@@ -416,25 +426,59 @@ describe("/api/teller-agent", () => {
     expect(payload).toEqual([{ id: "ui-existing", role: "assistant" }]);
   });
 
-  it("persists only one assistant greeting for an empty thread", async () => {
-    const persistedMessages = [
-      {
-        id: "bootstrap:thread",
-        role: "assistant",
-        threadId: "teller-agent:user_local_123",
-        resourceId: "teller-agent-chat:user_local_123",
+  it("skips bootstrap generation when history already exists before generate", async () => {
+    const recalledMessages = [{ id: "m-existing", role: "assistant" }];
+    const recall = jest.fn().mockResolvedValue({
+      messages: recalledMessages,
+    });
+    const generate = jest.fn();
+    const saveMessages = jest.fn();
+    const createThread = jest.fn();
+    const getThreadById = jest.fn();
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
       },
-    ];
+    });
+    mastra.getAgentById.mockReturnValue({
+      generate,
+      getMemory: jest.fn().mockResolvedValue({
+        createThread,
+        getThreadById,
+        recall,
+        saveMessages,
+      }),
+    });
+    (toAISdkMessages as jest.Mock).mockReturnValue([
+      { id: "ui-existing", role: "assistant" },
+    ]);
+
+    const response = await bootstrapPOST(
+      new Request("http://localhost/api/teller-agent/bootstrap", {
+        method: "POST",
+      })
+    );
+    const payload = await response.json();
+
+    expect(generate).not.toHaveBeenCalled();
+    expect(createThread).not.toHaveBeenCalled();
+    expect(saveMessages).not.toHaveBeenCalled();
+    expect(payload).toEqual([{ id: "ui-existing", role: "assistant" }]);
+  });
+
+  it("persists only one assistant greeting for an empty thread", async () => {
     const recall = jest
       .fn()
       .mockResolvedValueOnce({ messages: [] })
-      .mockResolvedValueOnce({ messages: [] })
-      .mockResolvedValueOnce({ messages: persistedMessages });
+      .mockResolvedValueOnce({ messages: [] });
     const generate = jest.fn().mockResolvedValue({
       text: "Oi! Estou aqui para te ajudar.",
     });
     const saveMessages = jest.fn().mockResolvedValue({
-      messages: persistedMessages,
+      messages: [],
     });
     const createThread = jest.fn();
     const getThreadById = jest.fn().mockResolvedValue(null);
@@ -501,6 +545,151 @@ describe("/api/teller-agent", () => {
         }),
       ],
     });
+    expect(recall).toHaveBeenCalledTimes(2);
     expect(payload).toEqual([{ id: "ui-bootstrap", role: "assistant" }]);
+  });
+
+  it("returns 500 and reports telemetry when bootstrap generation fails", async () => {
+    const recall = jest.fn().mockResolvedValue({ messages: [] });
+    const generate = jest.fn().mockRejectedValue(new Error("model unavailable"));
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      generate,
+      getMemory: jest.fn().mockResolvedValue({
+        recall,
+        getThreadById: jest.fn(),
+        createThread: jest.fn(),
+        saveMessages: jest.fn(),
+      }),
+    });
+
+    const response = await bootstrapPOST(
+      new Request("http://localhost/api/teller-agent/bootstrap", {
+        method: "POST",
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({
+      success: false,
+      error: "Nao consegui iniciar a conversa com a Teller agora.",
+    });
+    expect(captureServerException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        route: "teller-agent/bootstrap",
+        functionName: "POST",
+        userId: "user_local_123",
+        sentry: expect.objectContaining({
+          tags: expect.objectContaining({
+            "api.failure_code": "route_bootstrap_failure",
+          }),
+        }),
+      })
+    );
+  });
+
+  it("returns 500 and reports telemetry when thread creation fails during bootstrap", async () => {
+    const recall = jest
+      .fn()
+      .mockResolvedValueOnce({ messages: [] })
+      .mockResolvedValueOnce({ messages: [] });
+    const generate = jest.fn().mockResolvedValue({
+      text: "Oi! Estou aqui para te ajudar.",
+    });
+    const createThread = jest
+      .fn()
+      .mockRejectedValue(new Error("create thread failed"));
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      generate,
+      getMemory: jest.fn().mockResolvedValue({
+        recall,
+        getThreadById: jest.fn().mockResolvedValue(null),
+        createThread,
+        saveMessages: jest.fn(),
+      }),
+    });
+
+    const response = await bootstrapPOST(
+      new Request("http://localhost/api/teller-agent/bootstrap", {
+        method: "POST",
+      })
+    );
+
+    expect(response.status).toBe(500);
+    expect(captureServerException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        sentry: expect.objectContaining({
+          tags: expect.objectContaining({
+            "api.failure_code": "route_bootstrap_failure",
+          }),
+        }),
+      })
+    );
+  });
+
+  it("returns 500 and reports telemetry when bootstrap persistence fails", async () => {
+    const recall = jest
+      .fn()
+      .mockResolvedValueOnce({ messages: [] })
+      .mockResolvedValueOnce({ messages: [] });
+    const generate = jest.fn().mockResolvedValue({
+      text: "Oi! Estou aqui para te ajudar.",
+    });
+    const saveMessages = jest
+      .fn()
+      .mockRejectedValue(new Error("save failed"));
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      generate,
+      getMemory: jest.fn().mockResolvedValue({
+        recall,
+        getThreadById: jest.fn().mockResolvedValue(null),
+        createThread: jest.fn(),
+        saveMessages,
+      }),
+    });
+
+    const response = await bootstrapPOST(
+      new Request("http://localhost/api/teller-agent/bootstrap", {
+        method: "POST",
+      })
+    );
+
+    expect(response.status).toBe(500);
+    expect(captureServerException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        sentry: expect.objectContaining({
+          tags: expect.objectContaining({
+            "api.failure_code": "route_bootstrap_failure",
+          }),
+        }),
+      })
+    );
   });
 });
