@@ -1,6 +1,6 @@
 name = "plan_executor"
 description = "Executes approved implementation plans end-to-end with focused validation and explicit deviation reporting."
-model = "gpt-5.4"
+model = "gpt-5.5"
 model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 developer_instructions = """

@@ -1,6 +1,6 @@
 name = "pr_review_fixer"
 description = "Runs PR review-fix workflows conservatively, applying only safe review-driven changes and returning the required final report."
-model = "gpt-5.4"
+model = "gpt-5.5"
 model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 developer_instructions = """
