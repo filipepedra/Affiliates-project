@@ -100,7 +100,8 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       originalMetaEnv.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME;
     process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN =
       originalMetaEnv.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN;
-    process.env.WHATSAPP_META_APP_SECRET = originalMetaEnv.WHATSAPP_META_APP_SECRET;
+    process.env.WHATSAPP_META_APP_SECRET =
+      originalMetaEnv.WHATSAPP_META_APP_SECRET;
   });
 
   it("returns unauthorized without a Clerk session", async () => {

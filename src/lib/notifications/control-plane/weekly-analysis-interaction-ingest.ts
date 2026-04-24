@@ -123,8 +123,9 @@ function extractQuickReplyEvent(
           continue;
         }
 
-        let extractedMessageType: QuickReplyWebhookEvent["extractedMessageType"] | null =
-          null;
+        let extractedMessageType:
+          | QuickReplyWebhookEvent["extractedMessageType"]
+          | null = null;
         let actionKey: string | null = null;
         let buttonLabel: string | null = null;
 
@@ -251,15 +252,15 @@ function getExistingReceiptAgeSec(params: {
 }): number | null {
   const referenceTime =
     params.status === "PROCESSING"
-      ? toEpochMilliseconds(params.processedAt) ??
+      ? (toEpochMilliseconds(params.processedAt) ??
         toEpochMilliseconds(params.updatedAt) ??
-        toEpochMilliseconds(params.receivedAt)
+        toEpochMilliseconds(params.receivedAt))
       : params.status === "SENT"
-        ? toEpochMilliseconds(params.sentAt) ??
+        ? (toEpochMilliseconds(params.sentAt) ??
           toEpochMilliseconds(params.updatedAt) ??
-          toEpochMilliseconds(params.receivedAt)
-        : toEpochMilliseconds(params.updatedAt) ??
-          toEpochMilliseconds(params.receivedAt);
+          toEpochMilliseconds(params.receivedAt))
+        : (toEpochMilliseconds(params.updatedAt) ??
+          toEpochMilliseconds(params.receivedAt));
 
   if (!referenceTime) {
     return null;
@@ -529,10 +530,14 @@ function logQuickReplyIgnored(params: {
     QuickReplyIgnoreReason,
     "unsupported_or_missing_quick_reply"
   >;
-  existingReceiptStatus: string;
-  existingReceiptAgeSec: number | null;
+  existingReceiptStatus?: string;
+  existingReceiptAgeSec?: number | null;
   canonicalPeriodKey: string;
-  contextResolutionPath: "provider_context" | "period_runtime" | "phone_fallback" | null;
+  contextResolutionPath?:
+    | "provider_context"
+    | "period_runtime"
+    | "phone_fallback"
+    | null;
   actionKey: string;
   sourceMessageId: string;
   contextMessageId: string | null;
@@ -548,10 +553,16 @@ function logQuickReplyIgnored(params: {
       contextMessageId: params.contextMessageId,
     }),
     ignoreReason: params.ignoreReason,
-    existingReceiptStatus: params.existingReceiptStatus,
-    existingReceiptAgeSec: params.existingReceiptAgeSec,
+    ...(params.existingReceiptStatus
+      ? { existingReceiptStatus: params.existingReceiptStatus }
+      : {}),
+    ...(typeof params.existingReceiptAgeSec !== "undefined"
+      ? { existingReceiptAgeSec: params.existingReceiptAgeSec }
+      : {}),
     canonicalPeriodKey: params.canonicalPeriodKey,
-    contextResolutionPath: params.contextResolutionPath,
+    ...(typeof params.contextResolutionPath !== "undefined"
+      ? { contextResolutionPath: params.contextResolutionPath }
+      : {}),
     correlationId: params.correlationId,
   });
 
@@ -567,9 +578,15 @@ function logQuickReplyIgnored(params: {
       correlationId: params.correlationId,
       ingestMode: params.ingestMode,
       canonicalPeriodKey: params.canonicalPeriodKey,
-      existingReceiptStatus: params.existingReceiptStatus,
-      existingReceiptAgeSec: params.existingReceiptAgeSec,
-      contextResolutionPath: params.contextResolutionPath,
+      ...(params.existingReceiptStatus
+        ? { existingReceiptStatus: params.existingReceiptStatus }
+        : {}),
+      ...(typeof params.existingReceiptAgeSec !== "undefined"
+        ? { existingReceiptAgeSec: params.existingReceiptAgeSec }
+        : {}),
+      ...(typeof params.contextResolutionPath !== "undefined"
+        ? { contextResolutionPath: params.contextResolutionPath }
+        : {}),
     },
   });
 }
@@ -585,19 +602,22 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
   const event = extractQuickReplyEvent(params.payload);
 
   if (!event && handledStatuses === 0) {
-    Sentry.captureMessage("Weekly analysis quick reply ignored during extraction", {
-      level: "info",
-      tags: {
-        feature: "notifications-weekly-digest",
-        component: "control-plane",
-        stage: "webhook_quick_reply_extraction",
-      },
-      extra: {
-        correlationId,
-        ingestMode: params.ingestMode,
-        ignoreReason: "unsupported_or_missing_quick_reply",
-      },
-    });
+    Sentry.captureMessage(
+      "Weekly analysis quick reply ignored during extraction",
+      {
+        level: "info",
+        tags: {
+          feature: "notifications-weekly-digest",
+          component: "control-plane",
+          stage: "webhook_quick_reply_extraction",
+        },
+        extra: {
+          correlationId,
+          ingestMode: params.ingestMode,
+          ignoreReason: "unsupported_or_missing_quick_reply",
+        },
+      }
+    );
 
     return {
       success: true,
@@ -874,7 +894,8 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
       periodKey: event.canonicalPeriodKey,
       actionKey: event.actionKey,
       meta: {
-        source: params.ingestMode === "replay_local" ? "replay_local" : "webhook",
+        source:
+          params.ingestMode === "replay_local" ? "replay_local" : "webhook",
         ingestMode: params.ingestMode,
         buttonLabel: event.buttonLabel,
         receivedAt: event.receivedAt,
@@ -893,21 +914,24 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
     });
 
   if (recoveredFromStaleProcessing) {
-    console.info("weekly_analysis_quick_reply_recovered_from_stale_processing", {
-      ...buildWebhookLogContext({
-        stage: "webhook_dedupe_guard",
-        correlationId,
-        ingestMode: params.ingestMode,
-        canonicalPeriodKey: event.canonicalPeriodKey,
-        runtimePeriodKey: resolvedRuntimePeriodKey,
-        actionKey: event.actionKey,
-        receiptId: receipt.id,
-        sourceMessageId: event.sourceMessageId,
-        contextMessageId: event.contextMessageId,
-      }),
-      contextResolutionPath,
-      recoveredFromStaleProcessing: true,
-    });
+    console.info(
+      "weekly_analysis_quick_reply_recovered_from_stale_processing",
+      {
+        ...buildWebhookLogContext({
+          stage: "webhook_dedupe_guard",
+          correlationId,
+          ingestMode: params.ingestMode,
+          canonicalPeriodKey: event.canonicalPeriodKey,
+          runtimePeriodKey: resolvedRuntimePeriodKey,
+          actionKey: event.actionKey,
+          receiptId: receipt.id,
+          sourceMessageId: event.sourceMessageId,
+          contextMessageId: event.contextMessageId,
+        }),
+        contextResolutionPath,
+        recoveredFromStaleProcessing: true,
+      }
+    );
   }
 
   if (recoveredFromStalePending) {

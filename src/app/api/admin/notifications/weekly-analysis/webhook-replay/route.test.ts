@@ -25,36 +25,41 @@ jest.mock(
 const mockedRequireAdmin = requireAdmin as jest.MockedFunction<
   typeof requireAdmin
 >;
-const mockedIngest = ingestWeeklyAnalysisInteractionPayload as jest.MockedFunction<
-  typeof ingestWeeklyAnalysisInteractionPayload
->;
+const mockedIngest =
+  ingestWeeklyAnalysisInteractionPayload as jest.MockedFunction<
+    typeof ingestWeeklyAnalysisInteractionPayload
+  >;
 const mockedCaptureException = Sentry.captureException as jest.MockedFunction<
   typeof Sentry.captureException
 >;
 
 describe("POST /api/admin/notifications/weekly-analysis/webhook-replay", () => {
-  const originalVercelEnv = process.env.VERCEL_ENV;
-  const originalNodeEnv = process.env.NODE_ENV;
+  const env = process.env as Record<string, string | undefined>;
+  const originalVercelEnv = env.VERCEL_ENV;
+  const originalNodeEnv = env.NODE_ENV;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env.VERCEL_ENV = "development";
-    process.env.NODE_ENV = "test";
+    env.VERCEL_ENV = "development";
+    env.NODE_ENV = "test";
   });
 
   afterAll(() => {
-    process.env.VERCEL_ENV = originalVercelEnv;
-    process.env.NODE_ENV = originalNodeEnv;
+    env.VERCEL_ENV = originalVercelEnv;
+    env.NODE_ENV = originalNodeEnv;
   });
 
   it("rejects replay in production", async () => {
-    process.env.VERCEL_ENV = "production";
+    env.VERCEL_ENV = "production";
 
     const response = (await POST(
-      new Request("http://localhost/api/admin/notifications/weekly-analysis/webhook-replay", {
-        method: "POST",
-        body: JSON.stringify({ object: "whatsapp_business_account" }),
-      })
+      new Request(
+        "http://localhost/api/admin/notifications/weekly-analysis/webhook-replay",
+        {
+          method: "POST",
+          body: JSON.stringify({ object: "whatsapp_business_account" }),
+        }
+      )
     )) as Response;
     const payload = await response.json();
 
@@ -65,8 +70,8 @@ describe("POST /api/admin/notifications/weekly-analysis/webhook-replay", () => {
   });
 
   it("rejects replay when running in NODE_ENV=production without explicit non-production allowlist", async () => {
-    delete process.env.VERCEL_ENV;
-    process.env.NODE_ENV = "production";
+    delete env.VERCEL_ENV;
+    env.NODE_ENV = "production";
 
     const response = (await POST(
       new Request(
@@ -93,10 +98,13 @@ describe("POST /api/admin/notifications/weekly-analysis/webhook-replay", () => {
     });
 
     const response = (await POST(
-      new Request("http://localhost/api/admin/notifications/weekly-analysis/webhook-replay", {
-        method: "POST",
-        body: JSON.stringify({ object: "whatsapp_business_account" }),
-      })
+      new Request(
+        "http://localhost/api/admin/notifications/weekly-analysis/webhook-replay",
+        {
+          method: "POST",
+          body: JSON.stringify({ object: "whatsapp_business_account" }),
+        }
+      )
     )) as Response;
 
     expect(response.status).toBe(403);
@@ -114,13 +122,16 @@ describe("POST /api/admin/notifications/weekly-analysis/webhook-replay", () => {
     });
 
     const response = (await POST(
-      new Request("http://localhost/api/admin/notifications/weekly-analysis/webhook-replay", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ object: "whatsapp_business_account" }),
-      })
+      new Request(
+        "http://localhost/api/admin/notifications/weekly-analysis/webhook-replay",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ object: "whatsapp_business_account" }),
+        }
+      )
     )) as Response;
     const payload = await response.json();
 
@@ -145,13 +156,16 @@ describe("POST /api/admin/notifications/weekly-analysis/webhook-replay", () => {
     mockedIngest.mockRejectedValue(new Error("forced failure"));
 
     const response = (await POST(
-      new Request("http://localhost/api/admin/notifications/weekly-analysis/webhook-replay", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ object: "whatsapp_business_account" }),
-      })
+      new Request(
+        "http://localhost/api/admin/notifications/weekly-analysis/webhook-replay",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ object: "whatsapp_business_account" }),
+        }
+      )
     )) as Response;
     const payload = await response.json();
 

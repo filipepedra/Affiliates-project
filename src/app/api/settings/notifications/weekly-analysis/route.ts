@@ -290,13 +290,13 @@ function mergeConfigDiagnostics(
     missingKeys: [
       ...baseDiagnostics.missingKeys,
       ...extraDiagnostics.missingKeys.filter(
-        (key) => !baseDiagnostics.missingKeys.includes(key)
+        key => !baseDiagnostics.missingKeys.includes(key)
       ),
     ],
     invalidKeys: [
       ...baseDiagnostics.invalidKeys,
       ...extraDiagnostics.invalidKeys.filter(
-        (key) => !baseDiagnostics.invalidKeys.includes(key)
+        key => !baseDiagnostics.invalidKeys.includes(key)
       ),
     ],
   };
