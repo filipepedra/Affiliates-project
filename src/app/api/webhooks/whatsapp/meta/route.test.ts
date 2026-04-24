@@ -953,6 +953,53 @@ describe("/api/webhooks/whatsapp/meta", () => {
     expect(payload.error).not.toContain("INTERNAL_SECRET_DETAILS");
   });
 
+  it("returns 401 on invalid webhook signature and logs signature failure", async () => {
+    const body = JSON.stringify(buildQuickReplyPayload());
+    const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": "sha256=invalid-signature",
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(401);
+    expect(payload).toEqual(
+      expect.objectContaining({
+        success: false,
+        error: "Webhook signature verification failed.",
+        correlationId: expect.any(String),
+      })
+    );
+    expect(mockedSentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "webhook_signature_verification",
+          failure_class: "signature_verification_failed",
+        }),
+      })
+    );
+    expect(warnSpy).toHaveBeenCalledWith(
+      "whatsapp_meta_webhook_signature_invalid",
+      expect.objectContaining({
+        correlationId: expect.any(String),
+        failureClass: "signature_verification_failed",
+      })
+    );
+
+    warnSpy.mockRestore();
+  });
+
   it("ignores webhook when fallback cannot resolve user", async () => {
     const payload = buildQuickReplyPayloadWithContext("wamid.outbound.ctx") as {
       entry: Array<{

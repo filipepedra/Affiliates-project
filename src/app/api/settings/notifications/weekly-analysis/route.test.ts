@@ -6,6 +6,7 @@ import * as Sentry from "@sentry/nextjs";
 import { NotificationDeliverySendError } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
+import { checkMetaWebhookSubscriptionReadiness } from "@/lib/notifications/delivery/whatsapp/meta-webhook-readiness";
 import { resetWeeklyAnalysisRateLimitStateForTests } from "./rate-limit-state";
 import { POST } from "./route";
 
@@ -32,6 +33,13 @@ jest.mock(
   })
 );
 
+jest.mock(
+  "@/lib/notifications/delivery/whatsapp/meta-webhook-readiness",
+  () => ({
+    checkMetaWebhookSubscriptionReadiness: jest.fn(),
+  })
+);
+
 const mockedAuth = auth as jest.MockedFunction<typeof auth>;
 const mockedRunWeeklyAnalysisManualTestForUser =
   runWeeklyAnalysisManualTestForUser as jest.MockedFunction<
@@ -42,6 +50,10 @@ const mockedPrisma = prisma as unknown as {
     findUnique: jest.Mock;
   };
 };
+const mockedCheckMetaWebhookSubscriptionReadiness =
+  checkMetaWebhookSubscriptionReadiness as jest.MockedFunction<
+    typeof checkMetaWebhookSubscriptionReadiness
+  >;
 const mockedCaptureException = Sentry.captureException as jest.MockedFunction<
   typeof Sentry.captureException
 >;
@@ -65,6 +77,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     WHATSAPP_META_API_BASE_URL: process.env.WHATSAPP_META_API_BASE_URL,
     WHATSAPP_META_API_VERSION: process.env.WHATSAPP_META_API_VERSION,
     WHATSAPP_META_PHONE_NUMBER_ID: process.env.WHATSAPP_META_PHONE_NUMBER_ID,
+    WHATSAPP_META_WABA_ID: process.env.WHATSAPP_META_WABA_ID,
     WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
     WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME:
       process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME,
@@ -79,10 +92,18 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     process.env.WHATSAPP_META_API_BASE_URL = "https://graph.facebook.com";
     process.env.WHATSAPP_META_API_VERSION = "v23.0";
     process.env.WHATSAPP_META_PHONE_NUMBER_ID = "123456789";
+    process.env.WHATSAPP_META_WABA_ID = "987654321";
     process.env.WHATSAPP_META_ACCESS_TOKEN = "meta-token";
     process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME = "weekly_digest_v3";
     process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN = "verify-token-123";
     process.env.WHATSAPP_META_APP_SECRET = "app-secret-123";
+    mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
+      ready: true,
+      reasonCode: "subscription_messages_active",
+      subscribedAppCount: 1,
+      messagesSubscribedAppCount: 1,
+      graphTraceId: null,
+    });
     resetWeeklyAnalysisRateLimitStateForTests();
   });
 
@@ -94,6 +115,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       originalMetaEnv.WHATSAPP_META_API_VERSION;
     process.env.WHATSAPP_META_PHONE_NUMBER_ID =
       originalMetaEnv.WHATSAPP_META_PHONE_NUMBER_ID;
+    process.env.WHATSAPP_META_WABA_ID = originalMetaEnv.WHATSAPP_META_WABA_ID;
     process.env.WHATSAPP_META_ACCESS_TOKEN =
       originalMetaEnv.WHATSAPP_META_ACCESS_TOKEN;
     process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME =
@@ -198,6 +220,41 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(payload.correlationId).toEqual(expect.any(String));
     expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
     expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("returns MANUAL_TRIGGER_WEBHOOK_NOT_READY when webhook subscription readiness fails", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+    });
+    mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
+      ready: false,
+      reasonCode: "messages_field_missing",
+      subscribedAppCount: 1,
+      messagesSubscribedAppCount: 0,
+      graphTraceId: "trace-789",
+    });
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_WEBHOOK_NOT_READY");
+    expect(payload.error).toContain("Ref:");
+    expect(payload.correlationId).toEqual(expect.any(String));
+    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+    expect(mockedPrisma.user.findUnique).toHaveBeenCalledTimes(1);
+    expect(mockedCaptureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "webhook_readiness_preflight",
+          failure_class: "webhook_not_ready",
+        }),
+      })
+    );
   });
 
   it("dispatches the manual test for the authenticated user", async () => {
@@ -568,5 +625,8 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(secondResponse.status).toBe(429);
     expect(secondPayload.errorCode).toBe("RATE_LIMITED");
     expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
+    expect(mockedCheckMetaWebhookSubscriptionReadiness).toHaveBeenCalledTimes(
+      1
+    );
   });
 });
