@@ -1,5 +1,6 @@
 // Keep CJS because the shadcn/ui CLI (via components.json) still loads this file with require().
 const tailwindcssAnimate = require("tailwindcss-animate");
+const plugin = require("tailwindcss/plugin");
 
 /** @type {import("tailwindcss").Config} */
 const config = {
@@ -108,7 +109,16 @@ const config = {
       },
     },
   },
-  plugins: [tailwindcssAnimate],
+  plugins: [
+    tailwindcssAnimate,
+    plugin(({ addUtilities }) => {
+      addUtilities({
+        ".text-shadow-button": {
+          textShadow: "0 1px 1px rgba(0, 0, 0, 0.18)",
+        },
+      });
+    }),
+  ],
 };
 
 module.exports = config;

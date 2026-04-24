@@ -44,7 +44,7 @@ export function ConsentReauthorizationBanner({
       : `Os ${label} encerraram suas conexões.`;
 
   return (
-    <Alert className="mb-6 rounded-[24px] border-border bg-muted/40 p-8">
+    <Alert className="mb-6 rounded-3xl border-border bg-muted/40 p-8">
       <div className="flex flex-col gap-6">
         <div className="space-y-2">
           <AlertTitle className="text-lg font-semibold">
