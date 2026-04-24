@@ -134,7 +134,9 @@ The interactive follow-up path uses the Meta webhook endpoint in `src/app/api/we
   - Validates the `hub.verify_token` challenge
   - Returns `hub.challenge` when the token matches
 - `POST /api/webhooks/whatsapp/meta`
+  - Emits `whatsapp_meta_webhook_request_received` before payload processing
   - Verifies `X-Hub-Signature-256` with `WHATSAPP_META_APP_SECRET`
+  - Emits `whatsapp_meta_webhook_signature_invalid` when signature validation fails
   - Accepts quick reply clicks from both payload shapes:
     - `messages[].type = "interactive"` with `interactive.button_reply.id`
     - `messages[].type = "button"` with `button.payload`
@@ -146,12 +148,17 @@ The interactive follow-up path uses the Meta webhook endpoint in `src/app/api/we
   - Recovers stale `PROCESSING` receipts (age above `PROCESSING_STALE_THRESHOLD_SEC`) by reactivating them to `PENDING` before re-enqueue
   - Enqueues `notifications/whatsapp.interaction.received` for the approved quick reply
     - Includes optional `extractedMessageType` (`interactive` or `button`) for tracing
+  - Emits `whatsapp_meta_webhook_ingest_completed` with `ignored/success/statusesHandled`
   - Delegates to shared ingest logic (`weekly-analysis-interaction-ingest`) used by local replay as well
 - `POST /api/admin/notifications/weekly-analysis/webhook-replay`
   - Local/preview-only operational replay endpoint (blocked in production)
   - Requires authenticated admin user
   - Reuses the exact same ingest/dedupe/enqueue path as the real Meta webhook
   - Persists replay source markers (`source=replay_local`, `ingestMode=replay_local`) for observability
+- `GET /api/admin/notifications/weekly-analysis/webhook-readiness`
+  - Production-only and admin-only readiness diagnostics endpoint
+  - Combines secret preflight state and Graph API `subscribed_apps` verification for the configured `phone_number_id`
+  - Reports the latest webhook-origin receipt timestamp (`NotificationInteractionReceipt.receivedAt`) as ingress evidence
 
 The quick reply payload uses the stable prefix `open_weekly_analysis` with the selected week key appended, for example `open_weekly_analysis:2026-04-13`. The Inngest worker then rebuilds the weekly analysis follow-up and sends the second WhatsApp message as a text reply.
 

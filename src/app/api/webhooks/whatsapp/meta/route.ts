@@ -71,13 +71,17 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const correlationId = randomUUID();
+  const signatureHeader = request.headers.get("x-hub-signature-256");
 
   try {
     const rawBody = await request.text();
-    verifyMetaWebhookSignature(
-      rawBody,
-      request.headers.get("x-hub-signature-256")
-    );
+    console.info("whatsapp_meta_webhook_request_received", {
+      correlationId,
+      hasSignatureHeader: Boolean(signatureHeader?.trim()),
+      payloadBytes: Buffer.byteLength(rawBody, "utf8"),
+    });
+
+    verifyMetaWebhookSignature(rawBody, signatureHeader);
 
     const payload = JSON.parse(rawBody) as WhatsAppMetaWebhookPayload;
     const response = await ingestWeeklyAnalysisInteractionPayload({
@@ -85,15 +89,32 @@ export async function POST(request: Request) {
       correlationId,
       ingestMode: "webhook_meta",
     });
+    console.info("whatsapp_meta_webhook_ingest_completed", {
+      correlationId,
+      success: response.success,
+      ignored: Boolean(response.ignored),
+      ignoreReason: response.ignoreReason ?? null,
+      statusesHandled: response.statusesHandled,
+    });
 
     return NextResponse.json(response);
   } catch (error) {
     const failureClass = classifyWebhookFailureClass(error);
+    const isSignatureFailure = isWebhookSignatureFailure(error);
+    if (isSignatureFailure) {
+      console.warn("whatsapp_meta_webhook_signature_invalid", {
+        correlationId,
+        failureClass,
+      });
+    }
+
     Sentry.captureException(error, {
       tags: {
         feature: "notifications-weekly-digest",
         component: "control-plane",
-        stage: "webhook_context_resolution",
+        stage: isSignatureFailure
+          ? "webhook_signature_verification"
+          : "webhook_context_resolution",
         failure_class: failureClass,
       },
       extra: {
@@ -101,7 +122,7 @@ export async function POST(request: Request) {
       },
     });
 
-    const responseStatus = isWebhookSignatureFailure(error) ? 401 : 500;
+    const responseStatus = isSignatureFailure ? 401 : 500;
 
     return NextResponse.json(
       {

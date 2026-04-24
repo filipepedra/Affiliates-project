@@ -15,6 +15,7 @@ import {
 import { NotificationDeliverySendError } from "@/lib/notifications";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
 import { getMetaCloudConfigSafeDiagnostics } from "@/lib/notifications/delivery/whatsapp/meta-cloud-config";
+import { checkMetaWebhookSubscriptionReadiness } from "@/lib/notifications/delivery/whatsapp/meta-webhook-readiness";
 import {
   serializeManualWeeklyDigestTriggerResponse,
   type ManualWeeklyDigestTriggerResponse,
@@ -44,6 +45,7 @@ type WeeklyAnalysisErrorCode =
   | "USER_NOT_FOUND"
   | "RATE_LIMITED"
   | "MANUAL_TRIGGER_CONFIGURATION_MISSING"
+  | "MANUAL_TRIGGER_WEBHOOK_NOT_READY"
   | "MANUAL_TRIGGER_TEMPLATE_REJECTED"
   | "MANUAL_TRIGGER_PROVIDER_ERROR"
   | "MANUAL_TRIGGER_CONFLICT"
@@ -111,6 +113,16 @@ export async function POST() {
         internalUserId: null,
         clerkUserId,
         configDiagnostics,
+      });
+    }
+
+    const webhookReadiness = await checkMetaWebhookSubscriptionReadiness();
+    if (!webhookReadiness.ready) {
+      return buildWebhookNotReadyErrorResponse({
+        correlationId,
+        internalUserId: null,
+        clerkUserId,
+        readiness: webhookReadiness,
       });
     }
 
@@ -355,6 +367,66 @@ function buildConfigMissingErrorResponse(params: {
     message:
       "Configuração do WhatsApp incompleta. Revise as variáveis obrigatórias e tente novamente.",
     errorCode: "MANUAL_TRIGGER_CONFIGURATION_MISSING",
+    correlationId: params.correlationId,
+  });
+}
+
+function buildWebhookNotReadyErrorResponse(params: {
+  correlationId: string;
+  internalUserId: string | null;
+  clerkUserId: string;
+  readiness: Awaited<ReturnType<typeof checkMetaWebhookSubscriptionReadiness>>;
+}) {
+  const userRef = params.internalUserId
+    ? hashNotificationRef(params.internalUserId)
+    : null;
+  const clerkUserRef = hashNotificationRef(params.clerkUserId);
+
+  console.error("weekly_analysis_manual_trigger_webhook_not_ready", {
+    correlationId: params.correlationId,
+    userRef,
+    clerkUserRef,
+    runtimeStage: "webhook_readiness_preflight",
+    failureClass: "webhook_not_ready",
+    errorCode: "MANUAL_TRIGGER_WEBHOOK_NOT_READY",
+    webhookReadinessReason: params.readiness.reasonCode,
+    webhookHttpStatus: params.readiness.httpStatus,
+    webhookSubscribedAppCount: params.readiness.subscribedAppCount,
+    webhookMessagesSubscribedAppCount:
+      params.readiness.messagesSubscribedAppCount,
+    webhookGraphTraceId: params.readiness.graphTraceId,
+  });
+
+  const sentryError = new Error(
+    "WhatsApp webhook readiness preflight failed for manual trigger"
+  );
+  Sentry.captureException(sentryError, {
+    tags: {
+      ...buildWeeklyDigestSentryTags({
+        component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+        stage: "config_preflight",
+        deliveryMode: "real",
+      }),
+      failure_class: "webhook_not_ready",
+    },
+    extra: {
+      correlationId: params.correlationId,
+      userRef,
+      clerkUserRef,
+      errorCode: "MANUAL_TRIGGER_WEBHOOK_NOT_READY",
+      webhookReadinessReason: params.readiness.reasonCode,
+      webhookHttpStatus: params.readiness.httpStatus,
+      webhookSubscribedAppCount: params.readiness.subscribedAppCount,
+      webhookMessagesSubscribedAppCount:
+        params.readiness.messagesSubscribedAppCount,
+      webhookGraphTraceId: params.readiness.graphTraceId,
+    },
+  });
+
+  return buildErrorResponse({
+    status: 503,
+    message: `Webhook do WhatsApp não está pronto para receber mensagens. Valide a assinatura no Meta e tente novamente. Ref: ${params.correlationId}`,
+    errorCode: "MANUAL_TRIGGER_WEBHOOK_NOT_READY",
     correlationId: params.correlationId,
   });
 }
