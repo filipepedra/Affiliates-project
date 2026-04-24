@@ -2,13 +2,7 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SerializedConsent } from "@/lib/serializers";
 
 type ConsentReauthBannerProps = {
@@ -50,21 +44,21 @@ export function ConsentReauthorizationBanner({
       : `Os ${label} encerraram suas conexões.`;
 
   return (
-    <Card className="mb-6 border-0 bg-destructive/10 shadow-none">
-      <CardHeader className="space-y-0">
-        <CardTitle className="font-semibold text-lg mb-3">
-          Conexão encerrada pelo banco
-        </CardTitle>
-        <CardDescription className="text-sm leading-relaxed">
-          {descriptionIntro} Para voltar a utilizá-lo no Teller, você precisa
-          fazer a conexão novamente.
-        </CardDescription>
-      </CardHeader>
-      <CardFooter className="pt-0">
-        <Button asChild variant="outline">
+    <Alert className="mb-6 rounded-[24px] border-border bg-muted/40 p-8">
+      <div className="flex flex-col gap-6">
+        <div className="space-y-2">
+          <AlertTitle className="text-lg font-semibold">
+            Conexão encerrada pelo banco
+          </AlertTitle>
+          <AlertDescription className="text-base leading-relaxed text-muted-foreground">
+            {descriptionIntro} Para voltar a utilizá-lo no Teller, você precisa
+            fazer a conexão novamente.
+          </AlertDescription>
+        </div>
+        <Button asChild className="w-fit shrink-0">
           <Link href="/nova-conexao">Reconectar</Link>
         </Button>
-      </CardFooter>
-    </Card>
+      </div>
+    </Alert>
   );
 }
