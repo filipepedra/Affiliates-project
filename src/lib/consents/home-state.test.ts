@@ -99,4 +99,35 @@ describe("resolveHomeConsentState", () => {
       secondaryBannerConsents: [rejectedConsent],
     });
   });
+
+  it("includes rejected consents in the secondary banner even when their group has mixed statuses", () => {
+    const authorizedConsent = buildConsent({
+      id: "consent-authorized",
+      status: ConsentStatus.AUTHORISED,
+      brandId: "brand-1",
+      organization: { name: "Banco A", logo: null },
+    });
+    const rejectedConsent = buildConsent({
+      id: "consent-rejected",
+      status: ConsentStatus.REJECTED,
+      brandId: "brand-1",
+      organization: { name: "Banco A", logo: null },
+    });
+    const awaitingConsent = buildConsent({
+      id: "consent-awaiting",
+      status: ConsentStatus.AWAITING_AUTHORIZATION,
+      brandId: "brand-1",
+      organization: { name: "Banco A", logo: null },
+    });
+
+    expect(
+      resolveHomeConsentState({
+        consents: [authorizedConsent, rejectedConsent, awaitingConsent],
+        isLoadingConsents: false,
+      })
+    ).toEqual({
+      state: "ready",
+      secondaryBannerConsents: [rejectedConsent],
+    });
+  });
 });

@@ -48,6 +48,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`frontend/components.md`](./frontend/components.md) - Shared frontend components (e.g., CategoryIcon, EmptyState) and category display/style helpers
 - [`frontend/credit-card-summaries.md`](./frontend/credit-card-summaries.md) - Canonical credit-card bill and limit derivation used by `/`, `/credit-cards`, and `/admin/financas`
 - [`frontend/home-financial-summary.md`](./frontend/home-financial-summary.md) - Home dashboard summary endpoint contract and period alignment with `/analysis`
+- [`frontend/home-state.md`](./frontend/home-state.md) - Home primary state decision table and secondary consent reauthorization banner rules
 - [`frontend/cartoes.md`](./frontend/cartoes.md) - `/credit-cards` statement list behavior, `/cartoes` compatibility redirect, unified transaction source, admin parity, Brazil-today cutoff, and installment label fallback
 - [`frontend/manual-transactions.md`](./frontend/manual-transactions.md) - Manual transactions on `/analysis` plus split add-item manual mode (`/split-group/[groupId]/items`), including confirmation flow, validation, and query refresh behavior
 - [`frontend/sync-open-finance-progress-bar.md`](./frontend/sync-open-finance-progress-bar.md) - Frontend sync progress bar mapping and projection rules

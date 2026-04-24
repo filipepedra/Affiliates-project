@@ -13,6 +13,7 @@
 - `bodyText` (string): Supporting description text.
 - `ctaText` (string, optional): Call-to-action label.
 - `ctaFunction` (() => void, optional): Handler for the CTA button.
+- `ctaButtonProps` (Button props except `onClick`, optional): Extra props forwarded to the CTA button.
 
 **Usage**
 

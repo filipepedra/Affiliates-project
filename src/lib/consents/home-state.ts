@@ -4,7 +4,7 @@ import type { SerializedConsent } from "@/lib/serializers";
 type HomePrimaryState = "loading" | "first_connection" | "reconnect" | "ready";
 
 type ResolveHomeConsentStateArgs = {
-  consents: SerializedConsent[] | null | undefined;
+  consents: SerializedConsent[];
   isLoadingConsents: boolean;
 };
 
@@ -30,12 +30,11 @@ export function resolveHomeConsentState({
     };
   }
 
-  const settledConsents = consents ?? [];
-  const authorizedConsents = settledConsents.filter(
+  const authorizedConsents = consents.filter(
     consent => consent.status === ConsentStatus.AUTHORISED
   );
 
-  if (settledConsents.length === 0) {
+  if (consents.length === 0) {
     return {
       state: "first_connection",
       secondaryBannerConsents: [],
@@ -49,21 +48,22 @@ export function resolveHomeConsentState({
     };
   }
 
-  const groupedConsents = new Map<string, SerializedConsent[]>();
+  const rejectedConsents = consents.filter(
+    consent => consent.status === ConsentStatus.REJECTED
+  );
+  const groupedRejectedConsents = new Map<string, SerializedConsent[]>();
 
-  settledConsents.forEach(consent => {
+  rejectedConsents.forEach(consent => {
     const key = getConsentGroupKey(consent);
-    const currentGroup = groupedConsents.get(key) ?? [];
+    const currentGroup = groupedRejectedConsents.get(key) ?? [];
     currentGroup.push(consent);
-    groupedConsents.set(key, currentGroup);
+    groupedRejectedConsents.set(key, currentGroup);
   });
 
   const secondaryBannerConsents: SerializedConsent[] = [];
 
-  groupedConsents.forEach(group => {
-    if (group.every(consent => consent.status === ConsentStatus.REJECTED)) {
-      secondaryBannerConsents.push(...group);
-    }
+  groupedRejectedConsents.forEach(group => {
+    secondaryBannerConsents.push(...group);
   });
 
   return {

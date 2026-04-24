@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useConsents } from "@/hooks/use-consents";
 import { useAccounts } from "@/hooks/use-accounts";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowsClockwise, Bank } from "@phosphor-icons/react";
 import { resolveHomeConsentState } from "@/lib/consents/home-state";
@@ -23,10 +23,10 @@ function DashboardPage() {
 
   const { consents, isLoadingConsents } = useConsents();
   const { isLoadingAccounts } = useAccounts();
-  const homeConsentState = resolveHomeConsentState({
-    consents,
-    isLoadingConsents,
-  });
+  const homeConsentState = useMemo(
+    () => resolveHomeConsentState({ consents, isLoadingConsents }),
+    [consents, isLoadingConsents]
+  );
 
   // Verificar se há parâmetros de erro na URL (redirecionamento do middleware admin)
   useEffect(() => {
@@ -81,7 +81,8 @@ function DashboardPage() {
   }
 
   const isPrincipalEmptyState =
-    homeConsentState.state === "first_connection" || homeConsentState.state === "reconnect";
+    homeConsentState.state === "first_connection" ||
+    homeConsentState.state === "reconnect";
 
   return (
     <Layout showTellerButton={!isPrincipalEmptyState}>
@@ -92,7 +93,9 @@ function DashboardPage() {
             : "h-full flex flex-col"
         }
       >
-        <div className={homeConsentState.state === "ready" ? "flex-1" : undefined}>
+        <div
+          className={homeConsentState.state === "ready" ? "flex-1" : undefined}
+        >
           {homeConsentState.state === "first_connection" && (
             <EmptyState
               icon={<Bank />}

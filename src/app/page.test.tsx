@@ -1,12 +1,13 @@
 import "@testing-library/jest-dom";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type React from "react";
 import DashboardPage from "./page";
 
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
-const getSearchParamMock = jest.fn(() => null);
+const getSearchParamMock = jest.fn<string | null, [string]>(() => null);
+const mockToast = jest.fn();
 
 const mockUseCurrentUser = jest.fn();
 const mockUseConsents = jest.fn();
@@ -40,7 +41,7 @@ jest.mock("@/hooks/use-accounts", () => ({
 
 jest.mock("@/hooks/use-toast", () => ({
   useToast: () => ({
-    toast: jest.fn(),
+    toast: mockToast,
   }),
 }));
 
@@ -96,6 +97,7 @@ describe("DashboardPage", () => {
   beforeEach(() => {
     pushMock.mockClear();
     replaceMock.mockClear();
+    mockToast.mockClear();
     getSearchParamMock.mockReset();
     getSearchParamMock.mockReturnValue(null);
 
@@ -191,5 +193,57 @@ describe("DashboardPage", () => {
 
     expect(screen.getByText("Resumo das contas")).toBeInTheDocument();
     expect(screen.getByText("Banner secundario (1)")).toBeInTheDocument();
+  });
+
+  it("shows the overview without secondary banner when all consents are authorized", () => {
+    mockUseConsents.mockReturnValue({
+      consents: [
+        {
+          id: "consent-authorized",
+          brandId: "brand-1",
+          clientId: "client-1",
+          status: "AUTHORISED",
+          organization: { name: "Banco A", logo: null },
+        },
+      ],
+      isLoadingConsents: false,
+    });
+
+    render(<DashboardPage />);
+
+    expect(screen.getByText("Resumo das contas")).toBeInTheDocument();
+    expect(screen.queryByText(/Banner secundario/)).not.toBeInTheDocument();
+  });
+
+  it("shows access denied toast and clears the URL error parameter", async () => {
+    getSearchParamMock.mockReturnValue("access-denied");
+
+    render(<DashboardPage />);
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith({
+        title: "Acesso Negado",
+        description:
+          "Você não tem permissão para acessar a área administrativa.",
+        variant: "destructive",
+      });
+    });
+    expect(replaceMock).toHaveBeenCalledWith("/");
+  });
+
+  it("shows auth error toast and clears the URL error parameter", async () => {
+    getSearchParamMock.mockReturnValue("auth-error");
+
+    render(<DashboardPage />);
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith({
+        title: "Erro de Autenticação",
+        description:
+          "Ocorreu um erro ao verificar suas permissões. Tente novamente.",
+        variant: "destructive",
+      });
+    });
+    expect(replaceMock).toHaveBeenCalledWith("/");
   });
 });
