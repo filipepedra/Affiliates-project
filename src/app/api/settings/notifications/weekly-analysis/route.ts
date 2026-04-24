@@ -101,7 +101,10 @@ export async function POST() {
       });
     }
 
-    const configDiagnostics = getMetaCloudConfigSafeDiagnostics();
+    const configDiagnostics = mergeConfigDiagnostics(
+      getMetaCloudConfigSafeDiagnostics(),
+      getWebhookSecretDiagnostics()
+    );
     if (hasConfigValidationFailure(configDiagnostics)) {
       return buildConfigMissingErrorResponse({
         correlationId,
@@ -242,6 +245,61 @@ function hasConfigValidationFailure(configDiagnostics: {
     configDiagnostics.missingKeys.length > 0 ||
     configDiagnostics.invalidKeys.length > 0
   );
+}
+
+function getWebhookSecretDiagnostics() {
+  const diagnostics: {
+    missingKeys: string[];
+    invalidKeys: string[];
+  } = {
+    missingKeys: [],
+    invalidKeys: [],
+  };
+
+  const requiredKeys = [
+    "WHATSAPP_META_WEBHOOK_VERIFY_TOKEN",
+    "WHATSAPP_META_APP_SECRET",
+  ] as const;
+
+  for (const key of requiredKeys) {
+    const rawValue = process.env[key];
+    const trimmedValue = rawValue?.trim() ?? "";
+
+    if (!trimmedValue) {
+      diagnostics.missingKeys.push(key);
+      continue;
+    }
+
+    if (rawValue !== trimmedValue || trimmedValue.length < 8) {
+      diagnostics.invalidKeys.push(key);
+    }
+  }
+
+  return diagnostics;
+}
+
+function mergeConfigDiagnostics(
+  baseDiagnostics: ReturnType<typeof getMetaCloudConfigSafeDiagnostics>,
+  extraDiagnostics: {
+    missingKeys: string[];
+    invalidKeys: string[];
+  }
+) {
+  return {
+    ...baseDiagnostics,
+    missingKeys: [
+      ...baseDiagnostics.missingKeys,
+      ...extraDiagnostics.missingKeys.filter(
+        (key) => !baseDiagnostics.missingKeys.includes(key)
+      ),
+    ],
+    invalidKeys: [
+      ...baseDiagnostics.invalidKeys,
+      ...extraDiagnostics.invalidKeys.filter(
+        (key) => !baseDiagnostics.invalidKeys.includes(key)
+      ),
+    ],
+  };
 }
 
 function buildConfigMissingErrorResponse(params: {

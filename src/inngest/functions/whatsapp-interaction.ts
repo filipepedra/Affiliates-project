@@ -23,6 +23,7 @@ type WhatsAppWeeklyInteractionEventData = {
   contextMessageId?: string | null;
   phoneE164?: string | null;
   actionKey: string;
+  extractedMessageType?: "interactive" | "button";
   canonicalPeriodKey?: string;
   runtimePeriodKey?: string | null;
   correlationId?: string;
@@ -52,6 +53,7 @@ function buildInteractionLogContext(params: {
   receiptId?: string | null;
   providerMessageId?: string | null;
   status?: string | null;
+  failureClass?: string | null;
   error?: string | null;
 }) {
   return {
@@ -59,6 +61,35 @@ function buildInteractionLogContext(params: {
     component: "control-plane",
     ...params,
   };
+}
+
+class WeeklyAnalysisFollowupError extends Error {
+  readonly failureClass: string;
+
+  constructor(message: string, failureClass: string) {
+    super(message);
+    this.name = "WeeklyAnalysisFollowupError";
+    this.failureClass = failureClass;
+  }
+}
+
+function normalizeFollowupFailureClass(error: unknown): string {
+  if (error instanceof WeeklyAnalysisFollowupError) {
+    return error.failureClass;
+  }
+
+  const message =
+    error instanceof Error ? error.message.toLowerCase() : String(error);
+
+  if (/payload/.test(message) && /empty/.test(message)) {
+    return "empty_followup_payload";
+  }
+
+  if (/normalize/.test(message) && /phone/.test(message)) {
+    return "phone_normalization_failed";
+  }
+
+  return "followup_processing_failed";
 }
 
 export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
@@ -333,7 +364,10 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
 
       const payload = composition.payloads[0];
       if (!payload) {
-        throw new Error("Weekly analysis follow-up payload was empty.");
+        throw new WeeklyAnalysisFollowupError(
+          "Weekly analysis follow-up payload was empty.",
+          "empty_followup_payload"
+        );
       }
 
       const messageBody = buildWeeklyAnalysisFollowupText(payload);
@@ -401,7 +435,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
       console.info(
         "weekly_analysis_interaction_followup_sent",
         buildInteractionLogContext({
-          stage: "followup_sent",
+          stage: "webhook_followup",
           userRef,
           periodKey: parsedAction.periodKey,
           actionKey: data.actionKey,
@@ -409,6 +443,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
           receiptId: updatedReceipt.id,
           providerMessageId: sendResult.providerMessageId,
           status: updatedReceipt.status,
+          error: null,
         })
       );
 
@@ -418,6 +453,8 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
         providerMessageId: sendResult.providerMessageId,
       };
     } catch (error) {
+      const failureClass = normalizeFollowupFailureClass(error);
+
       await step.run("mark-receipt-failed", async () =>
         receiptRepository.markFailed({
           id: claimed.id,
@@ -426,6 +463,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
           meta: {
             sourceMessageId: data.sourceMessageId,
             buttonLabel: data.buttonLabel ?? null,
+            failure_class: failureClass,
           },
           failedAt: new Date().toISOString(),
         })
@@ -436,6 +474,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
           feature: "notifications-weekly-digest",
           component: "control-plane",
           stage: "webhook_followup",
+          failure_class: failureClass,
         },
         extra: {
           correlationId: data.correlationId ?? null,
@@ -450,12 +489,14 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
       console.error(
         "weekly_analysis_interaction_followup_failed",
         buildInteractionLogContext({
-          stage: "followup_failed",
+          stage: "webhook_followup",
           userRef: hashNotificationRef(user.id),
           periodKey: parsedAction.periodKey,
           actionKey: data.actionKey,
           sourceMessageId: data.sourceMessageId,
           receiptId: claimed.id,
+          failureClass,
+          status: "FAILED",
           error: error instanceof Error ? error.message : "Unknown failure",
         })
       );

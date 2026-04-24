@@ -10,6 +10,8 @@ const mockSendMetaCloudTextMessage = jest.fn();
 const mockCountWeeklyTransactions = jest.fn();
 const mockBuildWeeklyAnalysisPayloadsForPeriod = jest.fn();
 const mockBuildWeeklySnapshot = jest.fn();
+const mockCaptureException = jest.fn();
+const mockCaptureMessage = jest.fn();
 
 jest.mock("../client", () => ({
   inngest: {
@@ -21,6 +23,11 @@ jest.mock("../client", () => ({
       ) => handler
     ),
   },
+}));
+
+jest.mock("@sentry/nextjs", () => ({
+  captureException: (...args: unknown[]) => mockCaptureException(...args),
+  captureMessage: (...args: unknown[]) => mockCaptureMessage(...args),
 }));
 
 jest.mock("@/lib/prisma", () => ({
@@ -120,6 +127,8 @@ function buildStepRunner() {
 describe("whatsapp weekly interaction worker", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCaptureException.mockReset();
+    mockCaptureMessage.mockReset();
 
     mockClaimPendingReceipt.mockResolvedValue({
       id: "receipt-1",
@@ -209,6 +218,131 @@ describe("whatsapp weekly interaction worker", () => {
       })
     );
     expect(mockFindByUserPeriodAction).not.toHaveBeenCalled();
+  });
+
+  it("sends follow-up when receipt was recovered from stale PROCESSING", async () => {
+    mockedPrisma.notificationInteractionReceipt.findUnique.mockResolvedValue({
+      id: "receipt-1",
+      userId: "user-1",
+      notificationRunId: "run-1",
+      notificationDeliveryId: "delivery-1",
+      sourceMessageId: "wamid.inbound.1",
+      replyMessageId: "wamid.inbound.1",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
+      status: "PENDING",
+      error: null,
+      meta: {
+        phoneE164: "+5511999999999",
+        recoveredFromStaleProcessing: true,
+      },
+      receivedAt: new Date("2026-04-13T12:00:00.000Z"),
+      processedAt: null,
+      sentAt: null,
+      failedAt: null,
+      createdAt: new Date("2026-04-13T12:00:00.000Z"),
+      updatedAt: new Date("2026-04-13T12:00:00.000Z"),
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      phone: null,
+    });
+    mockedPrisma.notificationDelivery.findUnique.mockResolvedValue({
+      destination: "+5511999999999",
+    });
+
+    const result = await handler({
+      event: {
+        data: {
+          sourceMessageId: "wamid.inbound.1",
+          replyMessageId: "wamid.inbound.1",
+          phoneE164: "+5511999999999",
+          actionKey: "open_weekly_analysis:2026-04-13",
+          receivedAt: "2026-04-13T12:00:00.000Z",
+          receiptId: "receipt-1",
+        },
+      },
+      step: buildStepRunner(),
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: "sent",
+        receiptId: "receipt-1",
+      })
+    );
+    expect(mockSendMetaCloudTextMessage).toHaveBeenCalled();
+    expect(mockMarkSent).toHaveBeenCalled();
+  });
+
+  it("marks receipt as FAILED with empty_followup_payload when composition is empty", async () => {
+    mockedPrisma.notificationInteractionReceipt.findUnique.mockResolvedValue({
+      id: "receipt-1",
+      userId: "user-1",
+      notificationRunId: "run-1",
+      notificationDeliveryId: "delivery-1",
+      sourceMessageId: "wamid.inbound.1",
+      replyMessageId: "wamid.inbound.1",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
+      status: "PENDING",
+      error: null,
+      meta: {
+        phoneE164: "+5511999999999",
+      },
+      receivedAt: new Date("2026-04-13T12:00:00.000Z"),
+      processedAt: null,
+      sentAt: null,
+      failedAt: null,
+      createdAt: new Date("2026-04-13T12:00:00.000Z"),
+      updatedAt: new Date("2026-04-13T12:00:00.000Z"),
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      phone: "+5511999999999",
+    });
+    mockedPrisma.notificationDelivery.findUnique.mockResolvedValue({
+      destination: "+5511999999999",
+    });
+    mockBuildWeeklyAnalysisPayloadsForPeriod.mockResolvedValue({
+      generationMode: "ai",
+      fallbackReason: null,
+      payloads: [],
+    });
+
+    await expect(
+      handler({
+        event: {
+          data: {
+            sourceMessageId: "wamid.inbound.1",
+            replyMessageId: "wamid.inbound.1",
+            phoneE164: "+5511999999999",
+            actionKey: "open_weekly_analysis:2026-04-13",
+            receivedAt: "2026-04-13T12:00:00.000Z",
+            receiptId: "receipt-1",
+          },
+        },
+        step: buildStepRunner(),
+      })
+    ).rejects.toThrow("Weekly analysis follow-up payload was empty.");
+
+    expect(mockMarkFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "receipt-1",
+        status: "FAILED",
+        meta: expect.objectContaining({
+          failure_class: "empty_followup_payload",
+        }),
+      })
+    );
+    expect(mockCaptureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          failure_class: "empty_followup_payload",
+        }),
+      })
+    );
   });
 
   it("ignores when receipt is already SENT", async () => {
