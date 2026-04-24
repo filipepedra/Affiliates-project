@@ -268,7 +268,8 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
         sourceMessageRef,
       });
 
-      if (composition.generationMode === "fallback" && composition.fallbackReason) {
+      const fallbackReason = composition.fallbackReason;
+      if (composition.generationMode === "fallback" && fallbackReason) {
         await step.run("record-ai-fallback-warning", async () => {
           Sentry.captureMessage("Weekly analysis follow-up AI generation failed", {
             level: "warning",
@@ -276,15 +277,13 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
               feature: "notifications-weekly-digest",
               component: "control-plane",
               stage: "webhook_followup_ai_generation",
-              failure_class: mapWeeklyAnalysisFallbackFailureClass(
-                composition.fallbackReason
-              ),
+              failure_class: mapWeeklyAnalysisFallbackFailureClass(fallbackReason),
             },
             extra: {
               userRef,
               periodKey: parsedAction.periodKey,
               receiptRef,
-              fallbackReason: composition.fallbackReason,
+              fallbackReason,
             },
           });
         });
