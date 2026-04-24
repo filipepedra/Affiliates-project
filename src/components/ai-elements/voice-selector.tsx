@@ -22,12 +22,15 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import {
-  BinaryIcon,
-  CircleIcon,
+  CircleSmallIcon,
+  MarsIcon,
+  MarsStrokeIcon,
+  NonBinaryIcon,
   PauseIcon,
   PlayIcon,
-  UserIcon,
-  UsersIcon,
+  TransgenderIcon,
+  VenusAndMarsIcon,
+  VenusIcon,
 } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { createContext, useCallback, useContext, useMemo } from "react";
@@ -199,31 +202,31 @@ export const VoiceSelectorGender = ({
 
   switch (value) {
     case "male": {
-      icon = <UserIcon className="size-4" />;
+      icon = <MarsIcon className="size-4" />;
       break;
     }
     case "female": {
-      icon = <UserIcon className="size-4" />;
+      icon = <VenusIcon className="size-4" />;
       break;
     }
     case "transgender": {
-      icon = <UsersIcon className="size-4" />;
+      icon = <TransgenderIcon className="size-4" />;
       break;
     }
     case "androgyne": {
-      icon = <UsersIcon className="size-4" />;
+      icon = <MarsStrokeIcon className="size-4" />;
       break;
     }
     case "non-binary": {
-      icon = <BinaryIcon className="size-4" />;
+      icon = <NonBinaryIcon className="size-4" />;
       break;
     }
     case "intersex": {
-      icon = <UsersIcon className="size-4" />;
+      icon = <VenusAndMarsIcon className="size-4" />;
       break;
     }
     default: {
-      icon = <CircleIcon className="size-4" />;
+      icon = <CircleSmallIcon className="size-4" />;
     }
   }
 
