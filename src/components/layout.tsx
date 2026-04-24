@@ -3,7 +3,6 @@
 import type React from "react";
 import { MainNav } from "@/components/main-nav";
 import { Logo } from "@/components/logo";
-import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { SplashScreen } from "@/components/splash-screen";
 import { NetworkStatus } from "@/components/network-status";
 import { Suspense } from "react";
@@ -23,7 +22,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
   const shouldShowSyncBar = syncJob.isVisible;
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-screen flex-col bg-[#FBFCFC]">
       <MobileBridgeAuthEmitter />
       <SplashScreen />
       <SyncProgressBar
@@ -69,7 +68,6 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
           <TellerButton />
         </div>
       )}
-      <PWAInstallPrompt />
       <NetworkStatus />
     </div>
   );

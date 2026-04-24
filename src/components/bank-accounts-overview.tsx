@@ -266,7 +266,7 @@ export function BankAccountsOverview() {
                     />
                   </div>
                 </div>
-                <span className="text-base font-medium leading-5 text-black/75">
+                <span className="text-base font-medium leading-5 text-black/60">
                   {formatCurrency(account.balance.available)}
                 </span>
               </div>
@@ -287,10 +287,10 @@ export function BankAccountsOverview() {
               <p className="text-sm font-medium leading-4 text-black/50">
                 Fatura
               </p>
-              <div className="text-black/75">
+              <div className="text-black/60">
                 {renderSummaryMetric(
                   homeFinancialSummary?.creditCards.totalBill ?? 0,
-                  "text-base text-black/75",
+                  "text-base text-black/60",
                   "w-[82px]"
                 )}
               </div>
@@ -299,10 +299,10 @@ export function BankAccountsOverview() {
               <p className="text-sm font-medium leading-4 text-black/50">
                 Limite
               </p>
-              <div className="text-black/75">
+              <div className="text-black/60">
                 {renderSummaryMetric(
                   homeFinancialSummary?.creditCards.totalLimit ?? 0,
-                  "text-base text-black/75",
+                  "text-base text-black/60",
                   "w-[96px]"
                 )}
               </div>
