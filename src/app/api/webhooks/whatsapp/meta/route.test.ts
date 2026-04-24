@@ -432,6 +432,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
   });
 
   it("ignores quick reply webhooks when a receipt is already pending", async () => {
+    const nowIso = new Date().toISOString();
     const body = JSON.stringify(buildQuickReplyPayload());
     mockedReceiptRepository.findByUserPeriodAction.mockReset();
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
@@ -452,12 +453,12 @@ describe("/api/webhooks/whatsapp/meta", () => {
       status: "PENDING",
       error: null,
       meta: {},
-      receivedAt: "2026-04-22T00:00:00.000Z",
+      receivedAt: nowIso,
       processedAt: null,
       sentAt: null,
       failedAt: null,
-      createdAt: "2026-04-22T00:00:00.000Z",
-      updatedAt: "2026-04-22T00:00:00.000Z",
+      createdAt: nowIso,
+      updatedAt: nowIso,
     });
 
     const request = new Request(
@@ -670,6 +671,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
   });
 
   it("keeps statusesHandled when quick reply is ignored as duplicate", async () => {
+    const nowIso = new Date().toISOString();
     const payloadObject = buildQuickReplyPayload() as {
       entry: Array<{ changes: Array<{ value: Record<string, unknown> }> }>;
     };
@@ -715,12 +717,12 @@ describe("/api/webhooks/whatsapp/meta", () => {
       status: "PENDING",
       error: null,
       meta: {},
-      receivedAt: "2026-04-22T00:00:00.000Z",
+      receivedAt: nowIso,
       processedAt: null,
       sentAt: null,
       failedAt: null,
-      createdAt: "2026-04-22T00:00:00.000Z",
-      updatedAt: "2026-04-22T00:00:00.000Z",
+      createdAt: nowIso,
+      updatedAt: nowIso,
     });
 
     const request = new Request(
@@ -951,7 +953,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     expect(payload.error).not.toContain("INTERNAL_SECRET_DETAILS");
   });
 
-  it("returns user-resolution error when fallback cannot resolve user", async () => {
+  it("ignores webhook when fallback cannot resolve user", async () => {
     const payload = buildQuickReplyPayloadWithContext("wamid.outbound.ctx") as {
       entry: Array<{
         changes: Array<{
@@ -994,12 +996,18 @@ describe("/api/webhooks/whatsapp/meta", () => {
 
     const response = await POST(request);
     const responseBody = await response.json();
-    expect(response.status).toBe(500);
-    expect(responseBody.error).toBe("Webhook processing failed.");
+    expect(response.status).toBe(200);
+    expect(responseBody).toEqual(
+      expect.objectContaining({
+        success: true,
+        ignored: true,
+        ignoreReason: "user_not_resolved",
+      })
+    );
     expect(mockedInngest.send).not.toHaveBeenCalled();
   });
 
-  it("returns context-resolution error when fallback cannot find compatible run", async () => {
+  it("ignores webhook when fallback cannot find compatible run", async () => {
     const body = JSON.stringify(buildQuickReplyPayload());
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue(null);
@@ -1018,8 +1026,14 @@ describe("/api/webhooks/whatsapp/meta", () => {
 
     const response = await POST(request);
     const responseBody = await response.json();
-    expect(response.status).toBe(500);
-    expect(responseBody.error).toBe("Webhook processing failed.");
+    expect(response.status).toBe(200);
+    expect(responseBody).toEqual(
+      expect.objectContaining({
+        success: true,
+        ignored: true,
+        ignoreReason: "context_not_resolved",
+      })
+    );
     expect(mockedInngest.send).not.toHaveBeenCalled();
   });
 
@@ -1209,6 +1223,7 @@ describe("classifyWebhookFailureClass", () => {
       "context_resolution_failed",
     ],
     ["inngest enqueue failed", "event_enqueue_failed"],
+    ["context metadata attached", "webhook_processing_failed"],
     ["some unknown failure", "webhook_processing_failed"],
   ])("classifies '%s' as '%s'", (message, expected) => {
     expect(classifyWebhookFailureClass(new Error(message))).toBe(expected);

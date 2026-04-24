@@ -181,6 +181,7 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
   });
 
   it("returns duplicate ignore result for existing pending receipt", async () => {
+    const nowIso = new Date().toISOString();
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
@@ -195,8 +196,8 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
     mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
       id: "receipt-1",
       status: "PENDING",
-      receivedAt: "2026-04-22T00:00:00.000Z",
-      updatedAt: "2026-04-22T00:00:00.000Z",
+      receivedAt: nowIso,
+      updatedAt: nowIso,
     });
 
     const response = await ingestWeeklyAnalysisInteractionPayload({
@@ -213,6 +214,89 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
       correlationId: "corr-3",
     });
     expect(mockedReceiptRepository.upsertPendingReceipt).not.toHaveBeenCalled();
+    expect(mockedInngest.send).not.toHaveBeenCalled();
+  });
+
+  it("recovers stale PENDING receipts and re-enqueues interaction", async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      periodKey: "2026-04-13:manualretry:run-1",
+      notificationDeliveries: [
+        {
+          id: "delivery-1",
+          providerMessageId: "wamid.outbound.1",
+        },
+      ],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
+      id: "receipt-1",
+      status: "PENDING",
+      updatedAt: new Date(Date.now() - 121_000),
+      receivedAt: new Date(Date.now() - 121_000),
+    });
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-2",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    const response = await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayload(),
+      correlationId: "corr-pending-stale",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(response).toEqual({
+      success: true,
+      statusesHandled: 0,
+      correlationId: "corr-pending-stale",
+    });
+    expect(mockedReceiptRepository.upsertPendingReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({
+          recoveredFromStalePending: true,
+        }),
+      })
+    );
+    expect(mockedInngest.send).toHaveBeenCalled();
+  });
+
+  it("returns ignored when user cannot be resolved", async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue(null);
+
+    const response = await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayload(),
+      correlationId: "corr-user-missing",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(response).toEqual({
+      success: true,
+      ignored: true,
+      ignoreReason: "user_not_resolved",
+      statusesHandled: 0,
+      correlationId: "corr-user-missing",
+    });
+    expect(mockedInngest.send).not.toHaveBeenCalled();
+  });
+
+  it("returns ignored when weekly context cannot be resolved for resolved user", async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue(null);
+
+    const response = await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayload(),
+      correlationId: "corr-context-missing",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(response).toEqual({
+      success: true,
+      ignored: true,
+      ignoreReason: "context_not_resolved",
+      statusesHandled: 0,
+      correlationId: "corr-context-missing",
+    });
     expect(mockedInngest.send).not.toHaveBeenCalled();
   });
 

@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import {
   classifyWebhookFailureClass,
   ingestWeeklyAnalysisInteractionPayload,
+  isWebhookSignatureFailure,
   type WhatsAppMetaWebhookPayload,
 } from "@/lib/notifications/control-plane/weekly-analysis-interaction-ingest";
 
@@ -48,12 +49,6 @@ function verifyMetaWebhookSignature(
   ) {
     throw new Error("Invalid Meta webhook signature.");
   }
-}
-
-function isSignatureVerificationError(error: unknown): boolean {
-  const message =
-    error instanceof Error ? error.message.toLowerCase() : String(error);
-  return /signature|verify/.test(message);
 }
 
 export async function GET(request: Request) {
@@ -106,7 +101,7 @@ export async function POST(request: Request) {
       },
     });
 
-    const responseStatus = isSignatureVerificationError(error) ? 401 : 500;
+    const responseStatus = isWebhookSignatureFailure(error) ? 401 : 500;
 
     return NextResponse.json(
       {

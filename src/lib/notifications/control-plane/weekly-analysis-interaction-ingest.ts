@@ -76,6 +76,8 @@ type QuickReplyIgnoreReason =
   | "already_sent_for_period"
   | "already_pending"
   | "already_processing_recent"
+  | "user_not_resolved"
+  | "context_not_resolved"
   | "unsupported_or_missing_quick_reply";
 
 type DeliveryStatusWebhookEvent = {
@@ -180,19 +182,25 @@ export function classifyWebhookFailureClass(error: unknown): string {
   const message =
     error instanceof Error ? error.message.toLowerCase() : String(error);
 
-  if (/signature|verify/.test(message)) {
+  if (isWebhookSignatureFailure(error)) {
     return "signature_verification_failed";
   }
-  if (/user/.test(message) && /resolve/.test(message)) {
+  if (message.includes("could not be resolved to a user")) {
     return "user_resolution_failed";
   }
-  if (/context/.test(message)) {
+  if (message.includes("could not find the weekly analysis context")) {
     return "context_resolution_failed";
   }
   if (/enqueue|inngest/.test(message)) {
     return "event_enqueue_failed";
   }
   return "webhook_processing_failed";
+}
+
+export function isWebhookSignatureFailure(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message.toLowerCase() : String(error);
+  return /signature|verify/.test(message);
 }
 
 function getProcessingStaleThresholdSec(): number {
@@ -202,6 +210,15 @@ function getProcessingStaleThresholdSec(): number {
   }
 
   return 300;
+}
+
+function getPendingStaleThresholdSec(): number {
+  const value = Number(process.env.PENDING_STALE_THRESHOLD_SEC);
+  if (Number.isFinite(value) && value > 0) {
+    return value;
+  }
+
+  return 120;
 }
 
 function toEpochMilliseconds(
@@ -667,7 +684,22 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
     });
 
     if (!user) {
-      throw new Error("Webhook quick reply could not be resolved to a user.");
+      logQuickReplyIgnored({
+        correlationId,
+        ingestMode: params.ingestMode,
+        ignoreReason: "user_not_resolved",
+        canonicalPeriodKey: event.canonicalPeriodKey,
+        actionKey: event.actionKey,
+        sourceMessageId: event.sourceMessageId,
+        contextMessageId: event.contextMessageId,
+      });
+      return {
+        success: true,
+        ignored: true,
+        statusesHandled: handledStatuses,
+        ignoreReason: "user_not_resolved",
+        correlationId,
+      };
     }
 
     resolvedUserId = user.id;
@@ -689,7 +721,22 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
 
   if (!resolvedRunId || !resolvedDeliveryId || !resolvedRuntimePeriodKey) {
     if (!resolvedUserId) {
-      throw new Error("Webhook quick reply could not be resolved to a user.");
+      logQuickReplyIgnored({
+        correlationId,
+        ingestMode: params.ingestMode,
+        ignoreReason: "user_not_resolved",
+        canonicalPeriodKey: event.canonicalPeriodKey,
+        actionKey: event.actionKey,
+        sourceMessageId: event.sourceMessageId,
+        contextMessageId: event.contextMessageId,
+      });
+      return {
+        success: true,
+        ignored: true,
+        statusesHandled: handledStatuses,
+        ignoreReason: "user_not_resolved",
+        correlationId,
+      };
     }
 
     const fallbackContext = await prisma.notificationRun.findFirst({
@@ -726,9 +773,22 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
 
     const fallbackDelivery = fallbackContext?.notificationDeliveries[0];
     if (!fallbackContext || !fallbackDelivery) {
-      throw new Error(
-        "Webhook quick reply could not find the weekly analysis context."
-      );
+      logQuickReplyIgnored({
+        correlationId,
+        ingestMode: params.ingestMode,
+        ignoreReason: "context_not_resolved",
+        canonicalPeriodKey: event.canonicalPeriodKey,
+        actionKey: event.actionKey,
+        sourceMessageId: event.sourceMessageId,
+        contextMessageId: event.contextMessageId,
+      });
+      return {
+        success: true,
+        ignored: true,
+        statusesHandled: handledStatuses,
+        ignoreReason: "context_not_resolved",
+        correlationId,
+      };
     }
 
     resolvedRunId = fallbackContext.id;
@@ -739,6 +799,7 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
   }
 
   const processingStaleThresholdSec = getProcessingStaleThresholdSec();
+  const pendingStaleThresholdSec = getPendingStaleThresholdSec();
   const existingReceipt =
     await prismaNotificationInteractionReceiptRepository.findByUserPeriodAction(
       {
@@ -749,15 +810,22 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
     );
 
   let recoveredFromStaleProcessing = false;
+  let recoveredFromStalePending = false;
   if (existingReceipt) {
     const existingReceiptAgeSec = getExistingReceiptAgeSec(existingReceipt);
     const isStaleProcessingReceipt =
       existingReceipt.status === "PROCESSING" &&
       existingReceiptAgeSec !== null &&
       existingReceiptAgeSec > processingStaleThresholdSec;
+    const isStalePendingReceipt =
+      existingReceipt.status === "PENDING" &&
+      existingReceiptAgeSec !== null &&
+      existingReceiptAgeSec > pendingStaleThresholdSec;
 
     if (isStaleProcessingReceipt) {
       recoveredFromStaleProcessing = true;
+    } else if (isStalePendingReceipt) {
+      recoveredFromStalePending = true;
     } else if (
       existingReceipt.status === "SENT" ||
       existingReceipt.status === "PENDING" ||
@@ -817,6 +885,9 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
         ...(recoveredFromStaleProcessing
           ? { recoveredFromStaleProcessing: true }
           : {}),
+        ...(recoveredFromStalePending
+          ? { recoveredFromStalePending: true }
+          : {}),
       },
       receivedAt: event.receivedAt,
     });
@@ -839,6 +910,24 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
     });
   }
 
+  if (recoveredFromStalePending) {
+    console.info("weekly_analysis_quick_reply_recovered_from_stale_pending", {
+      ...buildWebhookLogContext({
+        stage: "webhook_dedupe_guard",
+        correlationId,
+        ingestMode: params.ingestMode,
+        canonicalPeriodKey: event.canonicalPeriodKey,
+        runtimePeriodKey: resolvedRuntimePeriodKey,
+        actionKey: event.actionKey,
+        receiptId: receipt.id,
+        sourceMessageId: event.sourceMessageId,
+        contextMessageId: event.contextMessageId,
+      }),
+      contextResolutionPath,
+      recoveredFromStalePending: true,
+    });
+  }
+
   console.info("weekly_analysis_context_resolved", {
     ...buildWebhookLogContext({
       stage: "context_resolved",
@@ -857,6 +946,7 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
     }),
     contextResolutionPath,
     recoveredFromStaleProcessing,
+    recoveredFromStalePending,
   });
 
   await inngest.send({
