@@ -67,13 +67,19 @@ The adapter reads these server-side environment variables:
   - Required
 - `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN`
   - Required for `GET /api/webhooks/whatsapp/meta` verification
+  - Required in production preflight for `POST /api/settings/notifications/weekly-analysis`
 - `WHATSAPP_META_APP_SECRET`
   - Required for `POST /api/webhooks/whatsapp/meta` signature verification
+  - Required in production preflight for `POST /api/settings/notifications/weekly-analysis`
 - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
   - Required
 - `WHATSAPP_META_REQUEST_TIMEOUT_MS`
   - Optional
   - Defaults to `10000`
+- `PROCESSING_STALE_THRESHOLD_SEC`
+  - Optional
+  - Defaults to `300`
+  - Used by the webhook dedupe guard to recover stale `PROCESSING` receipts
 
 If any required value is missing, the adapter throws a terminal `NotificationDeliverySendError` with a sanitized configuration message.
 
@@ -129,8 +135,23 @@ The interactive follow-up path uses the Meta webhook endpoint in `src/app/api/we
   - Returns `hub.challenge` when the token matches
 - `POST /api/webhooks/whatsapp/meta`
   - Verifies `X-Hub-Signature-256` with `WHATSAPP_META_APP_SECRET`
-  - Ignores non-interactive or non-quick-reply payloads with `200`
+  - Accepts quick reply clicks from both payload shapes:
+    - `messages[].type = "interactive"` with `interactive.button_reply.id`
+    - `messages[].type = "button"` with `button.payload`
+  - Ignores unsupported/non-quick-reply payloads with `200`
+  - Emits `weekly_analysis_quick_reply_extracted` for extraction diagnostics
+  - Emits `weekly_analysis_quick_reply_ignored` only for dedupe ignores (`already_sent_for_period`, `already_pending`, `already_processing_recent`)
+  - Tracks extraction ignores (`unsupported_or_missing_quick_reply`) via Sentry (`stage=webhook_quick_reply_extraction`)
+  - Returns optional `ignoreReason` on dedupe ignores (`already_sent_for_period`, `already_pending`, `already_processing_recent`)
+  - Recovers stale `PROCESSING` receipts (age above `PROCESSING_STALE_THRESHOLD_SEC`) by reactivating them to `PENDING` before re-enqueue
   - Enqueues `notifications/whatsapp.interaction.received` for the approved quick reply
+    - Includes optional `extractedMessageType` (`interactive` or `button`) for tracing
+  - Delegates to shared ingest logic (`weekly-analysis-interaction-ingest`) used by local replay as well
+- `POST /api/admin/notifications/weekly-analysis/webhook-replay`
+  - Local/preview-only operational replay endpoint (blocked in production)
+  - Requires authenticated admin user
+  - Reuses the exact same ingest/dedupe/enqueue path as the real Meta webhook
+  - Persists replay source markers (`source=replay_local`, `ingestMode=replay_local`) for observability
 
 The quick reply payload uses the stable prefix `open_weekly_analysis` with the selected week key appended, for example `open_weekly_analysis:2026-04-13`. The Inngest worker then rebuilds the weekly analysis follow-up and sends the second WhatsApp message as a text reply.
 

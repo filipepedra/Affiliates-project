@@ -68,6 +68,9 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
     WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME:
       process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME,
+    WHATSAPP_META_WEBHOOK_VERIFY_TOKEN:
+      process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN,
+    WHATSAPP_META_APP_SECRET: process.env.WHATSAPP_META_APP_SECRET,
   };
 
   beforeEach(() => {
@@ -78,6 +81,8 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     process.env.WHATSAPP_META_PHONE_NUMBER_ID = "123456789";
     process.env.WHATSAPP_META_ACCESS_TOKEN = "meta-token";
     process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME = "weekly_digest_v3";
+    process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN = "verify-token-123";
+    process.env.WHATSAPP_META_APP_SECRET = "app-secret-123";
     resetWeeklyAnalysisRateLimitStateForTests();
   });
 
@@ -93,6 +98,10 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       originalMetaEnv.WHATSAPP_META_ACCESS_TOKEN;
     process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME =
       originalMetaEnv.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME;
+    process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN =
+      originalMetaEnv.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN;
+    process.env.WHATSAPP_META_APP_SECRET =
+      originalMetaEnv.WHATSAPP_META_APP_SECRET;
   });
 
   it("returns unauthorized without a Clerk session", async () => {
@@ -164,6 +173,22 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       userId: "clerk-user-1",
     });
     process.env.WHATSAPP_META_API_VERSION = "bad-version";
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_CONFIGURATION_MISSING");
+    expect(payload.correlationId).toEqual(expect.any(String));
+    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+    expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("returns MANUAL_TRIGGER_CONFIGURATION_MISSING when production webhook secrets are missing", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN = "";
 
     const response = await POST();
     const payload = await response.json();

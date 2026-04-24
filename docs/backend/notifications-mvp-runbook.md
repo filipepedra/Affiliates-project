@@ -246,6 +246,7 @@ When `POST /api/settings/notifications/weekly-analysis` fails with `errorCode=MA
 Operational behavior:
 
 - route preflight validates WhatsApp provider config before runtime execution
+- in production, preflight also requires `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN` and `WHATSAPP_META_APP_SECRET` so follow-up click handling is not greenlit without webhook readiness
 - missing or invalid config emits one structured event: `weekly_analysis_manual_trigger_config_preflight_failed`
 - Sentry captures the failure with `feature=notifications-weekly-digest`, `component=manual-trigger`, `stage=config_preflight`, `failure_class=config_error`
 - diagnostics are safe and non-secret: missing/invalid key names only, plus base-url format status
@@ -375,6 +376,11 @@ Inbound transition:
 
 - `GET /api/webhooks/whatsapp/meta` is the Meta challenge endpoint
 - `POST /api/webhooks/whatsapp/meta` verifies `X-Hub-Signature-256` and enqueues the follow-up worker
+  - extraction accepts both `interactive.button_reply.id` and `button.payload`
+  - enqueue event includes optional `extractedMessageType` (`interactive` | `button`)
+  - dedupe ignores return optional `ignoreReason` (`already_sent_for_period`, `already_pending`, `already_processing_recent`)
+  - stale `PROCESSING` receipts are recovered to `PENDING` when age exceeds `PROCESSING_STALE_THRESHOLD_SEC` (default `300s`)
+- `POST /api/admin/notifications/weekly-analysis/webhook-replay` enables non-production admin replay of raw Meta payloads using the same shared ingest/dedupe/queue path
 - the worker sends the second WhatsApp message as a text reply after the user taps `Ver análise`
 - follow-up composition is AI-first (Gemini structured JSON via canonical composer) with deterministic fallback on timeout/provider/schema/guard failures
 - follow-up style contract: pt-BR, friendly/empathetic, non-judgmental, concise/actionable, emoji optional (recommended when citing spending/income categories)
@@ -544,6 +550,9 @@ If delivery looks wrong:
 If template v3 is delivered but no second follow-up arrives after `Ver análise`:
 
 1. Capture the webhook `correlationId` and trace logs in this order: `webhook_received` -> `context_resolved` -> `event_enqueued` -> `followup_sent|followup_failed`.
+   - extraction diagnostics: `weekly_analysis_quick_reply_extracted`.
+   - dedupe diagnostics: `weekly_analysis_quick_reply_ignored` (only for `already_sent_for_period`, `already_pending`, `already_processing_recent`).
+   - extraction ignores (`unsupported_or_missing_quick_reply`) are tracked via Sentry with `stage=webhook_quick_reply_extraction`.
 2. Validate Meta interactive context linkage:
    - inbound click payload must include `messages[0].context.id` (the outbound template wamid)
    - this wamid should map to `NotificationDelivery.providerMessageId` for the first message.
