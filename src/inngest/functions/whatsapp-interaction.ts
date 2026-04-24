@@ -30,6 +30,7 @@ type WhatsAppWeeklyInteractionEventData = {
   receiptId?: string | null;
   notificationRunId?: string | null;
   notificationDeliveryId?: string | null;
+  ingestMode?: "webhook_meta" | "replay_local";
   buttonLabel?: string | null;
   receivedAt: string;
 };

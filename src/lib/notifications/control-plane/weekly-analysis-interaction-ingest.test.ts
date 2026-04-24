@@ -80,6 +80,7 @@ function buildQuickReplyPayload(): Record<string, unknown> {
                 {
                   id: "wamid.inbound.1",
                   from: "5511999999999",
+                  timestamp: "1713146400",
                   type: "button",
                   button: {
                     payload: "open_weekly_analysis:2026-04-13",
@@ -174,6 +175,7 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
       name: "notifications/whatsapp.interaction.received",
       data: expect.objectContaining({
         ingestMode: "replay_local",
+        receivedAt: "2024-04-15T02:00:00.000Z",
       }),
     });
   });
@@ -212,5 +214,44 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
     });
     expect(mockedReceiptRepository.upsertPendingReceipt).not.toHaveBeenCalled();
     expect(mockedInngest.send).not.toHaveBeenCalled();
+  });
+
+  it("recovers stale PROCESSING receipts when Date fields come from Prisma", async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      periodKey: "2026-04-13:manualretry:run-1",
+      notificationDeliveries: [
+        {
+          id: "delivery-1",
+          providerMessageId: "wamid.outbound.1",
+        },
+      ],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
+      id: "receipt-1",
+      status: "PROCESSING",
+      processedAt: new Date(Date.now() - 301_000),
+      updatedAt: new Date(Date.now() - 301_000),
+      receivedAt: new Date(Date.now() - 301_000),
+    });
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-2",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    const response = await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayload(),
+      correlationId: "corr-4",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(response).toEqual({
+      success: true,
+      statusesHandled: 0,
+      correlationId: "corr-4",
+    });
+    expect(mockedReceiptRepository.upsertPendingReceipt).toHaveBeenCalled();
+    expect(mockedInngest.send).toHaveBeenCalled();
   });
 });

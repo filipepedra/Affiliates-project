@@ -10,10 +10,31 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const MAX_REPLAY_PAYLOAD_BYTES = 512 * 1024;
+
+function isNonProductionReplayAllowed(): boolean {
+  const vercelEnv = process.env.VERCEL_ENV?.trim().toLowerCase();
+  const nodeEnv = process.env.NODE_ENV?.trim().toLowerCase();
+
+  if (vercelEnv === "production") {
+    return false;
+  }
+
+  if (vercelEnv === "development" || vercelEnv === "preview") {
+    return true;
+  }
+
+  if (nodeEnv === "development" || nodeEnv === "test") {
+    return true;
+  }
+
+  return false;
+}
+
 export async function POST(request: Request) {
   const correlationId = randomUUID();
 
-  if (process.env.VERCEL_ENV === "production") {
+  if (!isNonProductionReplayAllowed()) {
     return NextResponse.json(
       {
         success: false,
@@ -31,7 +52,20 @@ export async function POST(request: Request) {
   }
 
   try {
-    const payload = (await request.json()) as WhatsAppMetaWebhookPayload;
+    const rawBody = await request.text();
+    const payloadByteLength = Buffer.byteLength(rawBody, "utf8");
+    if (payloadByteLength > MAX_REPLAY_PAYLOAD_BYTES) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Webhook replay payload exceeds max allowed size.",
+          correlationId,
+        },
+        { status: 413 }
+      );
+    }
+
+    const payload = JSON.parse(rawBody) as WhatsAppMetaWebhookPayload;
     const response = await ingestWeeklyAnalysisInteractionPayload({
       payload,
       correlationId,

@@ -139,7 +139,9 @@ The interactive follow-up path uses the Meta webhook endpoint in `src/app/api/we
     - `messages[].type = "interactive"` with `interactive.button_reply.id`
     - `messages[].type = "button"` with `button.payload`
   - Ignores unsupported/non-quick-reply payloads with `200`
-  - Emits `weekly_analysis_quick_reply_extracted` and `weekly_analysis_quick_reply_ignored` structured logs for extraction/dedupe diagnostics
+  - Emits `weekly_analysis_quick_reply_extracted` for extraction diagnostics
+  - Emits `weekly_analysis_quick_reply_ignored` only for dedupe ignores (`already_sent_for_period`, `already_pending`, `already_processing_recent`)
+  - Tracks extraction ignores (`unsupported_or_missing_quick_reply`) via Sentry (`stage=webhook_quick_reply_extraction`)
   - Returns optional `ignoreReason` on dedupe ignores (`already_sent_for_period`, `already_pending`, `already_processing_recent`)
   - Recovers stale `PROCESSING` receipts (age above `PROCESSING_STALE_THRESHOLD_SEC`) by reactivating them to `PENDING` before re-enqueue
   - Enqueues `notifications/whatsapp.interaction.received` for the approved quick reply

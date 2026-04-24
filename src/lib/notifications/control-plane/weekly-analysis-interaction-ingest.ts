@@ -167,7 +167,7 @@ function extractQuickReplyEvent(
           buttonLabel,
           canonicalPeriodKey: parsedAction.periodKey,
           extractedMessageType,
-          receivedAt: new Date().toISOString(),
+          receivedAt: toISOStringFromUnixTimestamp(message.timestamp),
         };
       }
     }
@@ -204,21 +204,33 @@ function getProcessingStaleThresholdSec(): number {
   return 300;
 }
 
-function toEpochMilliseconds(value: string | null | undefined): number | null {
-  if (!value?.trim()) {
+function toEpochMilliseconds(
+  value: string | Date | null | undefined
+): number | null {
+  if (!value) {
     return null;
   }
 
-  const parsed = Date.parse(value);
+  if (value instanceof Date) {
+    const timestamp = value.getTime();
+    return Number.isFinite(timestamp) ? timestamp : null;
+  }
+
+  const trimmedValue = value.trim();
+  if (!trimmedValue) {
+    return null;
+  }
+
+  const parsed = Date.parse(trimmedValue);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
 function getExistingReceiptAgeSec(params: {
   status: string;
-  processedAt?: string | null;
-  sentAt?: string | null;
-  receivedAt?: string | null;
-  updatedAt?: string | null;
+  processedAt?: string | Date | null;
+  sentAt?: string | Date | null;
+  receivedAt?: string | Date | null;
+  updatedAt?: string | Date | null;
 }): number | null {
   const referenceTime =
     params.status === "PROCESSING"

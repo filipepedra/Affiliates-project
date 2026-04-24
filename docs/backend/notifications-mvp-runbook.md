@@ -550,7 +550,9 @@ If delivery looks wrong:
 If template v3 is delivered but no second follow-up arrives after `Ver análise`:
 
 1. Capture the webhook `correlationId` and trace logs in this order: `webhook_received` -> `context_resolved` -> `event_enqueued` -> `followup_sent|followup_failed`.
-   - extraction/guard diagnostics: `weekly_analysis_quick_reply_extracted`, `weekly_analysis_quick_reply_ignored`.
+   - extraction diagnostics: `weekly_analysis_quick_reply_extracted`.
+   - dedupe diagnostics: `weekly_analysis_quick_reply_ignored` (only for `already_sent_for_period`, `already_pending`, `already_processing_recent`).
+   - extraction ignores (`unsupported_or_missing_quick_reply`) are tracked via Sentry with `stage=webhook_quick_reply_extraction`.
 2. Validate Meta interactive context linkage:
    - inbound click payload must include `messages[0].context.id` (the outbound template wamid)
    - this wamid should map to `NotificationDelivery.providerMessageId` for the first message.

@@ -34,14 +34,17 @@ const mockedCaptureException = Sentry.captureException as jest.MockedFunction<
 
 describe("POST /api/admin/notifications/weekly-analysis/webhook-replay", () => {
   const originalVercelEnv = process.env.VERCEL_ENV;
+  const originalNodeEnv = process.env.NODE_ENV;
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.VERCEL_ENV = "development";
+    process.env.NODE_ENV = "test";
   });
 
   afterAll(() => {
     process.env.VERCEL_ENV = originalVercelEnv;
+    process.env.NODE_ENV = originalNodeEnv;
   });
 
   it("rejects replay in production", async () => {
@@ -52,6 +55,27 @@ describe("POST /api/admin/notifications/weekly-analysis/webhook-replay", () => {
         method: "POST",
         body: JSON.stringify({ object: "whatsapp_business_account" }),
       })
+    )) as Response;
+    const payload = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(payload.success).toBe(false);
+    expect(payload.correlationId).toEqual(expect.any(String));
+    expect(mockedRequireAdmin).not.toHaveBeenCalled();
+  });
+
+  it("rejects replay when running in NODE_ENV=production without explicit non-production allowlist", async () => {
+    delete process.env.VERCEL_ENV;
+    process.env.NODE_ENV = "production";
+
+    const response = (await POST(
+      new Request(
+        "http://localhost/api/admin/notifications/weekly-analysis/webhook-replay",
+        {
+          method: "POST",
+          body: JSON.stringify({ object: "whatsapp_business_account" }),
+        }
+      )
     )) as Response;
     const payload = await response.json();
 
@@ -140,5 +164,39 @@ describe("POST /api/admin/notifications/weekly-analysis/webhook-replay", () => {
       })
     );
     expect(mockedCaptureException).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects oversized payloads with HTTP 413", async () => {
+    mockedRequireAdmin.mockResolvedValue({
+      admin: { id: "admin-1" },
+    });
+
+    const oversizedPayload = "x".repeat(512 * 1024 + 1);
+    const response = (await POST(
+      new Request(
+        "http://localhost/api/admin/notifications/weekly-analysis/webhook-replay",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            object: "whatsapp_business_account",
+            oversizedPayload,
+          }),
+        }
+      )
+    )) as Response;
+    const payload = await response.json();
+
+    expect(response.status).toBe(413);
+    expect(payload).toEqual(
+      expect.objectContaining({
+        success: false,
+        error: "Webhook replay payload exceeds max allowed size.",
+        correlationId: expect.any(String),
+      })
+    );
+    expect(mockedIngest).not.toHaveBeenCalled();
   });
 });
