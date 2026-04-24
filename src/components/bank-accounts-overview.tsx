@@ -242,7 +242,7 @@ export function BankAccountsOverview() {
         </div>
 
         {accounts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-black/60">
             Nenhuma conta conectada
           </p>
         ) : (
