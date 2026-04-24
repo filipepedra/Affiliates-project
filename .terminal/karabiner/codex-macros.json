@@ -2,7 +2,7 @@
   "title": "Codex Macros (CMUX + Warp)",
   "rules": [
     {
-      "description": "CMUX + Warp — ⌘⇧1 → / model enter 4 3",
+      "description": "CMUX + Warp — ⌘⇧1 → / model enter 5 3",
       "manipulators": [
         {
           "type": "basic",
@@ -19,20 +19,43 @@
           "from": {
             "key_code": "1",
             "modifiers": {
-              "mandatory": ["command", "shift"]
+              "mandatory": [
+                "command",
+                "shift"
+              ]
             }
           },
           "to": [
-            { "key_code": "slash" },
-            { "key_code": "m" },
-            { "key_code": "o" },
-            { "key_code": "d" },
-            { "key_code": "e" },
-            { "key_code": "l" },
-            { "key_code": "return_or_enter" },
-            { "key_code": "4" },
-            { "key_code": "3" },
-            { "key_code": "delete_or_backspace" }
+            {
+              "key_code": "slash"
+            },
+            {
+              "key_code": "m"
+            },
+            {
+              "key_code": "o"
+            },
+            {
+              "key_code": "d"
+            },
+            {
+              "key_code": "e"
+            },
+            {
+              "key_code": "l"
+            },
+            {
+              "key_code": "return_or_enter"
+            },
+            {
+              "key_code": "5"
+            },
+            {
+              "key_code": "3"
+            },
+            {
+              "key_code": "delete_or_backspace"
+            }
           ]
         }
       ]
@@ -55,20 +78,43 @@
           "from": {
             "key_code": "2",
             "modifiers": {
-              "mandatory": ["command", "shift"]
+              "mandatory": [
+                "command",
+                "shift"
+              ]
             }
           },
           "to": [
-            { "key_code": "slash" },
-            { "key_code": "m" },
-            { "key_code": "o" },
-            { "key_code": "d" },
-            { "key_code": "e" },
-            { "key_code": "l" },
-            { "key_code": "return_or_enter" },
-            { "key_code": "1" },
-            { "key_code": "2" },
-            { "key_code": "delete_or_backspace" }
+            {
+              "key_code": "slash"
+            },
+            {
+              "key_code": "m"
+            },
+            {
+              "key_code": "o"
+            },
+            {
+              "key_code": "d"
+            },
+            {
+              "key_code": "e"
+            },
+            {
+              "key_code": "l"
+            },
+            {
+              "key_code": "return_or_enter"
+            },
+            {
+              "key_code": "1"
+            },
+            {
+              "key_code": "2"
+            },
+            {
+              "key_code": "delete_or_backspace"
+            }
           ]
         }
       ]
@@ -91,20 +137,43 @@
           "from": {
             "key_code": "3",
             "modifiers": {
-              "mandatory": ["command", "shift"]
+              "mandatory": [
+                "command",
+                "shift"
+              ]
             }
           },
           "to": [
-            { "key_code": "slash" },
-            { "key_code": "m" },
-            { "key_code": "o" },
-            { "key_code": "d" },
-            { "key_code": "e" },
-            { "key_code": "l" },
-            { "key_code": "return_or_enter" },
-            { "key_code": "1" },
-            { "key_code": "3" },
-            { "key_code": "delete_or_backspace" }
+            {
+              "key_code": "slash"
+            },
+            {
+              "key_code": "m"
+            },
+            {
+              "key_code": "o"
+            },
+            {
+              "key_code": "d"
+            },
+            {
+              "key_code": "e"
+            },
+            {
+              "key_code": "l"
+            },
+            {
+              "key_code": "return_or_enter"
+            },
+            {
+              "key_code": "1"
+            },
+            {
+              "key_code": "3"
+            },
+            {
+              "key_code": "delete_or_backspace"
+            }
           ]
         }
       ]
@@ -117,20 +186,29 @@
           "conditions": [
             {
               "type": "frontmost_application_if",
-              "bundle_identifiers": ["^com\\.cmuxterm\\.app$"]
+              "bundle_identifiers": [
+                "^com\\.cmuxterm\\.app$"
+              ]
             }
           ],
           "from": {
             "key_code": "up_arrow",
             "modifiers": {
-              "mandatory": ["command"],
-              "optional": ["any"]
+              "mandatory": [
+                "command"
+              ],
+              "optional": [
+                "any"
+              ]
             }
           },
           "to": [
             {
               "key_code": "open_bracket",
-              "modifiers": ["command", "shift"]
+              "modifiers": [
+                "command",
+                "shift"
+              ]
             }
           ]
         },
@@ -139,20 +217,29 @@
           "conditions": [
             {
               "type": "frontmost_application_if",
-              "bundle_identifiers": ["^com\\.cmuxterm\\.app$"]
+              "bundle_identifiers": [
+                "^com\\.cmuxterm\\.app$"
+              ]
             }
           ],
           "from": {
             "key_code": "down_arrow",
             "modifiers": {
-              "mandatory": ["command"],
-              "optional": ["any"]
+              "mandatory": [
+                "command"
+              ],
+              "optional": [
+                "any"
+              ]
             }
           },
           "to": [
             {
               "key_code": "close_bracket",
-              "modifiers": ["command", "shift"]
+              "modifiers": [
+                "command",
+                "shift"
+              ]
             }
           ]
         }
