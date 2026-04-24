@@ -135,9 +135,20 @@ describe("whatsapp weekly interaction worker", () => {
     });
     mockCountWeeklyTransactions.mockResolvedValue(1);
     mockBuildWeeklySnapshot.mockResolvedValue({});
-    mockBuildWeeklyAnalysisPayloadsForPeriod.mockResolvedValue([
-      { insight: "ok" },
-    ]);
+    mockBuildWeeklyAnalysisPayloadsForPeriod.mockResolvedValue({
+      generationMode: "template",
+      fallbackReason: null,
+      payloads: [
+        {
+          content: {
+            summary: "Resumo",
+            highlights: ["Destaque"],
+            tip: "Dica",
+          },
+          metadata: {},
+        },
+      ],
+    });
     mockSendMetaCloudTextMessage.mockResolvedValue({
       providerMessageId: "wamid.followup.1",
     });
