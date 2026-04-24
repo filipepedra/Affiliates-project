@@ -12,7 +12,7 @@ import { useConsents } from "@/hooks/use-consents";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { Landmark, RefreshCcw } from "lucide-react";
+import { ArrowsClockwise, Bank } from "@phosphor-icons/react";
 import { resolveHomeConsentState } from "@/lib/consents/home-state";
 
 function DashboardPage() {
@@ -95,7 +95,7 @@ function DashboardPage() {
         <div className={homeConsentState.state === "ready" ? "flex-1" : undefined}>
           {homeConsentState.state === "first_connection" && (
             <EmptyState
-              icon={<Landmark />}
+              icon={<Bank />}
               titleText="Conecte sua primeira conta"
               bodyText="Conecte seu banco para começar a acompanhar suas finanças no Teller."
               ctaText="Conectar banco"
@@ -105,9 +105,9 @@ function DashboardPage() {
 
           {homeConsentState.state === "reconnect" && (
             <EmptyState
-              icon={<RefreshCcw />}
+              icon={<ArrowsClockwise />}
               titleText="Reconectar bancos"
-              bodyText="Suas conexões precisam ser refeitas para voltar a carregar seus dados."
+              bodyText="Suas conexões precisam ser refeitas para voltar a carregar seus dados na Teller."
               ctaText="Reconectar"
               ctaFunction={() => router.push("/nova-conexao")}
             />
