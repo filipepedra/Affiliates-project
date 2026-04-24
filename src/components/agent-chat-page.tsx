@@ -19,7 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
-import { DefaultChatTransport, ToolUIPart } from "ai";
+import { DefaultChatTransport, type ToolUIPart } from "ai";
 import {
   useCallback,
   useEffect,
@@ -143,11 +143,17 @@ export function AgentChatPage({
   const { messages, setMessages, sendMessage, status } = useChat({
     transport: new DefaultChatTransport({ api }),
   });
+  const messagesRef = useRef(messages);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     const abortController = new AbortController();
+    const bootstrapApi = `${api.replace(/\/$/, "")}/bootstrap`;
 
-    const fetchMessages = async () => {
+    const hydrateMessages = async () => {
       try {
         const response = await fetch(api, {
           signal: abortController.signal,
@@ -158,18 +164,47 @@ export function AgentChatPage({
           return;
         }
 
-        const data = await response.json();
-        setMessages(Array.isArray(data) ? data : []);
+        const hydratedMessages = await response.json();
+        const nextMessages = Array.isArray(hydratedMessages)
+          ? hydratedMessages
+          : [];
+
+        if (messagesRef.current.length === 0) {
+          setMessages(nextMessages);
+        }
+
+        if (nextMessages.length > 0 || messagesRef.current.length > 0) {
+          return;
+        }
+
+        const bootstrapResponse = await fetch(bootstrapApi, {
+          method: "POST",
+          signal: abortController.signal,
+        });
+
+        if (!bootstrapResponse.ok) {
+          return;
+        }
+
+        const bootstrapMessages = await bootstrapResponse.json();
+
+        if (messagesRef.current.length === 0) {
+          setMessages(
+            Array.isArray(bootstrapMessages) ? bootstrapMessages : []
+          );
+        }
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
 
-        setMessages([]);
+        if (messagesRef.current.length === 0) {
+          setMessages([]);
+        }
       }
     };
 
-    void fetchMessages();
+    void hydrateMessages();
 
     return () => {
       abortController.abort();

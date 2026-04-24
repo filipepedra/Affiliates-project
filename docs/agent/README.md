@@ -8,23 +8,31 @@ This document is the entrypoint for the Teller Agent documentation in this repos
 flowchart TD
   A["Authenticated Teller drawer"] --> B["AgentChatPage (drawer mode)"]
   C["/teller-agent page"] --> D["AgentChatPage (page mode)"]
-  B --> E["/api/teller-agent"]
+  B --> E["GET /api/teller-agent"]
   D --> E
-  E --> F["requireUser()"]
-  F --> G["RequestContext"]
-  G --> H["tellerAgent"]
-  H --> I["get_user_data tool"]
-  I --> J["Read-only Prisma SQL"]
-  J --> K[("PostgreSQL")]
-  H --> L["Mastra memory"]
-  E --> M["Sentry/PostHog exception boundary"]
+  E --> F{"GET successful?"}
+  F -- "no" --> G["Keep empty thread + composer active"]
+  F -- "yes" --> H{"History exists?"}
+  H -- "yes" --> I["Render recalled messages"]
+  H -- "no" --> J["POST /api/teller-agent/bootstrap"]
+  J --> K["requireUser() + RequestContext"]
+  K --> L["tellerAgent.generate(..., toolChoice: none)"]
+  L --> M["Persist single assistant greeting in Mastra storage"]
+  M --> N["Return thread as UI messages"]
+  I --> O["Shared AgentChatPage state"]
+  N --> O
+  L --> P["No get_user_data tool calls during bootstrap"]
+  M --> Q[("PostgreSQL")]
+  E --> R["Sentry/PostHog exception boundary"]
+  J --> R
 ```
 
 ## Runtime Surface
 
 - `src/mastra/agents/teller-agent.ts` defines the Teller Agent instructions, model, tool wiring, and schema guidance.
 - `src/mastra/tools/get-user-data.ts` provides the only Teller-specific tool in the current implementation.
-- `src/app/api/teller-agent/route.ts` handles authenticated chat streaming and user-scoped memory recall.
+- `src/app/api/teller-agent/route.ts` handles authenticated chat streaming and read-only user-scoped memory recall.
+- `src/app/api/teller-agent/bootstrap/route.ts` handles the one-time assistant-first bootstrap for an empty authenticated thread.
 - `src/components/agent-chat-page.tsx` is the shared chat surface used by both the drawer entrypoint and the standalone page, with explicit `drawer` and `page` layout modes.
 - `src/components/teller-button.tsx` is the primary user-facing entrypoint and opens the drawer-embedded Teller Agent UI.
 - `src/app/teller-agent/page.tsx` keeps the same conversation UI available as a standalone authenticated fallback/debug surface.
@@ -38,7 +46,24 @@ flowchart TD
 - `drawer`: the authenticated floating Teller drawer in the app shell.
 - `page`: the standalone `/teller-agent` authenticated page.
 
-The interaction model stays the same on both surfaces, with only responsive spacing and width treatment changing between drawer and full-page layouts. The composer keeps the same chat transport and submit path to `/api/teller-agent`; this redesign is intentionally UI-only.
+The interaction model stays the same on both surfaces, with only responsive spacing and width treatment changing between drawer and full-page layouts. The composer keeps the same chat transport and submit path to `/api/teller-agent`, but hydration now has an explicit two-step boot path shared by both surfaces.
+
+### Hydration And Bootstrap
+
+`AgentChatPage` now follows the same sequence in both the drawer and `/teller-agent`:
+
+1. `GET /api/teller-agent` hydrates the current authenticated thread.
+2. If the returned list is non-empty, the UI just reuses that history.
+3. If the returned list is empty, the UI calls `POST /api/teller-agent/bootstrap`.
+4. Bootstrap generates one short PT-BR assistant greeting without tools, persists only that assistant message, and returns the updated thread.
+
+The important contract split is:
+
+- `GET /api/teller-agent` stays side-effect free and never creates messages.
+- `POST /api/teller-agent/bootstrap` is the only route allowed to create the automatic first message.
+- `POST /api/teller-agent` remains the normal user-driven chat stream after the conversation starts.
+
+Bootstrap failures are intentionally non-blocking: the UI leaves the thread empty and keeps the composer active so the user can send the first manual message.
 
 ### Neutral State
 
@@ -107,12 +132,14 @@ Contexto da requisicao:
 
 ## Auth and Memory
 
-The `/api/teller-agent` route calls `requireUser()` before any agent execution. When authentication succeeds, the route builds a Mastra `RequestContext` with `userId`, `clerkUserId`, and `authChannel`, then scopes memory to:
+The Teller Agent routes call `requireUser()` before any agent execution. When authentication succeeds, the route builds a Mastra `RequestContext` with `userId`, `clerkUserId`, and `authChannel`, then scopes memory to:
 
 - `thread = teller-agent:<local-user-id>`
 - `resource = teller-agent-chat:<local-user-id>`
 
 This prevents one authenticated user's conversation history from leaking into another user's recall path. The memory is now durable in the same PostgreSQL database configured by `DATABASE_URL`, using Mastra-managed tables in the default `public` schema rather than a local `mastra.db` file. The user-facing contract stays the same: one authenticated user keeps one continuous Teller Agent thread across reloads and app restarts.
+
+For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with `memory: { ...memoryScope, options: { readOnly: true, lastMessages: false } }` before persisting a deterministic assistant message id directly through Mastra storage. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message.
 
 ## Observability
 

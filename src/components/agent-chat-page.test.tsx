@@ -4,17 +4,69 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 const mockSetMessages = jest.fn();
 const mockSendMessage = jest.fn();
 const mockPosthogCapture = jest.fn();
+let mockInitialMessages: Array<{
+  id: string;
+  role: "user" | "assistant" | "system";
+  parts: Array<{ type: "text"; text: string }>;
+}> = [];
+type PendingBootstrapResponse = {
+  ok: boolean;
+  json: () => Promise<
+    Array<{
+      id: string;
+      role: "assistant";
+      parts: Array<{ type: "text"; text: string }>;
+    }>
+  >;
+};
 
 jest.mock("@/app/globals.css", () => ({}));
 
-jest.mock("@ai-sdk/react", () => ({
-  useChat: () => ({
-    messages: [],
-    setMessages: mockSetMessages,
-    sendMessage: mockSendMessage,
-    status: "ready",
-  }),
-}));
+jest.mock("@ai-sdk/react", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require("react") as typeof import("react");
+
+  return {
+    useChat: () => {
+      const [messages, setMessagesState] = React.useState(mockInitialMessages);
+      const setMessages = React.useCallback(
+        (
+          nextMessages:
+            | typeof mockInitialMessages
+            | ((
+                messages: typeof mockInitialMessages
+              ) => typeof mockInitialMessages)
+        ) => {
+          mockSetMessages(nextMessages);
+          setMessagesState(currentMessages =>
+            typeof nextMessages === "function"
+              ? nextMessages(currentMessages)
+              : nextMessages
+          );
+        },
+        []
+      );
+      const sendMessage = React.useCallback(({ text }: { text: string }) => {
+        mockSendMessage({ text });
+        setMessagesState(currentMessages => [
+          ...currentMessages,
+          {
+            id: `sent-${currentMessages.length + 1}`,
+            role: "user",
+            parts: [{ type: "text", text }],
+          },
+        ]);
+      }, []);
+
+      return {
+        messages,
+        setMessages,
+        sendMessage,
+        status: "ready",
+      };
+    },
+  };
+});
 
 jest.mock("ai", () => ({
   DefaultChatTransport: class DefaultChatTransport {
@@ -104,18 +156,22 @@ jest.mock("@/components/ai-elements/tool", () => ({
   ToolOutput: () => <div />,
 }));
 
-jest.mock("@/components/ui/textarea", () => ({
-  Textarea: React.forwardRef<
+jest.mock("@/components/ui/textarea", () => {
+  const Textarea = React.forwardRef<
     HTMLTextAreaElement,
     React.ComponentProps<"textarea">
   >(({ children, ...props }, ref) => (
     <textarea ref={ref} {...props}>
       {children}
     </textarea>
-  )),
-}));
+  ));
+  Textarea.displayName = "TextareaMock";
+
+  return { Textarea };
+});
 
 jest.mock("@/components/ui/popover", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react") as typeof import("react");
 
   const PopoverContext = React.createContext<{
@@ -172,16 +228,19 @@ jest.mock("@/components/ui/popover", () => {
   };
 });
 
-jest.mock("@/components/ui/scroll-area", () => ({
-  ScrollArea: React.forwardRef<
+jest.mock("@/components/ui/scroll-area", () => {
+  const ScrollArea = React.forwardRef<
     HTMLDivElement,
     { children: ReactNode; className?: string }
   >(({ children, className }, ref) => (
     <div ref={ref} className={className}>
       <div data-radix-scroll-area-viewport="">{children}</div>
     </div>
-  )),
-}));
+  ));
+  ScrollArea.displayName = "ScrollAreaMock";
+
+  return { ScrollArea };
+});
 
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { AgentChatPage } from "./agent-chat-page";
@@ -189,6 +248,7 @@ import { AgentChatPage } from "./agent-chat-page";
 describe("AgentChatPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockInitialMessages = [];
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: async () => [],
@@ -222,6 +282,245 @@ describe("AgentChatPage", () => {
       screen.getByRole("button", { name: "Abrir ações rápidas" }).className
     ).toContain("bg-secondary");
     expect(container.innerHTML).toContain("rounded-[2rem] bg-secondary px-4");
+  });
+
+  it("triggers bootstrap only after empty hydration", async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: "boot-1",
+            role: "assistant",
+            parts: [{ type: "text", text: "Oi, sou a Teller." }],
+          },
+        ],
+      });
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    expect((global.fetch as jest.Mock).mock.calls[0]?.[0]).toBe(
+      "/api/teller-agent"
+    );
+    expect((global.fetch as jest.Mock).mock.calls[1]?.[0]).toBe(
+      "/api/teller-agent/bootstrap"
+    );
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenNthCalledWith(1, []);
+      expect(mockSetMessages).toHaveBeenNthCalledWith(2, [
+        {
+          id: "boot-1",
+          role: "assistant",
+          parts: [{ type: "text", text: "Oi, sou a Teller." }],
+        },
+      ]);
+    });
+  });
+
+  it("renders hydrated persisted history from the API", async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => [
+        {
+          id: "persisted-user",
+          role: "user",
+          parts: [{ type: "text", text: "Quanto é 5 + 6?" }],
+        },
+        {
+          id: "persisted-assistant",
+          role: "assistant",
+          parts: [{ type: "text", text: "5 + 6 é igual a 11." }],
+        },
+      ],
+    });
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(await screen.findByText("Quanto é 5 + 6?")).toBeInTheDocument();
+    expect(await screen.findByText("5 + 6 é igual a 11.")).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      "/api/teller-agent/bootstrap",
+      expect.anything()
+    );
+  });
+
+  it("retries hydration after an aborted first mount", async () => {
+    const firstFetch = new Promise<Response>((_resolve, reject) => {
+      const abortError = new DOMException("Aborted", "AbortError");
+
+      setTimeout(() => reject(abortError), 0);
+    });
+
+    (global.fetch as jest.Mock)
+      .mockReturnValueOnce(firstFetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: "persisted-after-abort",
+            role: "assistant",
+            parts: [{ type: "text", text: "Histórico recuperado" }],
+          },
+        ],
+      });
+
+    const firstRender = render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    firstRender.unmount();
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(await screen.findByText("Histórico recuperado")).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not duplicate bootstrap on remount or reopen", async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [{ id: "boot-1", role: "assistant" }],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [{ id: "boot-1", role: "assistant" }],
+      });
+
+    const firstRender = render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    firstRender.unmount();
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+    });
+
+    expect(
+      (global.fetch as jest.Mock).mock.calls.filter(
+        ([url]) => url === "/api/teller-agent/bootstrap"
+      )
+    ).toHaveLength(1);
+  });
+
+  it("keeps manual send available when bootstrap fails", async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        json: async () => ({ success: false }),
+      });
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "Me ajuda com meu saldo" } });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Enviar mensagem",
+      })
+    );
+
+    expect(mockSendMessage).toHaveBeenCalledWith({
+      text: "Me ajuda com meu saldo",
+    });
+  });
+
+  it("does not let late bootstrap hydration overwrite an active conversation", async () => {
+    let resolveBootstrap: ((value: PendingBootstrapResponse) => void) | null =
+      null;
+
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveBootstrap = resolve;
+          })
+      );
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, {
+      target: { value: "Mensagem enviada antes do bootstrap" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Enviar mensagem",
+      })
+    );
+
+    expect(resolveBootstrap).not.toBeNull();
+    if (!resolveBootstrap) {
+      throw new Error("Expected bootstrap request to still be pending");
+    }
+
+    const bootstrapResolver: (value: PendingBootstrapResponse) => void =
+      resolveBootstrap;
+
+    bootstrapResolver({
+      ok: true,
+      json: async () => [
+        {
+          id: "boot-1",
+          role: "assistant",
+          parts: [{ type: "text", text: "Oi, sou a Teller." }],
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(mockSendMessage).toHaveBeenCalledWith({
+        text: "Mensagem enviada antes do bootstrap",
+      });
+    });
+
+    expect(
+      screen.getByText("Mensagem enviada antes do bootstrap")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Oi, sou a Teller.")).not.toBeInTheDocument();
   });
 
   it("swaps to the typing state and sends the message before resetting", async () => {
@@ -389,7 +688,9 @@ describe("AgentChatPage", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Abrir ações rápidas/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Abrir ações rápidas/i })
+    );
     fireEvent.click(screen.getByRole("button", { name: /Fazer PIX/i }));
 
     expect(screen.queryByDisplayValue("Fazer PIX")).not.toBeInTheDocument();
@@ -434,8 +735,8 @@ describe("AgentChatPage", () => {
 
     unmount();
 
-    expect(abortSignals).toHaveLength(1);
-    expect(abortSignals[0]?.aborted).toBe(true);
+    expect(abortSignals).toHaveLength(2);
+    expect(abortSignals.every(signal => signal?.aborted)).toBe(true);
   });
 
   it("keeps the quick-actions popover portalled on the page layout", async () => {

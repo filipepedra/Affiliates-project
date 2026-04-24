@@ -108,9 +108,9 @@ Validation
 ## Programmer Input Needed
 
 1. <comment id or short summary>:
-   What is missing: <decision/context needed or "None">
-   Why it blocks: <why automation could not proceed or "None">
-   Suggested next action: <what the programmer should confirm/decide/do or "None">
+   What is missing: <decision/context/follow-up needed or "None">
+   Why it blocks: <why automation skipped/deferred/partially applied it or "None">
+   Suggested next action: <what the programmer should decide/do next or "None">
 
 When there are no pending items, output:
 
@@ -132,6 +132,7 @@ Keep implementation details concise but concrete (files/functions changed).
 - When a review contains six actionable findings, the report should contain six numbered finding blocks with six corresponding `Fix` sections.
 - Every finding block must include `Validation`, even when no checks were run. In that case, write `Not run: <reason>`.
 - Always include `## Programmer Input Needed` at the end.
+- Include every valid or partially valid finding that was skipped, deferred, partially applied, or needs product/architecture/security/infra judgment under `## Programmer Input Needed`, even when the workflow can complete.
 - For each listed item in `## Programmer Input Needed`, at least one of `What is missing`, `Why it blocks`, or `Suggested next action` must be non-`None`.
 - If there are no pending items, write exactly `None.`.
 
