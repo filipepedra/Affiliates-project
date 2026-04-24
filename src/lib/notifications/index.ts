@@ -97,5 +97,6 @@ export type {
   NotificationComposerDeps,
   NotificationComposerLogger,
   NotificationComposerModelInvoker,
+  NotificationComposerStyleProfile,
 } from "./composer";
 export type { PolicyBlockReasonCode, PolicyDecision } from "./policies";
