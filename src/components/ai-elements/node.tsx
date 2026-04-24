@@ -1,5 +1,6 @@
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -50,11 +51,9 @@ export const NodeDescription = (props: NodeDescriptionProps) => (
   <CardDescription {...props} />
 );
 
-export type NodeActionProps = ComponentProps<"div">;
+export type NodeActionProps = ComponentProps<typeof CardAction>;
 
-export const NodeAction = ({ className, ...props }: NodeActionProps) => (
-  <div className={cn("ml-auto", className)} {...props} />
-);
+export const NodeAction = (props: NodeActionProps) => <CardAction {...props} />;
 
 export type NodeContentProps = ComponentProps<typeof CardContent>;
 

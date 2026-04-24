@@ -82,19 +82,12 @@ export const MessageAction = ({
   tooltip,
   children,
   label,
-  className,
   variant = "ghost",
-  size = "icon",
+  size = "icon-sm",
   ...props
 }: MessageActionProps) => {
   const button = (
-    <Button
-      className={cn(size === "icon" && "size-6", className)}
-      size={size}
-      type="button"
-      variant={variant}
-      {...props}
-    >
+    <Button size={size} type="button" variant={variant} {...props}>
       {children}
       <span className="sr-only">{label || tooltip}</span>
     </Button>
@@ -266,10 +259,9 @@ export const MessageBranchPrevious = ({
   return (
     <Button
       aria-label="Previous branch"
-      className="size-6"
       disabled={totalBranches <= 1}
       onClick={goToPrevious}
-      size="icon"
+      size="icon-sm"
       type="button"
       variant="ghost"
       {...props}
@@ -290,10 +282,9 @@ export const MessageBranchNext = ({
   return (
     <Button
       aria-label="Next branch"
-      className="size-6"
       disabled={totalBranches <= 1}
       onClick={goToNext}
-      size="icon"
+      size="icon-sm"
       type="button"
       variant="ghost"
       {...props}
