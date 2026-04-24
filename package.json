@@ -132,7 +132,7 @@
     "inngest": "^3.54.0",
     "langchain": "^0.3.33",
     "libphonenumber-js": "^1.12.38",
-    "lucide-react": "^0.363.0",
+    "lucide-react": "^1.11.0",
     "mastra": "^1.6.0",
     "media-chrome": "^4.19.0",
     "motion": "^12.38.0",
