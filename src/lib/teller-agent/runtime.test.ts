@@ -1,9 +1,6 @@
 /** @jest-environment node */
 
-import {
-  isNoPreviousMessagesError,
-  recallThreadMessages,
-} from "./runtime";
+import { isNoPreviousMessagesError, recallThreadMessages } from "./runtime";
 
 describe("teller-agent runtime helpers", () => {
   it.each([

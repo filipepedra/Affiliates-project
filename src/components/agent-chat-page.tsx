@@ -189,7 +189,9 @@ export function AgentChatPage({
         const bootstrapMessages = await bootstrapResponse.json();
 
         if (messagesRef.current.length === 0) {
-          setMessages(Array.isArray(bootstrapMessages) ? bootstrapMessages : []);
+          setMessages(
+            Array.isArray(bootstrapMessages) ? bootstrapMessages : []
+          );
         }
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {

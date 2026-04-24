@@ -23,36 +23,40 @@ type PendingBootstrapResponse = {
 jest.mock("@/app/globals.css", () => ({}));
 
 jest.mock("@ai-sdk/react", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react") as typeof import("react");
 
   return {
     useChat: () => {
-      const [messages, setMessagesState] =
-        React.useState(mockInitialMessages);
-      const setMessages = React.useCallback((nextMessages:
-        | typeof mockInitialMessages
-        | ((messages: typeof mockInitialMessages) => typeof mockInitialMessages)) => {
-        mockSetMessages(nextMessages);
-        setMessagesState(currentMessages =>
-          typeof nextMessages === "function"
-            ? nextMessages(currentMessages)
-            : nextMessages
-        );
-      }, []);
-      const sendMessage = React.useCallback(
-        ({ text }: { text: string }) => {
-          mockSendMessage({ text });
-          setMessagesState(currentMessages => [
-            ...currentMessages,
-            {
-              id: `sent-${currentMessages.length + 1}`,
-              role: "user",
-              parts: [{ type: "text", text }],
-            },
-          ]);
+      const [messages, setMessagesState] = React.useState(mockInitialMessages);
+      const setMessages = React.useCallback(
+        (
+          nextMessages:
+            | typeof mockInitialMessages
+            | ((
+                messages: typeof mockInitialMessages
+              ) => typeof mockInitialMessages)
+        ) => {
+          mockSetMessages(nextMessages);
+          setMessagesState(currentMessages =>
+            typeof nextMessages === "function"
+              ? nextMessages(currentMessages)
+              : nextMessages
+          );
         },
         []
       );
+      const sendMessage = React.useCallback(({ text }: { text: string }) => {
+        mockSendMessage({ text });
+        setMessagesState(currentMessages => [
+          ...currentMessages,
+          {
+            id: `sent-${currentMessages.length + 1}`,
+            role: "user",
+            parts: [{ type: "text", text }],
+          },
+        ]);
+      }, []);
 
       return {
         messages,
@@ -152,18 +156,22 @@ jest.mock("@/components/ai-elements/tool", () => ({
   ToolOutput: () => <div />,
 }));
 
-jest.mock("@/components/ui/textarea", () => ({
-  Textarea: React.forwardRef<
+jest.mock("@/components/ui/textarea", () => {
+  const Textarea = React.forwardRef<
     HTMLTextAreaElement,
     React.ComponentProps<"textarea">
   >(({ children, ...props }, ref) => (
     <textarea ref={ref} {...props}>
       {children}
     </textarea>
-  )),
-}));
+  ));
+  Textarea.displayName = "TextareaMock";
+
+  return { Textarea };
+});
 
 jest.mock("@/components/ui/popover", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react") as typeof import("react");
 
   const PopoverContext = React.createContext<{
@@ -220,16 +228,19 @@ jest.mock("@/components/ui/popover", () => {
   };
 });
 
-jest.mock("@/components/ui/scroll-area", () => ({
-  ScrollArea: React.forwardRef<
+jest.mock("@/components/ui/scroll-area", () => {
+  const ScrollArea = React.forwardRef<
     HTMLDivElement,
     { children: ReactNode; className?: string }
   >(({ children, className }, ref) => (
     <div ref={ref} className={className}>
       <div data-radix-scroll-area-viewport="">{children}</div>
     </div>
-  )),
-}));
+  ));
+  ScrollArea.displayName = "ScrollAreaMock";
+
+  return { ScrollArea };
+});
 
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { AgentChatPage } from "./agent-chat-page";
@@ -677,7 +688,9 @@ describe("AgentChatPage", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Abrir ações rápidas/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Abrir ações rápidas/i })
+    );
     fireEvent.click(screen.getByRole("button", { name: /Fazer PIX/i }));
 
     expect(screen.queryByDisplayValue("Fazer PIX")).not.toBeInTheDocument();
@@ -723,7 +736,7 @@ describe("AgentChatPage", () => {
     unmount();
 
     expect(abortSignals).toHaveLength(2);
-    expect(abortSignals.every((signal) => signal?.aborted)).toBe(true);
+    expect(abortSignals.every(signal => signal?.aborted)).toBe(true);
   });
 
   it("keeps the quick-actions popover portalled on the page layout", async () => {

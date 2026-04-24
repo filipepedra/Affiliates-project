@@ -551,7 +551,9 @@ describe("/api/teller-agent", () => {
 
   it("returns 500 and reports telemetry when bootstrap generation fails", async () => {
     const recall = jest.fn().mockResolvedValue({ messages: [] });
-    const generate = jest.fn().mockRejectedValue(new Error("model unavailable"));
+    const generate = jest
+      .fn()
+      .mockRejectedValue(new Error("model unavailable"));
 
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
@@ -653,9 +655,7 @@ describe("/api/teller-agent", () => {
     const generate = jest.fn().mockResolvedValue({
       text: "Oi! Estou aqui para te ajudar.",
     });
-    const saveMessages = jest
-      .fn()
-      .mockRejectedValue(new Error("save failed"));
+    const saveMessages = jest.fn().mockRejectedValue(new Error("save failed"));
 
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
