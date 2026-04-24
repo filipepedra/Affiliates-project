@@ -26,7 +26,16 @@ export type MetaWebhookSubscriptionReadiness = {
 type CheckMetaWebhookSubscriptionReadinessOptions = {
   env?: NodeJS.ProcessEnv;
   fetchImplementation?: typeof fetch;
+  disableCache?: boolean;
 };
+
+type CachedReadinessEntry = {
+  value: MetaWebhookSubscriptionReadiness;
+  fetchedAtMs: number;
+};
+
+const DEFAULT_READINESS_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedReadiness: CachedReadinessEntry | null = null;
 
 function toObject(value: unknown): JsonObject | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -88,9 +97,35 @@ export async function checkMetaWebhookSubscriptionReadiness(
     };
   }
 
+  const wabaId = env.WHATSAPP_META_WABA_ID?.trim();
+  if (!wabaId || !/^\d+$/.test(wabaId)) {
+    return {
+      ready: false,
+      reasonCode: "configuration_missing",
+    };
+  }
+
   const config = readMetaCloudConfig(env);
   const fetchImplementation = options.fetchImplementation ?? fetch;
-  const endpoint = `${config.apiBaseUrl}/${config.apiVersion}/${config.phoneNumberId}/subscribed_apps`;
+  const endpoint = `${config.apiBaseUrl}/${config.apiVersion}/${wabaId}/subscribed_apps`;
+  const cacheTtlMs = Number.parseInt(
+    env.WHATSAPP_WEBHOOK_READINESS_CACHE_TTL_MS ?? "",
+    10
+  );
+  const resolvedCacheTtlMs =
+    Number.isFinite(cacheTtlMs) && cacheTtlMs > 0
+      ? cacheTtlMs
+      : DEFAULT_READINESS_CACHE_TTL_MS;
+  const nowMs = Date.now();
+  const cacheEnabled = !options.disableCache && resolvedCacheTtlMs > 0;
+
+  if (
+    cacheEnabled &&
+    cachedReadiness &&
+    nowMs - cachedReadiness.fetchedAtMs <= resolvedCacheTtlMs
+  ) {
+    return cachedReadiness.value;
+  }
 
   let response: Response;
   try {
@@ -112,32 +147,53 @@ export async function checkMetaWebhookSubscriptionReadiness(
   const graphTraceId = parseGraphTraceId(responseBody);
 
   if (!response.ok) {
-    return {
+    const result: MetaWebhookSubscriptionReadiness = {
       ready: false,
       reasonCode: "graph_api_error",
       httpStatus: response.status,
       graphTraceId,
     };
+    if (cacheEnabled) {
+      cachedReadiness = {
+        value: result,
+        fetchedAtMs: nowMs,
+      };
+    }
+    return result;
   }
 
   const responseObject = toObject(responseBody);
   const data = responseObject?.data;
   if (!Array.isArray(data)) {
-    return {
+    const result: MetaWebhookSubscriptionReadiness = {
       ready: false,
       reasonCode: "malformed_response",
       graphTraceId,
     };
+    if (cacheEnabled) {
+      cachedReadiness = {
+        value: result,
+        fetchedAtMs: nowMs,
+      };
+    }
+    return result;
   }
 
   if (data.length === 0) {
-    return {
+    const result: MetaWebhookSubscriptionReadiness = {
       ready: false,
       reasonCode: "subscription_missing",
       subscribedAppCount: 0,
       messagesSubscribedAppCount: 0,
       graphTraceId,
     };
+    if (cacheEnabled) {
+      cachedReadiness = {
+        value: result,
+        fetchedAtMs: nowMs,
+      };
+    }
+    return result;
   }
 
   const messagesSubscribedAppCount = data.filter(app =>
@@ -145,20 +201,34 @@ export async function checkMetaWebhookSubscriptionReadiness(
   ).length;
 
   if (messagesSubscribedAppCount === 0) {
-    return {
+    const result: MetaWebhookSubscriptionReadiness = {
       ready: false,
       reasonCode: "messages_field_missing",
       subscribedAppCount: data.length,
       messagesSubscribedAppCount: 0,
       graphTraceId,
     };
+    if (cacheEnabled) {
+      cachedReadiness = {
+        value: result,
+        fetchedAtMs: nowMs,
+      };
+    }
+    return result;
   }
 
-  return {
+  const result: MetaWebhookSubscriptionReadiness = {
     ready: true,
     reasonCode: "subscription_messages_active",
     subscribedAppCount: data.length,
     messagesSubscribedAppCount,
     graphTraceId,
   };
+  if (cacheEnabled) {
+    cachedReadiness = {
+      value: result,
+      fetchedAtMs: nowMs,
+    };
+  }
+  return result;
 }

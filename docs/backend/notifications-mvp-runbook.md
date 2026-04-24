@@ -259,10 +259,10 @@ Use this sequence for MVP operation in production-like environments: validate on
    - Create a Meta app and enable the WhatsApp product.
    - Provision or connect a WhatsApp sender number and collect:
      - `WHATSAPP_META_PHONE_NUMBER_ID`
+     - `WHATSAPP_META_WABA_ID`
      - `WHATSAPP_META_ACCESS_TOKEN`
    - Create and approve the weekly digest template in `pt_BR` and set `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`.
-
-- Define `WHATSAPP_META_API_VERSION` in `v<digits>.<digits>` format (for example, `v23.0`).
+   - Define `WHATSAPP_META_API_VERSION` in `v<digits>.<digits>` format (for example, `v23.0`).
 
 2. Technical preflight
 
@@ -270,11 +270,13 @@ Use this sequence for MVP operation in production-like environments: validate on
   - `WHATSAPP_META_API_BASE_URL` (default `https://graph.facebook.com`)
   - `WHATSAPP_META_API_VERSION`
   - `WHATSAPP_META_PHONE_NUMBER_ID`
+  - `WHATSAPP_META_WABA_ID`
   - `WHATSAPP_META_ACCESS_TOKEN`
   - `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN`
   - `WHATSAPP_META_APP_SECRET`
   - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
   - `WHATSAPP_META_REQUEST_TIMEOUT_MS` (default `10000`)
+  - `WHATSAPP_WEBHOOK_READINESS_CACHE_TTL_MS` (default `300000`)
 - Format constraints for the weekly-analysis path:
   - `WHATSAPP_META_API_VERSION` must match `v<digits>.<digits>` (regex: `^v\\d+\\.\\d+$`; example: `v23.0`)
   - `WHATSAPP_META_PHONE_NUMBER_ID` must be digits only

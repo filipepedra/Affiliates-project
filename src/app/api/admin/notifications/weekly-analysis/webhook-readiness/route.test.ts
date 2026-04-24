@@ -53,6 +53,7 @@ describe("GET /api/admin/notifications/weekly-analysis/webhook-readiness", () =>
     WHATSAPP_META_API_BASE_URL: env.WHATSAPP_META_API_BASE_URL,
     WHATSAPP_META_API_VERSION: env.WHATSAPP_META_API_VERSION,
     WHATSAPP_META_PHONE_NUMBER_ID: env.WHATSAPP_META_PHONE_NUMBER_ID,
+    WHATSAPP_META_WABA_ID: env.WHATSAPP_META_WABA_ID,
     WHATSAPP_META_ACCESS_TOKEN: env.WHATSAPP_META_ACCESS_TOKEN,
     WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME:
       env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME,
@@ -66,6 +67,7 @@ describe("GET /api/admin/notifications/weekly-analysis/webhook-readiness", () =>
     env.WHATSAPP_META_API_BASE_URL = "https://graph.facebook.com";
     env.WHATSAPP_META_API_VERSION = "v23.0";
     env.WHATSAPP_META_PHONE_NUMBER_ID = "123456789";
+    env.WHATSAPP_META_WABA_ID = "987654321";
     env.WHATSAPP_META_ACCESS_TOKEN = "meta-token";
     env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME = "weekly_digest_v3";
     env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN = "verify-token-123";
@@ -92,6 +94,7 @@ describe("GET /api/admin/notifications/weekly-analysis/webhook-readiness", () =>
     env.WHATSAPP_META_API_VERSION = originalMetaEnv.WHATSAPP_META_API_VERSION;
     env.WHATSAPP_META_PHONE_NUMBER_ID =
       originalMetaEnv.WHATSAPP_META_PHONE_NUMBER_ID;
+    env.WHATSAPP_META_WABA_ID = originalMetaEnv.WHATSAPP_META_WABA_ID;
     env.WHATSAPP_META_ACCESS_TOKEN = originalMetaEnv.WHATSAPP_META_ACCESS_TOKEN;
     env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME =
       originalMetaEnv.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME;
@@ -109,7 +112,7 @@ describe("GET /api/admin/notifications/weekly-analysis/webhook-readiness", () =>
     expect(response.status).toBe(403);
     expect(payload.success).toBe(false);
     expect(payload.correlationId).toEqual(expect.any(String));
-    expect(mockedRequireAdmin).not.toHaveBeenCalled();
+    expect(mockedRequireAdmin).toHaveBeenCalledTimes(1);
   });
 
   it("requires admin permissions", async () => {
@@ -153,6 +156,7 @@ describe("GET /api/admin/notifications/weekly-analysis/webhook-readiness", () =>
         lastWebhookReceipt: {
           receivedAt: "2026-04-24T14:15:00.000Z",
           status: "SENT",
+          ageHours: expect.any(Number),
         },
       },
     });
@@ -164,6 +168,9 @@ describe("GET /api/admin/notifications/weekly-analysis/webhook-readiness", () =>
           path: ["source"],
           equals: "webhook",
         },
+        receivedAt: {
+          gte: expect.any(Date),
+        },
       },
       orderBy: {
         receivedAt: "desc",
@@ -173,6 +180,18 @@ describe("GET /api/admin/notifications/weekly-analysis/webhook-readiness", () =>
         status: true,
       },
     });
+  });
+
+  it("returns null when no recent webhook receipt exists", async () => {
+    mockedPrisma.notificationInteractionReceipt.findFirst.mockResolvedValue(
+      null
+    );
+
+    const response = (await GET()) as Response;
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.checks.lastWebhookReceipt).toBeNull();
   });
 
   it("returns ready=false when webhook subscription is not ready", async () => {

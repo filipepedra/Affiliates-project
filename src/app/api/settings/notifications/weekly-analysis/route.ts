@@ -14,7 +14,7 @@ import {
 } from "@/lib/notifications/observability";
 import { NotificationDeliverySendError } from "@/lib/notifications";
 import { runWeeklyAnalysisManualTestForUser } from "@/lib/notifications/control-plane/weekly-analysis-manual-trigger";
-import { getMetaCloudConfigSafeDiagnostics } from "@/lib/notifications/delivery/whatsapp/meta-cloud-config";
+import { getMergedMetaCloudConfigDiagnostics } from "@/lib/notifications/delivery/whatsapp/meta-webhook-config-diagnostics";
 import { checkMetaWebhookSubscriptionReadiness } from "@/lib/notifications/delivery/whatsapp/meta-webhook-readiness";
 import {
   serializeManualWeeklyDigestTriggerResponse,
@@ -103,26 +103,13 @@ export async function POST() {
       });
     }
 
-    const configDiagnostics = mergeConfigDiagnostics(
-      getMetaCloudConfigSafeDiagnostics(),
-      getWebhookSecretDiagnostics()
-    );
+    const configDiagnostics = getMergedMetaCloudConfigDiagnostics();
     if (hasConfigValidationFailure(configDiagnostics)) {
       return buildConfigMissingErrorResponse({
         correlationId,
         internalUserId: null,
         clerkUserId,
         configDiagnostics,
-      });
-    }
-
-    const webhookReadiness = await checkMetaWebhookSubscriptionReadiness();
-    if (!webhookReadiness.ready) {
-      return buildWebhookNotReadyErrorResponse({
-        correlationId,
-        internalUserId: null,
-        clerkUserId,
-        readiness: webhookReadiness,
       });
     }
 
@@ -152,6 +139,16 @@ export async function POST() {
           "Aguarde 1 minuto antes de tentar novamente a analise semanal.",
         errorCode: "RATE_LIMITED",
         correlationId,
+      });
+    }
+
+    const webhookReadiness = await checkMetaWebhookSubscriptionReadiness();
+    if (!webhookReadiness.ready) {
+      return buildWebhookNotReadyErrorResponse({
+        correlationId,
+        internalUserId: user.id,
+        clerkUserId,
+        readiness: webhookReadiness,
       });
     }
 
@@ -191,7 +188,7 @@ export async function POST() {
     const classifiedError = classifyManualTriggerError(error);
     const configDiagnostics =
       classifiedError.errorCode === "MANUAL_TRIGGER_CONFIGURATION_MISSING"
-        ? getMetaCloudConfigSafeDiagnostics()
+        ? getMergedMetaCloudConfigDiagnostics()
         : null;
     const userRef = internalUserId ? hashNotificationRef(internalUserId) : null;
     const clerkUserRef = clerkUserId ? hashNotificationRef(clerkUserId) : null;
@@ -259,66 +256,11 @@ function hasConfigValidationFailure(configDiagnostics: {
   );
 }
 
-function getWebhookSecretDiagnostics() {
-  const diagnostics: {
-    missingKeys: string[];
-    invalidKeys: string[];
-  } = {
-    missingKeys: [],
-    invalidKeys: [],
-  };
-
-  const requiredKeys = [
-    "WHATSAPP_META_WEBHOOK_VERIFY_TOKEN",
-    "WHATSAPP_META_APP_SECRET",
-  ] as const;
-
-  for (const key of requiredKeys) {
-    const rawValue = process.env[key];
-    const trimmedValue = rawValue?.trim() ?? "";
-
-    if (!trimmedValue) {
-      diagnostics.missingKeys.push(key);
-      continue;
-    }
-
-    if (rawValue !== trimmedValue || trimmedValue.length < 8) {
-      diagnostics.invalidKeys.push(key);
-    }
-  }
-
-  return diagnostics;
-}
-
-function mergeConfigDiagnostics(
-  baseDiagnostics: ReturnType<typeof getMetaCloudConfigSafeDiagnostics>,
-  extraDiagnostics: {
-    missingKeys: string[];
-    invalidKeys: string[];
-  }
-) {
-  return {
-    ...baseDiagnostics,
-    missingKeys: [
-      ...baseDiagnostics.missingKeys,
-      ...extraDiagnostics.missingKeys.filter(
-        key => !baseDiagnostics.missingKeys.includes(key)
-      ),
-    ],
-    invalidKeys: [
-      ...baseDiagnostics.invalidKeys,
-      ...extraDiagnostics.invalidKeys.filter(
-        key => !baseDiagnostics.invalidKeys.includes(key)
-      ),
-    ],
-  };
-}
-
 function buildConfigMissingErrorResponse(params: {
   correlationId: string;
   internalUserId: string | null;
   clerkUserId: string;
-  configDiagnostics: ReturnType<typeof getMetaCloudConfigSafeDiagnostics>;
+  configDiagnostics: ReturnType<typeof getMergedMetaCloudConfigDiagnostics>;
 }) {
   const userRef = params.internalUserId
     ? hashNotificationRef(params.internalUserId)
@@ -404,7 +346,7 @@ function buildWebhookNotReadyErrorResponse(params: {
     tags: {
       ...buildWeeklyDigestSentryTags({
         component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
-        stage: "config_preflight",
+        stage: "webhook_readiness_preflight",
         deliveryMode: "real",
       }),
       failure_class: "webhook_not_ready",

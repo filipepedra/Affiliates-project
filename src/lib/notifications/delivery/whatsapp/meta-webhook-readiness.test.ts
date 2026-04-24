@@ -10,6 +10,7 @@ function buildEnv(
     WHATSAPP_META_API_BASE_URL: "https://graph.facebook.com",
     WHATSAPP_META_API_VERSION: "v23.0",
     WHATSAPP_META_PHONE_NUMBER_ID: "123456789",
+    WHATSAPP_META_WABA_ID: "987654321",
     WHATSAPP_META_ACCESS_TOKEN: "meta-token",
     WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME: "weekly_digest_v3",
     ...overrides,
@@ -17,6 +18,10 @@ function buildEnv(
 }
 
 describe("checkMetaWebhookSubscriptionReadiness", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("returns configuration_missing when required config is absent", async () => {
     const fetchImplementation = jest.fn();
 
@@ -25,6 +30,7 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
         WHATSAPP_META_ACCESS_TOKEN: "",
       }),
       fetchImplementation,
+      disableCache: true,
     });
 
     expect(result).toEqual({
@@ -35,6 +41,7 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
   });
 
   it("returns ready when at least one subscribed app contains messages field", async () => {
+    const dateNowSpy = jest.spyOn(Date, "now").mockReturnValue(1_000);
     const fetchImplementation = jest.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -52,6 +59,7 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
     const result = await checkMetaWebhookSubscriptionReadiness({
       env: buildEnv(),
       fetchImplementation,
+      disableCache: true,
     });
 
     expect(result).toEqual({
@@ -61,6 +69,11 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
       messagesSubscribedAppCount: 1,
       graphTraceId: null,
     });
+    expect(fetchImplementation).toHaveBeenCalledWith(
+      expect.stringContaining("/987654321/subscribed_apps"),
+      expect.any(Object)
+    );
+    dateNowSpy.mockRestore();
   });
 
   it("returns subscription_missing when subscribed_apps response is empty", async () => {
@@ -73,6 +86,7 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
     const result = await checkMetaWebhookSubscriptionReadiness({
       env: buildEnv(),
       fetchImplementation,
+      disableCache: true,
     });
 
     expect(result).toEqual({
@@ -100,6 +114,7 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
     const result = await checkMetaWebhookSubscriptionReadiness({
       env: buildEnv(),
       fetchImplementation,
+      disableCache: true,
     });
 
     expect(result).toEqual({
@@ -127,6 +142,7 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
     const result = await checkMetaWebhookSubscriptionReadiness({
       env: buildEnv(),
       fetchImplementation,
+      disableCache: true,
     });
 
     expect(result).toEqual({
@@ -145,11 +161,69 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
     const result = await checkMetaWebhookSubscriptionReadiness({
       env: buildEnv(),
       fetchImplementation,
+      disableCache: true,
     });
 
     expect(result).toEqual({
       ready: false,
       reasonCode: "network_error",
     });
+  });
+
+  it("returns malformed_response when Graph payload does not contain data array", async () => {
+    const fetchImplementation = jest
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ data: "not-an-array" }), { status: 200 })
+      );
+
+    const result = await checkMetaWebhookSubscriptionReadiness({
+      env: buildEnv(),
+      fetchImplementation,
+      disableCache: true,
+    });
+
+    expect(result).toEqual({
+      ready: false,
+      reasonCode: "malformed_response",
+      graphTraceId: null,
+    });
+  });
+
+  it("uses short-lived cache to avoid repeated Graph calls", async () => {
+    const dateNowSpy = jest
+      .spyOn(Date, "now")
+      .mockReturnValueOnce(1_000)
+      .mockReturnValueOnce(1_200);
+    const fetchImplementation = jest.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              id: "app-1",
+              subscribed_fields: ["messages"],
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+    const env = buildEnv({
+      WHATSAPP_WEBHOOK_READINESS_CACHE_TTL_MS: "5000",
+    });
+
+    const first = await checkMetaWebhookSubscriptionReadiness({
+      env,
+      fetchImplementation,
+    });
+    const second = await checkMetaWebhookSubscriptionReadiness({
+      env,
+      fetchImplementation,
+    });
+
+    expect(first.ready).toBe(true);
+    expect(second.ready).toBe(true);
+    expect(fetchImplementation).toHaveBeenCalledTimes(1);
+    dateNowSpy.mockRestore();
   });
 });

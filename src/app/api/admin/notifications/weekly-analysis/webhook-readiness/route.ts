@@ -1,9 +1,10 @@
 import { randomUUID } from "crypto";
+import { subDays } from "date-fns";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin/utils";
 import { prisma } from "@/lib/prisma";
-import { getMetaCloudConfigSafeDiagnostics } from "@/lib/notifications/delivery/whatsapp/meta-cloud-config";
+import { getMergedMetaCloudConfigDiagnostics } from "@/lib/notifications/delivery/whatsapp/meta-webhook-config-diagnostics";
 import { checkMetaWebhookSubscriptionReadiness } from "@/lib/notifications/delivery/whatsapp/meta-webhook-readiness";
 
 export const dynamic = "force-dynamic";
@@ -12,61 +13,12 @@ function isProductionEnvironment(): boolean {
   return process.env.VERCEL_ENV === "production";
 }
 
-function getWebhookSecretDiagnostics() {
-  const diagnostics: {
-    missingKeys: string[];
-    invalidKeys: string[];
-  } = {
-    missingKeys: [],
-    invalidKeys: [],
-  };
-
-  const requiredKeys = [
-    "WHATSAPP_META_WEBHOOK_VERIFY_TOKEN",
-    "WHATSAPP_META_APP_SECRET",
-  ] as const;
-
-  for (const key of requiredKeys) {
-    const rawValue = process.env[key];
-    const trimmedValue = rawValue?.trim() ?? "";
-
-    if (!trimmedValue) {
-      diagnostics.missingKeys.push(key);
-      continue;
-    }
-
-    if (rawValue !== trimmedValue || trimmedValue.length < 8) {
-      diagnostics.invalidKeys.push(key);
-    }
-  }
-
-  return diagnostics;
-}
-
-function mergeConfigDiagnostics(
-  baseDiagnostics: ReturnType<typeof getMetaCloudConfigSafeDiagnostics>,
-  extraDiagnostics: ReturnType<typeof getWebhookSecretDiagnostics>
-) {
-  return {
-    missingKeys: [
-      ...baseDiagnostics.missingKeys,
-      ...extraDiagnostics.missingKeys.filter(
-        key => !baseDiagnostics.missingKeys.includes(key)
-      ),
-    ],
-    invalidKeys: [
-      ...baseDiagnostics.invalidKeys,
-      ...extraDiagnostics.invalidKeys.filter(
-        key => !baseDiagnostics.invalidKeys.includes(key)
-      ),
-    ],
-    usedDefaultBaseUrl: baseDiagnostics.usedDefaultBaseUrl,
-    baseUrlFormat: baseDiagnostics.baseUrlFormat,
-  };
-}
-
 export async function GET() {
   const correlationId = randomUUID();
+  const adminResult = await requireAdmin();
+  if ("error" in adminResult) {
+    return adminResult.error;
+  }
 
   if (!isProductionEnvironment()) {
     return NextResponse.json(
@@ -79,16 +31,8 @@ export async function GET() {
     );
   }
 
-  const adminResult = await requireAdmin();
-  if ("error" in adminResult) {
-    return adminResult.error;
-  }
-
   try {
-    const configDiagnostics = mergeConfigDiagnostics(
-      getMetaCloudConfigSafeDiagnostics(),
-      getWebhookSecretDiagnostics()
-    );
+    const configDiagnostics = getMergedMetaCloudConfigDiagnostics();
     const webhookSubscription = await checkMetaWebhookSubscriptionReadiness();
     const latestWebhookReceipt =
       await prisma.notificationInteractionReceipt.findFirst({
@@ -96,6 +40,9 @@ export async function GET() {
           meta: {
             path: ["source"],
             equals: "webhook",
+          },
+          receivedAt: {
+            gte: subDays(new Date(), 7),
           },
         },
         orderBy: {
@@ -137,6 +84,13 @@ export async function GET() {
           ? {
               receivedAt: latestWebhookReceipt.receivedAt.toISOString(),
               status: latestWebhookReceipt.status,
+              ageHours: Math.max(
+                0,
+                Math.floor(
+                  (Date.now() - latestWebhookReceipt.receivedAt.getTime()) /
+                    (60 * 60 * 1000)
+                )
+              ),
             }
           : null,
       },

@@ -168,7 +168,7 @@ docs/
 │   ├── notifications-contact-consent.md       # User contact fields + WhatsApp consent current state and audit history (PR3)
 │   ├── notifications-mvp-runbook.md           # Weekly notifications MVP operation, observability, trigger, scheduler, and debug guide
 │   ├── notifications-operational-persistence.md # Notifications operational schema (run/delivery, dedupe, statuses)
-│   ├── notifications-whatsapp-delivery.md     # Meta Cloud WhatsApp delivery adapter, template mapping, and normalized provider outcomes
+│   ├── notifications-whatsapp-delivery.md     # Meta Cloud WhatsApp delivery adapter plus inbound webhook/readiness diagnostics and normalized provider outcomes
 │   ├── open-finance/
 │   │   ├── dcr-dcm-notes.md                   # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
 │   │   ├── open-finance-tokens.md             # Token model (system vs consent), flows, and where it lives in code

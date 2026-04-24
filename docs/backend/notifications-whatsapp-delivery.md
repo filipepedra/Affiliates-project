@@ -63,6 +63,10 @@ The adapter reads these server-side environment variables:
   - The Graph API version must be configured explicitly; it is not hardcoded in code
 - `WHATSAPP_META_PHONE_NUMBER_ID`
   - Required
+  - Used by the Meta messages endpoint path `/{phone_number_id}/messages`
+- `WHATSAPP_META_WABA_ID`
+  - Required for webhook readiness verification
+  - Used by Graph API readiness path `/{waba_id}/subscribed_apps`
 - `WHATSAPP_META_ACCESS_TOKEN`
   - Required
 - `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN`
@@ -76,6 +80,10 @@ The adapter reads these server-side environment variables:
 - `WHATSAPP_META_REQUEST_TIMEOUT_MS`
   - Optional
   - Defaults to `10000`
+- `WHATSAPP_WEBHOOK_READINESS_CACHE_TTL_MS`
+  - Optional
+  - Defaults to `300000`
+  - Caches webhook subscription readiness checks for repeated manual trigger calls
 - `PROCESSING_STALE_THRESHOLD_SEC`
   - Optional
   - Defaults to `300`
@@ -157,8 +165,8 @@ The interactive follow-up path uses the Meta webhook endpoint in `src/app/api/we
   - Persists replay source markers (`source=replay_local`, `ingestMode=replay_local`) for observability
 - `GET /api/admin/notifications/weekly-analysis/webhook-readiness`
   - Production-only and admin-only readiness diagnostics endpoint
-  - Combines secret preflight state and Graph API `subscribed_apps` verification for the configured `phone_number_id`
-  - Reports the latest webhook-origin receipt timestamp (`NotificationInteractionReceipt.receivedAt`) as ingress evidence
+  - Combines secret preflight state and Graph API `/{waba_id}/subscribed_apps` verification
+  - Reports the latest webhook-origin receipt from the last 7 days (`NotificationInteractionReceipt.receivedAt`) as ingress evidence
 
 The quick reply payload uses the stable prefix `open_weekly_analysis` with the selected week key appended, for example `open_weekly_analysis:2026-04-13`. The Inngest worker then rebuilds the weekly analysis follow-up and sends the second WhatsApp message as a text reply.
 

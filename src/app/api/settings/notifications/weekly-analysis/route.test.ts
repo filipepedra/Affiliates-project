@@ -77,6 +77,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     WHATSAPP_META_API_BASE_URL: process.env.WHATSAPP_META_API_BASE_URL,
     WHATSAPP_META_API_VERSION: process.env.WHATSAPP_META_API_VERSION,
     WHATSAPP_META_PHONE_NUMBER_ID: process.env.WHATSAPP_META_PHONE_NUMBER_ID,
+    WHATSAPP_META_WABA_ID: process.env.WHATSAPP_META_WABA_ID,
     WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
     WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME:
       process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME,
@@ -91,6 +92,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     process.env.WHATSAPP_META_API_BASE_URL = "https://graph.facebook.com";
     process.env.WHATSAPP_META_API_VERSION = "v23.0";
     process.env.WHATSAPP_META_PHONE_NUMBER_ID = "123456789";
+    process.env.WHATSAPP_META_WABA_ID = "987654321";
     process.env.WHATSAPP_META_ACCESS_TOKEN = "meta-token";
     process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME = "weekly_digest_v3";
     process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN = "verify-token-123";
@@ -113,6 +115,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       originalMetaEnv.WHATSAPP_META_API_VERSION;
     process.env.WHATSAPP_META_PHONE_NUMBER_ID =
       originalMetaEnv.WHATSAPP_META_PHONE_NUMBER_ID;
+    process.env.WHATSAPP_META_WABA_ID = originalMetaEnv.WHATSAPP_META_WABA_ID;
     process.env.WHATSAPP_META_ACCESS_TOKEN =
       originalMetaEnv.WHATSAPP_META_ACCESS_TOKEN;
     process.env.WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME =
@@ -223,6 +226,9 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({
       userId: "clerk-user-1",
     });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+    });
     mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
       ready: false,
       reasonCode: "messages_field_missing",
@@ -239,12 +245,12 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(payload.error).toContain("Ref:");
     expect(payload.correlationId).toEqual(expect.any(String));
     expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
-    expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
+    expect(mockedPrisma.user.findUnique).toHaveBeenCalledTimes(1);
     expect(mockedCaptureException).toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({
         tags: expect.objectContaining({
-          stage: "config_preflight",
+          stage: "webhook_readiness_preflight",
           failure_class: "webhook_not_ready",
         }),
       })
@@ -619,5 +625,8 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(secondResponse.status).toBe(429);
     expect(secondPayload.errorCode).toBe("RATE_LIMITED");
     expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
+    expect(mockedCheckMetaWebhookSubscriptionReadiness).toHaveBeenCalledTimes(
+      1
+    );
   });
 });
