@@ -376,6 +376,9 @@ Inbound transition:
 - `GET /api/webhooks/whatsapp/meta` is the Meta challenge endpoint
 - `POST /api/webhooks/whatsapp/meta` verifies `X-Hub-Signature-256` and enqueues the follow-up worker
 - the worker sends the second WhatsApp message as a text reply after the user taps `Ver análise`
+- follow-up composition is AI-first (Gemini structured JSON via canonical composer) with deterministic fallback on timeout/provider/schema/guard failures
+- follow-up style contract: pt-BR, friendly/empathetic, non-judgmental, concise/actionable, emoji optional (recommended when citing spending/income categories)
+- hard output constraints: final text `<= 450` chars and `<= 3` highlights
 
 Operational expectations:
 
@@ -427,6 +430,18 @@ Derived `outcome` precedence:
 - Composer output remains channel-agnostic and must stay in `pt-BR`.
 - If AI output fails validation (schema, numeric guard, channel instruction guard, timeout/provider failures), the composer falls back to deterministic templates from normalized facts.
 - Deterministic fallback copy must not rely on free-form model text and should remain byte-stable for fixed inputs.
+- Weekly-analysis follow-up logs one structured composition event with:
+  - `generationMode=ai|fallback`
+  - `fallbackReason` when fallback is used
+  - `charCount`
+  - `highlightCount`
+  - hashed refs only (`userRef`, `periodRef`, `receiptRef`, `sourceMessageRef`)
+- Weekly-analysis follow-up Sentry fallback signal:
+  - `feature=notifications-weekly-digest`
+  - `component=control-plane`
+  - `stage=webhook_followup_ai_generation`
+  - `failure_class` mapped from fallback reason (`timeout`, `provider_error`, `schema_invalid`, `invalid_json`, `numeric_guard_failed`, `unknown`)
+  - safe context only (`userRef`, `periodKey`, `receiptRef`, `fallbackReason`)
 
 ## Scheduler
 

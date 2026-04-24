@@ -35,7 +35,7 @@
     "db:backfill-user-cpf-normalization": "tsx scripts/backfill-user-cpf-normalization.ts",
     "db:backfill-consent-resources-unavailable": "tsx scripts/backfill-consent-resources-unavailable.ts",
     "consents:revoke-unhealthy": "tsx scripts/check-consents/revoke-unhealthy-consents.ts",
-    "vercel-build": "prisma generate && prisma migrate deploy && next build",
+    "vercel-build": "bash scripts/vercel-build.sh",
     "rebuild:transaction-category": "tsx scripts/rebuild-transaction-category.ts",
     "revoke-specific-consent": "tsx scripts/revoke-specific-consent.ts",
     "get-consent-details": "tsx scripts/get-consent-details.ts",
