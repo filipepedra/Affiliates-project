@@ -4,17 +4,41 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 const mockSetMessages = jest.fn();
 const mockSendMessage = jest.fn();
 const mockPosthogCapture = jest.fn();
+let mockInitialMessages: Array<{
+  id: string;
+  role: "user" | "assistant" | "system";
+  parts: Array<{ type: "text"; text: string }>;
+}> = [];
 
 jest.mock("@/app/globals.css", () => ({}));
 
-jest.mock("@ai-sdk/react", () => ({
-  useChat: () => ({
-    messages: [],
-    setMessages: mockSetMessages,
-    sendMessage: mockSendMessage,
-    status: "ready",
-  }),
-}));
+jest.mock("@ai-sdk/react", () => {
+  const React = require("react") as typeof import("react");
+
+  return {
+    useChat: () => {
+      const [messages, setMessagesState] =
+        React.useState(mockInitialMessages);
+      const setMessages = React.useCallback((nextMessages:
+        | typeof mockInitialMessages
+        | ((messages: typeof mockInitialMessages) => typeof mockInitialMessages)) => {
+        mockSetMessages(nextMessages);
+        setMessagesState(currentMessages =>
+          typeof nextMessages === "function"
+            ? nextMessages(currentMessages)
+            : nextMessages
+        );
+      }, []);
+
+      return {
+        messages,
+        setMessages,
+        sendMessage: mockSendMessage,
+        status: "ready",
+      };
+    },
+  };
+});
 
 jest.mock("ai", () => ({
   DefaultChatTransport: class DefaultChatTransport {
@@ -189,6 +213,7 @@ import { AgentChatPage } from "./agent-chat-page";
 describe("AgentChatPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockInitialMessages = [];
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: async () => [],
@@ -222,6 +247,179 @@ describe("AgentChatPage", () => {
       screen.getByRole("button", { name: "Abrir ações rápidas" }).className
     ).toContain("bg-secondary");
     expect(container.innerHTML).toContain("rounded-[2rem] bg-secondary px-4");
+  });
+
+  it("triggers bootstrap only after empty hydration", async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: "boot-1",
+            role: "assistant",
+            parts: [{ type: "text", text: "Oi, sou a Teller." }],
+          },
+        ],
+      });
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    expect((global.fetch as jest.Mock).mock.calls[0]?.[0]).toBe(
+      "/api/teller-agent"
+    );
+    expect((global.fetch as jest.Mock).mock.calls[1]?.[0]).toBe(
+      "/api/teller-agent/bootstrap"
+    );
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenNthCalledWith(1, []);
+      expect(mockSetMessages).toHaveBeenNthCalledWith(2, [
+        {
+          id: "boot-1",
+          role: "assistant",
+          parts: [{ type: "text", text: "Oi, sou a Teller." }],
+        },
+      ]);
+    });
+  });
+
+  it("renders hydrated persisted history from the API", async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => [
+        {
+          id: "persisted-user",
+          role: "user",
+          parts: [{ type: "text", text: "Quanto é 5 + 6?" }],
+        },
+        {
+          id: "persisted-assistant",
+          role: "assistant",
+          parts: [{ type: "text", text: "5 + 6 é igual a 11." }],
+        },
+      ],
+    });
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(await screen.findByText("Quanto é 5 + 6?")).toBeInTheDocument();
+    expect(await screen.findByText("5 + 6 é igual a 11.")).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      "/api/teller-agent/bootstrap",
+      expect.anything()
+    );
+  });
+
+  it("retries hydration after an aborted first mount", async () => {
+    const firstFetch = new Promise<Response>((_resolve, reject) => {
+      const abortError = new DOMException("Aborted", "AbortError");
+
+      setTimeout(() => reject(abortError), 0);
+    });
+
+    (global.fetch as jest.Mock)
+      .mockReturnValueOnce(firstFetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: "persisted-after-abort",
+            role: "assistant",
+            parts: [{ type: "text", text: "Histórico recuperado" }],
+          },
+        ],
+      });
+
+    const firstRender = render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    firstRender.unmount();
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(await screen.findByText("Histórico recuperado")).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not duplicate bootstrap on remount or reopen", async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [{ id: "boot-1", role: "assistant" }],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [{ id: "boot-1", role: "assistant" }],
+      });
+
+    const firstRender = render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    firstRender.unmount();
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+    });
+
+    expect(
+      (global.fetch as jest.Mock).mock.calls.filter(
+        ([url]) => url === "/api/teller-agent/bootstrap"
+      )
+    ).toHaveLength(1);
+  });
+
+  it("keeps manual send available when bootstrap fails", async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        json: async () => ({ success: false }),
+      });
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "Me ajuda com meu saldo" } });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Enviar mensagem",
+      })
+    );
+
+    expect(mockSendMessage).toHaveBeenCalledWith({
+      text: "Me ajuda com meu saldo",
+    });
   });
 
   it("swaps to the typing state and sends the message before resetting", async () => {
@@ -434,8 +632,8 @@ describe("AgentChatPage", () => {
 
     unmount();
 
-    expect(abortSignals).toHaveLength(1);
-    expect(abortSignals[0]?.aborted).toBe(true);
+    expect(abortSignals).toHaveLength(2);
+    expect(abortSignals.every((signal) => signal?.aborted)).toBe(true);
   });
 
   it("keeps the quick-actions popover portalled on the page layout", async () => {

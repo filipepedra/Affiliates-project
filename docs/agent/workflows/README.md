@@ -6,17 +6,27 @@ This folder exists to hold Teller Agent workflow documentation as the agent grow
 
 ```mermaid
 flowchart TD
-  A["/api/teller-agent"] --> B["requireUser()"]
-  B --> C["buildRequestContext()"]
-  C --> D["handleChatStream(... tellerAgent ...)"]
-  D --> E["get_user_data when needed"]
+  A["AgentChatPage mount"] --> B["GET /api/teller-agent"]
+  B --> C{"History exists?"}
+  C -- "yes" --> D["Render recalled thread"]
+  C -- "no" --> E["POST /api/teller-agent/bootstrap"]
+  E --> F["requireUser() + buildRequestContext()"]
+  F --> G["tellerAgent.generate(toolChoice: none)"]
+  G --> H["Persist one assistant greeting in Mastra storage"]
+  H --> I["Return updated thread"]
+  D --> J["Normal user chat continues"]
+  I --> J
+  J --> K["POST /api/teller-agent"]
+  K --> L["handleChatStream(... tellerAgent ...)"]
+  L --> M["get_user_data when needed"]
 ```
 
 ## Current State
 
 - There is no Teller-specific workflow entry under `workflows` in `src/mastra/index.ts`.
 - The Teller path is currently agent-driven rather than workflow-driven.
-- Chat memory and recall are handled in `src/app/api/teller-agent/route.ts`, not by a dedicated workflow orchestration layer.
+- Chat memory recall is handled in `src/app/api/teller-agent/route.ts`, while first-message bootstrap lives in `src/app/api/teller-agent/bootstrap/route.ts`.
+- `GET /api/teller-agent` is intentionally side-effect free. Automatic first-message creation only happens through the dedicated bootstrap `POST`.
 - Mastra persists that memory through the shared Postgres store configured in `src/mastra/storage.ts`, while the route continues to scope it as one thread per authenticated user.
 
 ## What Should Live Here Later
