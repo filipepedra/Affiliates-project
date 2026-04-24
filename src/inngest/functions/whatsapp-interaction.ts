@@ -20,7 +20,7 @@ type WhatsAppWeeklyInteractionEventData = {
   sourceMessageId: string;
   replyMessageId?: string | null;
   contextMessageId?: string | null;
-  phoneE164: string;
+  phoneE164?: string | null;
   actionKey: string;
   canonicalPeriodKey?: string;
   runtimePeriodKey?: string | null;
@@ -108,7 +108,9 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
           });
 
         if (!preResolved) {
-          throw new Error("Could not find receipt referenced by webhook event.");
+          throw new Error(
+            "Could not find receipt referenced by webhook event."
+          );
         }
 
         return {
@@ -122,7 +124,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
         };
       }
 
-      const normalizedPhone = normalizeRecipientPhone(data.phoneE164);
+      const normalizedPhone = normalizeRecipientPhone(data.phoneE164 ?? "");
       if (!normalizedPhone) {
         throw new Error("Incoming WhatsApp phone could not be normalized.");
       }
@@ -170,7 +172,6 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
             actionKey: data.actionKey,
             meta: {
               source: "webhook",
-              phoneE164: normalizedPhone,
               buttonLabel: data.buttonLabel ?? null,
               receivedAt: data.receivedAt,
             },
@@ -217,7 +218,6 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
         actionKey: data.actionKey,
         meta: {
           source: "webhook",
-          phoneE164: normalizedPhone,
           buttonLabel: data.buttonLabel ?? null,
           receivedAt: data.receivedAt,
         },
@@ -258,7 +258,7 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
       })
     );
     const normalizedPhone =
-      normalizeRecipientPhone(data.phoneE164) ||
+      normalizeRecipientPhone(data.phoneE164 ?? "") ||
       normalizeRecipientPhone(
         typeof fallbackPhoneFromMeta === "string" ? fallbackPhoneFromMeta : ""
       ) ||

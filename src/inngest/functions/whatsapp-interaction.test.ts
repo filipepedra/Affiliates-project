@@ -71,14 +71,19 @@ jest.mock("@/lib/notifications/control-plane/weekly-analysis-flow", () => ({
 }));
 
 jest.mock("@/lib/notifications/weekly-snapshot", () => ({
-  getWeeklyPeriodFromWeekRef: jest.fn((periodKey: string) => ({ weekRef: periodKey })),
+  getWeeklyPeriodFromWeekRef: jest.fn((periodKey: string) => ({
+    weekRef: periodKey,
+  })),
   buildWeeklySnapshot: (...args: unknown[]) => mockBuildWeeklySnapshot(...args),
 }));
 
-jest.mock("@/lib/notifications/delivery/whatsapp/meta-cloud-text-sender", () => ({
-  sendMetaCloudTextMessage: (...args: unknown[]) =>
-    mockSendMetaCloudTextMessage(...args),
-}));
+jest.mock(
+  "@/lib/notifications/delivery/whatsapp/meta-cloud-text-sender",
+  () => ({
+    sendMetaCloudTextMessage: (...args: unknown[]) =>
+      mockSendMetaCloudTextMessage(...args),
+  })
+);
 
 import { prisma } from "@/lib/prisma";
 import { whatsappWeeklyAnalysisInteraction } from "./whatsapp-interaction";

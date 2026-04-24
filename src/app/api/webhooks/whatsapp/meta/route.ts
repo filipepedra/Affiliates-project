@@ -177,7 +177,7 @@ function extractQuickReplyEvent(
   return null;
 }
 
-function classifyWebhookFailureClass(error: unknown): string {
+export function classifyWebhookFailureClass(error: unknown): string {
   const message =
     error instanceof Error ? error.message.toLowerCase() : String(error);
 
@@ -194,6 +194,12 @@ function classifyWebhookFailureClass(error: unknown): string {
     return "event_enqueue_failed";
   }
   return "webhook_processing_failed";
+}
+
+function isSignatureVerificationError(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message.toLowerCase() : String(error);
+  return /signature|verify/.test(message);
 }
 
 function toISOStringFromUnixTimestamp(value: string | undefined): string {
@@ -340,7 +346,11 @@ async function getLatestWeeklyAnalysisContext(params: {
       notificationType: "weekly_digest",
       OR: [
         { periodKey: params.canonicalPeriodKey },
-        { periodKey: { startsWith: `${params.canonicalPeriodKey}:manualretry:` } },
+        {
+          periodKey: {
+            startsWith: `${params.canonicalPeriodKey}:manualretry:`,
+          },
+        },
       ],
     },
     orderBy: {
@@ -414,9 +424,13 @@ function buildWebhookLogContext(params: {
     ...(params.canonicalPeriodKey
       ? { canonicalPeriodKey: params.canonicalPeriodKey }
       : {}),
-    ...(params.runtimePeriodKey ? { runtimePeriodKey: params.runtimePeriodKey } : {}),
+    ...(params.runtimePeriodKey
+      ? { runtimePeriodKey: params.runtimePeriodKey }
+      : {}),
     ...(params.actionKey ? { actionKey: params.actionKey } : {}),
-    ...(params.receiptId ? { receiptRef: hashNotificationRef(params.receiptId) } : {}),
+    ...(params.receiptId
+      ? { receiptRef: hashNotificationRef(params.receiptId) }
+      : {}),
     ...(params.notificationRunId
       ? { notificationRunRef: hashNotificationRef(params.notificationRunId) }
       : {}),
@@ -513,7 +527,10 @@ export async function POST(request: Request) {
         providerMessageId: event.contextMessageId,
       });
 
-      if (contextDelivery?.notificationRun) {
+      if (
+        contextDelivery?.notificationRun &&
+        contextDelivery.destination === event.phoneE164
+      ) {
         resolvedUserId = contextDelivery.notificationRun.userId;
         resolvedRunId = contextDelivery.notificationRun.id;
         resolvedDeliveryId = contextDelivery.id;
@@ -555,24 +572,22 @@ export async function POST(request: Request) {
     }
 
     if (!resolvedRunId || !resolvedDeliveryId || !resolvedRuntimePeriodKey) {
-      const fallbackUser = await prisma.user.findFirst({
-        where: {
-          phone: event.phoneE164,
-        },
-        select: {
-          id: true,
-        },
-      });
-
-      if (!fallbackUser) {
+      if (!resolvedUserId) {
         throw new Error("Webhook quick reply could not be resolved to a user.");
       }
 
-      resolvedUserId = fallbackUser.id;
       const fallbackContext = await prisma.notificationRun.findFirst({
         where: {
-          userId: fallbackUser.id,
+          userId: resolvedUserId,
           notificationType: "weekly_digest",
+          OR: [
+            { periodKey: event.canonicalPeriodKey },
+            {
+              periodKey: {
+                startsWith: `${event.canonicalPeriodKey}:manualretry:`,
+              },
+            },
+          ],
         },
         orderBy: {
           createdAt: "desc",
@@ -628,65 +643,57 @@ export async function POST(request: Request) {
       });
     }
 
-    await prismaNotificationInteractionReceiptRepository.upsertPendingReceipt({
-      userId: resolvedUserId,
-      notificationRunId: resolvedRunId,
-      notificationDeliveryId: resolvedDeliveryId,
-      sourceMessageId: event.sourceMessageId,
-      replyMessageId: event.replyMessageId,
-      periodKey: event.canonicalPeriodKey,
-      actionKey: event.actionKey,
-      meta: {
-        source: "webhook",
-        phoneE164: event.phoneE164,
-        buttonLabel: event.buttonLabel,
-        receivedAt: event.receivedAt,
-        contextMessageId: event.contextMessageId,
-        contextResolutionPath,
-        canonicalPeriodKey: event.canonicalPeriodKey,
-        runtimePeriodKey: resolvedRuntimePeriodKey,
-      },
-      receivedAt: event.receivedAt,
-    });
-
     const receipt =
-      await prismaNotificationInteractionReceiptRepository.findByUserPeriodAction(
+      await prismaNotificationInteractionReceiptRepository.upsertPendingReceipt(
         {
           userId: resolvedUserId,
+          notificationRunId: resolvedRunId,
+          notificationDeliveryId: resolvedDeliveryId,
+          sourceMessageId: event.sourceMessageId,
+          replyMessageId: event.replyMessageId,
           periodKey: event.canonicalPeriodKey,
           actionKey: event.actionKey,
+          meta: {
+            source: "webhook",
+            buttonLabel: event.buttonLabel,
+            receivedAt: event.receivedAt,
+            contextMessageId: event.contextMessageId,
+            contextResolutionPath,
+            canonicalPeriodKey: event.canonicalPeriodKey,
+            runtimePeriodKey: resolvedRuntimePeriodKey,
+          },
+          receivedAt: event.receivedAt,
         }
       );
 
-    if (!receipt) {
-      throw new Error("Webhook quick reply receipt could not be persisted.");
-    }
-
-    console.info(
-      "weekly_analysis_context_resolved",
-      {
-        ...buildWebhookLogContext({
-          stage: "context_resolved",
-          correlationId,
-          userId: resolvedUserId,
-          canonicalPeriodKey: event.canonicalPeriodKey,
-          runtimePeriodKey: resolvedRuntimePeriodKey,
-          actionKey: event.actionKey,
-          receiptId: receipt.id,
-          notificationRunId: resolvedRunId,
-          notificationDeliveryId: resolvedDeliveryId,
-          providerMessageId: resolvedProviderMessageId,
-          sourceMessageId: event.sourceMessageId,
-          contextMessageId: event.contextMessageId,
-        }),
-        contextResolutionPath,
-      }
-    );
+    console.info("weekly_analysis_context_resolved", {
+      ...buildWebhookLogContext({
+        stage: "context_resolved",
+        correlationId,
+        userId: resolvedUserId,
+        canonicalPeriodKey: event.canonicalPeriodKey,
+        runtimePeriodKey: resolvedRuntimePeriodKey,
+        actionKey: event.actionKey,
+        receiptId: receipt.id,
+        notificationRunId: resolvedRunId,
+        notificationDeliveryId: resolvedDeliveryId,
+        providerMessageId: resolvedProviderMessageId,
+        sourceMessageId: event.sourceMessageId,
+        contextMessageId: event.contextMessageId,
+      }),
+      contextResolutionPath,
+    });
 
     await inngest.send({
       name: "notifications/whatsapp.interaction.received",
       data: {
-        ...event,
+        sourceMessageId: event.sourceMessageId,
+        replyMessageId: event.replyMessageId,
+        contextMessageId: event.contextMessageId,
+        actionKey: event.actionKey,
+        canonicalPeriodKey: event.canonicalPeriodKey,
+        buttonLabel: event.buttonLabel,
+        receivedAt: event.receivedAt,
         correlationId,
         receiptId: receipt.id,
         notificationRunId: resolvedRunId,
@@ -732,16 +739,18 @@ export async function POST(request: Request) {
       },
     });
 
-    const message =
-      error instanceof Error ? error.message : "Webhook processing failed";
+    const responseStatus = isSignatureVerificationError(error) ? 401 : 500;
 
     return NextResponse.json(
       {
         success: false,
-        error: message,
+        error:
+          responseStatus === 401
+            ? "Webhook signature verification failed."
+            : "Webhook processing failed.",
         correlationId,
       },
-      { status: /signature|verify/i.test(message) ? 401 : 500 }
+      { status: responseStatus }
     );
   }
 }

@@ -540,7 +540,10 @@ If template v3 is delivered but no second follow-up arrives after `Ver análise`
 5. If canonical week is `YYYY-MM-DD` and runtime key is `YYYY-MM-DD:manualretry:<runId>`, treat it as expected compatibility:
    - webhook context resolution first tries wamid linkage
    - period fallback accepts both canonical and `:manualretry:` runtime variants for the same user.
-6. Use only hashed refs/handles in shared diagnostics; never expose raw tokens or secrets.
+6. If `contextResolutionPath=phone_fallback`, the webhook could not deterministically resolve the outbound wamid or matching period context and used the latest compatible weekly-digest run for that phone/user as a recovery path.
+   - this path should be rare
+   - validate user/phone ownership and period attribution before manual replay actions.
+7. Use only hashed refs/handles in shared diagnostics; never expose raw tokens or secrets.
 
 ## Retryable vs Terminal Failures
 

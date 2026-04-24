@@ -4,7 +4,7 @@ import { createHmac } from "crypto";
 import { inngest } from "@/inngest/client";
 import { prisma } from "@/lib/prisma";
 import { prismaNotificationInteractionReceiptRepository } from "@/lib/notifications/adapters/prisma/notification-interaction-receipt-repository";
-import { GET, POST } from "./route";
+import { classifyWebhookFailureClass, GET, POST } from "./route";
 
 jest.mock("@/inngest/client", () => ({
   inngest: {
@@ -320,7 +320,6 @@ describe("/api/webhooks/whatsapp/meta", () => {
     expect(mockedInngest.send).toHaveBeenCalledWith({
       name: "notifications/whatsapp.interaction.received",
       data: expect.objectContaining({
-        phoneE164: "+5511999999999",
         actionKey: "open_weekly_analysis:2026-04-13",
         receiptId: "receipt-1",
         notificationRunId: "run-1",
@@ -332,6 +331,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
 
   it("ignores quick reply webhooks when a receipt is already pending", async () => {
     const body = JSON.stringify(buildQuickReplyPayload());
+    mockedReceiptRepository.findByUserPeriodAction.mockReset();
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
@@ -575,6 +575,169 @@ describe("/api/webhooks/whatsapp/meta", () => {
     });
   });
 
+  it("ignores provider-context ownership mismatches and falls back to user period context", async () => {
+    const body = JSON.stringify(
+      buildQuickReplyPayloadWithContext("wamid.outbound.ctx")
+    );
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValueOnce({
+      id: "delivery-ctx",
+      periodKey: "2026-04-13:manualretry:run-ctx",
+      destination: "+5511000000000",
+      notificationRun: {
+        id: "run-ctx",
+        userId: "user-ctx",
+        periodKey: "2026-04-13:manualretry:run-ctx",
+      },
+    });
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      periodKey: "2026-04-13:manualretry:run-1",
+      notificationDeliveries: [{ id: "delivery-1" }],
+    });
+    mockedReceiptRepository.findByUserPeriodAction
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "receipt-1" });
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-1",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(mockedPrisma.user.findFirst).toHaveBeenCalled();
+    expect(mockedInngest.send).toHaveBeenCalledWith({
+      name: "notifications/whatsapp.interaction.received",
+      data: expect.objectContaining({
+        notificationRunId: "run-1",
+        notificationDeliveryId: "delivery-1",
+      }),
+    });
+  });
+
+  it("returns opaque webhook failures instead of internal error text", async () => {
+    const body = JSON.stringify(buildQuickReplyPayload());
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      periodKey: "2026-04-13",
+      notificationDeliveries: [{ id: "delivery-1" }],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-1",
+    });
+    mockedInngest.send.mockRejectedValue(
+      new Error("INTERNAL_SECRET_DETAILS_SHOULD_NOT_LEAK")
+    );
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload.error).toBe("Webhook processing failed.");
+    expect(payload.error).not.toContain("INTERNAL_SECRET_DETAILS");
+  });
+
+  it("returns user-resolution error when fallback cannot resolve user", async () => {
+    const payload = buildQuickReplyPayloadWithContext("wamid.outbound.ctx") as {
+      entry: Array<{
+        changes: Array<{
+          value: {
+            messages?: Array<{
+              from?: string;
+            }>;
+          };
+        }>;
+      }>;
+    };
+    if (payload.entry[0]?.changes[0]?.value.messages?.[0]) {
+      payload.entry[0].changes[0].value.messages[0].from = "5511000000000";
+    }
+    const body = JSON.stringify(payload);
+
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValueOnce({
+      id: "delivery-ctx",
+      periodKey: "2026-04-13:manualretry:run-ctx",
+      destination: "+5511999999999",
+      notificationRun: {
+        id: "run-ctx",
+        userId: "user-ctx",
+        periodKey: "2026-04-13:manualretry:run-ctx",
+      },
+    });
+    mockedPrisma.user.findFirst.mockResolvedValue(null);
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const responseBody = await response.json();
+    expect(response.status).toBe(500);
+    expect(responseBody.error).toBe("Webhook processing failed.");
+    expect(mockedInngest.send).not.toHaveBeenCalled();
+  });
+
+  it("returns context-resolution error when fallback cannot find compatible run", async () => {
+    const body = JSON.stringify(buildQuickReplyPayload());
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue(null);
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": signBody(body, "app-secret"),
+        },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const responseBody = await response.json();
+    expect(response.status).toBe(500);
+    expect(responseBody.error).toBe("Webhook processing failed.");
+    expect(mockedInngest.send).not.toHaveBeenCalled();
+  });
+
   it("extracts quick-reply events even when they are not in entry[0].changes[0]", async () => {
     const body = JSON.stringify(buildQuickReplyPayloadInSecondChange());
     mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
@@ -734,5 +897,23 @@ describe("/api/webhooks/whatsapp/meta", () => {
         }),
       })
     );
+  });
+});
+
+describe("classifyWebhookFailureClass", () => {
+  it.each([
+    ["missing x-hub-signature-256 header", "signature_verification_failed"],
+    [
+      "Webhook quick reply could not be resolved to a user.",
+      "user_resolution_failed",
+    ],
+    [
+      "Webhook quick reply could not find the weekly analysis context.",
+      "context_resolution_failed",
+    ],
+    ["inngest enqueue failed", "event_enqueue_failed"],
+    ["some unknown failure", "webhook_processing_failed"],
+  ])("classifies '%s' as '%s'", (message, expected) => {
+    expect(classifyWebhookFailureClass(new Error(message))).toBe(expected);
   });
 });
