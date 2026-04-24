@@ -158,10 +158,10 @@ describe("DashboardPage", () => {
     render(<DashboardPage />);
 
     expect(
-      screen.getByRole("heading", { name: "Reconecte suas contas" })
+      screen.getByRole("heading", { name: "Reconectar bancos" })
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Reconectar banco" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reconectar" }));
 
     expect(pushMock).toHaveBeenCalledWith("/nova-conexao");
   });
