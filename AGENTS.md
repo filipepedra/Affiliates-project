@@ -180,6 +180,7 @@ docs/
 │   ├── cartoes.md                            # /cartoes statement list on unified transactions, admin parity, Brazil-today cutoff, and installment label fallback
 │   ├── credit-card-summaries.md              # Canonical credit-card bill and normalized limit rules shared by `/`, `/cartoes`, and `/admin/financas`
 │   ├── home-financial-summary.md             # Home summary endpoint contract and `/financas` period alignment
+│   ├── home-state.md                         # Home primary state decision table and secondary consent banner rules
 │   ├── manual-transactions.md                # Manual transactions on /financas plus split add-item manual mode, confirm-history flow, and validation/query refresh behavior
 │   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
 ├── mobile/

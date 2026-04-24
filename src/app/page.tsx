@@ -1,9 +1,9 @@
 "use client";
 
 import { Layout } from "@/components/layout";
-import { WelcomeBanner } from "@/components/welcome-banner";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 import { ConsentReauthorizationBanner } from "@/components/consent-reauth-banner";
+import { EmptyState } from "@/components/empty-state";
 import { withAuth } from "@/hoc/withAuth";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,8 +12,8 @@ import { useConsents } from "@/hooks/use-consents";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useEffect, useMemo } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { SerializedConsent } from "@/lib/serializers";
-import { ConsentStatus } from "@prisma/client";
+import { ArrowsClockwise, Bank } from "@phosphor-icons/react";
+import { resolveHomeConsentState } from "@/lib/consents/home-state";
 
 function DashboardPage() {
   const router = useRouter();
@@ -22,41 +22,11 @@ function DashboardPage() {
   const { user, isFetched, isLoading } = useCurrentUser();
 
   const { consents, isLoadingConsents } = useConsents();
-
-  // Memoize approvedConsents to prevent unnecessary useEffect executions
-  const approvedConsents = useMemo(
-    () => consents.filter(c => c.status === ConsentStatus.AUTHORISED),
-    [consents]
-  );
-  const rejectedConsents = useMemo(() => {
-    const grouped = new Map<string, SerializedConsent[]>();
-
-    consents.forEach(consent => {
-      const key =
-        consent.organization.name?.trim() ||
-        consent.brandId ||
-        consent.clientId ||
-        consent.id;
-      const group = grouped.get(key) ?? [];
-      group.push(consent);
-      grouped.set(key, group);
-    });
-
-    const rejectedOnly: SerializedConsent[] = [];
-
-    grouped.forEach(group => {
-      if (
-        group.length > 0 &&
-        group.every(c => c.status === ConsentStatus.REJECTED)
-      ) {
-        rejectedOnly.push(...group);
-      }
-    });
-
-    return rejectedOnly;
-  }, [consents]);
-  const bannerConsents = rejectedConsents;
   const { isLoadingAccounts } = useAccounts();
+  const homeConsentState = useMemo(
+    () => resolveHomeConsentState({ consents, isLoadingConsents }),
+    [consents, isLoadingConsents]
+  );
 
   // Verificar se há parâmetros de erro na URL (redirecionamento do middleware admin)
   useEffect(() => {
@@ -87,15 +57,14 @@ function DashboardPage() {
     router.push("/welcome");
   }
 
-  // Only redirect to connect bank page if user has a CPF and has no consents
-  if (!!user?.cpf && !isLoadingConsents && consents?.length === 0) {
-    router.push("/conectar-banco");
-  }
-
   // Sync now handled by the global sync job; the dashboard only reads cached data.
 
-  // Show loading state while fetching user data or while accounts are loading
-  if (isLoading || isLoadingAccounts) {
+  const shouldShowLoadingSkeleton =
+    isLoading ||
+    homeConsentState.state === "loading" ||
+    (homeConsentState.state === "ready" && isLoadingAccounts);
+
+  if (shouldShowLoadingSkeleton) {
     return (
       <Layout>
         <div className="space-y-6">
@@ -111,15 +80,52 @@ function DashboardPage() {
     );
   }
 
+  const isPrincipalEmptyState =
+    homeConsentState.state === "first_connection" ||
+    homeConsentState.state === "reconnect";
+
   return (
-    <Layout>
-      <div className="h-full flex flex-col">
-        {approvedConsents?.length === 0 && <WelcomeBanner />}
-        {bannerConsents?.length > 0 && (
-          <ConsentReauthorizationBanner consents={bannerConsents} />
-        )}
-        <div className="flex-1">
-          <BankAccountsOverview />
+    <Layout showTellerButton={!isPrincipalEmptyState}>
+      <div
+        className={
+          isPrincipalEmptyState
+            ? "flex flex-1 flex-col justify-center"
+            : "h-full flex flex-col"
+        }
+      >
+        <div
+          className={homeConsentState.state === "ready" ? "flex-1" : undefined}
+        >
+          {homeConsentState.state === "first_connection" && (
+            <EmptyState
+              icon={<Bank />}
+              titleText="Conecte sua primeira conta"
+              bodyText="Conecte seu banco para começar a acompanhar suas finanças no Teller."
+              ctaText="Conectar banco"
+              ctaFunction={() => router.push("/conectar-banco")}
+            />
+          )}
+
+          {homeConsentState.state === "reconnect" && (
+            <EmptyState
+              icon={<ArrowsClockwise />}
+              titleText="Reconectar bancos"
+              bodyText="Suas conexões precisam ser refeitas para voltar a carregar seus dados na Teller."
+              ctaText="Reconectar"
+              ctaFunction={() => router.push("/nova-conexao")}
+            />
+          )}
+
+          {homeConsentState.state === "ready" && (
+            <>
+              {homeConsentState.secondaryBannerConsents.length > 0 && (
+                <ConsentReauthorizationBanner
+                  consents={homeConsentState.secondaryBannerConsents}
+                />
+              )}
+              <BankAccountsOverview />
+            </>
+          )}
         </div>
       </div>
     </Layout>

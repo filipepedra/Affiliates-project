@@ -242,9 +242,7 @@ export function BankAccountsOverview() {
         </div>
 
         {accounts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Nenhuma conta conectada
-          </p>
+          <p className="text-sm text-black/60">Nenhuma conta conectada</p>
         ) : (
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {accounts.map(account => (

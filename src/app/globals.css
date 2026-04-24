@@ -101,6 +101,10 @@
   .teller-hover-shadow {
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
   }
+
+  .text-shadow-button {
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
+  }
 }
 
 /* PWA Safe Areas */
