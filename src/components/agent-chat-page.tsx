@@ -38,6 +38,10 @@ import {
 } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
 import {
+  ChainOfThought,
+  ChainOfThoughtHeader,
+} from "@/components/ai-elements/chain-of-thought";
+import {
   Conversation,
   ConversationContent,
   ConversationScrollButton,
@@ -47,6 +51,11 @@ import {
   MessageContent,
   MessageResponse,
 } from "@/components/ai-elements/message";
+import {
+  Reasoning,
+  ReasoningContent,
+  ReasoningTrigger,
+} from "@/components/ai-elements/reasoning";
 import {
   Tool,
   ToolContent,
@@ -88,6 +97,12 @@ type QuickAction = {
   title: string;
   subtitle: string;
   icon: LucideIcon;
+};
+
+type ReasoningPart = {
+  type: "reasoning";
+  text: string;
+  state?: "streaming" | "done";
 };
 
 const QUICK_ACTIONS: QuickAction[] = [
@@ -165,6 +180,7 @@ const THREAD_VIEW_TRANSITION = {
   ease: [0.16, 1, 0.3, 1],
 } as const;
 const ACTIVE_STREAM_REHYDRATION_INTERVAL_MS = 5_000;
+const PROGRESS_FADE_MS = 220;
 
 function getMessageText(message: UIMessage) {
   const maybeMessage = message as UIMessage & {
@@ -255,6 +271,16 @@ function canApplyPersistedStreamMessages(
   return hasFinalAssistantText && !hasActiveToolPart;
 }
 
+function isNonEmptyReasoningPart(part: unknown): part is ReasoningPart {
+  const candidate = part as Partial<ReasoningPart>;
+
+  return (
+    candidate.type === "reasoning" &&
+    typeof candidate.text === "string" &&
+    candidate.text.trim().length > 0
+  );
+}
+
 export function AgentChatPage({
   api,
   isOpen = true,
@@ -272,6 +298,8 @@ export function AgentChatPage({
   const [isComposerMultiline, setIsComposerMultiline] = useState(false);
   const [isComposerRecoveredAfterStream, setIsComposerRecoveredAfterStream] =
     useState(false);
+  const [isProgressVisible, setIsProgressVisible] = useState(false);
+  const [isProgressFading, setIsProgressFading] = useState(false);
   const [composerTextareaStyle, setComposerTextareaStyle] =
     useState<CSSProperties>({
       height: `${SINGLE_LINE_COMPOSER_HEIGHT}px`,
@@ -284,6 +312,8 @@ export function AgentChatPage({
     initial: "smooth",
     resize: "smooth",
   });
+  const progressMessageStartIndexRef = useRef(0);
+  const progressSawInFlightStatusRef = useRef(false);
   const scrollConversationToBottom = conversationStickToBottom.scrollToBottom;
   const shouldStickToBottomAfterSendRef = useRef(false);
   const lastConversationTouchYRef = useRef<number | null>(null);
@@ -498,6 +528,17 @@ export function AgentChatPage({
     (status === "ready" || isComposerRecoveredAfterStream) &&
     !!activeThreadId &&
     readyThreadId === activeThreadId;
+  const progressMessages = messages.slice(progressMessageStartIndexRef.current);
+  const hasToolPartInCurrentGeneration = progressMessages.some(message =>
+    message.parts?.some(part => part.type?.startsWith("tool-"))
+  );
+  const progressSteps = [
+    "Entendendo sua pergunta",
+    ...(hasToolPartInCurrentGeneration
+      ? ["Consultando seus dados financeiros"]
+      : []),
+    "Preparando resposta",
+  ];
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -647,6 +688,33 @@ export function AgentChatPage({
     }
   }, [hasInput]);
 
+  useEffect(() => {
+    if (!isProgressVisible) {
+      return;
+    }
+
+    if (!isReady) {
+      progressSawInFlightStatusRef.current = true;
+      setIsProgressFading(false);
+      return;
+    }
+
+    if (!progressSawInFlightStatusRef.current) {
+      return;
+    }
+
+    setIsProgressFading(true);
+    const fadeTimer = setTimeout(() => {
+      setIsProgressVisible(false);
+      setIsProgressFading(false);
+      progressSawInFlightStatusRef.current = false;
+    }, PROGRESS_FADE_MS);
+
+    return () => {
+      clearTimeout(fadeTimer);
+    };
+  }, [isProgressVisible, isReady]);
+
   const syncTextareaHeight = useCallback(() => {
     const textarea = textareaRef.current;
 
@@ -771,6 +839,10 @@ export function AgentChatPage({
     clearError();
     setIsComposerRecoveredAfterStream(false);
     shouldStickToBottomAfterSendRef.current = true;
+    progressMessageStartIndexRef.current = messages.length;
+    progressSawInFlightStatusRef.current = false;
+    setIsProgressVisible(true);
+    setIsProgressFading(false);
 
     try {
       const sendResult = sendMessage({ text: input });
@@ -1025,6 +1097,26 @@ export function AgentChatPage({
                       key={message.id}
                       className={cn(messageIndex === 0 ? "pt-6" : "")}
                     >
+                      {message.role === "assistant" ? (
+                        <>
+                          {message.parts
+                            ?.filter(isNonEmptyReasoningPart)
+                            .map((part, index) => (
+                              <Reasoning
+                                key={`${message.id}-reasoning-${index}`}
+                                defaultOpen
+                                isStreaming={part.state === "streaming"}
+                              >
+                                <ReasoningTrigger
+                                  getThinkingMessage={() => "Raciocínio"}
+                                />
+                                <ReasoningContent>
+                                  {part.text.trim()}
+                                </ReasoningContent>
+                              </Reasoning>
+                            ))}
+                        </>
+                      ) : null}
                       {message.parts?.map((part, index) => {
                         if (part.type === "text") {
                           return (
@@ -1068,6 +1160,33 @@ export function AgentChatPage({
                       })}
                     </div>
                   ))}
+                  <AnimatePresence>
+                    {isProgressVisible ? (
+                      <motion.div
+                        key="teller-agent-progress"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: isProgressFading ? 0 : 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.22, ease: "easeOut" }}
+                        data-testid="teller-agent-progress"
+                      >
+                        <ChainOfThought defaultOpen open>
+                          <ChainOfThoughtHeader>Pensando</ChainOfThoughtHeader>
+                          <div className="mt-3 space-y-2">
+                            {progressSteps.map(step => (
+                              <div
+                                key={step}
+                                className="flex items-center gap-2 text-sm text-muted-foreground"
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-primary/55" />
+                                <span>{step}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </ChainOfThought>
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
                   <ConversationScrollButton />
                 </ConversationContent>
               </Conversation>

@@ -13,6 +13,12 @@ const mockStop = jest.fn();
 const mockPosthogCapture = jest.fn();
 const mockClearError = jest.fn();
 const mockScrollToBottom = jest.fn(() => Promise.resolve(true));
+type MockMessagePart = Record<string, unknown> & { type: string };
+type MockChatMessage = {
+  id: string;
+  role: "user" | "assistant" | "system";
+  parts?: MockMessagePart[];
+};
 const mockUseChatOptions: Array<{
   transport?: {
     prepareSendMessagesRequest?: (args: { messages: unknown[] }) => unknown;
@@ -22,20 +28,10 @@ const mockUseChatOptions: Array<{
 let mockSendMessageImpl: ((message: { text: string }) => unknown) | null = null;
 let mockChatError: Error | undefined;
 let mockChatStatus: "ready" | "submitted" | "streaming" | "error" = "ready";
-let mockInitialMessages: Array<{
-  id: string;
-  role: "user" | "assistant" | "system";
-  parts: Array<
-    | { type: "text"; text: string }
-    | {
-        type: string;
-        state?: string;
-        input?: Record<string, unknown>;
-        output?: unknown;
-        errorText?: string;
-      }
-  >;
-}> = [];
+let mockSetMessagesState:
+  | React.Dispatch<React.SetStateAction<MockChatMessage[]>>
+  | null = null;
+let mockInitialMessages: MockChatMessage[] = [];
 const mockThread = {
   id: "thread-1",
   title: "Nova conversa",
@@ -69,6 +65,7 @@ jest.mock("@ai-sdk/react", () => {
     }) => {
       mockUseChatOptions.push(options);
       const [messages, setMessagesState] = React.useState(mockInitialMessages);
+      mockSetMessagesState = setMessagesState;
       const setMessages = React.useCallback(
         (
           nextMessages:
@@ -234,14 +231,49 @@ jest.mock("@/components/ai-elements/message", () => ({
   ),
 }));
 
+jest.mock("@/components/ai-elements/chain-of-thought", () => ({
+  ChainOfThought: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  ChainOfThoughtHeader: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+}));
+
+jest.mock("@/components/ai-elements/reasoning", () => ({
+  Reasoning: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  ReasoningContent: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  ReasoningTrigger: ({
+    getThinkingMessage,
+  }: {
+    getThinkingMessage?: () => ReactNode;
+  }) => <button type="button">{getThinkingMessage?.() ?? "Raciocínio"}</button>,
+}));
+
 jest.mock("@/components/ai-elements/tool", () => ({
   Tool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   ToolContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  ToolHeader: ({ title, type }: { title?: string; type: string }) => (
-    <div>{title ?? type}</div>
+  ToolHeader: ({
+    title,
+    type,
+    state,
+  }: {
+    title?: string;
+    type: string;
+    state: string;
+  }) => <div>{title ?? `${type} ${state}`}</div>,
+  ToolInput: ({ input }: { input: unknown }) => (
+    <div>{JSON.stringify(input)}</div>
   ),
-  ToolInput: () => <div />,
-  ToolOutput: () => <div />,
+  ToolOutput: ({
+    output,
+    errorText,
+  }: {
+    output?: unknown;
+    errorText?: string;
+  }) => <div>{errorText ?? JSON.stringify(output)}</div>,
 }));
 
 jest.mock("@/components/ui/textarea", () => {
@@ -357,6 +389,7 @@ describe("AgentChatPage", () => {
     mockSendMessageImpl = null;
     mockChatError = undefined;
     mockChatStatus = "ready";
+    mockSetMessagesState = null;
     mockInitialMessages = [];
     mockResolvedThreadFetch();
   });
@@ -1230,6 +1263,182 @@ describe("AgentChatPage", () => {
         screen.queryByRole("button", { name: "Microfone" })
       ).not.toBeInTheDocument();
     });
+  });
+
+  it("shows Pensando immediately after submit", async () => {
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Fale com a Teller"), {
+      target: { value: "Quanto é 13 + 17?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    expect(screen.getByTestId("teller-agent-progress")).toBeInTheDocument();
+    expect(screen.getByText("Pensando")).toBeInTheDocument();
+  });
+
+  it("removes Pensando after completion and fade", async () => {
+    jest.useFakeTimers();
+    const { rerender } = render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Fale com a Teller"), {
+      target: { value: "Quanto é 13 + 17?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    mockChatStatus = "submitted";
+    rerender(<AgentChatPage api="/api/teller-agent" />);
+
+    mockChatStatus = "ready";
+    rerender(<AgentChatPage api="/api/teller-agent" />);
+
+    act(() => {
+      jest.advanceTimersByTime(220);
+    });
+
+    expect(
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows simple progress steps before tools appear", async () => {
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Fale com a Teller"), {
+      target: { value: "Quanto é 13 + 17?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    expect(screen.getByText("Entendendo sua pergunta")).toBeInTheDocument();
+    expect(screen.getByText("Preparando resposta")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Consultando seus dados financeiros")
+    ).not.toBeInTheDocument();
+  });
+
+  it("adds the data-consulting step only after a real tool part appears", async () => {
+    const { rerender } = render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Fale com a Teller"), {
+      target: { value: "Quanto gastei este mês?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    expect(
+      screen.queryByText("Consultando seus dados financeiros")
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      mockSetMessagesState?.([
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", text: "Quanto gastei este mês?" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-get_user_data",
+              state: "input-available",
+              toolCallId: "tool-1",
+              input: { query: "SELECT 1" },
+            },
+          ],
+        },
+      ]);
+    });
+
+    expect(
+      screen.getByText("Consultando seus dados financeiros")
+    ).toBeInTheDocument();
+  });
+
+  it("keeps rendering real Tool parts with their actual status", async () => {
+    mockInitialMessages = [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-get_user_data",
+            state: "output-available",
+            toolCallId: "tool-1",
+            input: { query: "SELECT 1" },
+            output: { rows: 1 },
+          },
+        ],
+      },
+    ];
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      screen.getByText("tool-get_user_data output-available")
+    ).toBeInTheDocument();
+    expect(screen.getByText(JSON.stringify({ rows: 1 }))).toBeInTheDocument();
+  });
+
+  it("renders non-empty reasoning parts separately from progress", async () => {
+    mockInitialMessages = [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "reasoning",
+            text: "Vou calcular a soma antes de responder.",
+            state: "done",
+          },
+          { type: "text", text: "13 + 17 = 30." },
+        ],
+      },
+    ];
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(screen.getByText("Raciocínio")).toBeInTheDocument();
+    expect(
+      screen.getByText("Vou calcular a soma antes de responder.")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
+  });
+
+  it("ignores empty reasoning parts", async () => {
+    mockInitialMessages = [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "reasoning", text: "   ", state: "done" },
+          { type: "text", text: "Resposta pronta." },
+        ],
+      },
+    ];
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(screen.queryByText("Raciocínio")).not.toBeInTheDocument();
+    expect(screen.getByText("Resposta pronta.")).toBeInTheDocument();
   });
 
   it("grows the composer until 9 lines and then enables textarea scroll", async () => {

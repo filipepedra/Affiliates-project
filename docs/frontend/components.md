@@ -115,6 +115,16 @@ import { Layout } from "@/components/layout";
 </Layout>;
 ```
 
+## Teller Agent Streaming Blocks
+
+**Module**: `src/components/agent-chat-page.tsx`
+
+**Behavior**
+
+- The temporary `Pensando` block uses AI Elements `ChainOfThought` for friendly progress while a message is in flight.
+- Real streamed `tool-*` parts continue to use AI Elements `Tool`.
+- Provider-emitted non-empty `reasoning` parts use AI Elements `Reasoning` and are separate from the temporary progress block.
+
 ## SyncProgressBar
 
 **Name**: `SyncProgressBar`

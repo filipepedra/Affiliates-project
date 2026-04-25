@@ -164,6 +164,7 @@ describe("/api/teller-agent", () => {
     expect(handleChatStream).toHaveBeenCalledWith(
       expect.objectContaining({
         agentId: "teller-agent",
+        sendReasoning: true,
         params: expect.objectContaining({
           maxSteps: 10,
           activeTools: ["get_user_data"],
