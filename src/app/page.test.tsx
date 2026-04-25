@@ -85,14 +85,6 @@ jest.mock("@/components/bank-accounts-overview", () => ({
   BankAccountsOverview: () => <div>Resumo das contas</div>,
 }));
 
-jest.mock("@/components/consent-reauth-banner", () => ({
-  ConsentReauthorizationBanner: ({
-    consents,
-  }: {
-    consents: Array<{ id: string }>;
-  }) => <div>Banner secundario ({consents.length})</div>,
-}));
-
 describe("DashboardPage", () => {
   beforeEach(() => {
     pushMock.mockClear();
@@ -168,7 +160,7 @@ describe("DashboardPage", () => {
     expect(pushMock).toHaveBeenCalledWith("/nova-conexao");
   });
 
-  it("shows the overview plus secondary banner when consents are mixed", () => {
+  it("shows the overview without secondary banner when consents are mixed", () => {
     mockUseConsents.mockReturnValue({
       consents: [
         {
@@ -192,7 +184,9 @@ describe("DashboardPage", () => {
     render(<DashboardPage />);
 
     expect(screen.getByText("Resumo das contas")).toBeInTheDocument();
-    expect(screen.getByText("Banner secundario (1)")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Conexão encerrada pelo banco")
+    ).not.toBeInTheDocument();
   });
 
   it("shows the overview without secondary banner when all consents are authorized", () => {
