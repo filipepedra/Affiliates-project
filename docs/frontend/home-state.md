@@ -23,4 +23,4 @@ When at least one consent is `AUTHORISED`, Home enters `ready` and renders the n
 
 - `src/app/page.tsx` calls `resolveHomeConsentState` after `useConsents()`.
 - The result is memoized with `useMemo` so the primary state only changes when `consents` or `isLoadingConsents` changes.
-- `ConsentReauthorizationBanner` is not rendered by Home.
+- Home does not render a secondary reconnection banner.

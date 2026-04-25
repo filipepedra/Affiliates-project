@@ -22,7 +22,7 @@ export function resolveHomeConsentState({
     };
   }
 
-  const authorizedConsents = consents.filter(
+  const hasAuthorizedConsent = consents.some(
     consent => consent.status === ConsentStatus.AUTHORISED
   );
 
@@ -32,7 +32,7 @@ export function resolveHomeConsentState({
     };
   }
 
-  if (authorizedConsents.length === 0) {
+  if (!hasAuthorizedConsent) {
     return {
       state: "reconnect",
     };

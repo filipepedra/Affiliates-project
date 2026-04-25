@@ -185,7 +185,10 @@ describe("DashboardPage", () => {
 
     expect(screen.getByText("Resumo das contas")).toBeInTheDocument();
     expect(
-      screen.queryByText("Conexão encerrada pelo banco")
+      screen.queryByRole("heading", { name: "Reconectar bancos" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reconectar" })
     ).not.toBeInTheDocument();
   });
 
@@ -206,7 +209,12 @@ describe("DashboardPage", () => {
     render(<DashboardPage />);
 
     expect(screen.getByText("Resumo das contas")).toBeInTheDocument();
-    expect(screen.queryByText(/Banner secundario/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Reconectar bancos" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reconectar" })
+    ).not.toBeInTheDocument();
   });
 
   it("shows access denied toast and clears the URL error parameter", async () => {
