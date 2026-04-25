@@ -2,7 +2,6 @@
 
 import { Layout } from "@/components/layout";
 import { BankAccountsOverview } from "@/components/bank-accounts-overview";
-import { ConsentReauthorizationBanner } from "@/components/consent-reauth-banner";
 import { EmptyState } from "@/components/empty-state";
 import { withAuth } from "@/hoc/withAuth";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -116,16 +115,7 @@ function DashboardPage() {
             />
           )}
 
-          {homeConsentState.state === "ready" && (
-            <>
-              {homeConsentState.secondaryBannerConsents.length > 0 && (
-                <ConsentReauthorizationBanner
-                  consents={homeConsentState.secondaryBannerConsents}
-                />
-              )}
-              <BankAccountsOverview />
-            </>
-          )}
+          {homeConsentState.state === "ready" && <BankAccountsOverview />}
         </div>
       </div>
     </Layout>

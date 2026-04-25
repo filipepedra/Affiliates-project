@@ -34,7 +34,6 @@ describe("resolveHomeConsentState", () => {
       })
     ).toEqual({
       state: "loading",
-      secondaryBannerConsents: [],
     });
   });
 
@@ -46,7 +45,6 @@ describe("resolveHomeConsentState", () => {
       })
     ).toEqual({
       state: "first_connection",
-      secondaryBannerConsents: [],
     });
   });
 
@@ -71,11 +69,10 @@ describe("resolveHomeConsentState", () => {
       })
     ).toEqual({
       state: "reconnect",
-      secondaryBannerConsents: [],
     });
   });
 
-  it("returns ready and secondary banner consents when AUTHORISED and rejected consents coexist", () => {
+  it("returns ready when AUTHORISED and rejected consents coexist", () => {
     const authorizedConsent = buildConsent({
       id: "consent-authorized",
       status: ConsentStatus.AUTHORISED,
@@ -96,11 +93,10 @@ describe("resolveHomeConsentState", () => {
       })
     ).toEqual({
       state: "ready",
-      secondaryBannerConsents: [rejectedConsent],
     });
   });
 
-  it("includes rejected consents in the secondary banner even when their group has mixed statuses", () => {
+  it("returns ready when a group has mixed statuses and at least one AUTHORISED consent", () => {
     const authorizedConsent = buildConsent({
       id: "consent-authorized",
       status: ConsentStatus.AUTHORISED,
@@ -127,7 +123,6 @@ describe("resolveHomeConsentState", () => {
       })
     ).toEqual({
       state: "ready",
-      secondaryBannerConsents: [rejectedConsent],
     });
   });
 });
