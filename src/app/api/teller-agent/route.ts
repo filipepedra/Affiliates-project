@@ -11,11 +11,15 @@ import {
   buildRequestContext,
   recallThreadMessages,
   toUiMessages,
+  type TellerAgentMemory,
+  updateThreadLastUserMessageAt,
+  validateUserThread,
 } from "@/lib/teller-agent/runtime";
 import { mastra } from "@/mastra";
 
 const emptyChatParamsSchema = z.object({
   messages: z.array(z.custom<UIMessage>()).default([]),
+  threadId: z.string().min(1).optional(),
 });
 
 function parseChatParams(body: unknown) {
@@ -48,6 +52,54 @@ export async function POST(request: Request) {
   try {
     const requestBody = await request.json();
     const params = parseChatParams(requestBody);
+    const memoryScope = buildMemoryScope(user.id);
+    const latestMessage = params.messages.at(-1);
+    const hasLatestUserMessage = latestMessage?.role === "user";
+    const agent = mastra.getAgentById(TELLER_AGENT_ANALYTICS.agentId);
+
+    if (!params.threadId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A conversa da Teller nao foi encontrada.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!agent) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Nao consegui carregar o Teller Agent agora.",
+        },
+        { status: 500 }
+      );
+    }
+
+    const memory = (await agent.getMemory({
+      requestContext,
+    })) as TellerAgentMemory | undefined;
+
+    if (!memory) {
+      throw new Error("Mastra memory is not configured");
+    }
+
+    const thread = await validateUserThread({
+      memory,
+      threadId: params.threadId,
+      resourceId: memoryScope.resource,
+    });
+
+    if (!thread) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A conversa da Teller nao foi encontrada.",
+        },
+        { status: 403 }
+      );
+    }
 
     const stream = await handleChatStream<UIMessage>({
       mastra,
@@ -57,10 +109,19 @@ export async function POST(request: Request) {
         messages: params.messages,
         requestContext,
         memory: {
-          ...buildMemoryScope(user.id),
+          thread: params.threadId,
+          resource: memoryScope.resource,
         },
       },
     });
+
+    if (hasLatestUserMessage) {
+      await updateThreadLastUserMessageAt({
+        memory,
+        threadId: params.threadId,
+        resourceId: memoryScope.resource,
+      });
+    }
 
     return createUIMessageStreamResponse({ stream });
   } catch (error) {
@@ -119,10 +180,45 @@ export async function GET(request: Request) {
   }
 
   try {
-    const memory = await agent.getMemory({ requestContext });
+    const threadId = new URL(request.url).searchParams.get("threadId");
+
+    if (!threadId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A conversa da Teller nao foi encontrada.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const memory = (await agent.getMemory({
+      requestContext,
+    })) as TellerAgentMemory | undefined;
+
+    if (!memory) {
+      throw new Error("Mastra memory is not configured");
+    }
+
+    const thread = await validateUserThread({
+      memory,
+      threadId,
+      resourceId: memoryScope.resource,
+    });
+
+    if (!thread) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A conversa da Teller nao foi encontrada.",
+        },
+        { status: 403 }
+      );
+    }
+
     const messages = await recallThreadMessages({
       memory,
-      threadId: memoryScope.thread,
+      threadId,
       resourceId: memoryScope.resource,
     });
 

@@ -25,7 +25,11 @@ export const tellerAgent = new Agent({
   name: "Teller Agent",
   model: TELLER_AGENT_MODEL,
   tools: { get_user_data: getUserDataTool },
-  memory: new Memory(),
+  memory: new Memory({
+    options: {
+      generateTitle: true,
+    },
+  }),
   instructions: async ({ requestContext }) => {
     const authChannel =
       (requestContext.get("authChannel") as string | undefined) ?? "unknown";

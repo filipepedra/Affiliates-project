@@ -152,7 +152,7 @@ docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
 ├── expense-splitting.md                       # Expense splitting backend (groups, splits, eligibility)
 ├── agent/
-│   ├── README.md                              # Teller Agent basics, runtime surface, auth/memory model, and observability boundaries
+│   ├── README.md                              # Teller Agent basics, runtime surface, auth/thread metadata model, and observability boundaries
 │   ├── tools/
 │   │   └── get-user-data.md                   # `get_user_data` tool contract, SQL guardrails, execution model, and failure codes
 │   └── workflows/

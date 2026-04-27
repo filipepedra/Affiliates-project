@@ -64,6 +64,7 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
         <AgentChatPage
           api="/api/teller-agent"
           layout="drawer"
+          isOpen={isDrawerOpen}
           placeholder="Fale com a Teller"
         />
       </DrawerContent>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { requireUser } from "@/lib/auth-helpers";
 import { captureServerException } from "@/lib/telemetry/server-exception";
@@ -8,7 +9,9 @@ import {
   createBootstrapAssistantMessage,
   createBootstrapMessageId,
   recallThreadMessages,
+  type TellerAgentMemory,
   toUiMessages,
+  validateUserThread,
 } from "@/lib/teller-agent/runtime";
 import { mastra } from "@/mastra";
 
@@ -17,6 +20,10 @@ const BOOTSTRAP_PROMPT = [
   "Seja acolhedor, curto e nao faca afirmacoes factuais sobre a vida financeira do usuario.",
   "Nao use ferramentas e nao invente dados.",
 ].join(" ");
+
+const bootstrapParamsSchema = z.object({
+  threadId: z.string().min(1),
+});
 
 function logBootstrapEvent(
   event:
@@ -69,20 +76,52 @@ export async function POST(request: Request) {
   }
 
   try {
+    const requestBody = await request.json().catch(() => ({}));
+    const params = bootstrapParamsSchema.safeParse(requestBody);
+
+    if (!params.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A conversa da Teller nao foi encontrada.",
+        },
+        { status: 400 }
+      );
+    }
+
     logBootstrapEvent("attempt", {
       route: "teller-agent/bootstrap",
       userId: user.id,
+      threadId: params.data.threadId,
     });
 
-    const memory = await agent.getMemory({ requestContext });
+    const memory = (await agent.getMemory({
+      requestContext,
+    })) as TellerAgentMemory | undefined;
 
     if (!memory) {
       throw new Error("Mastra memory is not configured");
     }
 
+    const thread = await validateUserThread({
+      memory,
+      threadId: params.data.threadId,
+      resourceId: memoryScope.resource,
+    });
+
+    if (!thread) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "A conversa da Teller nao foi encontrada.",
+        },
+        { status: 403 }
+      );
+    }
+
     const recalledMessages = await recallThreadMessages({
       memory,
-      threadId: memoryScope.thread,
+      threadId: params.data.threadId,
       resourceId: memoryScope.resource,
     });
 
@@ -90,6 +129,7 @@ export async function POST(request: Request) {
       logBootstrapEvent("skip_existing_history", {
         route: "teller-agent/bootstrap",
         userId: user.id,
+        threadId: params.data.threadId,
         reason: "recall_before_generate",
       });
 
@@ -100,7 +140,8 @@ export async function POST(request: Request) {
       requestContext,
       toolChoice: "none",
       memory: {
-        ...memoryScope,
+        thread: params.data.threadId,
+        resource: memoryScope.resource,
         options: {
           lastMessages: false,
           readOnly: true,
@@ -115,7 +156,7 @@ export async function POST(request: Request) {
 
     const latestMessages = await recallThreadMessages({
       memory,
-      threadId: memoryScope.thread,
+      threadId: params.data.threadId,
       resourceId: memoryScope.resource,
     });
 
@@ -123,28 +164,17 @@ export async function POST(request: Request) {
       logBootstrapEvent("skip_existing_history", {
         route: "teller-agent/bootstrap",
         userId: user.id,
+        threadId: params.data.threadId,
         reason: "recall_before_persist",
       });
 
       return NextResponse.json(toUiMessages(latestMessages));
     }
 
-    const existingThread = await memory.getThreadById({
-      threadId: memoryScope.thread,
-    });
-
-    if (!existingThread) {
-      await memory.createThread({
-        threadId: memoryScope.thread,
-        resourceId: memoryScope.resource,
-        title: "Teller Agent",
-      });
-    }
-
     const bootstrapMessage = createBootstrapAssistantMessage({
-      id: createBootstrapMessageId(memoryScope.thread),
+      id: createBootstrapMessageId(params.data.threadId),
       text: greetingText,
-      threadId: memoryScope.thread,
+      threadId: params.data.threadId,
       resourceId: memoryScope.resource,
     });
 
@@ -157,6 +187,7 @@ export async function POST(request: Request) {
     logBootstrapEvent("persisted_initial_message", {
       route: "teller-agent/bootstrap",
       userId: user.id,
+      threadId: params.data.threadId,
       messageCount: 1,
     });
 

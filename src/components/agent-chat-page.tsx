@@ -9,6 +9,7 @@ import {
   Bell,
   CircleDollarSign,
   Goal,
+  History,
   Mic,
   PiggyBank,
   Plus,
@@ -24,6 +25,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -57,7 +59,21 @@ import { cn } from "@/lib/utils";
 type AgentChatPageProps = {
   api: string;
   layout?: "page" | "drawer";
+  isOpen?: boolean;
   placeholder?: string;
+};
+
+type TellerThread = {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  metadata?: {
+    active?: boolean;
+    lastUserMessageAt?: string;
+    selectedAt?: string;
+    origin?: string;
+  };
 };
 
 type QuickAction = {
@@ -123,9 +139,13 @@ const UNAVAILABLE_QUICK_ACTION_IDS = new Set(["pix"]);
 export function AgentChatPage({
   api,
   layout = "page",
+  isOpen = true,
   placeholder = COMPOSER_PLACEHOLDER,
 }: AgentChatPageProps) {
   const [input, setInput] = useState("");
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [threads, setThreads] = useState<TellerThread[]>([]);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
   const [showTopFade, setShowTopFade] = useState(false);
   const [showBottomFade, setShowBottomFade] = useState(false);
@@ -139,24 +159,123 @@ export function AgentChatPage({
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const posthog = usePostHog();
+  const baseApi = api.replace(/\/$/, "");
+  const shouldResolveThread = layout === "page" || isOpen;
+  const bootstrappedThreadIdsRef = useRef(new Set<string>());
+
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport({
+        api,
+        prepareSendMessagesRequest: ({ messages }) => ({
+          body: {
+            messages,
+            threadId: activeThreadId,
+          },
+        }),
+      }),
+    [activeThreadId, api]
+  );
 
   const { messages, setMessages, sendMessage, status } = useChat({
-    transport: new DefaultChatTransport({ api }),
+    transport,
   });
   const messagesRef = useRef(messages);
+  const activeThreadIdRef = useRef(activeThreadId);
 
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
 
   useEffect(() => {
-    const abortController = new AbortController();
-    const bootstrapApi = `${api.replace(/\/$/, "")}/bootstrap`;
+    activeThreadIdRef.current = activeThreadId;
+  }, [activeThreadId]);
 
-    const hydrateMessages = async () => {
+  const hydrateThreadMessages = useCallback(
+    async (threadId: string, signal?: AbortSignal) => {
+      const response = await fetch(
+        `${baseApi}?threadId=${encodeURIComponent(threadId)}`,
+        { signal }
+      );
+
+      if (!response.ok) {
+        return [];
+      }
+
+      const hydratedMessages = await response.json();
+
+      return Array.isArray(hydratedMessages) ? hydratedMessages : [];
+    },
+    [baseApi]
+  );
+
+  const bootstrapThread = useCallback(
+    async (threadId: string, signal?: AbortSignal) => {
+      if (bootstrappedThreadIdsRef.current.has(threadId)) {
+        return;
+      }
+
+      bootstrappedThreadIdsRef.current.add(threadId);
+
+      const bootstrapResponse = await fetch(`${baseApi}/bootstrap`, {
+        method: "POST",
+        signal,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ threadId }),
+      });
+
+      if (!bootstrapResponse.ok) {
+        return;
+      }
+
+      const bootstrapMessages = await bootstrapResponse.json();
+
+      if (
+        activeThreadIdRef.current === threadId &&
+        messagesRef.current.length === 0
+      ) {
+        setMessages(Array.isArray(bootstrapMessages) ? bootstrapMessages : []);
+      }
+    },
+    [baseApi, setMessages]
+  );
+
+  const activateThread = useCallback(
+    async (threadId: string, signal?: AbortSignal) => {
+      activeThreadIdRef.current = threadId;
+      setActiveThreadId(threadId);
+      const nextMessages = await hydrateThreadMessages(threadId, signal);
+
+      if (activeThreadIdRef.current === threadId) {
+        messagesRef.current = nextMessages;
+        setMessages(nextMessages);
+      }
+
+      if (nextMessages.length === 0) {
+        await bootstrapThread(threadId, signal);
+      }
+    },
+    [bootstrapThread, hydrateThreadMessages, setMessages]
+  );
+
+  useEffect(() => {
+    if (!shouldResolveThread) {
+      return;
+    }
+
+    const abortController = new AbortController();
+
+    const resolveThread = async () => {
       try {
-        const response = await fetch(api, {
+        const response = await fetch(`${baseApi}/threads/resolve`, {
+          method: "POST",
           signal: abortController.signal,
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ entrypoint: layout }),
         });
 
         if (!response.ok) {
@@ -164,35 +283,16 @@ export function AgentChatPage({
           return;
         }
 
-        const hydratedMessages = await response.json();
-        const nextMessages = Array.isArray(hydratedMessages)
-          ? hydratedMessages
-          : [];
+        const resolved = await response.json();
+        const thread = resolved?.thread as TellerThread | null | undefined;
 
-        if (messagesRef.current.length === 0) {
-          setMessages(nextMessages);
-        }
-
-        if (nextMessages.length > 0 || messagesRef.current.length > 0) {
+        if (!thread?.id) {
+          setActiveThreadId(null);
+          setMessages([]);
           return;
         }
 
-        const bootstrapResponse = await fetch(bootstrapApi, {
-          method: "POST",
-          signal: abortController.signal,
-        });
-
-        if (!bootstrapResponse.ok) {
-          return;
-        }
-
-        const bootstrapMessages = await bootstrapResponse.json();
-
-        if (messagesRef.current.length === 0) {
-          setMessages(
-            Array.isArray(bootstrapMessages) ? bootstrapMessages : []
-          );
-        }
+        await activateThread(thread.id, abortController.signal);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
@@ -204,15 +304,15 @@ export function AgentChatPage({
       }
     };
 
-    void hydrateMessages();
+    void resolveThread();
 
     return () => {
       abortController.abort();
     };
-  }, [api, setMessages]);
+  }, [activateThread, baseApi, layout, setMessages, shouldResolveThread]);
 
   const hasInput = input.length > 0;
-  const isReady = status === "ready";
+  const isReady = status === "ready" && !!activeThreadId;
   const isDrawerLayout = layout === "drawer";
 
   useEffect(() => {
@@ -337,13 +437,73 @@ export function AgentChatPage({
   };
 
   const handleSubmit = () => {
-    if (!input.trim() || !isReady) {
+    if (!input.trim() || !isReady || !activeThreadId) {
       return;
     }
 
     sendMessage({ text: input });
     setInput("");
     setIsQuickActionsOpen(false);
+  };
+
+  const handleNewThread = async () => {
+    try {
+      const response = await fetch(`${baseApi}/threads`, {
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        return;
+      }
+
+      const payload = await response.json();
+      const thread = payload?.thread as TellerThread | undefined;
+
+      if (!thread?.id) {
+        return;
+      }
+
+      setIsHistoryOpen(false);
+      await activateThread(thread.id);
+    } catch {
+      return;
+    }
+  };
+
+  const handleHistoryOpen = async () => {
+    try {
+      const response = await fetch(`${baseApi}/threads`);
+
+      if (!response.ok) {
+        return;
+      }
+
+      const payload = await response.json();
+      setThreads(Array.isArray(payload?.threads) ? payload.threads : []);
+      setIsHistoryOpen(true);
+    } catch {
+      return;
+    }
+  };
+
+  const handleThreadSelect = async (threadId: string) => {
+    try {
+      const response = await fetch(
+        `${baseApi}/threads/${encodeURIComponent(threadId)}/select`,
+        {
+          method: "POST",
+        }
+      );
+
+      if (!response.ok) {
+        return;
+      }
+
+      setIsHistoryOpen(false);
+      await activateThread(threadId);
+    } catch {
+      return;
+    }
   };
 
   const handleTextareaKeyDown = (
@@ -375,6 +535,54 @@ export function AgentChatPage({
           isDrawerLayout ? "md:mx-auto md:w-full md:max-w-[40rem]" : ""
         )}
       >
+        <div className="flex items-center justify-end gap-2 px-4 py-2">
+          <button
+            type="button"
+            onClick={handleNewThread}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            Nova conversa
+          </button>
+          <button
+            type="button"
+            onClick={handleHistoryOpen}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <History className="h-4 w-4" />
+            Histórico
+          </button>
+        </div>
+        {isHistoryOpen ? (
+          <div className="mx-4 mb-3 max-h-44 overflow-y-auto rounded-2xl border border-border bg-background p-2 shadow-sm">
+            {threads.length === 0 ? (
+              <p className="px-3 py-2 text-sm text-muted-foreground">
+                Nenhuma conversa encontrada.
+              </p>
+            ) : (
+              threads.map(thread => (
+                <button
+                  key={thread.id}
+                  type="button"
+                  onClick={() => handleThreadSelect(thread.id)}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
+                    thread.id === activeThreadId ? "bg-secondary" : ""
+                  )}
+                >
+                  <span className="min-w-0 truncate">
+                    {thread.title || "Nova conversa"}
+                  </span>
+                  {thread.metadata?.active ? (
+                    <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
+                      Atual
+                    </span>
+                  ) : null}
+                </button>
+              ))
+            )}
+          </div>
+        ) : null}
         <Conversation className="h-full">
           <ConversationContent>
             {messages.map(message => (
