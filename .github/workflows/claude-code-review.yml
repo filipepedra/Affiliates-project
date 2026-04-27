@@ -37,7 +37,8 @@ jobs:
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_args: >-
-            --model claude-sonnet-4-6
+            --model claude-opus-4-7
+            --effort xhigh
             --allowedTools "Task,Glob,Grep,Read,WebFetch,WebSearch,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr checks:*),Bash(gh run view:*)"
           prompt: "/pr-review ${{ github.repository }}#${{ github.event.pull_request.number }}"
           show_full_output: "true"
