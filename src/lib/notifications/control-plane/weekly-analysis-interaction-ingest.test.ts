@@ -83,7 +83,7 @@ function buildQuickReplyPayload(): Record<string, unknown> {
                   timestamp: "1713146400",
                   type: "button",
                   button: {
-                    payload: "open_weekly_analysis:2026-04-13",
+                    payload: "open_weekly_analysis:2026-W17",
                     text: "Ver análise",
                   },
                 },
@@ -138,7 +138,7 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-04-13:manualretry:run-1",
+      periodKey: "2026-W17:manualretry:run-1",
       notificationDeliveries: [
         {
           id: "delivery-1",
@@ -185,7 +185,7 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-04-13:manualretry:run-1",
+      periodKey: "2026-W17:manualretry:run-1",
       notificationDeliveries: [
         {
           id: "delivery-1",
@@ -221,7 +221,7 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-04-13:manualretry:run-1",
+      periodKey: "2026-W17:manualretry:run-1",
       notificationDeliveries: [
         {
           id: "delivery-1",
@@ -304,7 +304,7 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-04-13:manualretry:run-1",
+      periodKey: "2026-W17:manualretry:run-1",
       notificationDeliveries: [
         {
           id: "delivery-1",

@@ -10,14 +10,17 @@ import type { NotificationPayload } from "../contracts";
 
 describe("weekly-analysis-flow helpers", () => {
   it("builds and parses the quick reply action key with the period key", () => {
-    const actionKey = buildWeeklyAnalysisQuickReplyActionKey("2026-04-13");
+    const actionKey = buildWeeklyAnalysisQuickReplyActionKey("2026-W17");
 
-    expect(actionKey).toBe("open_weekly_analysis:2026-04-13");
+    expect(actionKey).toBe("open_weekly_analysis:2026-W17");
     expect(parseWeeklyAnalysisQuickReplyActionKey(actionKey)).toEqual({
-      periodKey: "2026-04-13",
+      periodKey: "2026-W17",
     });
     expect(
       parseWeeklyAnalysisQuickReplyActionKey("open_weekly_analysis")
+    ).toBeNull();
+    expect(
+      parseWeeklyAnalysisQuickReplyActionKey("open_weekly_analysis:2026-04-13")
     ).toBeNull();
   });
 

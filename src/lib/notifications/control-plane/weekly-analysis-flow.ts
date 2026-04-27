@@ -36,7 +36,7 @@ export function buildWeeklyAnalysisQuickReplyActionKey(
 export function parseWeeklyAnalysisQuickReplyActionKey(actionKey: string): {
   periodKey: string;
 } | null {
-  const match = actionKey.match(/^open_weekly_analysis:(\d{4}-\d{2}-\d{2})$/);
+  const match = actionKey.match(/^open_weekly_analysis:(\d{4}-W\d{2})$/);
   if (!match?.[1]) {
     return null;
   }
