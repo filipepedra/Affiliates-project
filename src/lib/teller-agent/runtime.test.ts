@@ -119,16 +119,17 @@ describe("teller-agent runtime helpers", () => {
     });
 
     expect(result).toEqual({ thread: createdThread, created: true });
-    expect(memory.createThread).toHaveBeenCalledWith(
+    const createThreadArgs = memory.createThread.mock.calls[0]?.[0];
+    expect(createThreadArgs).toEqual(
       expect.objectContaining({
         resourceId: "resource-1",
-        title: "Nova conversa",
         metadata: expect.objectContaining({
           active: true,
           origin: "drawer",
         }),
       })
     );
+    expect(createThreadArgs).not.toHaveProperty("title");
   });
 
   it("creates a new thread when the active thread is stale", async () => {
@@ -182,6 +183,30 @@ describe("teller-agent runtime helpers", () => {
 
     expect(memory.updateThread).toHaveBeenCalledWith(
       expect.objectContaining({
+        metadata: expect.objectContaining({
+          lastUserMessageAt: "2026-04-24T12:00:00.000Z",
+        }),
+      })
+    );
+  });
+
+  it("keeps untitled threads untitled when only metadata changes", async () => {
+    const thread = makeThread({ title: undefined });
+    const memory = {
+      getThreadById: jest.fn().mockResolvedValue(thread),
+      updateThread: jest.fn().mockResolvedValue(thread),
+    };
+
+    await updateThreadLastUserMessageAt({
+      memory,
+      threadId: "thread-1",
+      resourceId: "resource-1",
+      at: new Date("2026-04-24T12:00:00.000Z"),
+    });
+
+    expect(memory.updateThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "",
         metadata: expect.objectContaining({
           lastUserMessageAt: "2026-04-24T12:00:00.000Z",
         }),

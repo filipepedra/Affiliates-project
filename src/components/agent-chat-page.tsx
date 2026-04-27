@@ -135,6 +135,8 @@ const COMPOSER_VERTICAL_PADDING = 12;
 const SINGLE_LINE_COMPOSER_HEIGHT =
   COMPOSER_LINE_HEIGHT + COMPOSER_VERTICAL_PADDING * 2;
 const UNAVAILABLE_QUICK_ACTION_IDS = new Set(["pix"]);
+const CHAT_SEND_ERROR_MESSAGE =
+  "Não consegui enviar sua mensagem. Tente novamente.";
 
 export function AgentChatPage({
   api,
@@ -147,6 +149,7 @@ export function AgentChatPage({
   const [threads, setThreads] = useState<TellerThread[]>([]);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [showTopFade, setShowTopFade] = useState(false);
   const [showBottomFade, setShowBottomFade] = useState(false);
   const [isComposerMultiline, setIsComposerMultiline] = useState(false);
@@ -162,6 +165,11 @@ export function AgentChatPage({
   const baseApi = api.replace(/\/$/, "");
   const shouldResolveThread = layout === "page" || isOpen;
   const bootstrappedThreadIdsRef = useRef(new Set<string>());
+  const activeThreadIdRef = useRef(activeThreadId);
+
+  const handleChatSendError = useCallback(() => {
+    setSendError(CHAT_SEND_ERROR_MESSAGE);
+  }, []);
 
   const transport = useMemo(
     () =>
@@ -170,18 +178,25 @@ export function AgentChatPage({
         prepareSendMessagesRequest: ({ messages }) => ({
           body: {
             messages,
-            threadId: activeThreadId,
+            threadId: activeThreadIdRef.current,
           },
         }),
       }),
-    [activeThreadId, api]
+    [api]
   );
 
-  const { messages, setMessages, sendMessage, status } = useChat({
+  const {
+    messages,
+    setMessages,
+    sendMessage,
+    status,
+    error: chatError,
+    clearError,
+  } = useChat({
     transport,
+    onError: handleChatSendError,
   });
   const messagesRef = useRef(messages);
-  const activeThreadIdRef = useRef(activeThreadId);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -190,6 +205,12 @@ export function AgentChatPage({
   useEffect(() => {
     activeThreadIdRef.current = activeThreadId;
   }, [activeThreadId]);
+
+  useEffect(() => {
+    if (chatError) {
+      handleChatSendError();
+    }
+  }, [chatError, handleChatSendError]);
 
   const hydrateThreadMessages = useCallback(
     async (threadId: string, signal?: AbortSignal) => {
@@ -287,6 +308,7 @@ export function AgentChatPage({
         const thread = resolved?.thread as TellerThread | null | undefined;
 
         if (!thread?.id) {
+          activeThreadIdRef.current = null;
           setActiveThreadId(null);
           setMessages([]);
           return;
@@ -441,7 +463,16 @@ export function AgentChatPage({
       return;
     }
 
-    sendMessage({ text: input });
+    setSendError(null);
+    clearError();
+
+    try {
+      const sendResult = sendMessage({ text: input });
+      void Promise.resolve(sendResult).catch(handleChatSendError);
+    } catch {
+      handleChatSendError();
+    }
+
     setInput("");
     setIsQuickActionsOpen(false);
   };
@@ -734,6 +765,14 @@ export function AgentChatPage({
                   isDrawerLayout ? "min-h-12" : "min-h-12 md:px-1"
                 )}
               >
+                {sendError ? (
+                  <p
+                    role="alert"
+                    className="absolute -top-7 left-4 right-4 truncate text-sm text-destructive"
+                  >
+                    {sendError}
+                  </p>
+                ) : null}
                 <AnimatePresence initial={false}>
                   {!hasInput ? (
                     <motion.div

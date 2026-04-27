@@ -58,7 +58,7 @@ The interaction model stays the same on both surfaces, with only responsive spac
 The drawer sequence is:
 
 1. `POST /api/teller-agent/threads/resolve` with `entrypoint: "drawer"` validates the user and resolves the active thread.
-2. If no active thread exists, or the active thread is stale, drawer resolve creates a new active thread titled `Nova conversa`.
+2. If no active thread exists, or the active thread is stale, drawer resolve creates a new active thread without a persisted title so Mastra can auto-generate one after the first user message. Until then, the UI displays `Nova conversa` as a fallback.
 3. `GET /api/teller-agent?threadId=<id>` hydrates only that validated user-owned thread.
 4. If the thread is empty, the UI calls `POST /api/teller-agent/bootstrap` with the same `threadId`.
 5. Bootstrap generates one short PT-BR assistant greeting without tools, persists only that assistant message, and returns the updated thread.
@@ -70,7 +70,7 @@ The important contract split is:
 - `GET /api/teller-agent?threadId=<id>` stays side-effect free and never creates messages.
 - `POST /api/teller-agent/bootstrap` is the only route allowed to create the automatic first assistant message.
 - `POST /api/teller-agent` requires a validated `threadId` and remains the normal user-driven chat stream after the conversation starts.
-- `POST /api/teller-agent/threads` creates a manual active thread titled `Nova conversa`.
+- `POST /api/teller-agent/threads` creates a manual active thread without a persisted title; the UI shows `Nova conversa` until Mastra generates a title.
 - `POST /api/teller-agent/threads/[threadId]/select` validates ownership and makes that thread active.
 
 Bootstrap failures are intentionally non-blocking: the UI leaves the thread empty and keeps the composer active so the user can send the first manual message.

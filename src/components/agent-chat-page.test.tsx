@@ -4,6 +4,17 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 const mockSetMessages = jest.fn();
 const mockSendMessage = jest.fn();
 const mockPosthogCapture = jest.fn();
+const mockClearError = jest.fn();
+const mockUseChatOptions: Array<{
+  transport?: {
+    prepareSendMessagesRequest?: (args: { messages: unknown[] }) => unknown;
+  };
+  onError?: (error: Error) => void;
+}> = [];
+let mockSendMessageImpl:
+  | ((message: { text: string }) => unknown)
+  | null = null;
+let mockChatError: Error | undefined;
 let mockInitialMessages: Array<{
   id: string;
   role: "user" | "assistant" | "system";
@@ -34,7 +45,13 @@ jest.mock("@ai-sdk/react", () => {
   const React = require("react") as typeof import("react");
 
   return {
-    useChat: () => {
+    useChat: (options: {
+      transport?: {
+        prepareSendMessagesRequest?: (args: { messages: unknown[] }) => unknown;
+      };
+      onError?: (error: Error) => void;
+    }) => {
+      mockUseChatOptions.push(options);
       const [messages, setMessagesState] = React.useState(mockInitialMessages);
       const setMessages = React.useCallback(
         (
@@ -55,6 +72,11 @@ jest.mock("@ai-sdk/react", () => {
       );
       const sendMessage = React.useCallback(({ text }: { text: string }) => {
         mockSendMessage({ text });
+
+        if (mockSendMessageImpl) {
+          return mockSendMessageImpl({ text });
+        }
+
         setMessagesState(currentMessages => [
           ...currentMessages,
           {
@@ -63,6 +85,7 @@ jest.mock("@ai-sdk/react", () => {
             parts: [{ type: "text", text }],
           },
         ]);
+        return Promise.resolve();
       }, []);
 
       return {
@@ -70,6 +93,8 @@ jest.mock("@ai-sdk/react", () => {
         setMessages,
         sendMessage,
         status: "ready",
+        error: mockChatError,
+        clearError: mockClearError,
       };
     },
   };
@@ -280,6 +305,9 @@ function mockResolvedThreadFetch(messages: unknown[] = []) {
 describe("AgentChatPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseChatOptions.length = 0;
+    mockSendMessageImpl = null;
+    mockChatError = undefined;
     mockInitialMessages = [];
     mockResolvedThreadFetch();
   });
@@ -508,6 +536,80 @@ describe("AgentChatPage", () => {
     expect(mockSendMessage).toHaveBeenCalledWith({
       text: "Me ajuda com meu saldo",
     });
+  });
+
+  it("prepares chat requests with the latest active thread id", async () => {
+    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+    });
+
+    const prepareSendMessagesRequest =
+      mockUseChatOptions[0]?.transport?.prepareSendMessagesRequest;
+
+    expect(prepareSendMessagesRequest?.({ messages: [] })).toEqual({
+      body: {
+        messages: [],
+        threadId: "thread-1",
+      },
+    });
+
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          thread: { ...mockThread, id: "thread-new" },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      });
+
+    fireEvent.click(screen.getByRole("button", { name: /Nova conversa/i }));
+
+    await waitFor(() => {
+      expect((global.fetch as jest.Mock).mock.calls[4]?.[0]).toBe(
+        "/api/teller-agent?threadId=thread-new"
+      );
+    });
+
+    expect(prepareSendMessagesRequest?.({ messages: [] })).toEqual({
+      body: {
+        messages: [],
+        threadId: "thread-new",
+      },
+    });
+  });
+
+  it("shows a Portuguese error when sending a chat message fails", async () => {
+    mockSendMessageImpl = () => Promise.reject(new Error("Request failed"));
+
+    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "Oi" } });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Enviar mensagem",
+      })
+    );
+
+    expect(
+      await screen.findByText("Não consegui enviar sua mensagem. Tente novamente.")
+    ).toBeInTheDocument();
   });
 
   it("does not let late bootstrap hydration overwrite an active conversation", async () => {

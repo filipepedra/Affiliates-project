@@ -197,7 +197,7 @@ async function updateThreadMetadata(params: {
 }) {
   return params.memory.updateThread({
     id: params.thread.id,
-    title: params.thread.title ?? DEFAULT_THREAD_TITLE,
+    title: params.thread.title ?? "",
     metadata: mergeThreadMetadata(params.thread, params.metadata),
   });
 }
@@ -286,7 +286,6 @@ export async function createUserThread(params: {
   const thread = await params.memory.createThread({
     threadId: `teller-agent:${params.userId}:${randomUUID()}`,
     resourceId: params.resourceId,
-    title: DEFAULT_THREAD_TITLE,
     metadata: {
       active: true,
       selectedAt: now.toISOString(),
