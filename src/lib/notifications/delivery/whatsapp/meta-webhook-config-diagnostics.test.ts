@@ -6,7 +6,9 @@ import {
   isValidWabaId,
 } from "./meta-webhook-config-diagnostics";
 
-function buildValidEnv(): NodeJS.ProcessEnv {
+function buildValidEnv(
+  overrides: Partial<NodeJS.ProcessEnv> = {}
+): NodeJS.ProcessEnv {
   return {
     WHATSAPP_META_API_VERSION: "v23.0",
     WHATSAPP_META_PHONE_NUMBER_ID: "123456789",
@@ -15,7 +17,8 @@ function buildValidEnv(): NodeJS.ProcessEnv {
     WHATSAPP_META_WEBHOOK_VERIFY_TOKEN: "verify-token-min8",
     WHATSAPP_META_APP_SECRET: "app-secret-min8",
     WHATSAPP_META_WABA_ID: "987654321",
-  };
+    ...overrides,
+  } as NodeJS.ProcessEnv;
 }
 
 describe("isValidWabaId", () => {
@@ -43,13 +46,13 @@ describe("getWebhookSecretDiagnostics", () => {
     const result = getWebhookSecretDiagnostics({
       WHATSAPP_META_WEBHOOK_VERIFY_TOKEN: "valid-token-1",
       WHATSAPP_META_APP_SECRET: "valid-secret-1",
-    });
+    } as unknown as NodeJS.ProcessEnv);
     expect(result.missingKeys).toHaveLength(0);
     expect(result.invalidKeys).toHaveLength(0);
   });
 
   it("reports missing keys when secrets are absent", () => {
-    const result = getWebhookSecretDiagnostics({});
+    const result = getWebhookSecretDiagnostics({} as unknown as NodeJS.ProcessEnv);
     expect(result.missingKeys).toContain("WHATSAPP_META_WEBHOOK_VERIFY_TOKEN");
     expect(result.missingKeys).toContain("WHATSAPP_META_APP_SECRET");
   });
@@ -58,7 +61,7 @@ describe("getWebhookSecretDiagnostics", () => {
     const result = getWebhookSecretDiagnostics({
       WHATSAPP_META_WEBHOOK_VERIFY_TOKEN: "short",
       WHATSAPP_META_APP_SECRET: "tooshrt",
-    });
+    } as unknown as NodeJS.ProcessEnv);
     expect(result.invalidKeys).toContain("WHATSAPP_META_WEBHOOK_VERIFY_TOKEN");
     expect(result.invalidKeys).toContain("WHATSAPP_META_APP_SECRET");
   });
