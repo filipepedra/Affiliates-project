@@ -153,7 +153,7 @@ export async function checkMetaWebhookSubscriptionReadiness(
       httpStatus: response.status,
       graphTraceId,
     };
-    if (cacheEnabled) {
+    if (cacheEnabled && response.status < 500) {
       cachedReadiness = {
         value: result,
         fetchedAtMs: nowMs,
