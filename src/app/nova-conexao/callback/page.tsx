@@ -13,6 +13,7 @@ import {
   buildMobileConsentDeepLink,
   buildMobileResumeUrl,
   checkAndMarkWebCallbackProcessed,
+  extractCallbackSearchParams,
   normalizeConsentCallback,
   shouldAttemptMobileDeepLink,
   type OpenFinanceConsentOutcome,
@@ -152,7 +153,10 @@ function CallbackPage() {
 
     const handleCallback = async () => {
       localStorage.removeItem("selectedBank");
-      const searchParams = new URLSearchParams(window.location.search);
+      const searchParams = extractCallbackSearchParams({
+        search: window.location.search,
+        hash: window.location.hash,
+      });
       const normalizedCallback = normalizeConsentCallback(searchParams);
       const routeMetadata = sanitizeRouteMetadata();
       const isResumeFlow = searchParams.get("mobile_callback_resume") === "1";
@@ -253,6 +257,16 @@ function CallbackPage() {
       }
 
       if (normalizedCallback.outcome !== "success") {
+        // Best-effort sync when the outcome is ambiguous: consentId or state
+        // present means the user reached the bank before something went wrong,
+        // so the consent may already be AUTHORISED at Celcoin even if our
+        // parser failed to detect it (e.g. network hiccup, unknown error param).
+        if (
+          normalizedCallback.outcome === "provider_error" &&
+          (normalizedCallback.consentId || normalizedCallback.state)
+        ) {
+          syncConsentsAsyncRef.current().catch(() => {});
+        }
         if (!isCancelled) {
           setUiState(mapOutcomeToUiState(normalizedCallback.outcome));
         }

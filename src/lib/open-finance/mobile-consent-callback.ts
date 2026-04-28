@@ -47,6 +47,26 @@ export function buildCallbackKey(
   return `${normalizedConsentId}:${normalizedState}`;
 }
 
+/**
+ * Extracts callback URLSearchParams from either the query string or the URL
+ * fragment. All Open Finance Brasil banks use response_mode=fragment (FAPI
+ * mandate), so the authorization code arrives in window.location.hash, not
+ * window.location.search. Query string takes precedence when both are present
+ * to preserve existing behaviour for any bank that uses query params.
+ */
+export function extractCallbackSearchParams(location: {
+  search: string;
+  hash: string;
+}): URLSearchParams {
+  if (location.search.length > 1) {
+    return new URLSearchParams(location.search);
+  }
+  if (location.hash.startsWith("#")) {
+    return new URLSearchParams(location.hash.slice(1));
+  }
+  return new URLSearchParams();
+}
+
 export function normalizeConsentOutcome(
   rawOutcome?: string
 ): OpenFinanceConsentOutcome {
@@ -66,7 +86,8 @@ export function normalizeConsentOutcome(
     normalized === "canceled" ||
     normalized === "cancel" ||
     normalized === "user_cancelled" ||
-    normalized === "denied"
+    normalized === "denied" ||
+    normalized === "access_denied"
   ) {
     return "cancelled";
   }
@@ -101,21 +122,23 @@ export function normalizeConsentOutcome(
 function resolveOutcomeFromParams(
   searchParams: URLSearchParams
 ): OpenFinanceConsentOutcome {
+  // code present means success regardless of other params (e.g. empty error=
+  // that some banks/Celcoin include by default in successful FAPI responses).
+  if (searchParams.get("code")) {
+    return "success";
+  }
+
   const explicitValue =
-    searchParams.get("outcome") ??
-    searchParams.get("status") ??
-    searchParams.get("result") ??
-    searchParams.get("error") ??
-    searchParams.get("error_code") ??
-    searchParams.get("errorCode") ??
+    searchParams.get("outcome")?.trim() ||
+    searchParams.get("status")?.trim() ||
+    searchParams.get("result")?.trim() ||
+    searchParams.get("error")?.trim() ||
+    searchParams.get("error_code")?.trim() ||
+    searchParams.get("errorCode")?.trim() ||
     undefined;
 
   if (explicitValue) {
     return normalizeConsentOutcome(explicitValue);
-  }
-
-  if (searchParams.get("code")) {
-    return "success";
   }
 
   return "provider_error";
@@ -156,6 +179,7 @@ export function buildMobileResumeUrl(params: {
   outcome: OpenFinanceConsentOutcome;
 }): string {
   const parsed = new URL(params.currentCallbackUrl);
+  parsed.hash = "";
   parsed.searchParams.delete("code");
   parsed.searchParams.delete("error");
   parsed.searchParams.delete("error_description");

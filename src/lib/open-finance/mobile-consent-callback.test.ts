@@ -3,6 +3,7 @@ import {
   buildMobileConsentDeepLink,
   buildMobileResumeUrl,
   checkAndMarkWebCallbackProcessed,
+  extractCallbackSearchParams,
   normalizeConsentCallback,
   normalizeConsentOutcome,
   shouldAttemptMobileDeepLink,
@@ -15,6 +16,91 @@ describe("mobile consent callback web helpers", () => {
     window.localStorage.clear();
     jest.clearAllMocks();
   });
+
+  // --- extractCallbackSearchParams ---
+
+  describe("extractCallbackSearchParams", () => {
+    it("returns query string params when search has content", () => {
+      const params = extractCallbackSearchParams({
+        search: "?code=abc123&state=xyz",
+        hash: "#other=ignored",
+      });
+      expect(params.get("code")).toBe("abc123");
+      expect(params.get("state")).toBe("xyz");
+      expect(params.get("other")).toBeNull();
+    });
+
+    it("falls back to hash when query string is empty", () => {
+      const params = extractCallbackSearchParams({
+        search: "",
+        hash: "#code=abc123&id_token=eyJ&state=xyz",
+      });
+      expect(params.get("code")).toBe("abc123");
+      expect(params.get("id_token")).toBe("eyJ");
+      expect(params.get("state")).toBe("xyz");
+    });
+
+    it("falls back to hash when query string is bare question mark", () => {
+      const params = extractCallbackSearchParams({
+        search: "?",
+        hash: "#code=abc123",
+      });
+      expect(params.get("code")).toBe("abc123");
+    });
+
+    it("returns empty params when both search and hash are empty", () => {
+      const params = extractCallbackSearchParams({ search: "", hash: "" });
+      expect([...params.keys()]).toHaveLength(0);
+    });
+
+    it("returns empty params when hash has no content after #", () => {
+      const params = extractCallbackSearchParams({ search: "", hash: "#" });
+      expect([...params.keys()]).toHaveLength(0);
+    });
+  });
+
+  // --- resolveOutcomeFromParams (via normalizeConsentCallback) ---
+
+  describe("outcome resolution", () => {
+    it("treats code as success even when error param is empty", () => {
+      const result = normalizeConsentCallback(
+        new URLSearchParams("code=abc123&error=&state=xyz&consentId=consent-1")
+      );
+      expect(result.outcome).toBe("success");
+    });
+
+    it("treats code in hash fragment as success (FAPI response_mode=fragment)", () => {
+      const params = extractCallbackSearchParams({
+        search: "",
+        hash: "#code=abc123&id_token=eyJhbGci&state=xyz&consentId=consent-1",
+      });
+      const result = normalizeConsentCallback(params);
+      expect(result.outcome).toBe("success");
+      expect(result.consentId).toBe("consent-1");
+      expect(result.state).toBe("xyz");
+    });
+
+    it("treats explicit non-empty error as failure when code is absent", () => {
+      const result = normalizeConsentCallback(
+        new URLSearchParams("error=access_denied&state=xyz")
+      );
+      expect(result.outcome).toBe("cancelled");
+    });
+
+    it("treats non-empty outcome as success when code is absent", () => {
+      const result = normalizeConsentCallback(
+        new URLSearchParams("outcome=authorized&state=xyz")
+      );
+      expect(result.outcome).toBe("success");
+    });
+
+    it("returns provider_error when params are empty", () => {
+      const result = normalizeConsentCallback(new URLSearchParams(""));
+      expect(result.outcome).toBe("provider_error");
+    });
+  });
+
+  // --- buildMobileResumeUrl ---
 
   it("maps denied outcome to cancelled", () => {
     expect(normalizeConsentOutcome("denied")).toBe("cancelled");
@@ -46,6 +132,19 @@ describe("mobile consent callback web helpers", () => {
     expect(parsed.searchParams.has("error")).toBe(false);
     expect(parsed.searchParams.has("error_description")).toBe(false);
     expect(parsed.searchParams.has("errorDescription")).toBe(false);
+  });
+
+  it("strips hash fragment from resume url to avoid leaking authorization code", () => {
+    const resumeUrl = buildMobileResumeUrl({
+      currentCallbackUrl:
+        "https://app.example.com/nova-conexao/callback#code=abc123&id_token=eyJhbGci&state=xyz",
+      outcome: "success",
+    });
+    const parsed = new URL(resumeUrl);
+
+    expect(parsed.hash).toBe("");
+    expect(parsed.searchParams.get("mobile_callback_resume")).toBe("1");
+    expect(parsed.searchParams.get("outcome")).toBe("success");
   });
 
   it("builds teller deep-link from normalized callback + resume url", () => {
