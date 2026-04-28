@@ -5,6 +5,7 @@ const mockSetMessages = jest.fn();
 const mockSendMessage = jest.fn();
 const mockPosthogCapture = jest.fn();
 const mockClearError = jest.fn();
+const mockScrollToBottom = jest.fn(() => Promise.resolve(true));
 const mockUseChatOptions: Array<{
   transport?: {
     prepareSendMessagesRequest?: (args: { messages: unknown[] }) => unknown;
@@ -116,6 +117,28 @@ jest.mock("ai", () => ({
   },
 }));
 
+jest.mock("use-stick-to-bottom", () => ({
+  useStickToBottom: () => ({
+    contentRef: jest.fn(),
+    scrollRef: jest.fn(),
+    scrollToBottom: mockScrollToBottom,
+    stopScroll: jest.fn(),
+    isAtBottom: true,
+    isNearBottom: true,
+    escapedFromLock: false,
+    state: {},
+  }),
+  useStickToBottomContext: () => ({
+    contentRef: jest.fn(),
+    scrollRef: jest.fn(),
+    scrollToBottom: mockScrollToBottom,
+    stopScroll: jest.fn(),
+    isAtBottom: true,
+    escapedFromLock: false,
+    state: {},
+  }),
+}));
+
 jest.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
@@ -162,14 +185,21 @@ jest.mock("@/components/ai-elements/conversation", () => ({
   Conversation: ({
     children,
     className,
+    instance,
+    ...props
   }: {
     children: ReactNode;
     className?: string;
-  }) => (
-    <div data-testid="conversation" className={className}>
-      {children}
-    </div>
-  ),
+    instance?: unknown;
+  } & React.HTMLAttributes<HTMLDivElement>) => {
+    void instance;
+
+    return (
+      <div data-testid="conversation" className={className} {...props}>
+        {children}
+      </div>
+    );
+  },
   ConversationContent: ({ children }: { children: ReactNode }) => (
     <div>{children}</div>
   ),
@@ -534,6 +564,33 @@ describe("AgentChatPage", () => {
 
     expect(mockSendMessage).toHaveBeenCalledWith({
       text: "Me ajuda com meu saldo",
+    });
+  });
+
+  it("keeps the conversation pinned to the bottom after sending a message", async () => {
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "Ver minhas transações" } });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Enviar mensagem",
+      })
+    );
+
+    await waitFor(() => {
+      expect(mockScrollToBottom).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ignoreEscapes: true,
+        })
+      );
     });
   });
 
