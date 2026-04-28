@@ -28,6 +28,7 @@ type CallbackUiState = {
 };
 
 const SUCCESS_REDIRECT_DELAY_MS = 1200;
+const DEDUPE_REDIRECT_DELAY_MS = 400;
 const MOBILE_DEEP_LINK_FALLBACK_MS = 900;
 
 const SUCCESS_STATE: CallbackUiState = {
@@ -157,6 +158,20 @@ function CallbackPage() {
 
     const handleCallback = async () => {
       localStorage.removeItem("selectedBank");
+      // Capture code source BEFORE hash scrub for diagnostic logging.
+      // Use URLSearchParams.has() to avoid false positives from params like
+      // error_code=, passcode=, etc. that contain "code" as a substring.
+      const hashHasCode = window.location.hash.startsWith("#")
+        ? new URLSearchParams(window.location.hash.slice(1)).has("code")
+        : false;
+      const searchHasCode = new URLSearchParams(window.location.search).has(
+        "code"
+      );
+      const codeSource = hashHasCode
+        ? "hash"
+        : searchHasCode
+          ? "search"
+          : "none";
       const searchParams = extractCallbackSearchParams({
         search: window.location.search,
         hash: window.location.hash,
@@ -180,6 +195,7 @@ function CallbackPage() {
         route: routeMetadata,
         outcome: normalizedCallback.outcome,
         callbackKeyHash: normalizedCallback.callbackKeyHash ?? "none",
+        codeSource,
       });
 
       if (
@@ -248,7 +264,7 @@ function CallbackPage() {
               if (!isCancelled) {
                 routerPushRef.current("/conexoes-bancos");
               }
-            }, 400);
+            }, DEDUPE_REDIRECT_DELAY_MS);
           }
           return;
         }
@@ -265,7 +281,7 @@ function CallbackPage() {
             if (!isCancelled) {
               routerPushRef.current("/conexoes-bancos");
             }
-          }, 400);
+          }, DEDUPE_REDIRECT_DELAY_MS);
         }
         return;
       }
@@ -319,10 +335,11 @@ function CallbackPage() {
           callbackKeyHash: normalizedCallback.callbackKeyHash,
           reason: "sync_consents_failed",
         });
-        if (!isCancelled) {
-          setUiState(mapOutcomeToUiState("provider_error"));
-        }
-        return;
+        // The bank confirmed authorization (code was present in the callback URL).
+        // A sync failure is a transient infrastructure issue — don't show a false
+        // "authorization failed" message to the user. Fall through to the success
+        // path below so the user is redirected to /conexoes-bancos; the background
+        // sync job will update the consent status when Celcoin's API recovers.
       }
 
       if (!isCancelled) {
