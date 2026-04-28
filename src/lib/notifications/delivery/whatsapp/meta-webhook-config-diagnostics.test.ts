@@ -3,7 +3,6 @@
 import {
   getMergedMetaCloudConfigDiagnostics,
   getWebhookSecretDiagnostics,
-  isValidWabaId,
 } from "./meta-webhook-config-diagnostics";
 
 function buildValidEnv(
@@ -20,26 +19,6 @@ function buildValidEnv(
     ...overrides,
   } as NodeJS.ProcessEnv;
 }
-
-describe("isValidWabaId", () => {
-  it("returns true for a numeric string", () => {
-    expect(isValidWabaId("123456789")).toBe(true);
-  });
-
-  it("returns false for undefined", () => {
-    expect(isValidWabaId(undefined)).toBe(false);
-  });
-
-  it("returns false for empty string", () => {
-    expect(isValidWabaId("")).toBe(false);
-  });
-
-  it("returns false for non-numeric string", () => {
-    expect(isValidWabaId("abc")).toBe(false);
-    expect(isValidWabaId("123abc")).toBe(false);
-    expect(isValidWabaId("12.34")).toBe(false);
-  });
-});
 
 describe("getWebhookSecretDiagnostics", () => {
   it("returns empty diagnostics when both secrets are present and valid", () => {

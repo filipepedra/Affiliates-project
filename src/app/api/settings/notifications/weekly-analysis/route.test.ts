@@ -430,6 +430,28 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
   });
 
+  it("proceeds when WHATSAPP_META_WABA_ID is non-numeric — same unverifiable bypass as absent", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
+    process.env.WHATSAPP_META_WABA_ID = "not-a-number";
+    mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
+      ready: false,
+      reasonCode: "configuration_missing",
+    });
+    mockedRunWeeklyAnalysisManualTestForUser.mockResolvedValue(
+      buildManualRuntimeFixture()
+    );
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
+  });
+
   it("dispatches the manual test for the authenticated user", async () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({
       userId: "clerk-user-1",

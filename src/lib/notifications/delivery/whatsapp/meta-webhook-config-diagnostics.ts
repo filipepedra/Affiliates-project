@@ -1,10 +1,5 @@
 import { getMetaCloudConfigSafeDiagnostics } from "./meta-cloud-config";
 
-export function isValidWabaId(value: string | undefined): boolean {
-  const trimmed = value?.trim();
-  return Boolean(trimmed && /^\d+$/.test(trimmed));
-}
-
 type WebhookSecretDiagnostics = {
   missingKeys: string[];
   invalidKeys: string[];

@@ -144,6 +144,10 @@ export async function POST() {
 
     const webhookReadiness = await checkMetaWebhookSubscriptionReadiness();
     if (!webhookReadiness.ready) {
+      // configuration_missing here means WHATSAPP_META_WABA_ID is absent/invalid —
+      // the route config preflight (getMergedMetaCloudConfigDiagnostics) already
+      // validates the full sending config and runs before this point, so any
+      // configuration_missing from readiness is exclusively a WABA_ID gap.
       const isUnverifiable =
         (webhookReadiness.reasonCode === "graph_api_error" &&
           webhookReadiness.httpStatus === 403) ||
