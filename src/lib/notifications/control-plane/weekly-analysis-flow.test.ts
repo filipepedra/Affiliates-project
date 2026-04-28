@@ -9,18 +9,27 @@ import {
 import type { NotificationPayload } from "../contracts";
 
 describe("weekly-analysis-flow helpers", () => {
-  it("builds and parses the quick reply action key with the period key", () => {
-    const actionKey = buildWeeklyAnalysisQuickReplyActionKey("2026-W17");
+  it("builds the quick reply action key from a YYYY-MM-DD week ref", () => {
+    const actionKey = buildWeeklyAnalysisQuickReplyActionKey("2026-04-13");
 
-    expect(actionKey).toBe("open_weekly_analysis:2026-W17");
-    expect(parseWeeklyAnalysisQuickReplyActionKey(actionKey)).toEqual({
-      periodKey: "2026-W17",
-    });
+    expect(actionKey).toBe("open_weekly_analysis:2026-04-13");
+  });
+
+  it("parses a valid YYYY-MM-DD action key", () => {
+    expect(
+      parseWeeklyAnalysisQuickReplyActionKey("open_weekly_analysis:2026-04-13")
+    ).toEqual({ periodKey: "2026-04-13" });
+  });
+
+  it("returns null for a bare prefix without a week ref suffix", () => {
     expect(
       parseWeeklyAnalysisQuickReplyActionKey("open_weekly_analysis")
     ).toBeNull();
+  });
+
+  it("returns null for an ISO-week format action key", () => {
     expect(
-      parseWeeklyAnalysisQuickReplyActionKey("open_weekly_analysis:2026-04-13")
+      parseWeeklyAnalysisQuickReplyActionKey("open_weekly_analysis:2026-W17")
     ).toBeNull();
   });
 

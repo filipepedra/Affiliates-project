@@ -73,7 +73,7 @@ describe("mapMetaCloudTemplateRequest", () => {
             ...buildPayload().content,
             cta: {
               label: "Ver análise",
-              actionKey: "open_weekly_analysis:2026-W17",
+              actionKey: "open_weekly_analysis:2026-04-13",
             },
           },
         }),
@@ -83,7 +83,7 @@ describe("mapMetaCloudTemplateRequest", () => {
       },
     });
 
-    expect(result.quickReplyPayload).toBe("open_weekly_analysis:2026-W17");
+    expect(result.quickReplyPayload).toBe("open_weekly_analysis:2026-04-13");
   });
 
   it("truncates bodyText to provider-safe length", () => {

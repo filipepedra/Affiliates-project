@@ -45,7 +45,7 @@ function buildCandidate(): InsightCandidate {
       suggestedHighlights: [{ text: "Highlight" }],
       ctaIntent: {
         label: "Ver análise",
-        actionKey: "open_weekly_analysis:2026-W08",
+        actionKey: "open_weekly_analysis:2026-02-22",
       },
     },
   };
@@ -120,7 +120,7 @@ describe("buildWeeklyAnalysisPayloadsForPeriod composition envelope", () => {
         expenses: { status: "available", summaryMetrics: [] },
       },
       hasMovement: true,
-      actionKey: "open_weekly_analysis:2026-W08",
+      actionKey: "open_weekly_analysis:2026-02-22",
     })) as WeeklyAnalysisFollowupComposition;
 
     expect(result.generationMode).toBe("ai");
@@ -172,7 +172,7 @@ describe("buildWeeklyAnalysisPayloadsForPeriod composition envelope", () => {
         expenses: { status: "available", summaryMetrics: [] },
       },
       hasMovement: true,
-      actionKey: "open_weekly_analysis:2026-W08",
+      actionKey: "open_weekly_analysis:2026-02-22",
     });
 
     expect(result.generationMode).toBe("fallback");

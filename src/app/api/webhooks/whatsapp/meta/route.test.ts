@@ -92,7 +92,7 @@ function buildQuickReplyPayload(): Record<string, unknown> {
                   interactive: {
                     type: "button_reply",
                     button_reply: {
-                      id: "open_weekly_analysis:2026-W17",
+                      id: "open_weekly_analysis:2026-04-13",
                       title: "Ver análise",
                     },
                   },
@@ -123,7 +123,7 @@ function buildButtonQuickReplyPayload(): Record<string, unknown> {
                   from: "5511999999999",
                   type: "button",
                   button: {
-                    payload: "open_weekly_analysis:2026-W17",
+                    payload: "open_weekly_analysis:2026-04-13",
                     text: "Ver análise",
                   },
                 },
@@ -307,7 +307,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17",
+      periodKey: "2026-04-13",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction
@@ -322,8 +322,8 @@ describe("/api/webhooks/whatsapp/meta", () => {
       notificationDeliveryId: "delivery-1",
       sourceMessageId: "wamid.inbound.1",
       replyMessageId: "wamid.inbound.1",
-      periodKey: "2026-W17",
-      actionKey: "open_weekly_analysis:2026-W17",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
       status: "PENDING",
       error: null,
       meta: {},
@@ -373,19 +373,19 @@ describe("/api/webhooks/whatsapp/meta", () => {
         notificationRunId: "run-1",
         notificationDeliveryId: "delivery-1",
         sourceMessageId: "wamid.inbound.1",
-        periodKey: "2026-W17",
-        actionKey: "open_weekly_analysis:2026-W17",
+        periodKey: "2026-04-13",
+        actionKey: "open_weekly_analysis:2026-04-13",
       })
     );
     expect(mockedInngest.send).toHaveBeenCalledWith({
       name: "notifications/whatsapp.interaction.received",
       data: expect.objectContaining({
-        actionKey: "open_weekly_analysis:2026-W17",
+        actionKey: "open_weekly_analysis:2026-04-13",
         extractedMessageType: "interactive",
         receiptId: "receipt-1",
         notificationRunId: "run-1",
         notificationDeliveryId: "delivery-1",
-        runtimePeriodKey: "2026-W17",
+        runtimePeriodKey: "2026-04-13",
       }),
     });
   });
@@ -395,7 +395,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17",
+      periodKey: "2026-04-13",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
@@ -424,7 +424,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     expect(mockedInngest.send).toHaveBeenCalledWith({
       name: "notifications/whatsapp.interaction.received",
       data: expect.objectContaining({
-        actionKey: "open_weekly_analysis:2026-W17",
+        actionKey: "open_weekly_analysis:2026-04-13",
         extractedMessageType: "button",
         receiptId: "receipt-1",
       }),
@@ -438,7 +438,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17",
+      periodKey: "2026-04-13",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
@@ -448,8 +448,8 @@ describe("/api/webhooks/whatsapp/meta", () => {
       notificationDeliveryId: "delivery-1",
       sourceMessageId: "wamid.inbound.1",
       replyMessageId: "wamid.inbound.1",
-      periodKey: "2026-W17",
-      actionKey: "open_weekly_analysis:2026-W17",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
       status: "PENDING",
       error: null,
       meta: {},
@@ -502,7 +502,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17",
+      periodKey: "2026-04-13",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
@@ -512,8 +512,8 @@ describe("/api/webhooks/whatsapp/meta", () => {
       notificationDeliveryId: "delivery-1",
       sourceMessageId: "wamid.inbound.1",
       replyMessageId: "wamid.inbound.1",
-      periodKey: "2026-W17",
-      actionKey: "open_weekly_analysis:2026-W17",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
       status: "PROCESSING",
       error: null,
       meta: {},
@@ -566,7 +566,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17",
+      periodKey: "2026-04-13",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
@@ -576,8 +576,8 @@ describe("/api/webhooks/whatsapp/meta", () => {
       notificationDeliveryId: "delivery-1",
       sourceMessageId: "wamid.inbound.1",
       replyMessageId: "wamid.inbound.1",
-      periodKey: "2026-W17",
-      actionKey: "open_weekly_analysis:2026-W17",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
       status: "PROCESSING",
       error: null,
       meta: {},
@@ -621,7 +621,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17",
+      periodKey: "2026-04-13",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
@@ -631,8 +631,8 @@ describe("/api/webhooks/whatsapp/meta", () => {
       notificationDeliveryId: "delivery-1",
       sourceMessageId: "wamid.inbound.1",
       replyMessageId: "wamid.inbound.1",
-      periodKey: "2026-W17",
-      actionKey: "open_weekly_analysis:2026-W17",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
       status: "SENT",
       error: null,
       meta: {},
@@ -702,7 +702,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17",
+      periodKey: "2026-04-13",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue({
@@ -712,8 +712,8 @@ describe("/api/webhooks/whatsapp/meta", () => {
       notificationDeliveryId: "delivery-1",
       sourceMessageId: "wamid.inbound.1",
       replyMessageId: "wamid.inbound.1",
-      periodKey: "2026-W17",
-      actionKey: "open_weekly_analysis:2026-W17",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
       status: "PENDING",
       error: null,
       meta: {},
@@ -757,7 +757,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-manual-1",
-      periodKey: "2026-W17:manualretry:run-manual-1",
+      periodKey: "2026-04-13:manualretry:run-manual-1",
       notificationDeliveries: [{ id: "delivery-manual-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction
@@ -791,10 +791,10 @@ describe("/api/webhooks/whatsapp/meta", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           OR: expect.arrayContaining([
-            { periodKey: "2026-W17" },
+            { periodKey: "2026-04-13" },
             {
               periodKey: {
-                startsWith: "2026-W17:manualretry:",
+                startsWith: "2026-04-13:manualretry:",
               },
             },
           ]),
@@ -804,7 +804,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     expect(mockedInngest.send).toHaveBeenCalledWith({
       name: "notifications/whatsapp.interaction.received",
       data: expect.objectContaining({
-        runtimePeriodKey: "2026-W17:manualretry:run-manual-1",
+        runtimePeriodKey: "2026-04-13:manualretry:run-manual-1",
       }),
     });
   });
@@ -815,12 +815,12 @@ describe("/api/webhooks/whatsapp/meta", () => {
     );
     mockedPrisma.notificationDelivery.findFirst.mockResolvedValueOnce({
       id: "delivery-ctx",
-      periodKey: "2026-W17:manualretry:run-ctx",
+      periodKey: "2026-04-13:manualretry:run-ctx",
       destination: "+5511999999999",
       notificationRun: {
         id: "run-ctx",
         userId: "user-ctx",
-        periodKey: "2026-W17:manualretry:run-ctx",
+        periodKey: "2026-04-13:manualretry:run-ctx",
       },
     });
     mockedReceiptRepository.findByUserPeriodAction
@@ -868,18 +868,18 @@ describe("/api/webhooks/whatsapp/meta", () => {
     );
     mockedPrisma.notificationDelivery.findFirst.mockResolvedValueOnce({
       id: "delivery-ctx",
-      periodKey: "2026-W17:manualretry:run-ctx",
+      periodKey: "2026-04-13:manualretry:run-ctx",
       destination: "+5511000000000",
       notificationRun: {
         id: "run-ctx",
         userId: "user-ctx",
-        periodKey: "2026-W17:manualretry:run-ctx",
+        periodKey: "2026-04-13:manualretry:run-ctx",
       },
     });
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17:manualretry:run-1",
+      periodKey: "2026-04-13:manualretry:run-1",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction
@@ -922,7 +922,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17",
+      periodKey: "2026-04-13",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
@@ -1019,12 +1019,12 @@ describe("/api/webhooks/whatsapp/meta", () => {
 
     mockedPrisma.notificationDelivery.findFirst.mockResolvedValueOnce({
       id: "delivery-ctx",
-      periodKey: "2026-W17:manualretry:run-ctx",
+      periodKey: "2026-04-13:manualretry:run-ctx",
       destination: "+5511999999999",
       notificationRun: {
         id: "run-ctx",
         userId: "user-ctx",
-        periodKey: "2026-W17:manualretry:run-ctx",
+        periodKey: "2026-04-13:manualretry:run-ctx",
       },
     });
     mockedPrisma.user.findFirst.mockResolvedValue(null);
@@ -1098,7 +1098,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
       id: "run-1",
-      periodKey: "2026-W17:manualretry:run-manual-1",
+      periodKey: "2026-04-13:manualretry:run-manual-1",
       notificationDeliveries: [{ id: "delivery-1" }],
     });
     mockedReceiptRepository.findByUserPeriodAction
@@ -1135,7 +1135,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     expect(mockedInngest.send).toHaveBeenCalledWith({
       name: "notifications/whatsapp.interaction.received",
       data: expect.objectContaining({
-        actionKey: "open_weekly_analysis:2026-W17",
+        actionKey: "open_weekly_analysis:2026-04-13",
       }),
     });
   });

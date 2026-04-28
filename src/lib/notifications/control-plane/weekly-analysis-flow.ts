@@ -15,7 +15,7 @@ const QUICK_REPLY_LABEL = "Ver análise" as const;
 const WEEKLY_ANALYSIS_MAX_HIGHLIGHTS = 3;
 const WEEKLY_ANALYSIS_MAX_TEXT_CHARS = 450;
 
-function buildNoisySilentLogger(): {
+function buildSilentLogger(): {
   info: () => void;
   warn: () => void;
   error: () => void;
@@ -36,7 +36,9 @@ export function buildWeeklyAnalysisQuickReplyActionKey(
 export function parseWeeklyAnalysisQuickReplyActionKey(actionKey: string): {
   periodKey: string;
 } | null {
-  const match = actionKey.match(/^open_weekly_analysis:(\d{4}-W\d{2})$/);
+  const match = actionKey.match(
+    new RegExp(`^${QUICK_REPLY_PREFIX}:(\\d{4}-\\d{2}-\\d{2})$`)
+  );
   if (!match?.[1]) {
     return null;
   }
@@ -215,7 +217,7 @@ export async function buildWeeklyAnalysisPayloadsForPeriod(params: {
 
       params.composerDeps?.captureException?.(error, context);
     },
-    logger: params.composerDeps?.logger ?? buildNoisySilentLogger(),
+    logger: params.composerDeps?.logger ?? buildSilentLogger(),
   });
   const selectedCandidates = (
     await buildManualInsightGenerator({
