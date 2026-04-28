@@ -182,8 +182,10 @@ const THREAD_VIEW_TRANSITION = {
   ease: [0.16, 1, 0.3, 1],
 } as const;
 const ACTIVE_STREAM_REHYDRATION_INTERVAL_MS = 5_000;
-const PROGRESS_MIN_VISIBLE_MS = 2000;
 const PROGRESS_FADE_MS = 220;
+const GET_USER_DATA_TOOL_TYPE = "tool-get_user_data";
+
+type ToolState = NonNullable<ToolUIPart["state"]>;
 
 function getMessageText(message: UIMessage) {
   const maybeMessage = message as UIMessage & {
@@ -284,6 +286,60 @@ function isNonEmptyReasoningPart(part: unknown): part is ReasoningPart {
   );
 }
 
+function isGetUserDataToolPart(part: unknown): part is ToolUIPart {
+  const candidate = part as Partial<ToolUIPart>;
+
+  return candidate.type === GET_USER_DATA_TOOL_TYPE;
+}
+
+function getCurrentProgressSteps(
+  messages: Array<{ role: string; parts?: Array<unknown> }>
+) {
+  const steps = ["Recebi sua pergunta"];
+  const parts = messages.flatMap(message => message.parts ?? []);
+  const hasAssistantText = messages.some(
+    message =>
+      message.role === "assistant" &&
+      message.parts?.some(
+        part =>
+          typeof (part as { type?: unknown }).type === "string" &&
+          (part as { type?: string }).type === "text" &&
+          typeof (part as { text?: unknown }).text === "string" &&
+          (part as { text: string }).text.trim().length > 0
+      )
+  );
+  const getUserDataStates = parts
+    .filter(isGetUserDataToolPart)
+    .map(part => part.state)
+    .filter((state): state is ToolState => Boolean(state));
+
+  if (
+    getUserDataStates.some(
+      state => state === "input-streaming" || state === "input-available"
+    )
+  ) {
+    steps.push("Consultando seus dados financeiros");
+  }
+
+  if (getUserDataStates.some(state => state === "output-available")) {
+    steps.push("Dados financeiros carregados");
+  }
+
+  if (
+    getUserDataStates.some(
+      state => state === "output-error" || state === "output-denied"
+    )
+  ) {
+    steps.push("Não consegui consultar seus dados financeiros");
+  }
+
+  if (hasAssistantText) {
+    steps.push("Preparando resposta");
+  }
+
+  return steps;
+}
+
 export function AgentChatPage({
   api,
   isOpen = true,
@@ -315,7 +371,7 @@ export function AgentChatPage({
     initial: "smooth",
     resize: "smooth",
   });
-  const progressStartedAtRef = useRef(0);
+  const hasActiveGenerationRef = useRef(false);
   const progressMessageStartIndexRef = useRef(0);
   const progressSawInFlightStatusRef = useRef(false);
   const scrollConversationToBottom = conversationStickToBottom.scrollToBottom;
@@ -533,16 +589,7 @@ export function AgentChatPage({
     !!activeThreadId &&
     readyThreadId === activeThreadId;
   const progressMessages = messages.slice(progressMessageStartIndexRef.current);
-  const hasToolPartInCurrentGeneration = progressMessages.some(message =>
-    message.parts?.some(part => part.type?.startsWith("tool-"))
-  );
-  const progressSteps = [
-    "Entendendo sua pergunta",
-    ...(hasToolPartInCurrentGeneration
-      ? ["Consultando seus dados financeiros"]
-      : []),
-    "Preparando resposta",
-  ];
+  const progressSteps = getCurrentProgressSteps(progressMessages);
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -707,17 +754,16 @@ export function AgentChatPage({
       return;
     }
 
-    const elapsedMs = Date.now() - progressStartedAtRef.current;
-    const fadeDelayMs = Math.max(0, PROGRESS_MIN_VISIBLE_MS - elapsedMs);
     let removeTimer: ReturnType<typeof setTimeout> | undefined;
     const fadeTimer = setTimeout(() => {
       setIsProgressFading(true);
       removeTimer = setTimeout(() => {
         setIsProgressVisible(false);
         setIsProgressFading(false);
+        hasActiveGenerationRef.current = false;
         progressSawInFlightStatusRef.current = false;
       }, PROGRESS_FADE_MS);
-    }, fadeDelayMs);
+    }, 0);
 
     return () => {
       clearTimeout(fadeTimer);
@@ -852,7 +898,7 @@ export function AgentChatPage({
     setIsComposerRecoveredAfterStream(false);
     shouldStickToBottomAfterSendRef.current = true;
     progressMessageStartIndexRef.current = messages.length;
-    progressStartedAtRef.current = Date.now();
+    hasActiveGenerationRef.current = true;
     progressSawInFlightStatusRef.current = false;
     setIsProgressVisible(true);
     setIsProgressFading(false);

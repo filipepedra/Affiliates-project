@@ -111,7 +111,8 @@ The Teller Agent model is selected by `TELLER_AGENT_MODEL` in the server environ
 
 The shared Teller Agent UI separates three streaming surfaces by source of truth:
 
-- `Pensando` is a temporary client-side progress block rendered with AI Elements `ChainOfThought`. It appears immediately after submit, fades out as soon as the response completes, and only shows friendly progress labels derived from current chat state. It is not raw model reasoning.
+- `Pensando` is a temporary client-side progress block rendered with AI Elements `ChainOfThought`. It appears immediately after submit, fades out as soon as the response completes, and only shows friendly progress labels derived from current chat state. It is not raw model reasoning, and it no longer keeps a minimum 2s visibility window after completion.
+- The current event-derived `Pensando` labels are scoped to the active generation: submit adds `Recebi sua pergunta`; non-empty assistant text adds `Preparando resposta`; `tool-get_user_data` input states add `Consultando seus dados financeiros`; successful output adds `Dados financeiros carregados`; output errors or denied execution add `Não consegui consultar seus dados financeiros`.
 - Real `tool-*` message parts are rendered with AI Elements `Tool`, preserving actual streamed tool status and output.
 - Real non-empty provider reasoning parts are rendered with AI Elements `Reasoning` when `/api/teller-agent` forwards them through Mastra/AI SDK streaming. Empty reasoning parts are ignored.
 
