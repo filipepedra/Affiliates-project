@@ -150,6 +150,9 @@ describe("/api/teller-agent", () => {
         }),
       })
     );
+    expect(updateThread.mock.invocationCallOrder[0]).toBeLessThan(
+      (handleChatStream as jest.Mock).mock.invocationCallOrder[0]
+    );
   });
 
   it("allowlists only message params in POST chat streaming", async () => {

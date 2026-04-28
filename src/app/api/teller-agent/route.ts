@@ -111,26 +111,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const stream = await handleChatStream<UIMessage>({
-      mastra,
-      agentId: TELLER_AGENT_ANALYTICS.agentId,
-      version: AI_SDK_MESSAGE_VERSION,
-      params: {
-        messages: params.messages,
-        requestContext,
-        memory: {
-          thread: params.threadId,
-          resource: memoryScope.resource,
-        },
-      },
-    });
-
     if (hasLatestUserMessage) {
-      void updateThreadLastUserMessageAt({
-        memory,
-        threadId: params.threadId,
-        resourceId: memoryScope.resource,
-      }).catch(error => {
+      try {
+        await updateThreadLastUserMessageAt({
+          memory,
+          threadId: params.threadId,
+          resourceId: memoryScope.resource,
+        });
+      } catch (error) {
         void captureServerException(error, {
           source: "api-route",
           feature: "teller-agent",
@@ -145,8 +133,22 @@ export async function POST(request: Request) {
             },
           },
         });
-      });
+      }
     }
+
+    const stream = await handleChatStream<UIMessage>({
+      mastra,
+      agentId: TELLER_AGENT_ANALYTICS.agentId,
+      version: AI_SDK_MESSAGE_VERSION,
+      params: {
+        messages: params.messages,
+        requestContext,
+        memory: {
+          thread: params.threadId,
+          resource: memoryScope.resource,
+        },
+      },
+    });
 
     return createUIMessageStreamResponse({ stream });
   } catch (error) {

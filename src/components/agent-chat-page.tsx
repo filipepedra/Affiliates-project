@@ -171,6 +171,7 @@ export function AgentChatPage({
 }: AgentChatPageProps) {
   const [input, setInput] = useState("");
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [readyThreadId, setReadyThreadId] = useState<string | null>(null);
   const [threads, setThreads] = useState<TellerThread[]>([]);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
@@ -198,6 +199,8 @@ export function AgentChatPage({
   const shouldResolveThread = isOpen;
   const bootstrappedThreadIdsRef = useRef(new Set<string>());
   const activeThreadIdRef = useRef(activeThreadId);
+  const readyThreadIdRef = useRef(readyThreadId);
+  const isHistoryOpenRef = useRef(isHistoryOpen);
 
   const handleChatSendError = useCallback(() => {
     setSendError(CHAT_SEND_ERROR_MESSAGE);
@@ -210,7 +213,7 @@ export function AgentChatPage({
         prepareSendMessagesRequest: ({ messages }) => ({
           body: {
             messages,
-            threadId: activeThreadIdRef.current,
+            threadId: readyThreadIdRef.current,
           },
         }),
       }),
@@ -237,6 +240,14 @@ export function AgentChatPage({
   useEffect(() => {
     activeThreadIdRef.current = activeThreadId;
   }, [activeThreadId]);
+
+  useEffect(() => {
+    readyThreadIdRef.current = readyThreadId;
+  }, [readyThreadId]);
+
+  useEffect(() => {
+    isHistoryOpenRef.current = isHistoryOpen;
+  }, [isHistoryOpen]);
 
   useEffect(() => {
     if (chatError) {
@@ -297,7 +308,11 @@ export function AgentChatPage({
         activeThreadIdRef.current === threadId &&
         messagesRef.current.length === 0
       ) {
-        setMessages(Array.isArray(bootstrapMessages) ? bootstrapMessages : []);
+        const nextBootstrapMessages = Array.isArray(bootstrapMessages)
+          ? bootstrapMessages
+          : [];
+        messagesRef.current = nextBootstrapMessages;
+        setMessages(nextBootstrapMessages);
       }
     },
     [baseApi, setMessages]
@@ -305,17 +320,19 @@ export function AgentChatPage({
 
   const activateThread = useCallback(
     async (threadId: string, signal?: AbortSignal) => {
+      readyThreadIdRef.current = null;
       activeThreadIdRef.current = threadId;
+      setReadyThreadId(null);
       setActiveThreadId(threadId);
-      const messagesAtHydrationStart = messagesRef.current;
+      messagesRef.current = [];
+      setMessages([]);
       const nextMessages = await hydrateThreadMessages(threadId, signal);
 
-      if (
-        activeThreadIdRef.current === threadId &&
-        messagesRef.current === messagesAtHydrationStart
-      ) {
+      if (activeThreadIdRef.current === threadId) {
         messagesRef.current = nextMessages;
         setMessages(nextMessages);
+        readyThreadIdRef.current = threadId;
+        setReadyThreadId(threadId);
       }
 
       if (nextMessages.length === 0) {
@@ -344,6 +361,8 @@ export function AgentChatPage({
         });
 
         if (!response.ok) {
+          readyThreadIdRef.current = null;
+          setReadyThreadId(null);
           setMessages([]);
           return;
         }
@@ -353,7 +372,9 @@ export function AgentChatPage({
 
         if (!thread?.id) {
           activeThreadIdRef.current = null;
+          readyThreadIdRef.current = null;
           setActiveThreadId(null);
+          setReadyThreadId(null);
           setMessages([]);
           return;
         }
@@ -378,7 +399,8 @@ export function AgentChatPage({
   }, [activateThread, baseApi, setMessages, shouldResolveThread]);
 
   const hasInput = input.length > 0;
-  const isReady = status === "ready" && !!activeThreadId;
+  const isReady =
+    status === "ready" && !!activeThreadId && readyThreadId === activeThreadId;
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -652,6 +674,7 @@ export function AgentChatPage({
       const payload = await response.json();
       setThreads(Array.isArray(payload?.threads) ? payload.threads : []);
       setIsQuickActionsOpen(false);
+      isHistoryOpenRef.current = true;
       setIsHistoryOpen(true);
     } catch (error) {
       setSendError(THREAD_OPERATION_ERROR_MESSAGE);
@@ -661,7 +684,9 @@ export function AgentChatPage({
   };
 
   const handleHistoryClose = () => {
+    isHistoryOpenRef.current = false;
     setIsHistoryOpen(false);
+    setMessages(messagesRef.current);
   };
 
   const handleThreadSelect = async (threadId: string) => {
@@ -675,7 +700,9 @@ export function AgentChatPage({
       );
 
       if (!response.ok) {
-        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+        if (isHistoryOpenRef.current) {
+          setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+        }
         console.error("[teller-agent][threads] Failed to select thread", {
           threadId,
           status: response.status,
@@ -683,10 +710,13 @@ export function AgentChatPage({
         return;
       }
 
+      isHistoryOpenRef.current = false;
       setIsHistoryOpen(false);
       await activateThread(threadId);
     } catch (error) {
-      setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+      if (isHistoryOpenRef.current) {
+        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+      }
       console.error("[teller-agent][threads] Failed to select thread", error);
       return;
     }

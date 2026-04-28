@@ -409,8 +409,8 @@ describe("AgentChatPage", () => {
     );
 
     await waitFor(() => {
-      expect(mockSetMessages).toHaveBeenNthCalledWith(1, []);
-      expect(mockSetMessages).toHaveBeenNthCalledWith(2, [
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+      expect(mockSetMessages).toHaveBeenCalledWith([
         {
           id: "boot-1",
           role: "assistant",
@@ -594,7 +594,7 @@ describe("AgentChatPage", () => {
     });
   });
 
-  it("prepares chat requests with the latest active thread id", async () => {
+  it("prepares chat requests only after the active thread is hydrated", async () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
@@ -643,6 +643,94 @@ describe("AgentChatPage", () => {
         messages: [],
         threadId: "thread-new",
       },
+    });
+  });
+
+  it("does not pair stale messages with a new thread while hydration is pending", async () => {
+    let resolveHydration: (value: Response) => void = (_value: Response) => {
+      throw new Error("Expected pending hydration request");
+    };
+
+    mockResolvedThreadFetch([
+      {
+        id: "current-message",
+        role: "assistant",
+        parts: [{ type: "text", text: "Conversa atual" }],
+      },
+    ]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(await screen.findByText("Conversa atual")).toBeInTheDocument();
+
+    const prepareSendMessagesRequest =
+      mockUseChatOptions[0]?.transport?.prepareSendMessagesRequest;
+
+    (global.fetch as jest.Mock).mockReset();
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          thread: { ...mockThread, id: "thread-new" },
+        }),
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveHydration = resolve;
+          })
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir ações rápidas" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Nova conversa/i }));
+
+    await waitFor(() => {
+      expect((global.fetch as jest.Mock).mock.calls[0]?.[0]).toBe(
+        "/api/teller-agent/threads"
+      );
+    });
+
+    expect(
+      prepareSendMessagesRequest?.({
+        messages: [
+          {
+            id: "current-message",
+            role: "assistant",
+            parts: [{ type: "text", text: "Conversa atual" }],
+          },
+        ],
+      })
+    ).toEqual({
+      body: {
+        messages: [
+          {
+            id: "current-message",
+            role: "assistant",
+            parts: [{ type: "text", text: "Conversa atual" }],
+          },
+        ],
+        threadId: null,
+      },
+    });
+
+    resolveHydration({
+      ok: true,
+      json: async () => [],
+    } as Response);
+
+    await waitFor(() => {
+      expect(prepareSendMessagesRequest?.({ messages: [] })).toEqual({
+        body: {
+          messages: [],
+          threadId: "thread-new",
+        },
+      });
     });
   });
 
