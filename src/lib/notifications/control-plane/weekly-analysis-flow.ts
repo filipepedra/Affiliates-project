@@ -32,9 +32,7 @@ export function buildWeeklyAnalysisQuickReplyActionKey(
   periodKey: string
 ): string {
   if (!CANONICAL_PERIOD_KEY_REGEX.test(periodKey)) {
-    throw new Error(
-      `periodKey must be YYYY-MM-DD, got "${periodKey}"`
-    );
+    throw new Error(`periodKey must be YYYY-MM-DD, got "${periodKey}"`);
   }
   return `${QUICK_REPLY_PREFIX}:${periodKey}`;
 }
@@ -273,7 +271,10 @@ function truncateCompactLine(value: string, maxChars: number): string {
   }
 
   const preserved = Math.max(0, maxChars - 1);
-  const compact = value.slice(0, preserved).replace(/\s+\S*$/, "").trimEnd();
+  const compact = value
+    .slice(0, preserved)
+    .replace(/\s+\S*$/, "")
+    .trimEnd();
   if (compact.length === 0) {
     return "…";
   }
@@ -311,7 +312,7 @@ function clampWeeklyAnalysisMessage(params: {
     const staticLength =
       compactLines.join("\n").length - compactLines[summaryIndex].length;
     const remainingForSummary =
-      WEEKLY_ANALYSIS_MAX_TEXT_CHARS - staticLength - 1 /* newline budget */;
+      WEEKLY_ANALYSIS_MAX_TEXT_CHARS - staticLength - 1; /* newline budget */
     compactLines[summaryIndex] = truncateCompactLine(
       compactLines[summaryIndex],
       Math.max(20, remainingForSummary)
@@ -327,7 +328,10 @@ function clampWeeklyAnalysisMessage(params: {
 }
 
 function pickVariant(seed: string, options: string[]): string {
-  const value = Array.from(seed).reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  const value = Array.from(seed).reduce(
+    (acc, char) => acc + char.charCodeAt(0),
+    0
+  );
   return options[value % options.length] ?? options[0]!;
 }
 
@@ -392,11 +396,11 @@ export function buildWeeklyAnalysisFollowupText(
   const normalizedSummary = normalizeMessageText(payload.content.summary);
   return clampWeeklyAnalysisMessage({
     lines: [
-    intro,
-    fixedTitle,
-    normalizedSummary,
-    ...highlights,
-    buildMotivationalClosing(payload),
+      intro,
+      fixedTitle,
+      normalizedSummary,
+      ...highlights,
+      buildMotivationalClosing(payload),
     ],
     summaryLine: normalizedSummary,
   });

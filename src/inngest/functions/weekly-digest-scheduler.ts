@@ -892,7 +892,8 @@ async function runSingleUserWithRetries(params: {
           });
           const followupPayload = composition.payloads[0];
           if (followupPayload) {
-            const followupText = buildWeeklyAnalysisFollowupText(followupPayload);
+            const followupText =
+              buildWeeklyAnalysisFollowupText(followupPayload);
             await prisma.notificationRun.update({
               where: { id: result.run.id },
               data: {
@@ -903,7 +904,8 @@ async function runSingleUserWithRetries(params: {
                     ? (result.run.meta as Record<string, unknown>)
                     : {}),
                   preGeneratedFollowupText: followupText,
-                  preGeneratedFollowupGenerationMode: composition.generationMode,
+                  preGeneratedFollowupGenerationMode:
+                    composition.generationMode,
                   preGeneratedAt: new Date().toISOString(),
                 },
               },

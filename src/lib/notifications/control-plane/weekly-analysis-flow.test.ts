@@ -34,12 +34,10 @@ describe("weekly-analysis-flow helpers", () => {
   });
 
   it("throws when building an action key with a non-YYYY-MM-DD period key", () => {
-    expect(() =>
-      buildWeeklyAnalysisQuickReplyActionKey("2026-W17")
-    ).toThrow('periodKey must be YYYY-MM-DD, got "2026-W17"');
-    expect(() =>
-      buildWeeklyAnalysisQuickReplyActionKey("invalid")
-    ).toThrow();
+    expect(() => buildWeeklyAnalysisQuickReplyActionKey("2026-W17")).toThrow(
+      'periodKey must be YYYY-MM-DD, got "2026-W17"'
+    );
+    expect(() => buildWeeklyAnalysisQuickReplyActionKey("invalid")).toThrow();
   });
 
   it("renders a friendly follow-up message from the payload", () => {
@@ -169,8 +167,8 @@ describe("weekly-analysis-flow helpers", () => {
     expect(mapWeeklyAnalysisFallbackFailureClass("numeric_guard")).toBe(
       "numeric_guard_failed"
     );
-    expect(
-      mapWeeklyAnalysisFallbackFailureClass("facts_construction")
-    ).toBe("unknown");
+    expect(mapWeeklyAnalysisFallbackFailureClass("facts_construction")).toBe(
+      "unknown"
+    );
   });
 });
