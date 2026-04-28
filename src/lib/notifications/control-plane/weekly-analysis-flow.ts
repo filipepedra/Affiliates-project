@@ -14,6 +14,7 @@ const QUICK_REPLY_PREFIX = "open_weekly_analysis" as const;
 const QUICK_REPLY_LABEL = "Ver análise" as const;
 const WEEKLY_ANALYSIS_MAX_HIGHLIGHTS = 3;
 const WEEKLY_ANALYSIS_MAX_TEXT_CHARS = 450;
+const CANONICAL_PERIOD_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 function buildSilentLogger(): {
   info: () => void;
@@ -30,6 +31,11 @@ function buildSilentLogger(): {
 export function buildWeeklyAnalysisQuickReplyActionKey(
   periodKey: string
 ): string {
+  if (!CANONICAL_PERIOD_KEY_REGEX.test(periodKey)) {
+    throw new Error(
+      `periodKey must be YYYY-MM-DD, got "${periodKey}"`
+    );
+  }
   return `${QUICK_REPLY_PREFIX}:${periodKey}`;
 }
 

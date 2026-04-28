@@ -33,6 +33,15 @@ describe("weekly-analysis-flow helpers", () => {
     ).toBeNull();
   });
 
+  it("throws when building an action key with a non-YYYY-MM-DD period key", () => {
+    expect(() =>
+      buildWeeklyAnalysisQuickReplyActionKey("2026-W17")
+    ).toThrow('periodKey must be YYYY-MM-DD, got "2026-W17"');
+    expect(() =>
+      buildWeeklyAnalysisQuickReplyActionKey("invalid")
+    ).toThrow();
+  });
+
   it("renders a friendly follow-up message from the payload", () => {
     const payload: NotificationPayload = {
       id: "payload-1",

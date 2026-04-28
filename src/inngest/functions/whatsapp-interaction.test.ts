@@ -37,6 +37,7 @@ jest.mock("@/lib/prisma", () => ({
     },
     notificationRun: {
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
     },
     notificationDelivery: {
       findUnique: jest.fn(),
@@ -97,7 +98,7 @@ import { whatsappWeeklyAnalysisInteraction } from "./whatsapp-interaction";
 
 const mockedPrisma = prisma as unknown as {
   user: { findUnique: jest.Mock };
-  notificationRun: { findFirst: jest.Mock };
+  notificationRun: { findFirst: jest.Mock; findUnique: jest.Mock };
   notificationDelivery: { findUnique: jest.Mock };
   notificationInteractionReceipt: { findUnique: jest.Mock };
 };
@@ -142,6 +143,7 @@ describe("whatsapp weekly interaction worker", () => {
       status: "PROCESSING",
       meta: {},
     });
+    mockedPrisma.notificationRun.findUnique.mockResolvedValue(null);
     mockCountWeeklyTransactions.mockResolvedValue(1);
     mockBuildWeeklySnapshot.mockResolvedValue({});
     mockBuildWeeklyAnalysisPayloadsForPeriod.mockResolvedValue({
@@ -343,6 +345,65 @@ describe("whatsapp weekly interaction worker", () => {
         }),
       })
     );
+  });
+
+  it("sends pre-generated text directly without running the AI pipeline", async () => {
+    mockedPrisma.notificationInteractionReceipt.findUnique.mockResolvedValue({
+      id: "receipt-1",
+      userId: "user-1",
+      notificationRunId: "run-1",
+      notificationDeliveryId: "delivery-1",
+      sourceMessageId: "wamid.inbound.1",
+      replyMessageId: "wamid.inbound.1",
+      periodKey: "2026-04-13",
+      actionKey: "open_weekly_analysis:2026-04-13",
+      status: "PENDING",
+      error: null,
+      meta: {},
+      receivedAt: new Date("2026-04-13T12:00:00.000Z"),
+      processedAt: null,
+      sentAt: null,
+      failedAt: null,
+      createdAt: new Date("2026-04-13T12:00:00.000Z"),
+      updatedAt: new Date("2026-04-13T12:00:00.000Z"),
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      phone: "+5511999999999",
+    });
+    mockedPrisma.notificationDelivery.findUnique.mockResolvedValue({
+      destination: "+5511999999999",
+    });
+    mockedPrisma.notificationRun.findUnique.mockResolvedValue({
+      meta: {
+        preGeneratedFollowupText: "Análise pré-gerada da semana.",
+        preGeneratedFollowupGenerationMode: "ai",
+        preGeneratedAt: "2026-04-14T04:00:00.000Z",
+      },
+    });
+
+    const result = await handler({
+      event: {
+        data: {
+          sourceMessageId: "wamid.inbound.1",
+          replyMessageId: "wamid.inbound.1",
+          phoneE164: "+5511999999999",
+          actionKey: "open_weekly_analysis:2026-04-13",
+          receivedAt: "2026-04-13T12:00:00.000Z",
+          receiptId: "receipt-1",
+        },
+      },
+      step: buildStepRunner(),
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({ status: "sent", receiptId: "receipt-1" })
+    );
+    expect(mockSendMetaCloudTextMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ body: "Análise pré-gerada da semana." })
+    );
+    expect(mockCountWeeklyTransactions).not.toHaveBeenCalled();
+    expect(mockBuildWeeklyAnalysisPayloadsForPeriod).not.toHaveBeenCalled();
   });
 
   it("ignores when receipt is already SENT", async () => {

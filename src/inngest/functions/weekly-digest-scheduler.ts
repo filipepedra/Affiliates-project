@@ -41,6 +41,12 @@ import { createPrismaNotificationPolicyHistory } from "@/lib/notifications/adapt
 import { createPrismaNotificationRunRepository } from "@/lib/notifications/adapters/prisma/notification-run-repository";
 import { createMetaCloudDeliveryAdapter } from "@/lib/notifications/delivery/whatsapp";
 import { buildWeeklySnapshot } from "@/lib/notifications/weekly-snapshot";
+import {
+  buildManualWeeklyAnalysisCandidate,
+  buildWeeklyAnalysisFollowupText,
+  buildWeeklyAnalysisPayloadsForPeriod,
+  buildWeeklyAnalysisQuickReplyActionKey,
+} from "@/lib/notifications/control-plane/weekly-analysis-flow";
 import { prisma } from "@/lib/prisma";
 import { inngest } from "../client";
 
@@ -611,12 +617,26 @@ export function createWeeklyDigestRuntimeDeps(params: {
       },
     },
     insightGenerator: {
-      generateCandidates({ input, snapshot }) {
-        return generateInsightCandidates({
+      async generateCandidates({ input, snapshot }) {
+        const candidates = await generateInsightCandidates({
           input,
           snapshot,
           registry: defaultCandidateGeneratorRegistry,
         });
+        const actionKey = buildWeeklyAnalysisQuickReplyActionKey(
+          params.period.weekRef
+        );
+        const hasMovement = candidates.some(
+          c => c.eligible && c.notificationKind === "weekly_digest"
+        );
+        return candidates.map(candidate =>
+          candidate.notificationKind === "weekly_digest"
+            ? buildManualWeeklyAnalysisCandidate(candidate, {
+                hasMovement,
+                actionKey,
+              })
+            : candidate
+        );
       },
     },
     payloadRenderer,
@@ -852,6 +872,53 @@ async function runSingleUserWithRetries(params: {
         runtimeInput,
         params.runtimeDeps
       );
+
+      if (
+        (result.outcome === "queued" || result.outcome === "sent") &&
+        result.snapshot
+      ) {
+        try {
+          const actionKey = buildWeeklyAnalysisQuickReplyActionKey(
+            params.period.weekRef
+          );
+          const hasMovement = result.candidates.some(
+            c => c.eligible && c.notificationKind === "weekly_digest"
+          );
+          const composition = await buildWeeklyAnalysisPayloadsForPeriod({
+            input: runtimeInput,
+            snapshot: result.snapshot,
+            hasMovement,
+            actionKey,
+          });
+          const followupPayload = composition.payloads[0];
+          if (followupPayload) {
+            const followupText = buildWeeklyAnalysisFollowupText(followupPayload);
+            await prisma.notificationRun.update({
+              where: { id: result.run.id },
+              data: {
+                meta: {
+                  ...(result.run.meta &&
+                  typeof result.run.meta === "object" &&
+                  !Array.isArray(result.run.meta)
+                    ? (result.run.meta as Record<string, unknown>)
+                    : {}),
+                  preGeneratedFollowupText: followupText,
+                  preGeneratedFollowupGenerationMode: composition.generationMode,
+                  preGeneratedAt: new Date().toISOString(),
+                },
+              },
+            });
+          }
+        } catch (preGenError) {
+          params.captureException(preGenError, {
+            extra: {
+              stage: "pre_generate_weekly_followup",
+              userId: params.userId,
+              periodKey: params.period.periodKey,
+            },
+          });
+        }
+      }
 
       params.logger.info("[weekly-digest-scheduler] user_attempt_outcome", {
         ...buildWeeklyDigestLogContext({
