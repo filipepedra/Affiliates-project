@@ -6,6 +6,9 @@ import { handleChatStream } from "@mastra/ai-sdk";
 import { toAISdkMessages } from "@mastra/ai-sdk/ui";
 import { GET, POST } from "./route";
 import { POST as bootstrapPOST } from "./bootstrap/route";
+import { POST as resolveThreadPOST } from "./threads/resolve/route";
+import { GET as threadsGET, POST as threadsPOST } from "./threads/route";
+import { POST as selectThreadPOST } from "./threads/[threadId]/select/route";
 import { requireUser } from "@/lib/auth-helpers";
 import { captureServerException } from "@/lib/telemetry/server-exception";
 
@@ -39,6 +42,15 @@ const { mastra } = jest.requireMock("@/mastra") as {
   mastra: {
     getAgentById: jest.Mock;
   };
+};
+
+const userThread = {
+  id: "thread-1",
+  title: "Nova conversa",
+  resourceId: "teller-agent-chat:user_local_123",
+  createdAt: new Date("2026-04-24T12:00:00.000Z"),
+  updatedAt: new Date("2026-04-24T12:00:00.000Z"),
+  metadata: { active: true },
 };
 
 describe("/api/teller-agent", () => {
@@ -86,16 +98,27 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas Machado",
       },
     });
     (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+    const getThreadById = jest.fn().mockResolvedValue(userThread);
+    const updateThread = jest.fn().mockResolvedValue(userThread);
+    mastra.getAgentById.mockReturnValue({
+      getMemory: jest.fn().mockResolvedValue({ getThreadById, updateThread }),
+    });
 
     const response = await POST(
       new Request("http://localhost/api/teller-agent", {
         method: "POST",
-        body: JSON.stringify({ messages: [{ role: "user", parts: [] }] }),
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [{ role: "user", parts: [] }],
+        }),
       })
     );
+
+    await Promise.resolve();
 
     expect(response).toBeInstanceOf(Response);
     expect(handleChatStream).toHaveBeenCalledWith(
@@ -103,7 +126,7 @@ describe("/api/teller-agent", () => {
         agentId: "teller-agent",
         params: expect.objectContaining({
           memory: expect.objectContaining({
-            thread: "teller-agent:user_local_123",
+            thread: "thread-1",
             resource: "teller-agent-chat:user_local_123",
           }),
           requestContext: expect.objectContaining({
@@ -118,6 +141,18 @@ describe("/api/teller-agent", () => {
     expect(requestContext.get("userId")).toBe("user_local_123");
     expect(requestContext.get("clerkUserId")).toBe("user_clerk_123");
     expect(requestContext.get("authChannel")).toBe("web_session");
+    expect(updateThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "thread-1",
+        metadata: expect.objectContaining({
+          active: true,
+          lastUserMessageAt: expect.any(String),
+        }),
+      })
+    );
+    expect(updateThread.mock.invocationCallOrder[0]).toBeLessThan(
+      (handleChatStream as jest.Mock).mock.invocationCallOrder[0]
+    );
   });
 
   it("allowlists only message params in POST chat streaming", async () => {
@@ -126,14 +161,22 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+    mastra.getAgentById.mockReturnValue({
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue(userThread),
+        updateThread: jest.fn().mockResolvedValue(userThread),
+      }),
+    });
 
     await POST(
       new Request("http://localhost/api/teller-agent", {
         method: "POST",
         body: JSON.stringify({
+          threadId: "thread-1",
           messages: [{ role: "user", parts: [] }],
           model: "attacker-model",
           systemPrompt: "override",
@@ -148,7 +191,7 @@ describe("/api/teller-agent", () => {
 
     expect(params.messages).toEqual([{ role: "user", parts: [] }]);
     expect(params.memory).toEqual({
-      thread: "teller-agent:user_local_123",
+      thread: "thread-1",
       resource: "teller-agent-chat:user_local_123",
     });
     expect(params.model).toBeUndefined();
@@ -159,13 +202,17 @@ describe("/api/teller-agent", () => {
     const recall = jest.fn().mockResolvedValue({
       messages: [{ id: "m1", role: "assistant" }],
     });
-    const getMemory = jest.fn().mockResolvedValue({ recall });
+    const getMemory = jest.fn().mockResolvedValue({
+      getThreadById: jest.fn().mockResolvedValue(userThread),
+      recall,
+    });
 
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
@@ -176,14 +223,14 @@ describe("/api/teller-agent", () => {
     ]);
 
     const response = await GET(
-      new Request("http://localhost/api/teller-agent", {
+      new Request("http://localhost/api/teller-agent?threadId=thread-1", {
         method: "GET",
       })
     );
     const payload = await response.json();
 
     expect(recall).toHaveBeenCalledWith({
-      threadId: "teller-agent:user_local_123",
+      threadId: "thread-1",
       resourceId: "teller-agent-chat:user_local_123",
     });
     expect(getMemory).toHaveBeenCalledWith({
@@ -216,17 +263,21 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
-      getMemory: jest.fn().mockResolvedValue({ recall }),
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue(userThread),
+        recall,
+      }),
     });
     (toAISdkMessages as jest.Mock).mockReturnValue([
       { id: "ui-legacy", role: "user" },
     ]);
 
     const response = await GET(
-      new Request("http://localhost/api/teller-agent", {
+      new Request("http://localhost/api/teller-agent?threadId=thread-1", {
         method: "GET",
       })
     );
@@ -258,7 +309,7 @@ describe("/api/teller-agent", () => {
     mastra.getAgentById.mockReturnValue(undefined);
 
     const response = await GET(
-      new Request("http://localhost/api/teller-agent", {
+      new Request("http://localhost/api/teller-agent?threadId=thread-1", {
         method: "GET",
       })
     );
@@ -267,7 +318,7 @@ describe("/api/teller-agent", () => {
     expect(response.status).toBe(500);
     expect(payload).toEqual({
       success: false,
-      error: "Nao consegui carregar o Teller Agent agora.",
+      error: "Não consegui carregar o Teller Agent agora.",
     });
   });
 
@@ -284,12 +335,15 @@ describe("/api/teller-agent", () => {
       },
     });
     mastra.getAgentById.mockReturnValue({
-      getMemory: jest.fn().mockResolvedValue({ recall }),
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue(userThread),
+        recall,
+      }),
     });
     (toAISdkMessages as jest.Mock).mockReturnValue([]);
 
     const response = await GET(
-      new Request("http://localhost/api/teller-agent", {
+      new Request("http://localhost/api/teller-agent?threadId=thread-1", {
         method: "GET",
       })
     );
@@ -314,12 +368,15 @@ describe("/api/teller-agent", () => {
       },
     });
     mastra.getAgentById.mockReturnValue({
-      getMemory: jest.fn().mockResolvedValue({ recall }),
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue(userThread),
+        recall,
+      }),
     });
     (toAISdkMessages as jest.Mock).mockReturnValue([]);
 
     const response = await GET(
-      new Request("http://localhost/api/teller-agent", {
+      new Request("http://localhost/api/teller-agent?threadId=thread-1", {
         method: "GET",
       })
     );
@@ -340,11 +397,20 @@ describe("/api/teller-agent", () => {
     (handleChatStream as jest.Mock).mockRejectedValue(
       new Error("stream failed")
     );
+    mastra.getAgentById.mockReturnValue({
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue(userThread),
+        updateThread: jest.fn(),
+      }),
+    });
 
     const response = await POST(
       new Request("http://localhost/api/teller-agent", {
         method: "POST",
-        body: JSON.stringify({ messages: [{ role: "user", parts: [] }] }),
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [{ role: "user", parts: [] }],
+        }),
       })
     );
     const payload = await response.json();
@@ -352,7 +418,7 @@ describe("/api/teller-agent", () => {
     expect(response.status).toBe(500);
     expect(payload).toEqual({
       success: false,
-      error: "Nao consegui processar a conversa do Teller Agent agora.",
+      error: "Não consegui processar a conversa do Teller Agent agora.",
     });
     expect(captureServerException).toHaveBeenCalledWith(
       expect.any(Error),
@@ -377,20 +443,19 @@ describe("/api/teller-agent", () => {
       text: "Oi! Como posso ajudar hoje?",
     });
     const saveMessages = jest.fn();
-    const createThread = jest.fn();
-    const getThreadById = jest.fn();
+    const getThreadById = jest.fn().mockResolvedValue(userThread);
 
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
       generate,
       getMemory: jest.fn().mockResolvedValue({
-        createThread,
         getThreadById,
         recall,
         saveMessages,
@@ -403,6 +468,7 @@ describe("/api/teller-agent", () => {
     const response = await bootstrapPOST(
       new Request("http://localhost/api/teller-agent/bootstrap", {
         method: "POST",
+        body: JSON.stringify({ threadId: "thread-1" }),
       })
     );
     const payload = await response.json();
@@ -412,7 +478,7 @@ describe("/api/teller-agent", () => {
       expect.objectContaining({
         toolChoice: "none",
         memory: {
-          thread: "teller-agent:user_local_123",
+          thread: "thread-1",
           resource: "teller-agent-chat:user_local_123",
           options: {
             lastMessages: false,
@@ -421,7 +487,6 @@ describe("/api/teller-agent", () => {
         },
       })
     );
-    expect(createThread).not.toHaveBeenCalled();
     expect(saveMessages).not.toHaveBeenCalled();
     expect(payload).toEqual([{ id: "ui-existing", role: "assistant" }]);
   });
@@ -433,20 +498,19 @@ describe("/api/teller-agent", () => {
     });
     const generate = jest.fn();
     const saveMessages = jest.fn();
-    const createThread = jest.fn();
-    const getThreadById = jest.fn();
+    const getThreadById = jest.fn().mockResolvedValue(userThread);
 
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
       generate,
       getMemory: jest.fn().mockResolvedValue({
-        createThread,
         getThreadById,
         recall,
         saveMessages,
@@ -459,12 +523,12 @@ describe("/api/teller-agent", () => {
     const response = await bootstrapPOST(
       new Request("http://localhost/api/teller-agent/bootstrap", {
         method: "POST",
+        body: JSON.stringify({ threadId: "thread-1" }),
       })
     );
     const payload = await response.json();
 
     expect(generate).not.toHaveBeenCalled();
-    expect(createThread).not.toHaveBeenCalled();
     expect(saveMessages).not.toHaveBeenCalled();
     expect(payload).toEqual([{ id: "ui-existing", role: "assistant" }]);
   });
@@ -480,20 +544,19 @@ describe("/api/teller-agent", () => {
     const saveMessages = jest.fn().mockResolvedValue({
       messages: [],
     });
-    const createThread = jest.fn();
-    const getThreadById = jest.fn().mockResolvedValue(null);
+    const getThreadById = jest.fn().mockResolvedValue(userThread);
 
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
       generate,
       getMemory: jest.fn().mockResolvedValue({
-        createThread,
         getThreadById,
         recall,
         saveMessages,
@@ -506,18 +569,19 @@ describe("/api/teller-agent", () => {
     const response = await bootstrapPOST(
       new Request("http://localhost/api/teller-agent/bootstrap", {
         method: "POST",
+        body: JSON.stringify({ threadId: "thread-1" }),
       })
     );
     const payload = await response.json();
 
     expect(getThreadById).toHaveBeenCalledWith({
-      threadId: "teller-agent:user_local_123",
+      threadId: "thread-1",
     });
     expect(generate).toHaveBeenCalledWith(
-      expect.any(String),
+      expect.stringContaining('"Thomas"'),
       expect.objectContaining({
         memory: {
-          thread: "teller-agent:user_local_123",
+          thread: "thread-1",
           resource: "teller-agent-chat:user_local_123",
           options: {
             lastMessages: false,
@@ -526,17 +590,12 @@ describe("/api/teller-agent", () => {
         },
       })
     );
-    expect(createThread).toHaveBeenCalledWith({
-      threadId: "teller-agent:user_local_123",
-      resourceId: "teller-agent-chat:user_local_123",
-      title: "Teller Agent",
-    });
     expect(saveMessages).toHaveBeenCalledWith({
       messages: [
         expect.objectContaining({
           id: expect.stringMatching(/^bootstrap:/),
           role: "assistant",
-          threadId: "teller-agent:user_local_123",
+          threadId: "thread-1",
           resourceId: "teller-agent-chat:user_local_123",
           content: expect.objectContaining({
             format: 2,
@@ -566,8 +625,7 @@ describe("/api/teller-agent", () => {
       generate,
       getMemory: jest.fn().mockResolvedValue({
         recall,
-        getThreadById: jest.fn(),
-        createThread: jest.fn(),
+        getThreadById: jest.fn().mockResolvedValue(userThread),
         saveMessages: jest.fn(),
       }),
     });
@@ -575,6 +633,7 @@ describe("/api/teller-agent", () => {
     const response = await bootstrapPOST(
       new Request("http://localhost/api/teller-agent/bootstrap", {
         method: "POST",
+        body: JSON.stringify({ threadId: "thread-1" }),
       })
     );
     const payload = await response.json();
@@ -582,7 +641,7 @@ describe("/api/teller-agent", () => {
     expect(response.status).toBe(500);
     expect(payload).toEqual({
       success: false,
-      error: "Nao consegui iniciar a conversa com a Teller agora.",
+      error: "Não consegui iniciar a conversa com a Teller agora.",
     });
     expect(captureServerException).toHaveBeenCalledWith(
       expect.any(Error),
@@ -599,7 +658,7 @@ describe("/api/teller-agent", () => {
     );
   });
 
-  it("returns 500 and reports telemetry when thread creation fails during bootstrap", async () => {
+  it("returns 403 when bootstrap targets a foreign or missing thread", async () => {
     const recall = jest
       .fn()
       .mockResolvedValueOnce({ messages: [] })
@@ -607,10 +666,6 @@ describe("/api/teller-agent", () => {
     const generate = jest.fn().mockResolvedValue({
       text: "Oi! Estou aqui para te ajudar.",
     });
-    const createThread = jest
-      .fn()
-      .mockRejectedValue(new Error("create thread failed"));
-
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
       user: {
@@ -623,7 +678,6 @@ describe("/api/teller-agent", () => {
       getMemory: jest.fn().mockResolvedValue({
         recall,
         getThreadById: jest.fn().mockResolvedValue(null),
-        createThread,
         saveMessages: jest.fn(),
       }),
     });
@@ -631,20 +685,12 @@ describe("/api/teller-agent", () => {
     const response = await bootstrapPOST(
       new Request("http://localhost/api/teller-agent/bootstrap", {
         method: "POST",
+        body: JSON.stringify({ threadId: "foreign-thread" }),
       })
     );
 
-    expect(response.status).toBe(500);
-    expect(captureServerException).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({
-        sentry: expect.objectContaining({
-          tags: expect.objectContaining({
-            "api.failure_code": "route_bootstrap_failure",
-          }),
-        }),
-      })
-    );
+    expect(response.status).toBe(403);
+    expect(captureServerException).not.toHaveBeenCalled();
   });
 
   it("returns 500 and reports telemetry when bootstrap persistence fails", async () => {
@@ -668,8 +714,7 @@ describe("/api/teller-agent", () => {
       generate,
       getMemory: jest.fn().mockResolvedValue({
         recall,
-        getThreadById: jest.fn().mockResolvedValue(null),
-        createThread: jest.fn(),
+        getThreadById: jest.fn().mockResolvedValue(userThread),
         saveMessages,
       }),
     });
@@ -677,6 +722,7 @@ describe("/api/teller-agent", () => {
     const response = await bootstrapPOST(
       new Request("http://localhost/api/teller-agent/bootstrap", {
         method: "POST",
+        body: JSON.stringify({ threadId: "thread-1" }),
       })
     );
 
@@ -689,6 +735,232 @@ describe("/api/teller-agent", () => {
             "api.failure_code": "route_bootstrap_failure",
           }),
         }),
+      })
+    );
+  });
+
+  it("rejects POST chat when threadId is missing", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({ messages: [{ role: "user", parts: [] }] }),
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(handleChatStream).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed POST chat payloads before streaming", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({ threadId: "thread-1", messages: "not-array" }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "Não consegui entender a mensagem enviada para a Teller.",
+    });
+    expect(handleChatStream).not.toHaveBeenCalled();
+  });
+
+  it("rejects POST chat when threadId belongs to another resource", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue({
+          ...userThread,
+          resourceId: "teller-agent-chat:other-user",
+        }),
+      }),
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "foreign-thread",
+          messages: [{ role: "user", parts: [] }],
+        }),
+      })
+    );
+
+    expect(response.status).toBe(403);
+    expect(handleChatStream).not.toHaveBeenCalled();
+  });
+
+  it("drawer resolve creates a user-scoped thread when none exists", async () => {
+    const createThread = jest.fn().mockResolvedValue(userThread);
+    const listThreads = jest.fn().mockResolvedValue({ threads: [] });
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue(null),
+        listThreads,
+        createThread,
+        updateThread: jest.fn(),
+      }),
+    });
+
+    const response = await resolveThreadPOST(
+      new Request("http://localhost/api/teller-agent/threads/resolve", {
+        method: "POST",
+        body: JSON.stringify({ entrypoint: "drawer" }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({
+      thread: expect.objectContaining({ id: "thread-1" }),
+      created: true,
+    });
+    expect(createThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resourceId: "teller-agent-chat:user_local_123",
+      })
+    );
+    expect(createThread).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.any(String) })
+    );
+  });
+
+  it("rejects page entrypoint resolve requests", async () => {
+    const createThread = jest.fn();
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue(null),
+        listThreads: jest.fn().mockResolvedValue({ threads: [] }),
+        createThread,
+        updateThread: jest.fn(),
+      }),
+    });
+
+    const response = await resolveThreadPOST(
+      new Request("http://localhost/api/teller-agent/threads/resolve", {
+        method: "POST",
+        body: JSON.stringify({ entrypoint: "page" }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "A origem da conversa da Teller não foi reconhecida.",
+    });
+    expect(createThread).not.toHaveBeenCalled();
+  });
+
+  it("thread list, create, and select endpoints enforce the user resource scope", async () => {
+    const otherThread = {
+      ...userThread,
+      id: "other-thread",
+      resourceId: "teller-agent-chat:other-user",
+    };
+    const listThreads = jest.fn().mockResolvedValue({ threads: [userThread] });
+    const updateThread = jest.fn().mockResolvedValue(userThread);
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest
+          .fn()
+          .mockResolvedValueOnce(otherThread)
+          .mockResolvedValueOnce(userThread),
+        listThreads,
+        createThread: jest.fn().mockResolvedValue(userThread),
+        updateThread,
+      }),
+    });
+
+    const listResponse = await threadsGET(
+      new Request("http://localhost/api/teller-agent/threads")
+    );
+    const listPayload = await listResponse.json();
+
+    expect(listPayload.threads).toEqual([
+      expect.objectContaining({ id: "thread-1" }),
+    ]);
+    expect(listThreads).toHaveBeenCalledWith({
+      filter: { resourceId: "teller-agent-chat:user_local_123" },
+      perPage: false,
+    });
+
+    const createResponse = await threadsPOST(
+      new Request("http://localhost/api/teller-agent/threads", {
+        method: "POST",
+      })
+    );
+    expect(createResponse.status).toBe(200);
+
+    const foreignSelect = await selectThreadPOST(
+      new Request(
+        "http://localhost/api/teller-agent/threads/other-thread/select",
+        { method: "POST" }
+      ),
+      { params: { threadId: "other-thread" } }
+    );
+    expect(foreignSelect.status).toBe(403);
+
+    const selected = await selectThreadPOST(
+      new Request("http://localhost/api/teller-agent/threads/thread-1/select", {
+        method: "POST",
+      }),
+      { params: { threadId: "thread-1" } }
+    );
+    expect(selected.status).toBe(200);
+    expect(updateThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "thread-1",
+        metadata: expect.objectContaining({ active: true }),
       })
     );
   });

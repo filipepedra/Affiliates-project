@@ -1,30 +1,28 @@
 ## Overview
 
-This document is the entrypoint for the Teller Agent documentation in this repository. The current implementation is a Mastra-based authenticated chat agent that answers questions in Brazilian Portuguese and uses a narrow SQL read tool to retrieve user-scoped financial data. The main product entrypoint is now the Teller drawer on the authenticated app shell, while `/teller-agent` remains available as a standalone fallback/debug surface that reuses the same chat UI. Use this page to understand the high-level shape first, then drill into `tools/` and `workflows/` for focused details.
+This document is the entrypoint for the Teller Agent documentation in this repository. The current implementation is a Mastra-based authenticated chat agent that answers questions in Brazilian Portuguese and uses a narrow SQL read tool to retrieve user-scoped financial data. The supported product entrypoint is the Teller drawer on the authenticated app shell. Direct visits to `/teller-agent` are not supported and should fall through to the normal Next.js 404. Use this page to understand the high-level shape first, then drill into `tools/` and `workflows/` for focused details.
 
 ## Diagram
 
 ```mermaid
 flowchart TD
-  A["Authenticated Teller drawer"] --> B["AgentChatPage (drawer mode)"]
-  C["/teller-agent page"] --> D["AgentChatPage (page mode)"]
-  B --> E["GET /api/teller-agent"]
-  D --> E
-  E --> F{"GET successful?"}
-  F -- "no" --> G["Keep empty thread + composer active"]
-  F -- "yes" --> H{"History exists?"}
-  H -- "yes" --> I["Render recalled messages"]
-  H -- "no" --> J["POST /api/teller-agent/bootstrap"]
-  J --> K["requireUser() + RequestContext"]
-  K --> L["tellerAgent.generate(..., toolChoice: none)"]
-  L --> M["Persist single assistant greeting in Mastra storage"]
-  M --> N["Return thread as UI messages"]
-  I --> O["Shared AgentChatPage state"]
-  N --> O
-  L --> P["No get_user_data tool calls during bootstrap"]
-  M --> Q[("PostgreSQL")]
-  E --> R["Sentry/PostHog exception boundary"]
-  J --> R
+  A["Authenticated Teller drawer"] --> B["AgentChatPage"]
+  B --> E["POST /api/teller-agent/threads/resolve (drawer)"]
+  E --> G["May create active thread if missing/stale"]
+  G --> I["GET /api/teller-agent?threadId=..."]
+  I --> J{"History exists?"}
+  J -- "yes" --> K["Render recalled messages"]
+  J -- "no" --> L["POST /api/teller-agent/bootstrap { threadId }"]
+  L --> M["requireUser() + RequestContext"]
+  M --> N["tellerAgent.generate(..., toolChoice: none)"]
+  N --> O["Persist single assistant greeting in Mastra storage"]
+  O --> P["Return thread as UI messages"]
+  K --> Q["Shared AgentChatPage state"]
+  P --> Q
+  N --> R["No get_user_data tool calls during bootstrap"]
+  O --> S[("PostgreSQL")]
+  E --> T["Sentry route exception boundary"]
+  L --> T
 ```
 
 ## Runtime Surface
@@ -33,35 +31,36 @@ flowchart TD
 - `src/mastra/tools/get-user-data.ts` provides the only Teller-specific tool in the current implementation.
 - `src/app/api/teller-agent/route.ts` handles authenticated chat streaming and read-only user-scoped memory recall.
 - `src/app/api/teller-agent/bootstrap/route.ts` handles the one-time assistant-first bootstrap for an empty authenticated thread.
-- `src/components/agent-chat-page.tsx` is the shared chat surface used by both the drawer entrypoint and the standalone page, with explicit `drawer` and `page` layout modes.
-- `src/components/teller-button.tsx` is the primary user-facing entrypoint and opens the drawer-embedded Teller Agent UI.
-- `src/app/teller-agent/page.tsx` keeps the same conversation UI available as a standalone authenticated fallback/debug surface.
+- `src/app/api/teller-agent/threads/*` handles thread resolve, list, create, and select using Mastra thread metadata.
+- `src/components/agent-chat-page.tsx` is the drawer-embedded chat surface.
+- `src/components/teller-button.tsx` is the user-facing entrypoint and opens the drawer-embedded Teller Agent UI.
 - `src/mastra/index.ts` registers `tellerAgent` in the Mastra runtime.
 - `src/mastra/storage.ts` creates the shared Postgres-backed Mastra storage singleton.
 
 ## Shared Composer
 
-`AgentChatPage` now owns a Teller-specific shared composer that is reused unchanged across both supported surfaces:
+`AgentChatPage` owns the Teller-specific composer for the authenticated floating Teller drawer in the app shell. The composer keeps the same chat transport and submit path to `/api/teller-agent`, but hydration has an explicit two-step boot path through thread resolve and message recall.
 
-- `drawer`: the authenticated floating Teller drawer in the app shell.
-- `page`: the standalone `/teller-agent` authenticated page.
+### Thread Lifecycle, Hydration, And Bootstrap
 
-The interaction model stays the same on both surfaces, with only responsive spacing and width treatment changing between drawer and full-page layouts. The composer keeps the same chat transport and submit path to `/api/teller-agent`, but hydration now has an explicit two-step boot path shared by both surfaces.
+`AgentChatPage` is multi-thread aware. It keeps the Mastra `resource` stable as `teller-agent-chat:<local-user-id>` and sends an explicit `threadId` for every hydrate, bootstrap, and chat request. Thread lifecycle state lives in Mastra thread metadata, not in a Teller-owned Prisma table.
 
-### Hydration And Bootstrap
+The drawer sequence is:
 
-`AgentChatPage` now follows the same sequence in both the drawer and `/teller-agent`:
-
-1. `GET /api/teller-agent` hydrates the current authenticated thread.
-2. If the returned list is non-empty, the UI just reuses that history.
-3. If the returned list is empty, the UI calls `POST /api/teller-agent/bootstrap`.
-4. Bootstrap generates one short PT-BR assistant greeting without tools, persists only that assistant message, and returns the updated thread.
+1. `POST /api/teller-agent/threads/resolve` with `entrypoint: "drawer"` validates the user and resolves the active thread.
+2. If no active thread exists, or the active thread is stale, drawer resolve creates a new active thread without a persisted title so Mastra can auto-generate one after the first user message. Until then, the UI displays `Nova conversa` as a fallback.
+3. `GET /api/teller-agent?threadId=<id>` hydrates only that validated user-owned thread.
+4. If the thread is empty, the UI calls `POST /api/teller-agent/bootstrap` with the same `threadId`.
+5. Bootstrap generates one short PT-BR assistant greeting without tools, persists only that assistant message, and returns the updated thread.
 
 The important contract split is:
 
-- `GET /api/teller-agent` stays side-effect free and never creates messages.
-- `POST /api/teller-agent/bootstrap` is the only route allowed to create the automatic first message.
-- `POST /api/teller-agent` remains the normal user-driven chat stream after the conversation starts.
+- `GET /api/teller-agent?threadId=<id>` stays side-effect free and never creates messages.
+- `POST /api/teller-agent/bootstrap` is the only route allowed to create the automatic first assistant message.
+- `POST /api/teller-agent` requires a validated `threadId` and remains the normal user-driven chat stream after the conversation starts.
+- `GET /api/teller-agent/threads` lists the authenticated user's threads for the drawer history view.
+- `POST /api/teller-agent/threads` creates a manual active thread without a persisted title; the UI shows `Nova conversa` until Mastra generates a title.
+- `POST /api/teller-agent/threads/[threadId]/select` validates ownership and makes that thread active.
 
 Bootstrap failures are intentionally non-blocking: the UI leaves the thread empty and keeps the composer active so the user can send the first manual message.
 
@@ -134,12 +133,22 @@ Contexto da requisicao:
 
 The Teller Agent routes call `requireUser()` before any agent execution. When authentication succeeds, the route builds a Mastra `RequestContext` with `userId`, `clerkUserId`, and `authChannel`, then scopes memory to:
 
-- `thread = teller-agent:<local-user-id>`
 - `resource = teller-agent-chat:<local-user-id>`
+- explicit user-owned `threadId`
 
-This prevents one authenticated user's conversation history from leaking into another user's recall path. The memory is now durable in the same PostgreSQL database configured by `DATABASE_URL`, using Mastra-managed tables in the default `public` schema rather than a local `mastra.db` file. The user-facing contract stays the same: one authenticated user keeps one continuous Teller Agent thread across reloads and app restarts.
+This prevents one authenticated user's conversation history from leaking into another user's recall path. The memory is durable in the same PostgreSQL database configured by `DATABASE_URL`, using Mastra-managed tables in the default `public` schema rather than a local `mastra.db` file.
 
-For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with `memory: { ...memoryScope, options: { readOnly: true, lastMessages: false } }` before persisting a deterministic assistant message id directly through Mastra storage. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message.
+The original fixed thread id, `teller-agent:<local-user-id>`, is preserved as the user's legacy historical thread. On first thread resolve, the runtime migrates its metadata with `origin: "legacy"` and `legacyMigrated: true` rather than moving messages into a new table or discarding history.
+
+Thread metadata currently uses:
+
+- `active`: whether this is the selected thread for the user resource.
+- `lastUserMessageAt`: last accepted user chat message timestamp. This drives the 24h expiry window.
+- `selectedAt`: last explicit selection timestamp.
+- `origin`: `legacy`, `drawer`, or `manual`.
+- `legacyMigrated`: marker for the fixed historical thread.
+
+Bootstrap assistant messages do not update `lastUserMessageAt`, so assistant-only empty threads do not extend the 24h reuse window. For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with read-only memory options before persisting a deterministic assistant message id directly through Mastra storage. When the local user record has a name, the bootstrap prompt includes the first name so the initial greeting can address the person directly. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message.
 
 ## Observability
 
