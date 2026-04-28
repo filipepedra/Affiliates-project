@@ -39,7 +39,9 @@ import {
 import { useStickToBottom } from "use-stick-to-bottom";
 import {
   ChainOfThought,
+  ChainOfThoughtContent,
   ChainOfThoughtHeader,
+  ChainOfThoughtStep,
 } from "@/components/ai-elements/chain-of-thought";
 import {
   Conversation,
@@ -180,6 +182,7 @@ const THREAD_VIEW_TRANSITION = {
   ease: [0.16, 1, 0.3, 1],
 } as const;
 const ACTIVE_STREAM_REHYDRATION_INTERVAL_MS = 5_000;
+const PROGRESS_MIN_VISIBLE_MS = 2000;
 const PROGRESS_FADE_MS = 220;
 
 function getMessageText(message: UIMessage) {
@@ -312,6 +315,7 @@ export function AgentChatPage({
     initial: "smooth",
     resize: "smooth",
   });
+  const progressStartedAtRef = useRef(0);
   const progressMessageStartIndexRef = useRef(0);
   const progressSawInFlightStatusRef = useRef(false);
   const scrollConversationToBottom = conversationStickToBottom.scrollToBottom;
@@ -703,15 +707,23 @@ export function AgentChatPage({
       return;
     }
 
-    setIsProgressFading(true);
+    const elapsedMs = Date.now() - progressStartedAtRef.current;
+    const fadeDelayMs = Math.max(0, PROGRESS_MIN_VISIBLE_MS - elapsedMs);
+    let removeTimer: ReturnType<typeof setTimeout> | undefined;
     const fadeTimer = setTimeout(() => {
-      setIsProgressVisible(false);
-      setIsProgressFading(false);
-      progressSawInFlightStatusRef.current = false;
-    }, PROGRESS_FADE_MS);
+      setIsProgressFading(true);
+      removeTimer = setTimeout(() => {
+        setIsProgressVisible(false);
+        setIsProgressFading(false);
+        progressSawInFlightStatusRef.current = false;
+      }, PROGRESS_FADE_MS);
+    }, fadeDelayMs);
 
     return () => {
       clearTimeout(fadeTimer);
+      if (removeTimer) {
+        clearTimeout(removeTimer);
+      }
     };
   }, [isProgressVisible, isReady]);
 
@@ -840,6 +852,7 @@ export function AgentChatPage({
     setIsComposerRecoveredAfterStream(false);
     shouldStickToBottomAfterSendRef.current = true;
     progressMessageStartIndexRef.current = messages.length;
+    progressStartedAtRef.current = Date.now();
     progressSawInFlightStatusRef.current = false;
     setIsProgressVisible(true);
     setIsProgressFading(false);
@@ -1172,17 +1185,15 @@ export function AgentChatPage({
                       >
                         <ChainOfThought defaultOpen open>
                           <ChainOfThoughtHeader>Pensando</ChainOfThoughtHeader>
-                          <div className="mt-3 space-y-2">
+                          <ChainOfThoughtContent>
                             {progressSteps.map(step => (
-                              <div
+                              <ChainOfThoughtStep
                                 key={step}
-                                className="flex items-center gap-2 text-sm text-muted-foreground"
-                              >
-                                <span className="h-1.5 w-1.5 rounded-full bg-primary/55" />
-                                <span>{step}</span>
-                              </div>
+                                label={step}
+                                status="complete"
+                              />
                             ))}
-                          </div>
+                          </ChainOfThoughtContent>
                         </ChainOfThought>
                       </motion.div>
                     ) : null}

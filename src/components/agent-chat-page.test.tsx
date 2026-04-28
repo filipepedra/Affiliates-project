@@ -235,9 +235,13 @@ jest.mock("@/components/ai-elements/chain-of-thought", () => ({
   ChainOfThought: ({ children }: { children: ReactNode }) => (
     <div>{children}</div>
   ),
+  ChainOfThoughtContent: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
   ChainOfThoughtHeader: ({ children }: { children: ReactNode }) => (
     <div>{children}</div>
   ),
+  ChainOfThoughtStep: ({ label }: { label: ReactNode }) => <div>{label}</div>,
 }));
 
 jest.mock("@/components/ai-elements/reasoning", () => ({
@@ -1281,7 +1285,7 @@ describe("AgentChatPage", () => {
     expect(screen.getByText("Pensando")).toBeInTheDocument();
   });
 
-  it("removes Pensando after completion and fade", async () => {
+  it("keeps Pensando visible for at least 2 seconds before completion fade", async () => {
     jest.useFakeTimers();
     const { rerender } = render(<AgentChatPage api="/api/teller-agent" />);
 
@@ -1301,12 +1305,57 @@ describe("AgentChatPage", () => {
     rerender(<AgentChatPage api="/api/teller-agent" />);
 
     act(() => {
+      jest.advanceTimersByTime(1999);
+    });
+
+    expect(screen.getByTestId("teller-agent-progress")).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+
+    expect(screen.getByTestId("teller-agent-progress")).toBeInTheDocument();
+
+    act(() => {
       jest.advanceTimersByTime(220);
     });
 
     expect(
       screen.queryByTestId("teller-agent-progress")
     ).not.toBeInTheDocument();
+  });
+
+  it("does not duplicate temporary progress when the latest assistant message is already streaming", async () => {
+    const { rerender } = render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Fale com a Teller"), {
+      target: { value: "Quanto é 13 + 17?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    mockChatStatus = "streaming";
+    act(() => {
+      mockSetMessagesState?.([
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", text: "Quanto é 13 + 17?" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [{ type: "text", text: "Calculando..." }],
+        },
+      ]);
+    });
+    rerender(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(screen.getAllByTestId("teller-agent-progress")).toHaveLength(1);
+    expect(screen.getAllByText("Pensando")).toHaveLength(1);
   });
 
   it("shows simple progress steps before tools appear", async () => {
