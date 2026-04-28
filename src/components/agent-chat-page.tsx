@@ -578,21 +578,21 @@ export function AgentChatPage({
         )}
       >
         {isHistoryOpen ? (
-          <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
-            <div className="relative flex h-12 shrink-0 items-center justify-center">
+          <div className="flex min-h-0 flex-1 flex-col px-4">
+            <div className="relative flex h-14 shrink-0 items-center justify-center">
               <button
                 type="button"
                 onClick={handleHistoryClose}
                 aria-label="Fechar histórico"
-                className="absolute left-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-slate-700 transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                className="absolute left-0 inline-flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-slate-700 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
               >
-                <X className="h-5 w-5" aria-hidden />
+                <X className="h-4 w-4" aria-hidden />
               </button>
-              <h2 className="text-base font-semibold text-slate-950">
+              <h2 className="text-lg font-semibold text-slate-950">
                 Histórico
               </h2>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto pt-3">
+            <div className="-mx-4 -mb-8 min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-8 pt-10">
               {threads.length === 0 ? (
                 <p className="px-3 py-4 text-center text-sm text-muted-foreground">
                   Nenhuma conversa encontrada.
@@ -604,7 +604,7 @@ export function AgentChatPage({
                     type="button"
                     onClick={() => handleThreadSelect(thread.id)}
                     className={cn(
-                      "flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
+                      "flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl px-4 py-0 text-left text-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
                       thread.id === activeThreadId ? "bg-secondary" : ""
                     )}
                   >
