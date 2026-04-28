@@ -144,14 +144,14 @@ export async function POST() {
 
     const webhookReadiness = await checkMetaWebhookSubscriptionReadiness();
     if (!webhookReadiness.ready) {
-      // configuration_missing here means WHATSAPP_META_WABA_ID is absent/invalid —
-      // the route config preflight (getMergedMetaCloudConfigDiagnostics) already
-      // validates the full sending config and runs before this point, so any
-      // configuration_missing from readiness is exclusively a WABA_ID gap.
-      const isUnverifiable =
-        (webhookReadiness.reasonCode === "graph_api_error" &&
-          webhookReadiness.httpStatus === 403) ||
-        webhookReadiness.reasonCode === "configuration_missing";
+      // For the MVP test button: treat any readiness failure except confirmed
+      // missing/cancelled subscriptions as unverifiable and proceed.
+      // subscription_missing and messages_field_missing are the only cases where
+      // we KNOW the webhook cannot receive events and should block.
+      const isHardBlock =
+        webhookReadiness.reasonCode === "subscription_missing" ||
+        webhookReadiness.reasonCode === "messages_field_missing";
+      const isUnverifiable = !isHardBlock;
 
       if (isUnverifiable) {
         const userRef = hashNotificationRef(user.id);
