@@ -113,14 +113,14 @@ function buildSnapshotAvailable() {
   return {
     income: { status: "available" as const, summaryMetrics: [] },
     expenses: { status: "available" as const, summaryMetrics: [] },
-  } as Parameters<typeof evaluateManualWeeklyAnalysisPolicy>[0]["snapshot"];
+  } as unknown as Parameters<typeof evaluateManualWeeklyAnalysisPolicy>[0]["snapshot"];
 }
 
 function buildSnapshotUnavailable() {
   return {
     income: { status: "unavailable" as const },
     expenses: { status: "unavailable" as const },
-  } as Parameters<typeof evaluateManualWeeklyAnalysisPolicy>[0]["snapshot"];
+  } as unknown as Parameters<typeof evaluateManualWeeklyAnalysisPolicy>[0]["snapshot"];
 }
 
 function buildRunInput() {
@@ -141,6 +141,7 @@ describe("evaluateManualWeeklyAnalysisPolicy", () => {
         source: "user_input",
         consentState: "opted_in",
         phoneE164: "+5511999999999",
+        reasons: [],
       },
     });
     expect(result.allowed).toBe(true);
@@ -156,6 +157,7 @@ describe("evaluateManualWeeklyAnalysisPolicy", () => {
         source: "user_input",
         consentState: "opted_in",
         phoneE164: "+5511999999999",
+        reasons: [],
       },
     });
     expect(result.allowed).toBe(true);
@@ -171,6 +173,7 @@ describe("evaluateManualWeeklyAnalysisPolicy", () => {
         source: "user_input",
         consentState: "opted_in",
         phoneE164: "+5511999999999",
+        reasons: [],
       },
     });
     expect(result.facts.snapshotSufficient).toBe(false);
@@ -185,6 +188,7 @@ describe("evaluateManualWeeklyAnalysisPolicy", () => {
         source: "none",
         consentState: "unknown",
         phoneE164: null,
+        reasons: [],
       },
     });
     expect(result.allowed).toBe(false);
@@ -200,6 +204,7 @@ describe("evaluateManualWeeklyAnalysisPolicy", () => {
         source: "user_input",
         consentState: "opted_in",
         phoneE164: null,
+        reasons: [],
       },
     });
     expect(result.allowed).toBe(false);
@@ -215,6 +220,7 @@ describe("evaluateManualWeeklyAnalysisPolicy", () => {
         source: "user_input",
         consentState: "opted_out",
         phoneE164: "+5511999999999",
+        reasons: [],
       },
     });
     expect(result.allowed).toBe(false);
@@ -230,6 +236,7 @@ describe("evaluateManualWeeklyAnalysisPolicy", () => {
         source: "none",
         consentState: "opted_out",
         phoneE164: null,
+        reasons: [],
       },
     });
     expect(result.allowed).toBe(false);
