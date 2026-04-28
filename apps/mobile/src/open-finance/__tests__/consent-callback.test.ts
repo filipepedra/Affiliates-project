@@ -68,6 +68,23 @@ describe("mobile consent callback normalization", () => {
     expect(parsed.outcome).toBe("success");
   });
 
+  it("builds state-only callback key when consentId is absent (Itaú/BTG FAPI fragment)", () => {
+    // Standard OIDC FAPI responses include state but not consentId.
+    // The deep-link built by the web callback page carries state= without consentId=.
+    const parsed = parseConsentCallbackDeepLink(
+      "teller://open-finance-callback?state=fapi-state-xyz&outcome=success&resumeUrl=https%3A%2F%2Fapp.example.com%2Fnova-conexao%2Fcallback%3Ffoo%3D1",
+      "https://app.example.com"
+    );
+
+    expect(parsed.isConsentCallback).toBe(true);
+    expect(parsed.consentId).toBeUndefined();
+    expect(parsed.state).toBe("fapi-state-xyz");
+    // callbackKey and callbackKeyHash must NOT be undefined — state alone is enough
+    expect(parsed.callbackKey).toBe("state:fapi-state-xyz");
+    expect(parsed.callbackKeyHash).toMatch(/^cf_[0-9a-f]+$/);
+    expect(parsed.outcome).toBe("success");
+  });
+
   it("returns invalid-url route for malformed deep-link", () => {
     const parsed = parseConsentCallbackDeepLink(
       "not a valid url",

@@ -186,29 +186,68 @@ describe("nova-conexao/callback page", () => {
     expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
   });
 
-  it("awaits sync and redirects to success when provider_error has consent context (Celcoin no-status redirect)", async () => {
+  it("shows confirmed success when provider_error sync returns AUTHORISED consent (Celcoin no-status redirect)", async () => {
     // Celcoin may redirect with ?consentId=xxx without a code/status param.
-    // outcome=provider_error but the consent IS authorized. Sync succeeds → success.
+    // Sync returns the consent as AUTHORISED → full success message.
     setWindowSearch(
       "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=provider_error"
     );
+    mockSyncConsentsAsync.mockResolvedValueOnce({
+      consents: [{ consentId: "consent-1", status: "AUTHORISED" }],
+    });
 
     render(<CallbackPage />);
 
-    // Loading state shown while awaiting sync
     expect(
       await screen.findByText("Verificando autorização...")
     ).toBeInTheDocument();
-
     await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
-
-    // Sync succeeded → success state
     expect(await screen.findByText("Autorização concluída!")).toBeInTheDocument();
 
-    act(() => {
-      jest.advanceTimersByTime(1200);
+    act(() => { jest.advanceTimersByTime(1200); });
+    expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
+  });
+
+  it("shows soft sync success when provider_error sync succeeds but consent is not yet AUTHORISED", async () => {
+    // Sync completed but the specific consent is still AWAITING — we redirect
+    // without claiming definitive authorization.
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=provider_error"
+    );
+    mockSyncConsentsAsync.mockResolvedValueOnce({
+      consents: [{ consentId: "consent-1", status: "AWAITING_AUTHORIZATION" }],
     });
 
+    render(<CallbackPage />);
+
+    await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText("Sincronização concluída")
+    ).toBeInTheDocument();
+
+    act(() => { jest.advanceTimersByTime(1200); });
+    expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
+  });
+
+  it("awaits sync and redirects when provider_error has state-only context (Itaú FAPI no consentId)", async () => {
+    // Itaú FAPI sends #code=xxx&state=XYZ without consentId — state alone is
+    // enough context to attempt verification. With no consentId, we use the
+    // soft copy since we cannot pin to a specific consent.
+    setWindowSearch("?mobile_callback_resume=1&state=fapi-state-xyz&outcome=provider_error");
+    mockSyncConsentsAsync.mockResolvedValueOnce({ consents: [] });
+
+    render(<CallbackPage />);
+
+    expect(
+      await screen.findByText("Verificando autorização...")
+    ).toBeInTheDocument();
+    await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
+    // No consentId → cannot confirm → soft copy
+    expect(
+      await screen.findByText("Sincronização concluída")
+    ).toBeInTheDocument();
+
+    act(() => { jest.advanceTimersByTime(1200); });
     expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
   });
 

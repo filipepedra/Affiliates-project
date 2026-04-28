@@ -30,6 +30,7 @@ type CallbackUiState = {
 const SUCCESS_REDIRECT_DELAY_MS = 1200;
 const DEDUPE_REDIRECT_DELAY_MS = 400;
 const MOBILE_DEEP_LINK_FALLBACK_MS = 900;
+const BEST_EFFORT_SYNC_TIMEOUT_MS = 10_000;
 
 const SUCCESS_STATE: CallbackUiState = {
   status: "success",
@@ -198,25 +199,6 @@ function CallbackPage() {
         codeSource,
       });
 
-      // Capture to Sentry on every callback so we can observe the real URL
-      // format that Celcoin/banks use in production (param keys only — no values,
-      // which may contain the authorization code).
-      Sentry.captureMessage("[open_finance_consent] callback_received", {
-        level: "info",
-        tags: {
-          flow: "open_finance_consent",
-          stage: "callback_received",
-          outcome: normalizedCallback.outcome,
-        },
-        extra: {
-          codeSource,
-          paramKeys: [...searchParams.keys()].sort().join(",") || "(none)",
-          callbackKeyHash: normalizedCallback.callbackKeyHash ?? "none",
-          route: routeMetadata,
-          isResumeFlow,
-        },
-      });
-
       if (
         shouldAttemptMobileDeepLink({
           isResumeFlow,
@@ -269,6 +251,28 @@ function CallbackPage() {
       const dedupeResult = checkAndMarkWebCallbackProcessed({
         callbackKeyHash: normalizedCallback.callbackKeyHash,
       });
+
+      // Diagnostic capture — fires after dedupe so resumed/duplicate callbacks
+      // are not double-counted. Keys only, never values (code/id_token are
+      // sensitive). TODO: remove after Celcoin callback format is confirmed.
+      if (!dedupeResult.isDuplicate) {
+        Sentry.captureMessage("open_finance_consent: callback_received", {
+          level: "info",
+          tags: {
+            flow: "open_finance_consent",
+            stage: "callback_received",
+            outcome: normalizedCallback.outcome,
+          },
+          extra: {
+            codeSource,
+            paramKeys: [...searchParams.keys()].sort().join(",") || "(none)",
+            callbackKeyHash: normalizedCallback.callbackKeyHash ?? "none",
+            route: routeMetadata,
+            isResumeFlow,
+          },
+        });
+      }
+
       if (dedupeResult.isDuplicate) {
         console.info("[open_finance_consent] resume_deduped", {
           route: routeMetadata,
@@ -325,11 +329,37 @@ function CallbackPage() {
             });
           }
           try {
-            await syncConsentsAsyncRef.current();
-            // Sync succeeded — the consent reached Celcoin. Redirect so the user
-            // can see their connection (background job updates status if needed).
+            const syncResult = await Promise.race([
+              syncConsentsAsyncRef.current(),
+              new Promise<never>((_, reject) =>
+                setTimeout(
+                  () => reject(new Error("best_effort_sync_timeout")),
+                  BEST_EFFORT_SYNC_TIMEOUT_MS
+                )
+              ),
+            ]);
             if (!isCancelled) {
-              setUiState(SUCCESS_STATE);
+              // Show a definitive success only when we can confirm the specific
+              // consent is AUTHORISED. If consentId is absent (pure FAPI state-only
+              // flow) or the consent is not yet AUTHORISED, use a softer message so
+              // we don't overstate the outcome.
+              const confirmedAuthorised = syncResult.consents.some(
+                c =>
+                  c.status === "AUTHORISED" &&
+                  (!normalizedCallback.consentId ||
+                    c.consentId === normalizedCallback.consentId)
+              );
+              setUiState(
+                confirmedAuthorised
+                  ? SUCCESS_STATE
+                  : {
+                      status: "success",
+                      title: "Sincronização concluída",
+                      message:
+                        "Redirecionando para suas conexões bancárias...",
+                      showRetryCta: false,
+                    }
+              );
               redirectHandle = setTimeout(() => {
                 if (!isCancelled) {
                   routerPushRef.current("/conexoes-bancos");
