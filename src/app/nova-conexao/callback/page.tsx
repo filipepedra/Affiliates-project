@@ -158,11 +158,15 @@ function CallbackPage() {
     const handleCallback = async () => {
       localStorage.removeItem("selectedBank");
       // Capture code source BEFORE hash scrub for diagnostic logging.
-      const codeSource = window.location.hash.includes("code=")
-        ? "hash"
-        : window.location.search.includes("code=")
-          ? "search"
-          : "none";
+      // Use URLSearchParams.has() to avoid false positives from params like
+      // error_code=, passcode=, etc. that contain "code" as a substring.
+      const hashHasCode = window.location.hash.startsWith("#")
+        ? new URLSearchParams(window.location.hash.slice(1)).has("code")
+        : false;
+      const searchHasCode = new URLSearchParams(
+        window.location.search
+      ).has("code");
+      const codeSource = hashHasCode ? "hash" : searchHasCode ? "search" : "none";
       const searchParams = extractCallbackSearchParams({
         search: window.location.search,
         hash: window.location.hash,
@@ -328,18 +332,9 @@ function CallbackPage() {
         });
         // The bank confirmed authorization (code was present in the callback URL).
         // A sync failure is a transient infrastructure issue — don't show a false
-        // "authorization failed" message to the user. Redirect to /conexoes-bancos
-        // so they can see their connections; the background sync job will update
-        // the consent status when Celcoin's API recovers.
-        if (!isCancelled) {
-          setUiState(SUCCESS_STATE);
-          redirectHandle = setTimeout(() => {
-            if (!isCancelled) {
-              routerPushRef.current("/conexoes-bancos");
-            }
-          }, SUCCESS_REDIRECT_DELAY_MS);
-        }
-        return;
+        // "authorization failed" message to the user. Fall through to the success
+        // path below so the user is redirected to /conexoes-bancos; the background
+        // sync job will update the consent status when Celcoin's API recovers.
       }
 
       if (!isCancelled) {

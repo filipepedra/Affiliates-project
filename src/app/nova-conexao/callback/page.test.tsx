@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import * as Sentry from "@sentry/nextjs";
 import CallbackPage from "./page";
 import {
   attemptMobileDeepLink,
@@ -219,11 +220,42 @@ describe("nova-conexao/callback page", () => {
 
     await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
 
+    expect(consoleInfoSpy).toHaveBeenCalledWith(
+      "[open_finance_consent] callback_received",
+      expect.objectContaining({ codeSource: "hash", outcome: "success" })
+    );
+
     act(() => {
       jest.advanceTimersByTime(1200);
     });
 
     expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
+  });
+
+  it("logs codeSource: search for query-string code callbacks", async () => {
+    setWindowSearch("?code=abc123&state=state-1&consentId=consent-1");
+
+    render(<CallbackPage />);
+
+    await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
+
+    expect(consoleInfoSpy).toHaveBeenCalledWith(
+      "[open_finance_consent] callback_received",
+      expect.objectContaining({ codeSource: "search", outcome: "success" })
+    );
+  });
+
+  it("logs codeSource: none when no code param is present (error outcome)", async () => {
+    setWindowSearch("?outcome=provider_error");
+
+    render(<CallbackPage />);
+
+    await waitFor(() =>
+      expect(consoleInfoSpy).toHaveBeenCalledWith(
+        "[open_finance_consent] callback_received",
+        expect.objectContaining({ codeSource: "none", outcome: "provider_error" })
+      )
+    );
   });
 
   it("dedupes reopened callback key without repeating sync transitions", async () => {
@@ -299,7 +331,8 @@ describe("nova-conexao/callback page", () => {
     setWindowSearch(
       "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=success"
     );
-    mockSyncConsentsAsync.mockRejectedValueOnce(new Error("sync-failed"));
+    const syncError = new Error("sync-failed");
+    mockSyncConsentsAsync.mockRejectedValueOnce(syncError);
 
     render(<CallbackPage />);
 
@@ -308,11 +341,59 @@ describe("nova-conexao/callback page", () => {
     // user doesn't see a false "authorization failed" message.
     expect(await screen.findByText("Autorização concluída!")).toBeInTheDocument();
 
+    // Sentry must still capture the sync failure for observability.
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      syncError,
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          stage: "resume_failed",
+          outcome: "provider_error",
+        }),
+        extra: expect.objectContaining({
+          reason: "sync_consents_failed",
+        }),
+      })
+    );
+
     act(() => {
       jest.advanceTimersByTime(1200);
     });
 
     expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
+  });
+
+  it("redirects to /conexoes-bancos when sync fails after FAPI hash-fragment callback (Itaú/BTG)", async () => {
+    setWindowHash(
+      "#code=abc123&id_token=eyJhbGci&state=state-1&consentId=consent-1"
+    );
+    mockSyncConsentsAsync.mockRejectedValueOnce(new Error("celcoin-unavailable"));
+
+    render(<CallbackPage />);
+
+    expect(await screen.findByText("Autorização concluída!")).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(1200);
+    });
+
+    expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
+  });
+
+  it("does not navigate after unmount when sync-failure redirect timer fires", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=success"
+    );
+    mockSyncConsentsAsync.mockRejectedValueOnce(new Error("sync-failed"));
+
+    const { unmount } = render(<CallbackPage />);
+    await screen.findByText("Autorização concluída!");
+    unmount();
+
+    act(() => {
+      jest.advanceTimersByTime(1200);
+    });
+
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("does not navigate after unmount when dedupe success timer fires", async () => {
