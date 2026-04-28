@@ -77,6 +77,7 @@ The adapter reads these server-side environment variables:
 - `WHATSAPP_META_APP_SECRET`
   - Required for `POST /api/webhooks/whatsapp/meta` signature verification
   - Required in production preflight for `POST /api/settings/notifications/weekly-analysis`
+  - **Operational note:** If missing, the webhook returns 401 (not 500) with `failure_class=configuration_missing`. Meta stops retrying on 401 and alerts operators, preventing the silent delivery-status and click-event loss that occurs when 500 causes indefinite retries and eventual subscription suspension
 - `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME`
   - Required
 - `WHATSAPP_META_REQUEST_TIMEOUT_MS`

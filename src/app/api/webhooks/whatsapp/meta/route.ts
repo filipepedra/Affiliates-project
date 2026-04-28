@@ -5,13 +5,17 @@ import {
   classifyWebhookFailureClass,
   ingestWeeklyAnalysisInteractionPayload,
   isWebhookSignatureFailure,
+  WebhookSignatureFailureError,
   type WhatsAppMetaWebhookPayload,
 } from "@/lib/notifications/control-plane/weekly-analysis-interaction-ingest";
 
 function getVerifyToken(): string {
   const value = process.env.WHATSAPP_META_WEBHOOK_VERIFY_TOKEN?.trim();
   if (!value) {
-    throw new Error("WHATSAPP_META_WEBHOOK_VERIFY_TOKEN is missing.");
+    throw new WebhookSignatureFailureError(
+      "Cannot verify webhook subscription: WHATSAPP_META_WEBHOOK_VERIFY_TOKEN is not set.",
+      "configuration_missing"
+    );
   }
 
   return value;
@@ -20,11 +24,9 @@ function getVerifyToken(): string {
 function getAppSecret(): string {
   const value = process.env.WHATSAPP_META_APP_SECRET?.trim();
   if (!value) {
-    // Throw with "verify" in the message so isWebhookSignatureFailure classifies
-    // this correctly, returning 401 (not 500) — Meta retries 500s indefinitely
-    // and stops on 401, alerting operators to fix the configuration.
-    throw new Error(
-      "Cannot verify webhook signature: WHATSAPP_META_APP_SECRET is not set."
+    throw new WebhookSignatureFailureError(
+      "Cannot verify webhook signature: WHATSAPP_META_APP_SECRET is not set.",
+      "configuration_missing"
     );
   }
 
@@ -62,13 +64,34 @@ export async function GET(request: Request) {
   const verifyToken = url.searchParams.get("hub.verify_token");
   const challenge = url.searchParams.get("hub.challenge");
 
-  if (mode === "subscribe" && verifyToken === getVerifyToken() && challenge) {
-    return new Response(challenge, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-      },
-    });
+  try {
+    if (
+      mode === "subscribe" &&
+      verifyToken === getVerifyToken() &&
+      challenge
+    ) {
+      return new Response(challenge, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+        },
+      });
+    }
+  } catch (error) {
+    if (error instanceof WebhookSignatureFailureError) {
+      console.warn("whatsapp_meta_webhook_verify_token_missing", {
+        failureClass: error.failureClass,
+      });
+      Sentry.captureException(error, {
+        tags: {
+          feature: "notifications-weekly-digest",
+          component: "control-plane",
+          stage: "webhook_subscription_verification",
+          failure_class: error.failureClass,
+        },
+      });
+    }
+    return new Response("Forbidden", { status: 403 });
   }
 
   return new Response("Forbidden", { status: 403 });

@@ -953,6 +953,37 @@ describe("/api/webhooks/whatsapp/meta", () => {
     expect(payload.error).not.toContain("INTERNAL_SECRET_DETAILS");
   });
 
+  it("returns 401 (not 500) when WHATSAPP_META_APP_SECRET is not configured — regression guard", async () => {
+    const body = JSON.stringify({ object: "whatsapp_business_account" });
+    const originalSecret = process.env.WHATSAPP_META_APP_SECRET;
+    process.env.WHATSAPP_META_APP_SECRET = "";
+
+    const request = new Request(
+      "https://example.com/api/webhooks/whatsapp/meta",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }
+    );
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    process.env.WHATSAPP_META_APP_SECRET = originalSecret;
+
+    expect(response.status).toBe(401);
+    expect(payload.success).toBe(false);
+    expect(mockedSentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          failure_class: "configuration_missing",
+        }),
+      })
+    );
+  });
+
   it("returns 401 on invalid webhook signature and logs signature failure", async () => {
     const body = JSON.stringify(buildQuickReplyPayload());
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
