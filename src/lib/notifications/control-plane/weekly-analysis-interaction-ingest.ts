@@ -179,10 +179,24 @@ function extractQuickReplyEvent(
   return null;
 }
 
+export class WebhookSignatureFailureError extends Error {
+  readonly kind = "signature_failure" as const;
+  readonly failureClass: string;
+
+  constructor(message: string, failureClass = "signature_verification_failed") {
+    super(message);
+    this.name = "WebhookSignatureFailureError";
+    this.failureClass = failureClass;
+  }
+}
+
 export function classifyWebhookFailureClass(error: unknown): string {
   const message =
     error instanceof Error ? error.message.toLowerCase() : String(error);
 
+  if (error instanceof WebhookSignatureFailureError) {
+    return error.failureClass;
+  }
   if (isWebhookSignatureFailure(error)) {
     return "signature_verification_failed";
   }
@@ -199,6 +213,7 @@ export function classifyWebhookFailureClass(error: unknown): string {
 }
 
 export function isWebhookSignatureFailure(error: unknown): boolean {
+  if (error instanceof WebhookSignatureFailureError) return true;
   const message =
     error instanceof Error ? error.message.toLowerCase() : String(error);
   return /signature|verify/.test(message);
