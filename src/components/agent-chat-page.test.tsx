@@ -892,18 +892,33 @@ describe("AgentChatPage", () => {
     const splitExpensesAction = screen.getByRole("button", {
       name: /Dividir gastos/i,
     });
+    const travelPlanningAction = screen.getByRole("button", {
+      name: /Planejar viagem/i,
+    });
+    const purchaseAnalysisAction = screen.getByRole("button", {
+      name: /Analisar compra/i,
+    });
 
     expect(billingAction.compareDocumentPosition(splitExpensesAction)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     );
+    expect(
+      splitExpensesAction.compareDocumentPosition(travelPlanningAction)
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      travelPlanningAction.compareDocumentPosition(purchaseAnalysisAction)
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
-    fireEvent.click(billingAction);
+    fireEvent.click(purchaseAnalysisAction);
 
-    expect(screen.getByDisplayValue("Cobrança")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Analisar compra")).toBeInTheDocument();
     expect(mockSendMessage).not.toHaveBeenCalled();
     expect(mockPosthogCapture).toHaveBeenCalledWith(
       TELLER_AGENT_ANALYTICS.composerOptionSelected,
-      expect.objectContaining({ optionId: "billing", surface: "drawer" })
+      expect.objectContaining({
+        optionId: "purchase-analysis",
+        surface: "drawer",
+      })
     );
 
     fireEvent.change(screen.getByRole("textbox"), {

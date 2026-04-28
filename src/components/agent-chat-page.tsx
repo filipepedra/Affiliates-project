@@ -14,8 +14,10 @@ import {
   MessageCircle,
   Mic,
   PiggyBank,
+  Plane,
   Plus,
   ScanSearch,
+  ShoppingCart,
   Users,
   WalletCards,
   X,
@@ -103,7 +105,7 @@ const QUICK_ACTIONS: QuickAction[] = [
   {
     id: "alerts",
     title: "Criar alertas",
-    subtitle: "Receba avisos importantes no momento certo",
+    subtitle: "Receba avisos sobre suas finanças",
     icon: Bell,
   },
   {
@@ -129,6 +131,18 @@ const QUICK_ACTIONS: QuickAction[] = [
     title: "Dividir gastos",
     subtitle: "Organize despesas com outras pessoas",
     icon: Users,
+  },
+  {
+    id: "travel-planning",
+    title: "Planejar viagem",
+    subtitle: "Organize custos da sua próxima viagem",
+    icon: Plane,
+  },
+  {
+    id: "purchase-analysis",
+    title: "Analisar compra",
+    subtitle: "Compare preços e verifique se cabe no orçamento",
+    icon: ShoppingCart,
   },
 ];
 
