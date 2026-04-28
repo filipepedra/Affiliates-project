@@ -38,6 +38,12 @@ const PUBLIC_WEB_TRIGGER_PATTERN =
 const PRIVATE_DATA_TRIGGER_PATTERN =
   /\b(meu|minha|meus|minhas|perfil|saldo|saldos|transa[cç][aã]o|transa[cç][oõ]es|gasto|gastos|conta|contas|cart[aã]o|cart[oõ]es|fatura|faturas|limite|limites|pix|consentimento|open finance)\b/i;
 
+const TELLER_AGENT_PROVIDER_OPTIONS = {
+  anthropic: {
+    thinking: { type: "adaptive" },
+    effort: "max",
+  },
+};
 const emptyChatParamsSchema = z.object({
   messages: z.array(z.custom<UIMessage>()).default([]),
   threadId: z.string().min(1).optional(),
@@ -228,6 +234,7 @@ export async function POST(request: Request) {
           thread: params.threadId,
           resource: memoryScope.resource,
         },
+        providerOptions: TELLER_AGENT_PROVIDER_OPTIONS,
       },
       onError: error => {
         void captureServerException(error, {

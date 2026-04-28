@@ -132,7 +132,8 @@ const classifier = await accountClassifier(identifier.summary, creditDebitType);
 
 - `GOOGLE_API_KEY` - Required for the shared Google LLM integrations
 - `GOOGLE_GENERATIVE_AI_API_KEY` - Required for Teller Agent Mastra Google models
-- `TELLER_AGENT_MODEL` - Optional explicit model override for the Teller Agent
+- `ANTHROPIC_API_KEY` - Required when the Teller Agent uses Anthropic models
+- `TELLER_AGENT_MODEL` - Optional explicit model override for the Teller Agent; the recommended Anthropic value is `anthropic/claude-opus-4-7`
 - Database connection strings
 - Clerk authentication keys
 - Sentry DSN

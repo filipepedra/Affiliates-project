@@ -172,6 +172,12 @@ describe("/api/teller-agent", () => {
             thread: "thread-1",
             resource: "teller-agent-chat:user_local_123",
           }),
+          providerOptions: {
+            anthropic: {
+              thinking: { type: "adaptive" },
+              effort: "max",
+            },
+          },
           requestContext: expect.objectContaining({
             get: expect.any(Function),
           }),

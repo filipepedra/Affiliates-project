@@ -103,6 +103,10 @@ Selecting a quick action only fills the input with that option title and focuses
 
 The agent is designed to answer in PT-BR and avoid inventing facts. For any private, authenticated, or database-backed answer, it must call `get_user_data` and filter by the authenticated user through the required `{{current_user_id}}` placeholder. For public/current web facts, it can use the Firecrawl tools and must include source links near supported claims. The instructions intentionally expose only a curated schema surface rather than the full Prisma schema, keeping the private data tool contract narrow and easier to reason about.
 
+## Model Configuration
+
+The Teller Agent model is selected by `TELLER_AGENT_MODEL` in the server environment. The recommended Anthropic configuration is `anthropic/claude-opus-4-7` with `ANTHROPIC_API_KEY` set. `/api/teller-agent` also forwards Anthropic provider options for adaptive thinking with `effort: "max"` so Claude can spend more reasoning on SQL planning, tool selection, and financial summarization when needed.
+
 ## Streaming UI Roles
 
 The shared Teller Agent UI separates three streaming surfaces by source of truth:
