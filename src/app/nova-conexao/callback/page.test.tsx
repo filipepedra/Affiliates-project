@@ -253,7 +253,10 @@ describe("nova-conexao/callback page", () => {
     await waitFor(() =>
       expect(consoleInfoSpy).toHaveBeenCalledWith(
         "[open_finance_consent] callback_received",
-        expect.objectContaining({ codeSource: "none", outcome: "provider_error" })
+        expect.objectContaining({
+          codeSource: "none",
+          outcome: "provider_error",
+        })
       )
     );
   });
@@ -339,7 +342,9 @@ describe("nova-conexao/callback page", () => {
     // Sync failure after a confirmed authorization is non-fatal — the bank
     // already confirmed the consent; we redirect to /conexoes-bancos so the
     // user doesn't see a false "authorization failed" message.
-    expect(await screen.findByText("Autorização concluída!")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Autorização concluída!")
+    ).toBeInTheDocument();
 
     // Sentry must still capture the sync failure for observability.
     expect(Sentry.captureException).toHaveBeenCalledWith(
@@ -366,11 +371,15 @@ describe("nova-conexao/callback page", () => {
     setWindowHash(
       "#code=abc123&id_token=eyJhbGci&state=state-1&consentId=consent-1"
     );
-    mockSyncConsentsAsync.mockRejectedValueOnce(new Error("celcoin-unavailable"));
+    mockSyncConsentsAsync.mockRejectedValueOnce(
+      new Error("celcoin-unavailable")
+    );
 
     render(<CallbackPage />);
 
-    expect(await screen.findByText("Autorização concluída!")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Autorização concluída!")
+    ).toBeInTheDocument();
 
     act(() => {
       jest.advanceTimersByTime(1200);

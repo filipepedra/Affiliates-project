@@ -164,10 +164,14 @@ function CallbackPage() {
       const hashHasCode = window.location.hash.startsWith("#")
         ? new URLSearchParams(window.location.hash.slice(1)).has("code")
         : false;
-      const searchHasCode = new URLSearchParams(
-        window.location.search
-      ).has("code");
-      const codeSource = hashHasCode ? "hash" : searchHasCode ? "search" : "none";
+      const searchHasCode = new URLSearchParams(window.location.search).has(
+        "code"
+      );
+      const codeSource = hashHasCode
+        ? "hash"
+        : searchHasCode
+          ? "search"
+          : "none";
       const searchParams = extractCallbackSearchParams({
         search: window.location.search,
         hash: window.location.hash,
