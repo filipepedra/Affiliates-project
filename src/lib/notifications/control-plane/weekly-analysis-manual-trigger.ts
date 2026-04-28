@@ -8,7 +8,6 @@ import {
 } from "@/lib/notifications";
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
 import { prismaNotificationDeliveryRepository } from "@/lib/notifications/adapters/prisma/notification-delivery-repository";
-import { prismaNotificationPolicyHistory } from "@/lib/notifications/adapters/prisma/notification-policy-history";
 import { prismaNotificationRunRepository } from "@/lib/notifications/adapters/prisma/notification-run-repository";
 import { createMetaCloudDeliveryAdapter } from "@/lib/notifications/delivery/whatsapp";
 import {
@@ -18,8 +17,15 @@ import {
   shiftWeekRef,
   type WeeklySnapshotPeriod,
 } from "@/lib/notifications/weekly-snapshot";
-import { evaluateWhatsAppWeeklyDigestPolicy } from "@/lib/notifications/policies";
-import { resolveUserPhone } from "@/lib/notifications";
+import {
+  resolveUserPhone,
+  type NotificationSnapshot,
+} from "@/lib/notifications";
+import type {
+  PolicyBlockReasonCode,
+  PolicyDecision,
+} from "@/lib/notifications/policies/types";
+import type { ResolveUserPhoneOutput } from "@/lib/notifications/phone-resolver";
 import { NotificationContactSource } from "@prisma/client";
 import {
   buildManualInsightGenerator,
@@ -83,6 +89,41 @@ export async function resolveLatestWeeklyAnalysisSelection(params: {
   };
 }
 
+export function evaluateManualWeeklyAnalysisPolicy(params: {
+  runInput: NotificationRunInput;
+  snapshot: NotificationSnapshot;
+  phoneResolution: ResolveUserPhoneOutput;
+}): PolicyDecision {
+  // For the manual test button, only block on phone/consent issues.
+  // Snapshot availability and delivery dedup checks are intentionally skipped —
+  // the button must work even when the cron already sent this week or Open
+  // Finance data is partially synced.
+  const { runInput, snapshot, phoneResolution } = params;
+  const snapshotSufficient =
+    snapshot.income.status === "available" &&
+    snapshot.expenses.status === "available";
+
+  const reasons: PolicyBlockReasonCode[] = [];
+  if (phoneResolution.status === "unresolved") reasons.push("PHONE_UNRESOLVED");
+  if (phoneResolution.status === "invalid") reasons.push("PHONE_INVALID");
+  if (phoneResolution.consentState !== "opted_in")
+    reasons.push("WHATSAPP_OPT_IN_REQUIRED");
+
+  return {
+    notificationKind: "weekly_digest" as const,
+    channel: "WHATSAPP" as const,
+    facts: {
+      phoneStatus: phoneResolution.status,
+      phoneSource: phoneResolution.source,
+      consentState: phoneResolution.consentState,
+      snapshotSufficient,
+      periodKey: runInput.idempotency.periodKey,
+    },
+    allowed: reasons.length === 0,
+    reasons,
+  };
+}
+
 export async function runWeeklyAnalysisManualTestForUser(params: {
   userId: string;
   runId?: string;
@@ -127,17 +168,7 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
       hasMovement: selection.hasMovement,
       actionKey,
     }),
-    payloadRenderer: createNotificationPayloadRenderer({
-      invokeModel: async () => {
-        throw new Error("Manual weekly analysis test uses fallback rendering.");
-      },
-      captureException: () => undefined,
-      logger: {
-        info: () => undefined,
-        warn: () => undefined,
-        error: () => undefined,
-      },
-    }),
+    payloadRenderer: createNotificationPayloadRenderer(),
     runRepository: prismaNotificationRunRepository,
     deliveryRepository: prismaNotificationDeliveryRepository,
     deliverySender: createMetaCloudDeliveryAdapter(),
@@ -172,18 +203,12 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
         }
       );
     },
-    evaluatePolicy({ runInput, snapshot, phoneResolution }) {
-      return evaluateWhatsAppWeeklyDigestPolicy(
-        {
-          notificationKind: "weekly_digest",
-          runInput,
-          snapshot: snapshot as never,
-          phoneResolution,
-        },
-        {
-          history: prismaNotificationPolicyHistory,
-        }
-      );
+    async evaluatePolicy({ runInput, snapshot, phoneResolution }) {
+      return evaluateManualWeeklyAnalysisPolicy({
+        runInput,
+        snapshot: snapshot as NotificationSnapshot,
+        phoneResolution,
+      });
     },
   });
 

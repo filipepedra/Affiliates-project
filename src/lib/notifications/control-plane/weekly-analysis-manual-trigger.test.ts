@@ -3,6 +3,7 @@
 import * as notifications from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import {
+  evaluateManualWeeklyAnalysisPolicy,
   resolveLatestWeeklyAnalysisSelection,
   runWeeklyAnalysisManualTestForUser,
 } from "./weekly-analysis-manual-trigger";
@@ -105,5 +106,141 @@ describe("weekly analysis manual trigger helpers", () => {
     );
 
     runWeeklyDigestForUserSpy.mockRestore();
+  });
+});
+
+function buildSnapshotAvailable() {
+  return {
+    income: { status: "available" as const, summaryMetrics: [] },
+    expenses: { status: "available" as const, summaryMetrics: [] },
+  } as unknown as Parameters<typeof evaluateManualWeeklyAnalysisPolicy>[0]["snapshot"];
+}
+
+function buildSnapshotUnavailable() {
+  return {
+    income: { status: "unavailable" as const },
+    expenses: { status: "unavailable" as const },
+  } as unknown as Parameters<typeof evaluateManualWeeklyAnalysisPolicy>[0]["snapshot"];
+}
+
+function buildRunInput() {
+  return {
+    userId: "user-1",
+    idempotency: { periodKey: "2026-04-13:manualretry:run-1" },
+    period: { startAt: "2026-04-13T00:00:00Z", endAt: "2026-04-19T23:59:59Z" },
+  } as Parameters<typeof evaluateManualWeeklyAnalysisPolicy>[0]["runInput"];
+}
+
+describe("evaluateManualWeeklyAnalysisPolicy", () => {
+  it("allows when phone is resolved and user is opted in", () => {
+    const result = evaluateManualWeeklyAnalysisPolicy({
+      runInput: buildRunInput(),
+      snapshot: buildSnapshotAvailable(),
+      phoneResolution: {
+        status: "resolved",
+        source: "user_input",
+        consentState: "opted_in",
+        phoneE164: "+5511999999999",
+        reasons: [],
+      },
+    });
+    expect(result.allowed).toBe(true);
+    expect(result.reasons).toHaveLength(0);
+  });
+
+  it("allows even when snapshot data is unavailable (bypasses SNAPSHOT_DATA_INSUFFICIENT)", () => {
+    const result = evaluateManualWeeklyAnalysisPolicy({
+      runInput: buildRunInput(),
+      snapshot: buildSnapshotUnavailable(),
+      phoneResolution: {
+        status: "resolved",
+        source: "user_input",
+        consentState: "opted_in",
+        phoneE164: "+5511999999999",
+        reasons: [],
+      },
+    });
+    expect(result.allowed).toBe(true);
+    expect(result.reasons).not.toContain("SNAPSHOT_DATA_INSUFFICIENT");
+  });
+
+  it("reports real snapshotSufficient=false in facts when data is unavailable", () => {
+    const result = evaluateManualWeeklyAnalysisPolicy({
+      runInput: buildRunInput(),
+      snapshot: buildSnapshotUnavailable(),
+      phoneResolution: {
+        status: "resolved",
+        source: "user_input",
+        consentState: "opted_in",
+        phoneE164: "+5511999999999",
+        reasons: [],
+      },
+    });
+    expect(result.facts.snapshotSufficient).toBe(false);
+  });
+
+  it("blocks when phone is unresolved", () => {
+    const result = evaluateManualWeeklyAnalysisPolicy({
+      runInput: buildRunInput(),
+      snapshot: buildSnapshotAvailable(),
+      phoneResolution: {
+        status: "unresolved",
+        source: "none",
+        consentState: "unknown",
+        phoneE164: null,
+        reasons: [],
+      },
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.reasons).toContain("PHONE_UNRESOLVED");
+  });
+
+  it("blocks when phone is invalid", () => {
+    const result = evaluateManualWeeklyAnalysisPolicy({
+      runInput: buildRunInput(),
+      snapshot: buildSnapshotAvailable(),
+      phoneResolution: {
+        status: "invalid",
+        source: "user_input",
+        consentState: "opted_in",
+        phoneE164: null,
+        reasons: [],
+      },
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.reasons).toContain("PHONE_INVALID");
+  });
+
+  it("blocks when user has opted out of WhatsApp", () => {
+    const result = evaluateManualWeeklyAnalysisPolicy({
+      runInput: buildRunInput(),
+      snapshot: buildSnapshotAvailable(),
+      phoneResolution: {
+        status: "resolved",
+        source: "user_input",
+        consentState: "opted_out",
+        phoneE164: "+5511999999999",
+        reasons: [],
+      },
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.reasons).toContain("WHATSAPP_OPT_IN_REQUIRED");
+  });
+
+  it("accumulates multiple block reasons", () => {
+    const result = evaluateManualWeeklyAnalysisPolicy({
+      runInput: buildRunInput(),
+      snapshot: buildSnapshotUnavailable(),
+      phoneResolution: {
+        status: "unresolved",
+        source: "none",
+        consentState: "opted_out",
+        phoneE164: null,
+        reasons: [],
+      },
+    });
+    expect(result.allowed).toBe(false);
+    expect(result.reasons).toContain("PHONE_UNRESOLVED");
+    expect(result.reasons).toContain("WHATSAPP_OPT_IN_REQUIRED");
   });
 });
