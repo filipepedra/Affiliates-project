@@ -47,6 +47,28 @@ export function buildCallbackKey(
   return `${normalizedConsentId}:${normalizedState}`;
 }
 
+/**
+ * Extracts callback URLSearchParams by merging query string and URL fragment.
+ * All Open Finance Brasil banks use response_mode=fragment (FAPI mandate), so
+ * the authorization code arrives in window.location.hash. Query string params
+ * take precedence on key conflicts (e.g. state set by a proxy), while
+ * hash-only keys (code, id_token) are added unconditionally. This handles the
+ * case where a bank or proxy appends non-auth query params (e.g. ui_locales)
+ * to the redirect_uri alongside a fragment-encoded authorization response.
+ */
+export function extractCallbackSearchParams(location: {
+  search: string;
+  hash: string;
+}): URLSearchParams {
+  const params = new URLSearchParams(location.search);
+  if (location.hash.startsWith("#")) {
+    new URLSearchParams(location.hash.slice(1)).forEach((value, key) => {
+      if (!params.has(key)) params.set(key, value);
+    });
+  }
+  return params;
+}
+
 export function normalizeConsentOutcome(
   rawOutcome?: string
 ): OpenFinanceConsentOutcome {
@@ -66,7 +88,8 @@ export function normalizeConsentOutcome(
     normalized === "canceled" ||
     normalized === "cancel" ||
     normalized === "user_cancelled" ||
-    normalized === "denied"
+    normalized === "denied" ||
+    normalized === "access_denied"
   ) {
     return "cancelled";
   }
@@ -101,21 +124,23 @@ export function normalizeConsentOutcome(
 function resolveOutcomeFromParams(
   searchParams: URLSearchParams
 ): OpenFinanceConsentOutcome {
+  // code present means success regardless of other params (e.g. empty error=
+  // that some banks/Celcoin include by default in successful FAPI responses).
+  if (searchParams.get("code")?.trim()) {
+    return "success";
+  }
+
   const explicitValue =
-    searchParams.get("outcome") ??
-    searchParams.get("status") ??
-    searchParams.get("result") ??
-    searchParams.get("error") ??
-    searchParams.get("error_code") ??
-    searchParams.get("errorCode") ??
+    searchParams.get("outcome")?.trim() ||
+    searchParams.get("status")?.trim() ||
+    searchParams.get("result")?.trim() ||
+    searchParams.get("error")?.trim() ||
+    searchParams.get("error_code")?.trim() ||
+    searchParams.get("errorCode")?.trim() ||
     undefined;
 
   if (explicitValue) {
     return normalizeConsentOutcome(explicitValue);
-  }
-
-  if (searchParams.get("code")) {
-    return "success";
   }
 
   return "provider_error";
@@ -156,6 +181,10 @@ export function buildMobileResumeUrl(params: {
   outcome: OpenFinanceConsentOutcome;
 }): string {
   const parsed = new URL(params.currentCallbackUrl);
+  // Clear fragment (FAPI banks) and sensitive query params (legacy query-string
+  // banks) so neither the authorization code nor the id_token leaks into the
+  // mobile deep-link resume URL.
+  parsed.hash = "";
   parsed.searchParams.delete("code");
   parsed.searchParams.delete("error");
   parsed.searchParams.delete("error_description");
