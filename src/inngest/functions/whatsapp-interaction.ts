@@ -330,48 +330,111 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
     }
 
     try {
-      const hasMovement = await step.run(
-        "count-period-transactions",
-        async () =>
-          countWeeklyTransactions({
-            prisma,
-            userId: user.id,
-            period,
-          })
+      const preGenText = await step.run(
+        "resolve-pregened-followup",
+        async () => {
+          if (!receipt.notificationRunId) return null;
+          const run = await prisma.notificationRun.findUnique({
+            where: { id: receipt.notificationRunId },
+            select: { meta: true },
+          });
+          const rawMeta = run?.meta;
+          if (
+            rawMeta &&
+            typeof rawMeta === "object" &&
+            !Array.isArray(rawMeta)
+          ) {
+            const text = (rawMeta as Record<string, unknown>)
+              .preGeneratedFollowupText;
+            return typeof text === "string" && text.length > 0 ? text : null;
+          }
+          return null;
+        }
       );
 
-      const composition = await step.run("build-followup-payloads", async () =>
-        buildWeeklyAnalysisPayloadsForPeriod({
-          input: {
-            userId: user.id,
-            trigger: "manual",
-            dryRun: false,
-            maxNotifications: 1,
-            period,
-            idempotency: {
-              runId: `interaction:${data.sourceMessageId}`,
-              idempotencyKey: `notif:${user.id}:weekly_digest:${parsedAction.periodKey}:interaction`,
-              periodKey: parsedAction.periodKey,
-            },
-          },
-          snapshot: await buildWeeklySnapshot({
-            userId: user.id,
-            period,
-          }),
-          hasMovement: hasMovement > 0,
-          actionKey: data.actionKey,
-        })
-      );
+      let messageBody: string;
+      let logGenerationMode: string;
+      let logHighlightCount = 0;
 
-      const payload = composition.payloads[0];
-      if (!payload) {
-        throw new WeeklyAnalysisFollowupError(
-          "Weekly analysis follow-up payload was empty.",
-          "empty_followup_payload"
+      if (preGenText) {
+        messageBody = preGenText;
+        logGenerationMode = "cached";
+      } else {
+        const hasMovement = await step.run(
+          "count-period-transactions",
+          async () =>
+            countWeeklyTransactions({
+              prisma,
+              userId: user.id,
+              period,
+            })
         );
+
+        const composition = await step.run(
+          "build-followup-payloads",
+          async () =>
+            buildWeeklyAnalysisPayloadsForPeriod({
+              input: {
+                userId: user.id,
+                trigger: "manual",
+                dryRun: false,
+                maxNotifications: 1,
+                period,
+                idempotency: {
+                  runId: `interaction:${data.sourceMessageId}`,
+                  idempotencyKey: `notif:${user.id}:weekly_digest:${parsedAction.periodKey}:interaction`,
+                  periodKey: parsedAction.periodKey,
+                },
+              },
+              snapshot: await buildWeeklySnapshot({
+                userId: user.id,
+                period,
+              }),
+              hasMovement: hasMovement > 0,
+              actionKey: data.actionKey,
+            })
+        );
+
+        const payload = composition.payloads[0];
+        if (!payload) {
+          throw new WeeklyAnalysisFollowupError(
+            "Weekly analysis follow-up payload was empty.",
+            "empty_followup_payload"
+          );
+        }
+
+        const fallbackReason = composition.fallbackReason;
+        if (composition.generationMode === "fallback" && fallbackReason) {
+          const userRef = hashNotificationRef(user.id);
+          const receiptRef = hashNotificationRef(claimed.id);
+          await step.run("record-ai-fallback-warning", async () => {
+            Sentry.captureMessage(
+              "Weekly analysis follow-up AI generation failed",
+              {
+                level: "warning",
+                tags: {
+                  feature: "notifications-weekly-digest",
+                  component: "control-plane",
+                  stage: "webhook_followup_ai_generation",
+                  failure_class:
+                    mapWeeklyAnalysisFallbackFailureClass(fallbackReason),
+                },
+                extra: {
+                  userRef,
+                  periodKey: parsedAction.periodKey,
+                  receiptRef,
+                  fallbackReason,
+                },
+              }
+            );
+          });
+        }
+
+        messageBody = buildWeeklyAnalysisFollowupText(payload);
+        logGenerationMode = composition.generationMode;
+        logHighlightCount = payload.content.highlights.length;
       }
 
-      const messageBody = buildWeeklyAnalysisFollowupText(payload);
       const userRef = hashNotificationRef(user.id);
       const periodRef = hashNotificationRef(parsedAction.periodKey);
       const receiptRef = hashNotificationRef(claimed.id);
@@ -381,40 +444,14 @@ export const whatsappWeeklyAnalysisInteraction = inngest.createFunction(
         feature: "notifications-weekly-digest",
         component: "control-plane",
         stage: "webhook_followup_ai_generation",
-        generationMode: composition.generationMode,
-        fallbackReason: composition.fallbackReason ?? null,
+        generationMode: logGenerationMode,
         charCount: messageBody.length,
-        highlightCount: payload.content.highlights.length,
+        highlightCount: logHighlightCount,
         userRef,
         periodRef,
         receiptRef,
         sourceMessageRef,
       });
-
-      const fallbackReason = composition.fallbackReason;
-      if (composition.generationMode === "fallback" && fallbackReason) {
-        await step.run("record-ai-fallback-warning", async () => {
-          Sentry.captureMessage(
-            "Weekly analysis follow-up AI generation failed",
-            {
-              level: "warning",
-              tags: {
-                feature: "notifications-weekly-digest",
-                component: "control-plane",
-                stage: "webhook_followup_ai_generation",
-                failure_class:
-                  mapWeeklyAnalysisFallbackFailureClass(fallbackReason),
-              },
-              extra: {
-                userRef,
-                periodKey: parsedAction.periodKey,
-                receiptRef,
-                fallbackReason,
-              },
-            }
-          );
-        });
-      }
 
       const sendResult = await step.run("send-followup-message", async () =>
         sendMetaCloudTextMessage({

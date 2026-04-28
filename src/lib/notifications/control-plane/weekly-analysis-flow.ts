@@ -14,8 +14,9 @@ const QUICK_REPLY_PREFIX = "open_weekly_analysis" as const;
 const QUICK_REPLY_LABEL = "Ver análise" as const;
 const WEEKLY_ANALYSIS_MAX_HIGHLIGHTS = 3;
 const WEEKLY_ANALYSIS_MAX_TEXT_CHARS = 450;
+const CANONICAL_PERIOD_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
-function buildNoisySilentLogger(): {
+function buildSilentLogger(): {
   info: () => void;
   warn: () => void;
   error: () => void;
@@ -30,13 +31,18 @@ function buildNoisySilentLogger(): {
 export function buildWeeklyAnalysisQuickReplyActionKey(
   periodKey: string
 ): string {
+  if (!CANONICAL_PERIOD_KEY_REGEX.test(periodKey)) {
+    throw new Error(`periodKey must be YYYY-MM-DD, got "${periodKey}"`);
+  }
   return `${QUICK_REPLY_PREFIX}:${periodKey}`;
 }
 
 export function parseWeeklyAnalysisQuickReplyActionKey(actionKey: string): {
   periodKey: string;
 } | null {
-  const match = actionKey.match(/^open_weekly_analysis:(\d{4}-\d{2}-\d{2})$/);
+  const match = actionKey.match(
+    new RegExp(`^${QUICK_REPLY_PREFIX}:(\\d{4}-\\d{2}-\\d{2})$`)
+  );
   if (!match?.[1]) {
     return null;
   }
@@ -215,7 +221,7 @@ export async function buildWeeklyAnalysisPayloadsForPeriod(params: {
 
       params.composerDeps?.captureException?.(error, context);
     },
-    logger: params.composerDeps?.logger ?? buildNoisySilentLogger(),
+    logger: params.composerDeps?.logger ?? buildSilentLogger(),
   });
   const selectedCandidates = (
     await buildManualInsightGenerator({
@@ -265,7 +271,10 @@ function truncateCompactLine(value: string, maxChars: number): string {
   }
 
   const preserved = Math.max(0, maxChars - 1);
-  const compact = value.slice(0, preserved).replace(/\s+\S*$/, "").trimEnd();
+  const compact = value
+    .slice(0, preserved)
+    .replace(/\s+\S*$/, "")
+    .trimEnd();
   if (compact.length === 0) {
     return "…";
   }
@@ -303,7 +312,7 @@ function clampWeeklyAnalysisMessage(params: {
     const staticLength =
       compactLines.join("\n").length - compactLines[summaryIndex].length;
     const remainingForSummary =
-      WEEKLY_ANALYSIS_MAX_TEXT_CHARS - staticLength - 1 /* newline budget */;
+      WEEKLY_ANALYSIS_MAX_TEXT_CHARS - staticLength - 1; /* newline budget */
     compactLines[summaryIndex] = truncateCompactLine(
       compactLines[summaryIndex],
       Math.max(20, remainingForSummary)
@@ -319,7 +328,10 @@ function clampWeeklyAnalysisMessage(params: {
 }
 
 function pickVariant(seed: string, options: string[]): string {
-  const value = Array.from(seed).reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  const value = Array.from(seed).reduce(
+    (acc, char) => acc + char.charCodeAt(0),
+    0
+  );
   return options[value % options.length] ?? options[0]!;
 }
 
@@ -384,11 +396,11 @@ export function buildWeeklyAnalysisFollowupText(
   const normalizedSummary = normalizeMessageText(payload.content.summary);
   return clampWeeklyAnalysisMessage({
     lines: [
-    intro,
-    fixedTitle,
-    normalizedSummary,
-    ...highlights,
-    buildMotivationalClosing(payload),
+      intro,
+      fixedTitle,
+      normalizedSummary,
+      ...highlights,
+      buildMotivationalClosing(payload),
     ],
     summaryLine: normalizedSummary,
   });
