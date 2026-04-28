@@ -273,78 +273,25 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(mockedPrisma.user.findUnique).not.toHaveBeenCalled();
   });
 
-  it("returns MANUAL_TRIGGER_WEBHOOK_NOT_READY when webhook subscription readiness fails", async () => {
-    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
-      userId: "clerk-user-1",
-    });
-    mockedPrisma.user.findUnique.mockResolvedValue({
-      id: "user-1",
-    });
-    mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
-      ready: false,
-      reasonCode: "messages_field_missing",
-      subscribedAppCount: 1,
-      messagesSubscribedAppCount: 0,
-      graphTraceId: "trace-789",
-    });
-
-    const response = await POST();
-    const payload = await response.json();
-
-    expect(response.status).toBe(503);
-    expect(payload.errorCode).toBe("MANUAL_TRIGGER_WEBHOOK_NOT_READY");
-    expect(payload.error).toContain("Ref:");
-    expect(payload.correlationId).toEqual(expect.any(String));
-    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
-    expect(mockedPrisma.user.findUnique).toHaveBeenCalledTimes(1);
-    expect(mockedCaptureException).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({
-        tags: expect.objectContaining({
-          stage: "webhook_readiness_preflight",
-          failure_class: "webhook_not_ready",
-        }),
-      })
-    );
-  });
-
-  it("proceeds and emits Sentry warning when graph_api_error is 403 (token lacks management permission)", async () => {
-    const warnSpy = jest
-      .spyOn(console, "warn")
-      .mockImplementation(() => undefined);
+  it("proceeds regardless of webhook readiness — readiness check removed from MVP test button", async () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({
       userId: "clerk-user-1",
     });
     mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
     mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
       ready: false,
-      reasonCode: "graph_api_error",
-      httpStatus: 403,
-      graphTraceId: "trace-permission-denied",
+      reasonCode: "messages_field_missing",
+      subscribedAppCount: 1,
+      messagesSubscribedAppCount: 0,
+      graphTraceId: null,
     });
     mockedRunWeeklyAnalysisManualTestForUser.mockResolvedValue(
       buildManualRuntimeFixture()
     );
 
     const response = await POST();
-    const payload = await response.json();
-
     expect(response.status).toBe(200);
-    expect(payload.success).toBe(true);
     expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
-    expect(warnSpy).toHaveBeenCalledWith(
-      "weekly_analysis_webhook_readiness_unverifiable",
-      expect.objectContaining({
-        webhookReadinessReason: "graph_api_error",
-        webhookHttpStatus: 403,
-        webhookGraphTraceId: "trace-permission-denied",
-      })
-    );
-    expect(mockedCaptureMessage).toHaveBeenCalledWith(
-      expect.stringContaining("readiness unverifiable"),
-      expect.objectContaining({ level: "warning" })
-    );
-    warnSpy.mockRestore();
   });
 
   it("proceeds when graph_api_error is 401 — unverifiable, not a confirmed missing subscription", async () => {
@@ -387,7 +334,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
   });
 
-  it("blocks when webhook subscription is missing", async () => {
+  it("proceeds even when subscription_missing — readiness check removed from MVP test button", async () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({
       userId: "clerk-user-1",
     });
@@ -399,13 +346,13 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       messagesSubscribedAppCount: 0,
       graphTraceId: null,
     });
+    mockedRunWeeklyAnalysisManualTestForUser.mockResolvedValue(
+      buildManualRuntimeFixture()
+    );
 
     const response = await POST();
-    const payload = await response.json();
-
-    expect(response.status).toBe(503);
-    expect(payload.errorCode).toBe("MANUAL_TRIGGER_WEBHOOK_NOT_READY");
-    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
   });
 
   it("proceeds when WHATSAPP_META_WABA_ID is absent — readiness unverifiable but sending not blocked", async () => {
@@ -821,7 +768,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(secondPayload.errorCode).toBe("RATE_LIMITED");
     expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
     expect(mockedCheckMetaWebhookSubscriptionReadiness).toHaveBeenCalledTimes(
-      1
+      0
     );
   });
 });
