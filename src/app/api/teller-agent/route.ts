@@ -26,7 +26,7 @@ function parseChatParams(body: unknown) {
   const parsed = emptyChatParamsSchema.safeParse(body);
 
   if (!parsed.success) {
-    return { messages: [] };
+    return null;
   }
 
   return parsed.data;
@@ -50,18 +50,28 @@ export async function POST(request: Request) {
   });
 
   try {
-    const requestBody = await request.json();
+    const requestBody = await request.json().catch(() => null);
     const params = parseChatParams(requestBody);
     const memoryScope = buildMemoryScope(user.id);
-    const latestMessage = params.messages.at(-1);
+    const latestMessage = params?.messages.at(-1);
     const hasLatestUserMessage = latestMessage?.role === "user";
     const agent = mastra.getAgentById(TELLER_AGENT_ANALYTICS.agentId);
+
+    if (!params) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Não consegui entender a mensagem enviada para a Teller.",
+        },
+        { status: 400 }
+      );
+    }
 
     if (!params.threadId) {
       return NextResponse.json(
         {
           success: false,
-          error: "A conversa da Teller nao foi encontrada.",
+          error: "A conversa da Teller não foi encontrada.",
         },
         { status: 400 }
       );
@@ -71,7 +81,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "Nao consegui carregar o Teller Agent agora.",
+          error: "Não consegui carregar o Teller Agent agora.",
         },
         { status: 500 }
       );
@@ -95,7 +105,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "A conversa da Teller nao foi encontrada.",
+          error: "A conversa da Teller não foi encontrada.",
         },
         { status: 403 }
       );
@@ -116,10 +126,25 @@ export async function POST(request: Request) {
     });
 
     if (hasLatestUserMessage) {
-      await updateThreadLastUserMessageAt({
+      void updateThreadLastUserMessageAt({
         memory,
         threadId: params.threadId,
         resourceId: memoryScope.resource,
+      }).catch(error => {
+        void captureServerException(error, {
+          source: "api-route",
+          feature: "teller-agent",
+          route: "teller-agent",
+          functionName: "updateThreadLastUserMessageAt",
+          userId: user.id,
+          sentry: {
+            tags: {
+              "auth.channel": channel,
+              "api.failure_code": "thread_last_user_message_update_failure",
+              "mastra.agent_id": TELLER_AGENT_ANALYTICS.agentId,
+            },
+          },
+        });
       });
     }
 
@@ -143,7 +168,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui processar a conversa do Teller Agent agora.",
+        error: "Não consegui processar a conversa do Teller Agent agora.",
       },
       { status: 500 }
     );
@@ -173,7 +198,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui carregar o Teller Agent agora.",
+        error: "Não consegui carregar o Teller Agent agora.",
       },
       { status: 500 }
     );
@@ -186,7 +211,7 @@ export async function GET(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "A conversa da Teller nao foi encontrada.",
+          error: "A conversa da Teller não foi encontrada.",
         },
         { status: 400 }
       );
@@ -210,7 +235,7 @@ export async function GET(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "A conversa da Teller nao foi encontrada.",
+          error: "A conversa da Teller não foi encontrada.",
         },
         { status: 403 }
       );
@@ -242,7 +267,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui carregar o Teller Agent agora.",
+        error: "Não consegui carregar o Teller Agent agora.",
       },
       { status: 500 }
     );

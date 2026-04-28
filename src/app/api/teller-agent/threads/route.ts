@@ -30,7 +30,7 @@ async function getThreadMemory(request: Request) {
       error: NextResponse.json(
         {
           success: false,
-          error: "Nao consegui carregar o Teller Agent agora.",
+          error: "Não consegui carregar o Teller Agent agora.",
         },
         { status: 500 }
       ),
@@ -87,7 +87,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui carregar o historico da Teller agora.",
+        error: "Não consegui carregar o histórico da Teller agora.",
       },
       { status: 500 }
     );
@@ -128,7 +128,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui criar uma nova conversa da Teller agora.",
+        error: "Não consegui criar uma nova conversa da Teller agora.",
       },
       { status: 500 }
     );

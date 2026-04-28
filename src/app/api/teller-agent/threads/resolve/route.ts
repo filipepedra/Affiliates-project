@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui carregar o Teller Agent agora.",
+        error: "Não consegui carregar o Teller Agent agora.",
       },
       { status: 500 }
     );
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "A origem da conversa da Teller nao foi reconhecida.",
+          error: "A origem da conversa da Teller não foi reconhecida.",
         },
         { status: 400 }
       );
@@ -98,13 +98,14 @@ export async function POST(request: Request) {
       event: "failed",
       route: "resolve",
       userId: user.id,
-      reason: error instanceof Error ? error.message : "unknown_error",
+      errorName: error instanceof Error ? error.name : "unknown_error",
+      failureCode: "route_thread_resolve_failure",
     });
 
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui carregar a conversa da Teller agora.",
+        error: "Não consegui carregar a conversa da Teller agora.",
       },
       { status: 500 }
     );

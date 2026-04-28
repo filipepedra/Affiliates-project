@@ -273,15 +273,17 @@ export async function createUserThread(params: {
     resourceId: params.resourceId,
   });
 
-  for (const thread of existingThreads) {
-    if (getThreadMetadata(thread).active) {
-      await updateThreadMetadata({
-        memory: params.memory,
-        thread,
-        metadata: { active: false },
-      });
-    }
-  }
+  await Promise.all(
+    existingThreads
+      .filter(thread => getThreadMetadata(thread).active)
+      .map(thread =>
+        updateThreadMetadata({
+          memory: params.memory,
+          thread,
+          metadata: { active: false },
+        })
+      )
+  );
 
   const thread = await params.memory.createThread({
     threadId: `teller-agent:${params.userId}:${randomUUID()}`,
@@ -317,23 +319,29 @@ export async function selectUserThread(params: {
   });
   let selectedThread = params.thread;
 
-  for (const thread of threads) {
-    const isSelected = thread.id === params.thread.id;
-    const updatedThread = await updateThreadMetadata({
-      memory: params.memory,
-      thread,
-      metadata: {
-        active: isSelected,
-        selectedAt: isSelected
-          ? now.toISOString()
-          : getThreadMetadata(thread).selectedAt,
-      },
-    });
+  const updatedThreads = await Promise.all(
+    threads.flatMap(thread => {
+      const metadata = getThreadMetadata(thread);
+      const isSelected = thread.id === params.thread.id;
 
-    if (isSelected) {
-      selectedThread = updatedThread;
-    }
-  }
+      if (!isSelected && !metadata.active) {
+        return [];
+      }
+
+      return updateThreadMetadata({
+        memory: params.memory,
+        thread,
+        metadata: {
+          active: isSelected,
+          selectedAt: isSelected ? now.toISOString() : metadata.selectedAt,
+        },
+      });
+    })
+  );
+
+  selectedThread =
+    updatedThreads.find(thread => thread.id === params.thread.id) ??
+    selectedThread;
 
   console.info("[teller-agent][threads]", {
     event: "thread_selected",
@@ -388,8 +396,7 @@ export async function resolveActiveThread(params: {
     memory: params.memory,
     resourceId: params.resourceId,
   });
-  const activeThread =
-    threads.find(thread => getThreadMetadata(thread).active) ?? threads[0];
+  const activeThread = threads.find(thread => getThreadMetadata(thread).active);
 
   if (activeThread && !isThreadExpired(activeThread, now)) {
     return { thread: activeThread, created: false };

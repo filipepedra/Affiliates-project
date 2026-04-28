@@ -58,6 +58,7 @@ The important contract split is:
 - `GET /api/teller-agent?threadId=<id>` stays side-effect free and never creates messages.
 - `POST /api/teller-agent/bootstrap` is the only route allowed to create the automatic first assistant message.
 - `POST /api/teller-agent` requires a validated `threadId` and remains the normal user-driven chat stream after the conversation starts.
+- `GET /api/teller-agent/threads` lists the authenticated user's threads for the drawer history view.
 - `POST /api/teller-agent/threads` creates a manual active thread without a persisted title; the UI shows `Nova conversa` until Mastra generates a title.
 - `POST /api/teller-agent/threads/[threadId]/select` validates ownership and makes that thread active.
 

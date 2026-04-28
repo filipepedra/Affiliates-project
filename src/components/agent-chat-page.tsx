@@ -155,6 +155,8 @@ const SINGLE_LINE_COMPOSER_HEIGHT =
 const UNAVAILABLE_QUICK_ACTION_IDS = new Set(["pix"]);
 const CHAT_SEND_ERROR_MESSAGE =
   "Não consegui enviar sua mensagem. Tente novamente.";
+const THREAD_OPERATION_ERROR_MESSAGE =
+  "Não consegui atualizar suas conversas agora. Tente novamente.";
 const THREAD_ACTION_CARD_CLASS =
   "flex h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-secondary text-center text-[0.82rem] font-medium text-slate-500 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25";
 const THREAD_VIEW_TRANSITION = {
@@ -268,16 +270,24 @@ export function AgentChatPage({
 
       bootstrappedThreadIdsRef.current.add(threadId);
 
-      const bootstrapResponse = await fetch(`${baseApi}/bootstrap`, {
-        method: "POST",
-        signal,
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ threadId }),
-      });
+      let bootstrapResponse: Response;
+
+      try {
+        bootstrapResponse = await fetch(`${baseApi}/bootstrap`, {
+          method: "POST",
+          signal,
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ threadId }),
+        });
+      } catch (error) {
+        bootstrappedThreadIdsRef.current.delete(threadId);
+        throw error;
+      }
 
       if (!bootstrapResponse.ok) {
+        bootstrappedThreadIdsRef.current.delete(threadId);
         return;
       }
 
@@ -297,9 +307,13 @@ export function AgentChatPage({
     async (threadId: string, signal?: AbortSignal) => {
       activeThreadIdRef.current = threadId;
       setActiveThreadId(threadId);
+      const messagesAtHydrationStart = messagesRef.current;
       const nextMessages = await hydrateThreadMessages(threadId, signal);
 
-      if (activeThreadIdRef.current === threadId) {
+      if (
+        activeThreadIdRef.current === threadId &&
+        messagesRef.current === messagesAtHydrationStart
+      ) {
         messagesRef.current = nextMessages;
         setMessages(nextMessages);
       }
@@ -588,11 +602,16 @@ export function AgentChatPage({
 
   const handleNewThread = async () => {
     try {
+      setSendError(null);
       const response = await fetch(`${baseApi}/threads`, {
         method: "POST",
       });
 
       if (!response.ok) {
+        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+        console.error("[teller-agent][threads] Failed to create thread", {
+          status: response.status,
+        });
         return;
       }
 
@@ -600,22 +619,33 @@ export function AgentChatPage({
       const thread = payload?.thread as TellerThread | undefined;
 
       if (!thread?.id) {
+        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+        console.error(
+          "[teller-agent][threads] Create thread response missing thread id"
+        );
         return;
       }
 
       setIsHistoryOpen(false);
       setIsQuickActionsOpen(false);
       await activateThread(thread.id);
-    } catch {
+    } catch (error) {
+      setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+      console.error("[teller-agent][threads] Failed to create thread", error);
       return;
     }
   };
 
   const handleHistoryOpen = async () => {
     try {
+      setSendError(null);
       const response = await fetch(`${baseApi}/threads`);
 
       if (!response.ok) {
+        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+        console.error("[teller-agent][threads] Failed to list threads", {
+          status: response.status,
+        });
         return;
       }
 
@@ -623,7 +653,9 @@ export function AgentChatPage({
       setThreads(Array.isArray(payload?.threads) ? payload.threads : []);
       setIsQuickActionsOpen(false);
       setIsHistoryOpen(true);
-    } catch {
+    } catch (error) {
+      setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+      console.error("[teller-agent][threads] Failed to list threads", error);
       return;
     }
   };
@@ -634,6 +666,7 @@ export function AgentChatPage({
 
   const handleThreadSelect = async (threadId: string) => {
     try {
+      setSendError(null);
       const response = await fetch(
         `${baseApi}/threads/${encodeURIComponent(threadId)}/select`,
         {
@@ -642,12 +675,19 @@ export function AgentChatPage({
       );
 
       if (!response.ok) {
+        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+        console.error("[teller-agent][threads] Failed to select thread", {
+          threadId,
+          status: response.status,
+        });
         return;
       }
 
       setIsHistoryOpen(false);
       await activateThread(threadId);
-    } catch {
+    } catch (error) {
+      setSendError(THREAD_OPERATION_ERROR_MESSAGE);
+      console.error("[teller-agent][threads] Failed to select thread", error);
       return;
     }
   };

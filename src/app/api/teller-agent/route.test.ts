@@ -118,6 +118,8 @@ describe("/api/teller-agent", () => {
       })
     );
 
+    await Promise.resolve();
+
     expect(response).toBeInstanceOf(Response);
     expect(handleChatStream).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -313,7 +315,7 @@ describe("/api/teller-agent", () => {
     expect(response.status).toBe(500);
     expect(payload).toEqual({
       success: false,
-      error: "Nao consegui carregar o Teller Agent agora.",
+      error: "Não consegui carregar o Teller Agent agora.",
     });
   });
 
@@ -413,7 +415,7 @@ describe("/api/teller-agent", () => {
     expect(response.status).toBe(500);
     expect(payload).toEqual({
       success: false,
-      error: "Nao consegui processar a conversa do Teller Agent agora.",
+      error: "Não consegui processar a conversa do Teller Agent agora.",
     });
     expect(captureServerException).toHaveBeenCalledWith(
       expect.any(Error),
@@ -636,7 +638,7 @@ describe("/api/teller-agent", () => {
     expect(response.status).toBe(500);
     expect(payload).toEqual({
       success: false,
-      error: "Nao consegui iniciar a conversa com a Teller agora.",
+      error: "Não consegui iniciar a conversa com a Teller agora.",
     });
     expect(captureServerException).toHaveBeenCalledWith(
       expect.any(Error),
@@ -754,6 +756,31 @@ describe("/api/teller-agent", () => {
     expect(handleChatStream).not.toHaveBeenCalled();
   });
 
+  it("rejects malformed POST chat payloads before streaming", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+
+    const response = await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({ threadId: "thread-1", messages: "not-array" }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "Não consegui entender a mensagem enviada para a Teller.",
+    });
+    expect(handleChatStream).not.toHaveBeenCalled();
+  });
+
   it("rejects POST chat when threadId belongs to another resource", async () => {
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
@@ -858,7 +885,7 @@ describe("/api/teller-agent", () => {
     expect(response.status).toBe(400);
     expect(payload).toEqual({
       success: false,
-      error: "A origem da conversa da Teller nao foi reconhecida.",
+      error: "A origem da conversa da Teller não foi reconhecida.",
     });
     expect(createThread).not.toHaveBeenCalled();
   });

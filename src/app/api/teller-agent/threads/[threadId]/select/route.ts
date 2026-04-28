@@ -38,7 +38,7 @@ export async function POST(
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui carregar o Teller Agent agora.",
+        error: "Não consegui carregar o Teller Agent agora.",
       },
       { status: 500 }
     );
@@ -64,7 +64,7 @@ export async function POST(
       return NextResponse.json(
         {
           success: false,
-          error: "A conversa da Teller nao foi encontrada.",
+          error: "A conversa da Teller não foi encontrada.",
         },
         { status: 403 }
       );
@@ -99,13 +99,14 @@ export async function POST(
       route: "select",
       userId: user.id,
       threadId: routeParams.threadId,
-      reason: error instanceof Error ? error.message : "unknown_error",
+      errorName: error instanceof Error ? error.name : "unknown_error",
+      failureCode: "route_thread_select_failure",
     });
 
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui selecionar essa conversa da Teller agora.",
+        error: "Não consegui selecionar essa conversa da Teller agora.",
       },
       { status: 500 }
     );

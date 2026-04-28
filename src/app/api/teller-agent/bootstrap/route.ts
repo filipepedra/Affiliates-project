@@ -47,7 +47,11 @@ function logBootstrapEvent(
 }
 
 function getBootstrapFirstName(userName: string | null | undefined) {
-  const normalizedName = userName?.trim().replace(/\s+/g, " ");
+  const normalizedName = userName
+    ?.trim()
+    .replace(/[^A-Za-zÀ-ÿ' -]/g, "")
+    .replace(/\s+/g, " ")
+    .slice(0, 80);
 
   if (!normalizedName) {
     return null;
@@ -94,7 +98,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui iniciar a conversa com a Teller agora.",
+        error: "Não consegui iniciar a conversa com a Teller agora.",
       },
       { status: 500 }
     );
@@ -108,7 +112,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "A conversa da Teller nao foi encontrada.",
+          error: "A conversa da Teller não foi encontrada.",
         },
         { status: 400 }
       );
@@ -138,7 +142,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: "A conversa da Teller nao foi encontrada.",
+          error: "A conversa da Teller não foi encontrada.",
         },
         { status: 403 }
       );
@@ -224,8 +228,9 @@ export async function POST(request: Request) {
     logBootstrapEvent("failed", {
       route: "teller-agent/bootstrap",
       userId: user.id,
-      error:
-        error instanceof Error ? error.message : "unknown_bootstrap_failure",
+      errorName:
+        error instanceof Error ? error.name : "unknown_bootstrap_failure",
+      failureCode: "route_bootstrap_failure",
     });
 
     void captureServerException(error, {
@@ -246,7 +251,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: "Nao consegui iniciar a conversa com a Teller agora.",
+        error: "Não consegui iniciar a conversa com a Teller agora.",
       },
       { status: 500 }
     );
