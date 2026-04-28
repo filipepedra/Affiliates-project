@@ -70,6 +70,7 @@ Manual trigger stage:
 
 - `manual_trigger`
 - `config_preflight`
+- `webhook_readiness_preflight` — emitted when `checkMetaWebhookSubscriptionReadiness` is called; `failure_class=webhook_readiness_unverifiable` when the token lacks `whatsapp_business_management` scope (HTTP 403)
 
 Common operational fields:
 

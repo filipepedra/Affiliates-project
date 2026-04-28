@@ -347,6 +347,26 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     warnSpy.mockRestore();
   });
 
+  it("blocks when graph_api_error is 401 (revoked or invalid token, not a scope issue)", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
+    mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
+      ready: false,
+      reasonCode: "graph_api_error",
+      httpStatus: 401,
+      graphTraceId: null,
+    });
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_WEBHOOK_NOT_READY");
+    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+  });
+
   it("blocks when graph_api_error is 500 (transient Meta failure, not a scope issue)", async () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({
       userId: "clerk-user-1",
@@ -394,6 +414,21 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     });
     mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
     delete process.env.WHATSAPP_META_WABA_ID;
+
+    const response = await POST();
+    const payload = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(payload.errorCode).toBe("MANUAL_TRIGGER_CONFIGURATION_MISSING");
+    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+  });
+
+  it("returns MANUAL_TRIGGER_CONFIGURATION_MISSING when WHATSAPP_META_WABA_ID is non-numeric", async () => {
+    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
+      userId: "clerk-user-1",
+    });
+    mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
+    process.env.WHATSAPP_META_WABA_ID = "not-a-number";
 
     const response = await POST();
     const payload = await response.json();

@@ -146,8 +146,7 @@ export async function POST() {
     if (!webhookReadiness.ready) {
       const isPermissionDenied =
         webhookReadiness.reasonCode === "graph_api_error" &&
-        (webhookReadiness.httpStatus === 401 ||
-          webhookReadiness.httpStatus === 403);
+        webhookReadiness.httpStatus === 403;
 
       if (isPermissionDenied) {
         const userRef = hashNotificationRef(user.id);

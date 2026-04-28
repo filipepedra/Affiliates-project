@@ -147,19 +147,12 @@ export async function checkMetaWebhookSubscriptionReadiness(
   const graphTraceId = parseGraphTraceId(responseBody);
 
   if (!response.ok) {
-    const result: MetaWebhookSubscriptionReadiness = {
+    return {
       ready: false,
       reasonCode: "graph_api_error",
       httpStatus: response.status,
       graphTraceId,
     };
-    if (cacheEnabled && response.status < 500) {
-      cachedReadiness = {
-        value: result,
-        fetchedAtMs: nowMs,
-      };
-    }
-    return result;
   }
 
   const responseObject = toObject(responseBody);
