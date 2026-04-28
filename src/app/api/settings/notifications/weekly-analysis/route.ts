@@ -144,12 +144,24 @@ export async function POST() {
 
     const webhookReadiness = await checkMetaWebhookSubscriptionReadiness();
     if (!webhookReadiness.ready) {
-      return buildWebhookNotReadyErrorResponse({
-        correlationId,
-        internalUserId: user.id,
-        clerkUserId,
-        readiness: webhookReadiness,
-      });
+      if (webhookReadiness.reasonCode === "graph_api_error") {
+        console.warn("weekly_analysis_webhook_readiness_unverifiable", {
+          correlationId,
+          userRef: hashNotificationRef(user.id),
+          clerkUserRef: hashNotificationRef(clerkUserId),
+          webhookReadinessReason: webhookReadiness.reasonCode,
+          webhookHttpStatus: webhookReadiness.httpStatus,
+          webhookGraphTraceId: webhookReadiness.graphTraceId,
+          note: "Token may lack whatsapp_business_management permission; proceeding",
+        });
+      } else {
+        return buildWebhookNotReadyErrorResponse({
+          correlationId,
+          internalUserId: user.id,
+          clerkUserId,
+          readiness: webhookReadiness,
+        });
+      }
     }
 
     const { runtime, selection, runtimePeriodKey } =

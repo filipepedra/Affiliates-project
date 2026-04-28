@@ -35,25 +35,40 @@ export function getWebhookSecretDiagnostics(
   return diagnostics;
 }
 
+function getWabaIdDiagnostics(
+  env: NodeJS.ProcessEnv
+): { missingKeys: string[]; invalidKeys: string[] } {
+  const wabaId = env.WHATSAPP_META_WABA_ID?.trim();
+  if (!wabaId) {
+    return { missingKeys: ["WHATSAPP_META_WABA_ID"], invalidKeys: [] };
+  }
+  if (!/^\d+$/.test(wabaId)) {
+    return { missingKeys: [], invalidKeys: ["WHATSAPP_META_WABA_ID"] };
+  }
+  return { missingKeys: [], invalidKeys: [] };
+}
+
 export function getMergedMetaCloudConfigDiagnostics(
   env: NodeJS.ProcessEnv = process.env
 ) {
   const baseDiagnostics = getMetaCloudConfigSafeDiagnostics(env);
   const webhookDiagnostics = getWebhookSecretDiagnostics(env);
+  const wabaDiagnostics = getWabaIdDiagnostics(env);
+
+  const allMissing = [
+    ...baseDiagnostics.missingKeys,
+    ...webhookDiagnostics.missingKeys,
+    ...wabaDiagnostics.missingKeys,
+  ];
+  const allInvalid = [
+    ...baseDiagnostics.invalidKeys,
+    ...webhookDiagnostics.invalidKeys,
+    ...wabaDiagnostics.invalidKeys,
+  ];
 
   return {
     ...baseDiagnostics,
-    missingKeys: [
-      ...baseDiagnostics.missingKeys,
-      ...webhookDiagnostics.missingKeys.filter(
-        key => !baseDiagnostics.missingKeys.includes(key)
-      ),
-    ],
-    invalidKeys: [
-      ...baseDiagnostics.invalidKeys,
-      ...webhookDiagnostics.invalidKeys.filter(
-        key => !baseDiagnostics.invalidKeys.includes(key)
-      ),
-    ],
+    missingKeys: [...new Set(allMissing)],
+    invalidKeys: [...new Set(allInvalid)],
   };
 }
