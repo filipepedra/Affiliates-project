@@ -647,7 +647,7 @@ describe("AgentChatPage", () => {
   });
 
   it("does not pair stale messages with a new thread while hydration is pending", async () => {
-    let resolveHydration: (value: Response) => void = (_value: Response) => {
+    let resolveHydration: (value: Response) => void = () => {
       throw new Error("Expected pending hydration request");
     };
 
