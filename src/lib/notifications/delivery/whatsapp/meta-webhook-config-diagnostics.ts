@@ -1,5 +1,10 @@
 import { getMetaCloudConfigSafeDiagnostics } from "./meta-cloud-config";
 
+export function isValidWabaId(value: string | undefined): boolean {
+  const trimmed = value?.trim();
+  return Boolean(trimmed && /^\d+$/.test(trimmed));
+}
+
 type WebhookSecretDiagnostics = {
   missingKeys: string[];
   invalidKeys: string[];
@@ -42,7 +47,7 @@ function getWabaIdDiagnostics(
   if (!wabaId) {
     return { missingKeys: ["WHATSAPP_META_WABA_ID"], invalidKeys: [] };
   }
-  if (!/^\d+$/.test(wabaId)) {
+  if (!isValidWabaId(wabaId)) {
     return { missingKeys: [], invalidKeys: ["WHATSAPP_META_WABA_ID"] };
   }
   return { missingKeys: [], invalidKeys: [] };
