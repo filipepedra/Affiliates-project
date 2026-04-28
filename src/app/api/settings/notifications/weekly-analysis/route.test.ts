@@ -347,7 +347,7 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     warnSpy.mockRestore();
   });
 
-  it("blocks when graph_api_error is 401 (revoked or invalid token, not a scope issue)", async () => {
+  it("proceeds when graph_api_error is 401 — unverifiable, not a confirmed missing subscription", async () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({
       userId: "clerk-user-1",
     });
@@ -358,16 +358,16 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       httpStatus: 401,
       graphTraceId: null,
     });
+    mockedRunWeeklyAnalysisManualTestForUser.mockResolvedValue(
+      buildManualRuntimeFixture()
+    );
 
     const response = await POST();
-    const payload = await response.json();
-
-    expect(response.status).toBe(503);
-    expect(payload.errorCode).toBe("MANUAL_TRIGGER_WEBHOOK_NOT_READY");
-    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
   });
 
-  it("blocks when graph_api_error is 500 (transient Meta failure, not a scope issue)", async () => {
+  it("proceeds when graph_api_error is 500 — transient failure, unverifiable", async () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({
       userId: "clerk-user-1",
     });
@@ -378,13 +378,13 @@ describe("/api/settings/notifications/weekly-analysis", () => {
       httpStatus: 500,
       graphTraceId: null,
     });
+    mockedRunWeeklyAnalysisManualTestForUser.mockResolvedValue(
+      buildManualRuntimeFixture()
+    );
 
     const response = await POST();
-    const payload = await response.json();
-
-    expect(response.status).toBe(503);
-    expect(payload.errorCode).toBe("MANUAL_TRIGGER_WEBHOOK_NOT_READY");
-    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
   });
 
   it("blocks when webhook subscription is missing", async () => {
