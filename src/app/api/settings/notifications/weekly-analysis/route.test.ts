@@ -408,34 +408,26 @@ describe("/api/settings/notifications/weekly-analysis", () => {
     expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
   });
 
-  it("returns MANUAL_TRIGGER_CONFIGURATION_MISSING when WHATSAPP_META_WABA_ID is absent", async () => {
+  it("proceeds when WHATSAPP_META_WABA_ID is absent — readiness unverifiable but sending not blocked", async () => {
     (mockedAuth as unknown as jest.Mock).mockResolvedValue({
       userId: "clerk-user-1",
     });
     mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
     delete process.env.WHATSAPP_META_WABA_ID;
-
-    const response = await POST();
-    const payload = await response.json();
-
-    expect(response.status).toBe(503);
-    expect(payload.errorCode).toBe("MANUAL_TRIGGER_CONFIGURATION_MISSING");
-    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
-  });
-
-  it("returns MANUAL_TRIGGER_CONFIGURATION_MISSING when WHATSAPP_META_WABA_ID is non-numeric", async () => {
-    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
-      userId: "clerk-user-1",
+    mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
+      ready: false,
+      reasonCode: "configuration_missing",
     });
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
-    process.env.WHATSAPP_META_WABA_ID = "not-a-number";
+    mockedRunWeeklyAnalysisManualTestForUser.mockResolvedValue(
+      buildManualRuntimeFixture()
+    );
 
     const response = await POST();
     const payload = await response.json();
 
-    expect(response.status).toBe(503);
-    expect(payload.errorCode).toBe("MANUAL_TRIGGER_CONFIGURATION_MISSING");
-    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(payload.success).toBe(true);
+    expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
   });
 
   it("dispatches the manual test for the authenticated user", async () => {

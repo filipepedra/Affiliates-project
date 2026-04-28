@@ -144,11 +144,12 @@ export async function POST() {
 
     const webhookReadiness = await checkMetaWebhookSubscriptionReadiness();
     if (!webhookReadiness.ready) {
-      const isPermissionDenied =
-        webhookReadiness.reasonCode === "graph_api_error" &&
-        webhookReadiness.httpStatus === 403;
+      const isUnverifiable =
+        (webhookReadiness.reasonCode === "graph_api_error" &&
+          webhookReadiness.httpStatus === 403) ||
+        webhookReadiness.reasonCode === "configuration_missing";
 
-      if (isPermissionDenied) {
+      if (isUnverifiable) {
         const userRef = hashNotificationRef(user.id);
         const clerkUserRef = hashNotificationRef(clerkUserId);
         console.warn("weekly_analysis_webhook_readiness_unverifiable", {
