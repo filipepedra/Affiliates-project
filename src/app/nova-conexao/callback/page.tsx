@@ -324,7 +324,8 @@ function CallbackPage() {
             setUiState({
               status: "loading",
               title: "Verificando autorização...",
-              message: "Aguarde enquanto confirmamos sua autorização com o banco.",
+              message:
+                "Aguarde enquanto confirmamos sua autorização com o banco.",
               showRetryCta: false,
             });
           }
@@ -355,8 +356,7 @@ function CallbackPage() {
                   : {
                       status: "success",
                       title: "Sincronização concluída",
-                      message:
-                        "Redirecionando para suas conexões bancárias...",
+                      message: "Redirecionando para suas conexões bancárias...",
                       showRetryCta: false,
                     }
               );

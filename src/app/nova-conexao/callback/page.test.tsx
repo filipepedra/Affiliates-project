@@ -202,9 +202,13 @@ describe("nova-conexao/callback page", () => {
       await screen.findByText("Verificando autorização...")
     ).toBeInTheDocument();
     await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("Autorização concluída!")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Autorização concluída!")
+    ).toBeInTheDocument();
 
-    act(() => { jest.advanceTimersByTime(1200); });
+    act(() => {
+      jest.advanceTimersByTime(1200);
+    });
     expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
   });
 
@@ -225,7 +229,9 @@ describe("nova-conexao/callback page", () => {
       await screen.findByText("Sincronização concluída")
     ).toBeInTheDocument();
 
-    act(() => { jest.advanceTimersByTime(1200); });
+    act(() => {
+      jest.advanceTimersByTime(1200);
+    });
     expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
   });
 
@@ -233,7 +239,9 @@ describe("nova-conexao/callback page", () => {
     // Itaú FAPI sends #code=xxx&state=XYZ without consentId — state alone is
     // enough context to attempt verification. With no consentId, we use the
     // soft copy since we cannot pin to a specific consent.
-    setWindowSearch("?mobile_callback_resume=1&state=fapi-state-xyz&outcome=provider_error");
+    setWindowSearch(
+      "?mobile_callback_resume=1&state=fapi-state-xyz&outcome=provider_error"
+    );
     mockSyncConsentsAsync.mockResolvedValueOnce({ consents: [] });
 
     render(<CallbackPage />);
@@ -247,7 +255,9 @@ describe("nova-conexao/callback page", () => {
       await screen.findByText("Sincronização concluída")
     ).toBeInTheDocument();
 
-    act(() => { jest.advanceTimersByTime(1200); });
+    act(() => {
+      jest.advanceTimersByTime(1200);
+    });
     expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
   });
 
