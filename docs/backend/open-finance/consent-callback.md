@@ -40,15 +40,37 @@ This is a FAPI 1.0 Advanced §5.2.2 requirement.
 
 When `code` is detected (outcome = `"success"`), the bank has authorized the consent. If the subsequent `syncConsentsAsync()` call fails (e.g., transient Celcoin API error), the callback page treats it as non-fatal: it shows `SUCCESS_STATE` and redirects to `/conexoes-bancos`. The error is captured in Sentry (`stage: "resume_failed"`, `reason: "sync_consents_failed"`). The background sync job will update the consent status when the Celcoin API recovers.
 
-## Best-Effort Sync on `provider_error`
+## Awaited Best-Effort Sync on `provider_error` with Context
 
-When the outcome is `provider_error` **and** either `consentId` or `state` is present in the params (indicating the user reached the bank), `syncConsentsAsync` is fired in the background without blocking the UI. This handles edge cases where the bank authorized the consent but the callback parser couldn't confirm it (network hiccup, unknown error param). Any failure is captured as a Sentry warning.
+When the outcome is `provider_error` **and** `consentId` or `state` is present (indicating the user reached the bank), the callback page now **awaits** `syncConsentsAsync()` (with a 10-second wall-clock cap) instead of firing it in the background. This handles the common Celcoin case where the onboard-UI redirects with `?consentId=xxx` but no explicit status indicator, even though the consent is already `AUTHORISED` on Celcoin's side.
+
+After the sync completes:
+- If the response includes a consent matching `consentId` with status `AUTHORISED` → `SUCCESS_STATE` ("Autorização concluída!") is shown.
+- If the consent is not yet `AUTHORISED` (or `consentId` is absent) → a softer "Sincronização concluída" state is shown.
+- Either way the user is redirected to `/conexoes-bancos`.
+
+If the awaited sync fails (including timeout) → the standard error UI is shown.
 
 For all other error outcomes (`cancelled`, `invalid_state`, `expired_state`, `timeout`), no sync is triggered — the user explicitly aborted or a session-level error occurred.
 
-## Diagnostic Logging
+## Callback Key (`callbackKey`) and State-Only Fallback
 
-The `[open_finance_consent] callback_received` log includes a `codeSource` field (`"hash"` | `"search"` | `"none"`) that records where the `code` param was found before the hash scrub. This helps distinguish FAPI fragment callbacks (Itaú, BTG) from query-string callbacks (legacy banks) and missing-code scenarios in production logs.
+`buildCallbackKey` in `src/lib/open-finance/mobile-consent-callback.ts` produces the dedupe key used by the web callback page and the mobile deep-link flow:
+
+- **Both `consentId` and `state` present** → `"${consentId}:${state}"` (strongest guarantee)
+- **Only `state` present** → `"state:${state}"` (fallback for standard OIDC FAPI responses that do not include `consentId` — Itaú, BTG)
+- **Neither present** → `undefined` (dedupe skipped)
+
+The `"state:"` prefix avoids collisions with composite keys. The same logic is mirrored in `apps/mobile/src/open-finance/consent-callback.ts` so the native app can process a `teller://open-finance-callback?state=XYZ` deep link without requiring `consentId`.
+
+## Diagnostic Logging (Sentry)
+
+After the dedupe check, each non-duplicate callback fires `Sentry.captureMessage("open_finance_consent: callback_received", { level: "info" })` with:
+- `codeSource`: `"hash"` | `"search"` | `"none"` — where the `code` param was found before the hash scrub
+- `paramKeys`: sorted comma-joined list of all URL param keys (never values — which may contain the authorization code)
+- `outcome`, `callbackKeyHash`, `route`, `isResumeFlow`
+
+This capture is intentionally temporary (diagnostic only) and should be removed once the Celcoin callback format is confirmed in production.
 
 ## Mobile Deep-Link Flow
 

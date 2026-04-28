@@ -36,7 +36,8 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/open-finance/open-finance-transactions.md`](./backend/open-finance/open-finance-transactions.md) - Open Finance transactions endpoint limits, windows, and quotas
 - [`backend/open-finance/open-finance-tokens.md`](./backend/open-finance/open-finance-tokens.md) - Open Finance token model and flows
 - [`backend/open-finance/dcr-dcm-notes.md`](./backend/open-finance/dcr-dcm-notes.md) - DCR/DCM notes and ERRO_FLUXO_DCM handling
-- [`backend/open-finance/consent-callback.md`](./backend/open-finance/consent-callback.md) - Consent callback parsing (FAPI fragment mode, hash scrubbing, outcome resolution, best-effort sync)
+- [`backend/open-finance/consent-callback.md`](./backend/open-finance/consent-callback.md) - Consent callback parsing (FAPI fragment mode, hash scrubbing, outcome resolution, awaited best-effort sync, state-only callback key fallback)
+- [`backend/open-finance/itau-callback-root-cause-spec.md`](./backend/open-finance/itau-callback-root-cause-spec.md) - Root cause analysis and fix spec for the Itaú "Falha ao concluir autorização" error (RC-1: fire-and-forget sync, RC-2: missing consentId in FAPI fragment, RC-3: Sentry diagnostics)
 
 ### Agent
 

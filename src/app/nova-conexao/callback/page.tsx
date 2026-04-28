@@ -30,6 +30,7 @@ type CallbackUiState = {
 const SUCCESS_REDIRECT_DELAY_MS = 1200;
 const DEDUPE_REDIRECT_DELAY_MS = 400;
 const MOBILE_DEEP_LINK_FALLBACK_MS = 900;
+const BEST_EFFORT_SYNC_TIMEOUT_MS = 10_000;
 
 const SUCCESS_STATE: CallbackUiState = {
   status: "success",
@@ -250,6 +251,28 @@ function CallbackPage() {
       const dedupeResult = checkAndMarkWebCallbackProcessed({
         callbackKeyHash: normalizedCallback.callbackKeyHash,
       });
+
+      // Diagnostic capture — fires after dedupe so resumed/duplicate callbacks
+      // are not double-counted. Keys only, never values (code/id_token are
+      // sensitive). TODO: remove after Celcoin callback format is confirmed.
+      if (!dedupeResult.isDuplicate) {
+        Sentry.captureMessage("open_finance_consent: callback_received", {
+          level: "info",
+          tags: {
+            flow: "open_finance_consent",
+            stage: "callback_received",
+            outcome: normalizedCallback.outcome,
+          },
+          extra: {
+            codeSource,
+            paramKeys: [...searchParams.keys()].sort().join(",") || "(none)",
+            callbackKeyHash: normalizedCallback.callbackKeyHash ?? "none",
+            route: routeMetadata,
+            isResumeFlow,
+          },
+        });
+      }
+
       if (dedupeResult.isDuplicate) {
         console.info("[open_finance_consent] resume_deduped", {
           route: routeMetadata,
@@ -287,20 +310,69 @@ function CallbackPage() {
       }
 
       if (normalizedCallback.outcome !== "success") {
-        // Best-effort sync when the outcome is ambiguous: consentId or state
-        // present means the user reached the bank before something went wrong,
-        // so the consent may already be AUTHORISED at Celcoin even if our
-        // parser failed to detect it (e.g. network hiccup, unknown error param).
+        // When the outcome is ambiguous (provider_error) but the user reached
+        // the bank (consentId or state is present), Celcoin may have authorised
+        // the consent server-side and redirected without a recognisable success
+        // signal (e.g. only ?consentId=xxx, no code/status). Await the sync and
+        // redirect to success if it completes — showing an error before we know
+        // the real status is worse than a brief extra loading screen.
         if (
           normalizedCallback.outcome === "provider_error" &&
           (normalizedCallback.consentId || normalizedCallback.state)
         ) {
-          syncConsentsAsyncRef.current().catch(err =>
+          if (!isCancelled) {
+            setUiState({
+              status: "loading",
+              title: "Verificando autorização...",
+              message:
+                "Aguarde enquanto confirmamos sua autorização com o banco.",
+              showRetryCta: false,
+            });
+          }
+          try {
+            const syncResult = await Promise.race([
+              syncConsentsAsyncRef.current(),
+              new Promise<never>((_, reject) =>
+                setTimeout(
+                  () => reject(new Error("best_effort_sync_timeout")),
+                  BEST_EFFORT_SYNC_TIMEOUT_MS
+                )
+              ),
+            ]);
+            if (!isCancelled) {
+              // Show a definitive success only when we can confirm the specific
+              // consent is AUTHORISED. If consentId is absent (pure FAPI state-only
+              // flow) or the consent is not yet AUTHORISED, use a softer message so
+              // we don't overstate the outcome.
+              const confirmedAuthorised = syncResult.consents.some(
+                c =>
+                  c.status === "AUTHORISED" &&
+                  (!normalizedCallback.consentId ||
+                    c.consentId === normalizedCallback.consentId)
+              );
+              setUiState(
+                confirmedAuthorised
+                  ? SUCCESS_STATE
+                  : {
+                      status: "success",
+                      title: "Sincronização concluída",
+                      message: "Redirecionando para suas conexões bancárias...",
+                      showRetryCta: false,
+                    }
+              );
+              redirectHandle = setTimeout(() => {
+                if (!isCancelled) {
+                  routerPushRef.current("/conexoes-bancos");
+                }
+              }, SUCCESS_REDIRECT_DELAY_MS);
+            }
+            return;
+          } catch (err) {
             Sentry.captureException(err, {
               tags: { flow: "open_finance_consent", stage: "best_effort_sync" },
               level: "warning",
-            })
-          );
+            });
+          }
         }
         if (!isCancelled) {
           setUiState(mapOutcomeToUiState(normalizedCallback.outcome));

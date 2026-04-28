@@ -144,7 +144,8 @@ docs/
 │   ├── notifications-operational-persistence.md # Notifications operational schema (run/delivery, dedupe, statuses)
 │   ├── notifications-whatsapp-delivery.md     # Meta Cloud WhatsApp delivery adapter and control-plane boundary
 │   ├── open-finance/
-│   │   ├── consent-callback.md                # Callback parsing: FAPI fragment mode, hash scrubbing, outcome resolution, best-effort sync
+│   │   ├── consent-callback.md                # Callback parsing: FAPI fragment mode, hash scrubbing, outcome resolution, awaited best-effort sync, state-only key
+│   │   ├── itau-callback-root-cause-spec.md   # Root cause spec: RC-1 fire-and-forget sync, RC-2 missing consentId deep link, RC-3 Sentry diagnostics
 │   │   ├── dcr-dcm-notes.md                   # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
 │   │   ├── open-finance-tokens.md             # Token model (system vs consent), flows, and where it lives in code
 │   │   └── open-finance-transactions.md       # Transaction endpoints, date windows, quotas, and internal usage
