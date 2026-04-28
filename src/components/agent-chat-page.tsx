@@ -61,6 +61,7 @@ import {
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
+import { getTellerAgentToolLabel } from "@/lib/teller-agent/tool-labels";
 import { cn } from "@/lib/utils";
 
 type AgentChatPageProps = {
@@ -843,6 +844,7 @@ export function AgentChatPage({
                                   (part as ToolUIPart).state ||
                                   "output-available"
                                 }
+                                title={getTellerAgentToolLabel(part.type)}
                                 className="cursor-pointer"
                               />
                               <ToolContent>

@@ -17,6 +17,28 @@ import {
 } from "@/lib/teller-agent/runtime";
 import { mastra } from "@/mastra";
 
+export const maxDuration = 120;
+
+const TELLER_AGENT_MAX_STEPS = 3;
+const DEFAULT_ACTIVE_TOOLS = [
+  "get_user_data",
+  "firecrawl_search",
+  "firecrawl_scrape",
+] as const;
+const STRUCTURED_EXTRACTION_ACTIVE_TOOLS = [
+  ...DEFAULT_ACTIVE_TOOLS,
+  "firecrawl_extract",
+] as const;
+const DEEP_RESEARCH_ACTIVE_TOOLS = [
+  ...STRUCTURED_EXTRACTION_ACTIVE_TOOLS,
+  "firecrawl_agent",
+  "firecrawl_agent_status",
+] as const;
+const DEEP_RESEARCH_TRIGGER_PATTERN =
+  /\b(pesquisa\s+(profunda|ampla|complexa)|pesquise\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|multiplas\s+fontes|múltiplas\s+fontes|investigue|investigacao|investigação|levantamento)\b/i;
+const STRUCTURED_EXTRACTION_TRIGGER_PATTERN =
+  /\b(extraia|extrair|estruturad[ao]s?|schema|json|tabela|campo especifico|campo específico)\b/i;
+
 const emptyChatParamsSchema = z.object({
   messages: z.array(z.custom<UIMessage>()).default([]),
   threadId: z.string().min(1).optional(),
@@ -30,6 +52,52 @@ function parseChatParams(body: unknown) {
   }
 
   return parsed.data;
+}
+
+function getMessageText(message: UIMessage) {
+  const maybeMessage = message as UIMessage & {
+    content?: unknown;
+    parts?: Array<{ type?: string; text?: unknown }>;
+  };
+
+  if (typeof maybeMessage.content === "string") {
+    return maybeMessage.content;
+  }
+
+  return (
+    maybeMessage.parts
+      ?.flatMap(part =>
+        part.type === "text" && typeof part.text === "string" ? [part.text] : []
+      )
+      .join(" ") ?? ""
+  );
+}
+
+function getLatestUserMessages(messages: UIMessage[]) {
+  const latestUserMessage = [...messages]
+    .reverse()
+    .find(message => message.role === "user");
+
+  return latestUserMessage ? [latestUserMessage] : [];
+}
+
+function resolveActiveTools(messages: UIMessage[]) {
+  const latestUserMessage = [...messages]
+    .reverse()
+    .find(message => message.role === "user");
+  const latestUserText = latestUserMessage
+    ? getMessageText(latestUserMessage)
+    : "";
+
+  if (DEEP_RESEARCH_TRIGGER_PATTERN.test(latestUserText)) {
+    return [...DEEP_RESEARCH_ACTIVE_TOOLS];
+  }
+
+  if (STRUCTURED_EXTRACTION_TRIGGER_PATTERN.test(latestUserText)) {
+    return [...STRUCTURED_EXTRACTION_ACTIVE_TOOLS];
+  }
+
+  return [...DEFAULT_ACTIVE_TOOLS];
 }
 
 export async function POST(request: Request) {
@@ -136,17 +204,39 @@ export async function POST(request: Request) {
       }
     }
 
+    const latestMessages = getLatestUserMessages(params.messages);
+
     const stream = await handleChatStream<UIMessage>({
       mastra,
       agentId: TELLER_AGENT_ANALYTICS.agentId,
       version: AI_SDK_MESSAGE_VERSION,
       params: {
-        messages: params.messages,
+        messages: latestMessages,
+        maxSteps: TELLER_AGENT_MAX_STEPS,
+        activeTools: resolveActiveTools(params.messages),
         requestContext,
         memory: {
           thread: params.threadId,
           resource: memoryScope.resource,
         },
+      },
+      onError: error => {
+        void captureServerException(error, {
+          source: "api-route",
+          feature: "teller-agent",
+          route: "teller-agent",
+          functionName: "POST.stream",
+          userId: user.id,
+          sentry: {
+            tags: {
+              "auth.channel": channel,
+              "api.failure_code": "route_post_stream_failure",
+              "mastra.agent_id": TELLER_AGENT_ANALYTICS.agentId,
+            },
+          },
+        });
+
+        return "Não consegui processar a conversa do Teller Agent agora.";
       },
     });
 

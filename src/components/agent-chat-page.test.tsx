@@ -17,7 +17,16 @@ let mockChatError: Error | undefined;
 let mockInitialMessages: Array<{
   id: string;
   role: "user" | "assistant" | "system";
-  parts: Array<{ type: "text"; text: string }>;
+  parts: Array<
+    | { type: "text"; text: string }
+    | {
+        type: string;
+        state?: string;
+        input?: Record<string, unknown>;
+        output?: unknown;
+        errorText?: string;
+      }
+  >;
 }> = [];
 const mockThread = {
   id: "thread-1",
@@ -219,7 +228,9 @@ jest.mock("@/components/ai-elements/message", () => ({
 jest.mock("@/components/ai-elements/tool", () => ({
   Tool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   ToolContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  ToolHeader: () => <div />,
+  ToolHeader: ({ title, type }: { title?: string; type: string }) => (
+    <div>{title ?? type}</div>
+  ),
   ToolInput: () => <div />,
   ToolOutput: () => <div />,
 }));
@@ -443,6 +454,41 @@ describe("AgentChatPage", () => {
       "/api/teller-agent/bootstrap",
       expect.anything()
     );
+  });
+
+  it("renders all Firecrawl tool parts as web_search", async () => {
+    const firecrawlToolTypes = [
+      "tool-firecrawl_search",
+      "tool-firecrawl_scrape",
+      "tool-firecrawl_extract",
+      "tool-firecrawl_agent",
+      "tool-firecrawl_agent_status",
+    ];
+
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: true,
+      json: async () => [
+        {
+          id: "persisted-assistant",
+          role: "assistant",
+          parts: firecrawlToolTypes.map(type => ({
+            type,
+            state: "output-available",
+            input: {},
+            output: { ok: true },
+          })),
+        },
+      ],
+    });
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(await screen.findAllByText("web_search")).toHaveLength(
+      firecrawlToolTypes.length
+    );
+    for (const type of firecrawlToolTypes) {
+      expect(screen.queryByText(type)).not.toBeInTheDocument();
+    }
   });
 
   it("retries hydration after an aborted first mount", async () => {
