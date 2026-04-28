@@ -21,11 +21,11 @@
     "production": {
       "environment": "production",
       "autoIncrement": false,
-      "image": "ubuntu-22.04-jdk-17-ndk-r26b",
       "env": {
         "EXPO_PUBLIC_APP_PROFILE": "production",
         "EXPO_PUBLIC_WEBAPP_URL_PREVIEW": "https://staging.useteller.com.br",
-        "EXPO_PUBLIC_WEBAPP_URL_PRODUCTION": "https://app.useteller.com.br"
+        "EXPO_PUBLIC_WEBAPP_URL_PRODUCTION": "https://app.useteller.com.br",
+        "JAVA_HOME": "/usr/lib/jvm/java-17-openjdk-amd64"
       }
     }
   },
