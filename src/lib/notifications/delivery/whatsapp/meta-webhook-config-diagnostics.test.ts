@@ -3,7 +3,6 @@
 import {
   getMergedMetaCloudConfigDiagnostics,
   getWebhookSecretDiagnostics,
-  isValidWabaId,
 } from "./meta-webhook-config-diagnostics";
 
 function buildValidEnv(
@@ -21,26 +20,6 @@ function buildValidEnv(
   } as NodeJS.ProcessEnv;
 }
 
-describe("isValidWabaId", () => {
-  it("returns true for a numeric string", () => {
-    expect(isValidWabaId("123456789")).toBe(true);
-  });
-
-  it("returns false for undefined", () => {
-    expect(isValidWabaId(undefined)).toBe(false);
-  });
-
-  it("returns false for empty string", () => {
-    expect(isValidWabaId("")).toBe(false);
-  });
-
-  it("returns false for non-numeric string", () => {
-    expect(isValidWabaId("abc")).toBe(false);
-    expect(isValidWabaId("123abc")).toBe(false);
-    expect(isValidWabaId("12.34")).toBe(false);
-  });
-});
-
 describe("getWebhookSecretDiagnostics", () => {
   it("returns empty diagnostics when both secrets are present and valid", () => {
     const result = getWebhookSecretDiagnostics({
@@ -52,7 +31,9 @@ describe("getWebhookSecretDiagnostics", () => {
   });
 
   it("reports missing keys when secrets are absent", () => {
-    const result = getWebhookSecretDiagnostics({} as unknown as NodeJS.ProcessEnv);
+    const result = getWebhookSecretDiagnostics(
+      {} as unknown as NodeJS.ProcessEnv
+    );
     expect(result.missingKeys).toContain("WHATSAPP_META_WEBHOOK_VERIFY_TOKEN");
     expect(result.missingKeys).toContain("WHATSAPP_META_APP_SECRET");
   });
@@ -74,26 +55,18 @@ describe("getMergedMetaCloudConfigDiagnostics", () => {
     expect(result.invalidKeys).toHaveLength(0);
   });
 
-  it("reports WHATSAPP_META_WABA_ID as missing when absent", () => {
-    const env = buildValidEnv();
-    delete env.WHATSAPP_META_WABA_ID;
-    const result = getMergedMetaCloudConfigDiagnostics(env);
-    expect(result.missingKeys).toContain("WHATSAPP_META_WABA_ID");
-    expect(result.invalidKeys).not.toContain("WHATSAPP_META_WABA_ID");
-  });
+  it("does not report WHATSAPP_META_WABA_ID regardless of value — it is not part of the core config preflight", () => {
+    const missingWaba = buildValidEnv();
+    delete missingWaba.WHATSAPP_META_WABA_ID;
+    expect(
+      getMergedMetaCloudConfigDiagnostics(missingWaba).missingKeys
+    ).not.toContain("WHATSAPP_META_WABA_ID");
 
-  it("reports WHATSAPP_META_WABA_ID as invalid when non-numeric", () => {
-    const env = buildValidEnv();
-    env.WHATSAPP_META_WABA_ID = "not-a-number";
-    const result = getMergedMetaCloudConfigDiagnostics(env);
-    expect(result.missingKeys).not.toContain("WHATSAPP_META_WABA_ID");
-    expect(result.invalidKeys).toContain("WHATSAPP_META_WABA_ID");
-  });
-
-  it("does not report WHATSAPP_META_WABA_ID when valid", () => {
-    const result = getMergedMetaCloudConfigDiagnostics(buildValidEnv());
-    expect(result.missingKeys).not.toContain("WHATSAPP_META_WABA_ID");
-    expect(result.invalidKeys).not.toContain("WHATSAPP_META_WABA_ID");
+    const invalidWaba = buildValidEnv();
+    invalidWaba.WHATSAPP_META_WABA_ID = "not-a-number";
+    expect(
+      getMergedMetaCloudConfigDiagnostics(invalidWaba).invalidKeys
+    ).not.toContain("WHATSAPP_META_WABA_ID");
   });
 
   it("deduplicates keys that appear in multiple diagnostic sources", () => {

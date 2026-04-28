@@ -258,4 +258,35 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
     expect(fetchImplementation).toHaveBeenCalledTimes(1);
     dateNowSpy.mockRestore();
   });
+
+  it("configuration_missing is only reachable when WABA_ID is absent or non-numeric — invariant regression guard", async () => {
+    const fetchImplementation = jest.fn();
+
+    const missingWaba = await checkMetaWebhookSubscriptionReadiness({
+      env: buildEnv({ WHATSAPP_META_WABA_ID: undefined }),
+      fetchImplementation,
+      disableCache: true,
+    });
+    expect(missingWaba.reasonCode).toBe("configuration_missing");
+    expect(fetchImplementation).not.toHaveBeenCalled();
+
+    const nonNumericWaba = await checkMetaWebhookSubscriptionReadiness({
+      env: buildEnv({ WHATSAPP_META_WABA_ID: "not-a-number" }),
+      fetchImplementation,
+      disableCache: true,
+    });
+    expect(nonNumericWaba.reasonCode).toBe("configuration_missing");
+    expect(fetchImplementation).not.toHaveBeenCalled();
+
+    const fullConfig = await checkMetaWebhookSubscriptionReadiness({
+      env: buildEnv(),
+      fetchImplementation: jest
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ data: [] }), { status: 200 })
+        ),
+      disableCache: true,
+    });
+    expect(fullConfig.reasonCode).not.toBe("configuration_missing");
+  });
 });

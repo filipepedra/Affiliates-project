@@ -97,17 +97,8 @@ export async function checkMetaWebhookSubscriptionReadiness(
     };
   }
 
-  const wabaId = env.WHATSAPP_META_WABA_ID?.trim();
-  if (!wabaId || !/^\d+$/.test(wabaId)) {
-    return {
-      ready: false,
-      reasonCode: "configuration_missing",
-    };
-  }
-
   const config = readMetaCloudConfig(env);
   const fetchImplementation = options.fetchImplementation ?? fetch;
-  const endpoint = `${config.apiBaseUrl}/${config.apiVersion}/${wabaId}/subscribed_apps`;
   const cacheTtlMs = Number.parseInt(
     env.WHATSAPP_WEBHOOK_READINESS_CACHE_TTL_MS ?? "",
     10
@@ -126,6 +117,20 @@ export async function checkMetaWebhookSubscriptionReadiness(
   ) {
     return cachedReadiness.value;
   }
+
+  const wabaId = env.WHATSAPP_META_WABA_ID?.trim();
+  if (!wabaId || !/^\d+$/.test(wabaId)) {
+    const result: MetaWebhookSubscriptionReadiness = {
+      ready: false,
+      reasonCode: "configuration_missing",
+    };
+    if (cacheEnabled) {
+      cachedReadiness = { value: result, fetchedAtMs: nowMs };
+    }
+    return result;
+  }
+
+  const endpoint = `${config.apiBaseUrl}/${config.apiVersion}/${wabaId}/subscribed_apps`;
 
   let response: Response;
   try {

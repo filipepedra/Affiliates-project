@@ -271,7 +271,7 @@ Use this sequence for MVP operation in production-like environments: validate on
   - `WHATSAPP_META_API_BASE_URL` (default `https://graph.facebook.com`)
   - `WHATSAPP_META_API_VERSION`
   - `WHATSAPP_META_PHONE_NUMBER_ID`
-  - `WHATSAPP_META_WABA_ID`
+  - `WHATSAPP_META_WABA_ID` (required only for webhook readiness check; missing or non-numeric causes readiness to return unverifiable and the trigger proceeds)
   - `WHATSAPP_META_ACCESS_TOKEN`
   - `WHATSAPP_META_WEBHOOK_VERIFY_TOKEN`
   - `WHATSAPP_META_APP_SECRET`
@@ -523,7 +523,7 @@ If the settings-button trigger fails (`POST /api/settings/notifications/weekly-a
 2. Capture the `correlationId` returned to the client and use it to join API/UI reports with backend logs/Sentry.
 3. Inspect the Sentry event for `component=manual-trigger` and `stage=manual-trigger` or `stage=config_preflight`.
 4. Confirm the response `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_CONFIGURATION_MISSING`, `MANUAL_TRIGGER_WEBHOOK_NOT_READY`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`).
-5. If `MANUAL_TRIGGER_CONFIGURATION_MISSING`, fix missing/invalid key names from safe diagnostics and validate `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME` points to approved quick-reply v3. Note that `WHATSAPP_META_WABA_ID` (digits-only WABA identifier) is now part of the config preflight and surfaces here when absent or non-numeric.
+5. If `MANUAL_TRIGGER_CONFIGURATION_MISSING`, fix missing/invalid key names from safe diagnostics and validate `WHATSAPP_WEEKLY_DIGEST_TEMPLATE_NAME` points to approved quick-reply v3. `WHATSAPP_META_WABA_ID` is NOT part of the mandatory config preflight — it is only required for the webhook readiness check (`GET /{wabaId}/subscribed_apps`). A missing or non-numeric WABA_ID causes the readiness check to return `configuration_missing`, which the route treats as unverifiable and proceeds (logging `weekly_analysis_webhook_readiness_unverifiable`).
 6. If `MANUAL_TRIGGER_WEBHOOK_NOT_READY`, inspect `GET /api/admin/notifications/weekly-analysis/webhook-readiness` and confirm `checks.webhookSubscription.ready=true` before re-testing. If the access token only has `whatsapp_business_messaging` scope (not `whatsapp_business_management`), the `/{wabaId}/subscribed_apps` call returns 403 → `MANUAL_TRIGGER_WEBHOOK_NOT_READY` is **not** returned in this case; instead the route logs `weekly_analysis_webhook_readiness_unverifiable` and proceeds. To resolve: grant the System User token `whatsapp_business_management` permission in Meta Business Manager.
 7. `WHATSAPP_META_API_BASE_URL` is optional: when omitted, it defaults to `https://graph.facebook.com` and therefore does not appear in `configMissingKeys` (only in `configInvalidKeys` when explicitly set to an invalid value).
 

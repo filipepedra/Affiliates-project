@@ -65,8 +65,9 @@ The adapter reads these server-side environment variables:
   - Required
   - Used by the Meta messages endpoint path `/{phone_number_id}/messages`
 - `WHATSAPP_META_WABA_ID`
-  - Required; must be digits-only (numeric WABA identifier)
-  - Validated in the production config preflight for `POST /api/settings/notifications/weekly-analysis`; missing or non-numeric value surfaces as `MANUAL_TRIGGER_CONFIGURATION_MISSING`
+  - Optional for message sending; required only for webhook readiness verification
+  - Must be digits-only (numeric WABA identifier) when provided
+  - NOT part of the mandatory config preflight for `POST /api/settings/notifications/weekly-analysis`; a missing or non-numeric value causes `checkMetaWebhookSubscriptionReadiness` to return `configuration_missing`, which the route treats as unverifiable and proceeds (logs `weekly_analysis_webhook_readiness_unverifiable`)
   - Used by Graph API readiness path `/{waba_id}/subscribed_apps` to verify webhook subscription; requires `whatsapp_business_management` scope on the access token. When the call returns HTTP 401/403 (scope permission error) the route proceeds with a warning instead of blocking
 - `WHATSAPP_META_ACCESS_TOKEN`
   - Required
