@@ -625,8 +625,13 @@ export function AgentChatPage({
           <>
             <Conversation className="h-full">
               <ConversationContent>
-                {messages.map(message => (
-                  <div key={message.id}>
+                {messages.map((message, messageIndex) => (
+                  <div
+                    key={message.id}
+                    className={cn(
+                      isDrawerLayout && messageIndex === 0 ? "pt-6" : ""
+                    )}
+                  >
                     {message.parts?.map((part, index) => {
                       if (part.type === "text") {
                         return (
@@ -682,7 +687,7 @@ export function AgentChatPage({
                   handleSubmit();
                 }}
                 className={cn(
-                  "relative w-full px-4",
+                  "relative w-full px-4 pb-2",
                   isDrawerLayout ? "mt-4 md:mt-6" : "mt-8 md:mt-20"
                 )}
               >
@@ -723,7 +728,7 @@ export function AgentChatPage({
                             className="h-[26rem] overflow-y-auto overscroll-contain rounded-[1.75rem] pr-2 touch-pan-y"
                             style={{ WebkitOverflowScrolling: "touch" }}
                           >
-                            <div className="grid grid-cols-3 gap-3 p-2 pb-6">
+                            <div className="grid grid-cols-3 gap-3 p-2 pb-5">
                               <button
                                 type="button"
                                 className={THREAD_ACTION_CARD_CLASS}
@@ -837,7 +842,7 @@ export function AgentChatPage({
                                 isQuickActionsOpen ? "open" : "closed"
                               }
                               disabled={!isReady}
-                              className="flex translate-y-[1px] h-[2.85rem] w-[2.85rem] shrink-0 items-center justify-center rounded-full bg-secondary text-slate-500 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="flex h-[2.85rem] w-[2.85rem] shrink-0 items-center justify-center rounded-full bg-secondary text-slate-500 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <motion.span
                                 data-testid="quick-actions-trigger-icon"
