@@ -8,7 +8,6 @@ import {
 } from "@/lib/notifications";
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
 import { prismaNotificationDeliveryRepository } from "@/lib/notifications/adapters/prisma/notification-delivery-repository";
-import { prismaNotificationPolicyHistory } from "@/lib/notifications/adapters/prisma/notification-policy-history";
 import { prismaNotificationRunRepository } from "@/lib/notifications/adapters/prisma/notification-run-repository";
 import { createMetaCloudDeliveryAdapter } from "@/lib/notifications/delivery/whatsapp";
 import {
@@ -18,8 +17,8 @@ import {
   shiftWeekRef,
   type WeeklySnapshotPeriod,
 } from "@/lib/notifications/weekly-snapshot";
-import { evaluateWhatsAppWeeklyDigestPolicy } from "@/lib/notifications/policies";
 import { resolveUserPhone } from "@/lib/notifications";
+import type { PolicyBlockReasonCode } from "@/lib/notifications/policies/types";
 import { NotificationContactSource } from "@prisma/client";
 import {
   buildManualInsightGenerator,
@@ -127,17 +126,7 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
       hasMovement: selection.hasMovement,
       actionKey,
     }),
-    payloadRenderer: createNotificationPayloadRenderer({
-      invokeModel: async () => {
-        throw new Error("Manual weekly analysis test uses fallback rendering.");
-      },
-      captureException: () => undefined,
-      logger: {
-        info: () => undefined,
-        warn: () => undefined,
-        error: () => undefined,
-      },
-    }),
+    payloadRenderer: createNotificationPayloadRenderer(),
     runRepository: prismaNotificationRunRepository,
     deliveryRepository: prismaNotificationDeliveryRepository,
     deliverySender: createMetaCloudDeliveryAdapter(),
@@ -172,18 +161,30 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
         }
       );
     },
-    evaluatePolicy({ runInput, snapshot, phoneResolution }) {
-      return evaluateWhatsAppWeeklyDigestPolicy(
-        {
-          notificationKind: "weekly_digest",
-          runInput,
-          snapshot: snapshot as never,
-          phoneResolution,
+    evaluatePolicy({ runInput, phoneResolution }) {
+      // For the manual test button, only block on phone/consent issues.
+      // Skip snapshot availability and delivery dedup checks — the button
+      // must work even when the cron already sent this week or Open Finance
+      // data is partially synced.
+      const reasons: PolicyBlockReasonCode[] = [];
+      if (phoneResolution.status === "unresolved")
+        reasons.push("PHONE_UNRESOLVED");
+      if (phoneResolution.status === "invalid") reasons.push("PHONE_INVALID");
+      if (phoneResolution.consentState !== "opted_in")
+        reasons.push("WHATSAPP_OPT_IN_REQUIRED");
+      return Promise.resolve({
+        notificationKind: "weekly_digest" as const,
+        channel: "WHATSAPP" as const,
+        facts: {
+          phoneStatus: phoneResolution.status,
+          phoneSource: phoneResolution.source,
+          consentState: phoneResolution.consentState,
+          snapshotSufficient: true,
+          periodKey: runInput.idempotency.periodKey,
         },
-        {
-          history: prismaNotificationPolicyHistory,
-        }
-      );
+        allowed: reasons.length === 0,
+        reasons,
+      });
     },
   });
 
