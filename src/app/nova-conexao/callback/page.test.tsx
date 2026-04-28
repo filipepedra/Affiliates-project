@@ -295,7 +295,7 @@ describe("nova-conexao/callback page", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("shows failure state and does not redirect when sync fails", async () => {
+  it("redirects to /conexoes-bancos with success state when sync fails after authorized callback", async () => {
     setWindowSearch(
       "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=success"
     );
@@ -303,13 +303,16 @@ describe("nova-conexao/callback page", () => {
 
     render(<CallbackPage />);
 
-    expect(
-      await screen.findByText("Falha ao concluir autorização")
-    ).toBeInTheDocument();
+    // Sync failure after a confirmed authorization is non-fatal — the bank
+    // already confirmed the consent; we redirect to /conexoes-bancos so the
+    // user doesn't see a false "authorization failed" message.
+    expect(await screen.findByText("Autorização concluída!")).toBeInTheDocument();
+
     act(() => {
-      jest.runOnlyPendingTimers();
+      jest.advanceTimersByTime(1200);
     });
-    expect(mockPush).not.toHaveBeenCalled();
+
+    expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
   });
 
   it("does not navigate after unmount when dedupe success timer fires", async () => {

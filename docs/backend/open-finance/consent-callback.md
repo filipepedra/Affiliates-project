@@ -36,11 +36,19 @@ This is a FAPI 1.0 Advanced §5.2.2 requirement.
 
 `normalizeConsentOutcome` maps `access_denied` → `"cancelled"`. This is the standard RFC 6749 error code for user-denied authorization and is distinct from `provider_error` (unexpected server failure).
 
+## Sync Failure After Confirmed Authorization
+
+When `code` is detected (outcome = `"success"`), the bank has authorized the consent. If the subsequent `syncConsentsAsync()` call fails (e.g., transient Celcoin API error), the callback page treats it as non-fatal: it shows `SUCCESS_STATE` and redirects to `/conexoes-bancos`. The error is captured in Sentry (`stage: "resume_failed"`, `reason: "sync_consents_failed"`). The background sync job will update the consent status when the Celcoin API recovers.
+
 ## Best-Effort Sync on `provider_error`
 
 When the outcome is `provider_error` **and** either `consentId` or `state` is present in the params (indicating the user reached the bank), `syncConsentsAsync` is fired in the background without blocking the UI. This handles edge cases where the bank authorized the consent but the callback parser couldn't confirm it (network hiccup, unknown error param). Any failure is captured as a Sentry warning.
 
 For all other error outcomes (`cancelled`, `invalid_state`, `expired_state`, `timeout`), no sync is triggered — the user explicitly aborted or a session-level error occurred.
+
+## Diagnostic Logging
+
+The `[open_finance_consent] callback_received` log includes a `codeSource` field (`"hash"` | `"search"` | `"none"`) that records where the `code` param was found before the hash scrub. This helps distinguish FAPI fragment callbacks (Itaú, BTG) from query-string callbacks (legacy banks) and missing-code scenarios in production logs.
 
 ## Mobile Deep-Link Flow
 

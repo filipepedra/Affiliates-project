@@ -157,6 +157,12 @@ function CallbackPage() {
 
     const handleCallback = async () => {
       localStorage.removeItem("selectedBank");
+      // Capture code source BEFORE hash scrub for diagnostic logging.
+      const codeSource = window.location.hash.includes("code=")
+        ? "hash"
+        : window.location.search.includes("code=")
+          ? "search"
+          : "none";
       const searchParams = extractCallbackSearchParams({
         search: window.location.search,
         hash: window.location.hash,
@@ -180,6 +186,7 @@ function CallbackPage() {
         route: routeMetadata,
         outcome: normalizedCallback.outcome,
         callbackKeyHash: normalizedCallback.callbackKeyHash ?? "none",
+        codeSource,
       });
 
       if (
@@ -319,8 +326,18 @@ function CallbackPage() {
           callbackKeyHash: normalizedCallback.callbackKeyHash,
           reason: "sync_consents_failed",
         });
+        // The bank confirmed authorization (code was present in the callback URL).
+        // A sync failure is a transient infrastructure issue — don't show a false
+        // "authorization failed" message to the user. Redirect to /conexoes-bancos
+        // so they can see their connections; the background sync job will update
+        // the consent status when Celcoin's API recovers.
         if (!isCancelled) {
-          setUiState(mapOutcomeToUiState("provider_error"));
+          setUiState(SUCCESS_STATE);
+          redirectHandle = setTimeout(() => {
+            if (!isCancelled) {
+              routerPushRef.current("/conexoes-bancos");
+            }
+          }, SUCCESS_REDIRECT_DELAY_MS);
         }
         return;
       }
