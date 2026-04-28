@@ -2,6 +2,7 @@ import {
   getMetaCloudConfigSafeDiagnostics,
   readMetaCloudConfig,
 } from "./meta-cloud-config";
+import { isValidWabaId } from "./meta-webhook-config-diagnostics";
 
 type JsonObject = Record<string, unknown>;
 
@@ -98,7 +99,7 @@ export async function checkMetaWebhookSubscriptionReadiness(
   }
 
   const wabaId = env.WHATSAPP_META_WABA_ID?.trim();
-  if (!wabaId || !/^\d+$/.test(wabaId)) {
+  if (!isValidWabaId(wabaId)) {
     return {
       ready: false,
       reasonCode: "configuration_missing",
@@ -153,7 +154,7 @@ export async function checkMetaWebhookSubscriptionReadiness(
       httpStatus: response.status,
       graphTraceId,
     };
-    if (cacheEnabled) {
+    if (cacheEnabled && response.status < 500) {
       cachedReadiness = {
         value: result,
         fetchedAtMs: nowMs,
