@@ -20,7 +20,12 @@ function getVerifyToken(): string {
 function getAppSecret(): string {
   const value = process.env.WHATSAPP_META_APP_SECRET?.trim();
   if (!value) {
-    throw new Error("WHATSAPP_META_APP_SECRET is missing.");
+    // Throw with "verify" in the message so isWebhookSignatureFailure classifies
+    // this correctly, returning 401 (not 500) — Meta retries 500s indefinitely
+    // and stops on 401, alerting operators to fix the configuration.
+    throw new Error(
+      "Cannot verify webhook signature: WHATSAPP_META_APP_SECRET is not set."
+    );
   }
 
   return value;
