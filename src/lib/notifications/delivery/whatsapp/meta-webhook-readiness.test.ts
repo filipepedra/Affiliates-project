@@ -190,6 +190,38 @@ describe("checkMetaWebhookSubscriptionReadiness", () => {
     });
   });
 
+  it("does NOT cache graph_api_error responses — second call re-invokes fetch", async () => {
+    const fetchImplementation = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "Server error" } }), {
+        status: 500,
+      })
+    );
+    const env = buildEnv({
+      WHATSAPP_WEBHOOK_READINESS_CACHE_TTL_MS: "60000",
+    });
+
+    await checkMetaWebhookSubscriptionReadiness({ env, fetchImplementation });
+    await checkMetaWebhookSubscriptionReadiness({ env, fetchImplementation });
+
+    expect(fetchImplementation).toHaveBeenCalledTimes(2);
+  });
+
+  it("does NOT cache graph_api_error for 4xx responses — second call re-invokes fetch", async () => {
+    const fetchImplementation = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: "Forbidden" } }), {
+        status: 403,
+      })
+    );
+    const env = buildEnv({
+      WHATSAPP_WEBHOOK_READINESS_CACHE_TTL_MS: "60000",
+    });
+
+    await checkMetaWebhookSubscriptionReadiness({ env, fetchImplementation });
+    await checkMetaWebhookSubscriptionReadiness({ env, fetchImplementation });
+
+    expect(fetchImplementation).toHaveBeenCalledTimes(2);
+  });
+
   it("uses short-lived cache to avoid repeated Graph calls", async () => {
     const dateNowSpy = jest
       .spyOn(Date, "now")

@@ -144,12 +144,52 @@ export async function POST() {
 
     const webhookReadiness = await checkMetaWebhookSubscriptionReadiness();
     if (!webhookReadiness.ready) {
-      return buildWebhookNotReadyErrorResponse({
-        correlationId,
-        internalUserId: user.id,
-        clerkUserId,
-        readiness: webhookReadiness,
-      });
+      const isPermissionDenied =
+        webhookReadiness.reasonCode === "graph_api_error" &&
+        webhookReadiness.httpStatus === 403;
+
+      if (isPermissionDenied) {
+        const userRef = hashNotificationRef(user.id);
+        const clerkUserRef = hashNotificationRef(clerkUserId);
+        console.warn("weekly_analysis_webhook_readiness_unverifiable", {
+          correlationId,
+          userRef,
+          clerkUserRef,
+          webhookReadinessReason: webhookReadiness.reasonCode,
+          webhookHttpStatus: webhookReadiness.httpStatus,
+          webhookGraphTraceId: webhookReadiness.graphTraceId,
+          note: "Token may lack whatsapp_business_management permission; proceeding",
+        });
+        Sentry.captureMessage(
+          "WhatsApp webhook readiness unverifiable — token may lack management scope",
+          {
+            level: "warning",
+            tags: {
+              ...buildWeeklyDigestSentryTags({
+                component: WEEKLY_DIGEST_COMPONENT.manualTrigger,
+                stage: "webhook_readiness_preflight",
+                deliveryMode: "real",
+              }),
+              failure_class: "webhook_readiness_unverifiable",
+            },
+            extra: {
+              correlationId,
+              userRef,
+              clerkUserRef,
+              webhookReadinessReason: webhookReadiness.reasonCode,
+              webhookHttpStatus: webhookReadiness.httpStatus,
+              webhookGraphTraceId: webhookReadiness.graphTraceId,
+            },
+          }
+        );
+      } else {
+        return buildWebhookNotReadyErrorResponse({
+          correlationId,
+          internalUserId: user.id,
+          clerkUserId,
+          readiness: webhookReadiness,
+        });
+      }
     }
 
     const { runtime, selection, runtimePeriodKey } =
