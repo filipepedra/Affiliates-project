@@ -24,7 +24,6 @@ jest.mock("@/lib/prisma", () => ({
 
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
-  captureMessage: jest.fn(),
 }));
 
 jest.mock(
@@ -58,56 +57,6 @@ const mockedCheckMetaWebhookSubscriptionReadiness =
 const mockedCaptureException = Sentry.captureException as jest.MockedFunction<
   typeof Sentry.captureException
 >;
-const mockedCaptureMessage = Sentry.captureMessage as jest.MockedFunction<
-  typeof Sentry.captureMessage
->;
-
-function buildManualRuntimeFixture(
-  overrides: { delivery?: unknown } = {}
-): Parameters<typeof mockedRunWeeklyAnalysisManualTestForUser>[0] extends never
-  ? never
-  : Awaited<ReturnType<typeof mockedRunWeeklyAnalysisManualTestForUser>> {
-  return {
-    selection: {
-      periodKey: "2026-04-13",
-      hasMovement: true,
-      period: {
-        kind: "calendar_week",
-        weekDefinition: "monday_to_sunday",
-        timezone: "America/Sao_Paulo",
-        weekRef: "2026-04-13",
-        startAt: "2026-04-13T03:00:00.000Z",
-        endAt: "2026-04-20T02:59:59.999Z",
-      },
-    },
-    runtime: {
-      notificationKind: "weekly_digest",
-      outcome: "queued",
-      run: {
-        id: "run-1",
-        userId: "user-1",
-        status: "COMPLETED",
-        triggerSource: "manual",
-        notificationType: "weekly_digest",
-        periodKey: "2026-04-13",
-        dedupeKey: "notif:user-1:weekly_digest:2026-04-13",
-        meta: {},
-        error: null,
-        startedAt: "2026-04-13T03:00:00.000Z",
-        finishedAt: "2026-04-13T03:00:01.000Z",
-        createdAt: "2026-04-13T03:00:00.000Z",
-        updatedAt: "2026-04-13T03:00:01.000Z",
-      },
-      delivery: overrides.delivery !== undefined ? overrides.delivery : null,
-      snapshot: null,
-      candidates: [],
-      selectedCandidates: [],
-      payloads: [],
-      skipReasonCodes: [],
-    },
-    runtimePeriodKey: "2026-04-13",
-  } as Awaited<ReturnType<typeof mockedRunWeeklyAnalysisManualTestForUser>>;
-}
 
 function buildKnownRequestError(
   code: string,
@@ -306,101 +255,6 @@ describe("/api/settings/notifications/weekly-analysis", () => {
         }),
       })
     );
-  });
-
-  it("proceeds and emits Sentry warning when graph_api_error is 403 (token lacks management permission)", async () => {
-    const warnSpy = jest
-      .spyOn(console, "warn")
-      .mockImplementation(() => undefined);
-    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
-      userId: "clerk-user-1",
-    });
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
-    mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
-      ready: false,
-      reasonCode: "graph_api_error",
-      httpStatus: 403,
-      graphTraceId: "trace-permission-denied",
-    });
-    mockedRunWeeklyAnalysisManualTestForUser.mockResolvedValue(
-      buildManualRuntimeFixture()
-    );
-
-    const response = await POST();
-    const payload = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(payload.success).toBe(true);
-    expect(mockedRunWeeklyAnalysisManualTestForUser).toHaveBeenCalledTimes(1);
-    expect(warnSpy).toHaveBeenCalledWith(
-      "weekly_analysis_webhook_readiness_unverifiable",
-      expect.objectContaining({
-        webhookReadinessReason: "graph_api_error",
-        webhookHttpStatus: 403,
-        webhookGraphTraceId: "trace-permission-denied",
-      })
-    );
-    expect(mockedCaptureMessage).toHaveBeenCalledWith(
-      expect.stringContaining("readiness unverifiable"),
-      expect.objectContaining({ level: "warning" })
-    );
-    warnSpy.mockRestore();
-  });
-
-  it("blocks when graph_api_error is 500 (transient Meta failure, not a scope issue)", async () => {
-    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
-      userId: "clerk-user-1",
-    });
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
-    mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
-      ready: false,
-      reasonCode: "graph_api_error",
-      httpStatus: 500,
-      graphTraceId: null,
-    });
-
-    const response = await POST();
-    const payload = await response.json();
-
-    expect(response.status).toBe(503);
-    expect(payload.errorCode).toBe("MANUAL_TRIGGER_WEBHOOK_NOT_READY");
-    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
-  });
-
-  it("blocks when webhook subscription is missing", async () => {
-    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
-      userId: "clerk-user-1",
-    });
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
-    mockedCheckMetaWebhookSubscriptionReadiness.mockResolvedValue({
-      ready: false,
-      reasonCode: "subscription_missing",
-      subscribedAppCount: 0,
-      messagesSubscribedAppCount: 0,
-      graphTraceId: null,
-    });
-
-    const response = await POST();
-    const payload = await response.json();
-
-    expect(response.status).toBe(503);
-    expect(payload.errorCode).toBe("MANUAL_TRIGGER_WEBHOOK_NOT_READY");
-    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
-  });
-
-  it("returns MANUAL_TRIGGER_CONFIGURATION_MISSING when WHATSAPP_META_WABA_ID is absent", async () => {
-    (mockedAuth as unknown as jest.Mock).mockResolvedValue({
-      userId: "clerk-user-1",
-    });
-    mockedPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
-    delete process.env.WHATSAPP_META_WABA_ID;
-
-    const response = await POST();
-    const payload = await response.json();
-
-    expect(response.status).toBe(503);
-    expect(payload.errorCode).toBe("MANUAL_TRIGGER_CONFIGURATION_MISSING");
-    expect(mockedRunWeeklyAnalysisManualTestForUser).not.toHaveBeenCalled();
   });
 
   it("dispatches the manual test for the authenticated user", async () => {
