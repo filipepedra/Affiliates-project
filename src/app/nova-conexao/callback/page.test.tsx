@@ -57,6 +57,9 @@ jest.mock("@/lib/open-finance/mobile-consent-callback", () => ({
   normalizeConsentCallback: jest.requireActual(
     "@/lib/open-finance/mobile-consent-callback"
   ).normalizeConsentCallback,
+  extractCallbackSearchParams: jest.requireActual(
+    "@/lib/open-finance/mobile-consent-callback"
+  ).extractCallbackSearchParams,
   buildMobileResumeUrl: jest.requireActual(
     "@/lib/open-finance/mobile-consent-callback"
   ).buildMobileResumeUrl,
@@ -81,6 +84,10 @@ const mockedAttemptMobileDeepLink =
 
 function setWindowSearch(search: string) {
   window.history.pushState({}, "", `/nova-conexao/callback${search}`);
+}
+
+function setWindowHash(hash: string) {
+  window.history.pushState({}, "", `/nova-conexao/callback${hash}`);
 }
 
 describe("nova-conexao/callback page", () => {
@@ -177,7 +184,7 @@ describe("nova-conexao/callback page", () => {
     expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
   });
 
-  it("shows provider-error fallback with retry guidance", async () => {
+  it("shows provider-error fallback with retry guidance and fires best-effort sync when consent context present", async () => {
     setWindowSearch(
       "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=provider_error"
     );
@@ -188,7 +195,35 @@ describe("nova-conexao/callback page", () => {
       await screen.findByText("Falha ao concluir autorização")
     ).toBeInTheDocument();
     expect(await screen.findByText("Tentar novamente")).toBeInTheDocument();
+    // Best-effort sync is fired because consentId and state are present
+    await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
+  });
+
+  it("shows provider-error without best-effort sync when no consent context", async () => {
+    setWindowSearch("?outcome=provider_error");
+
+    render(<CallbackPage />);
+
+    expect(
+      await screen.findByText("Falha ao concluir autorização")
+    ).toBeInTheDocument();
     expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
+  });
+
+  it("resolves FAPI fragment callback as success and syncs (Itaú/BTG flow)", async () => {
+    setWindowHash(
+      "#code=abc123&id_token=eyJhbGci&state=state-1&consentId=consent-1"
+    );
+
+    render(<CallbackPage />);
+
+    await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      jest.advanceTimersByTime(1200);
+    });
+
+    expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
   });
 
   it("dedupes reopened callback key without repeating sync transitions", async () => {

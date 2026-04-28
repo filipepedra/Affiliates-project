@@ -38,18 +38,22 @@ const SUCCESS_STATE: CallbackUiState = {
 };
 
 function sanitizeRouteMetadata(): string {
-  const queryKeys = Array.from(
+  const searchKeys = Array.from(
     new URLSearchParams(window.location.search).keys()
-  )
+  );
+  const hashKeys = window.location.hash.startsWith("#")
+    ? Array.from(new URLSearchParams(window.location.hash.slice(1)).keys())
+    : [];
+  const allKeys = [...new Set([...searchKeys, ...hashKeys])]
     .filter(Boolean)
     .sort()
     .join(",");
 
-  if (!queryKeys) {
+  if (!allKeys) {
     return window.location.pathname;
   }
 
-  return `${window.location.pathname}?keys=${queryKeys}`;
+  return `${window.location.pathname}?keys=${allKeys}`;
 }
 
 function captureConsentCallbackError(params: {
@@ -157,6 +161,16 @@ function CallbackPage() {
         search: window.location.search,
         hash: window.location.hash,
       });
+      // Scrub fragment from URL immediately after reading — the authorization
+      // code and id_token must not persist in browser history or be captured
+      // by Sentry/PostHog via window.location.href (FAPI 1.0 Advanced §5.2.2).
+      if (window.location.hash) {
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search
+        );
+      }
       const normalizedCallback = normalizeConsentCallback(searchParams);
       const routeMetadata = sanitizeRouteMetadata();
       const isResumeFlow = searchParams.get("mobile_callback_resume") === "1";
@@ -265,7 +279,12 @@ function CallbackPage() {
           normalizedCallback.outcome === "provider_error" &&
           (normalizedCallback.consentId || normalizedCallback.state)
         ) {
-          syncConsentsAsyncRef.current().catch(() => {});
+          syncConsentsAsyncRef.current().catch(err =>
+            Sentry.captureException(err, {
+              tags: { flow: "open_finance_consent", stage: "best_effort_sync" },
+              level: "warning",
+            })
+          );
         }
         if (!isCancelled) {
           setUiState(mapOutcomeToUiState(normalizedCallback.outcome));

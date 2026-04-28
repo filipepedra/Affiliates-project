@@ -36,6 +36,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/open-finance/open-finance-transactions.md`](./backend/open-finance/open-finance-transactions.md) - Open Finance transactions endpoint limits, windows, and quotas
 - [`backend/open-finance/open-finance-tokens.md`](./backend/open-finance/open-finance-tokens.md) - Open Finance token model and flows
 - [`backend/open-finance/dcr-dcm-notes.md`](./backend/open-finance/dcr-dcm-notes.md) - DCR/DCM notes and ERRO_FLUXO_DCM handling
+- [`backend/open-finance/consent-callback.md`](./backend/open-finance/consent-callback.md) - Consent callback parsing (FAPI fragment mode, hash scrubbing, outcome resolution, best-effort sync)
 
 ### Agent
 

@@ -20,17 +20,18 @@ describe("mobile consent callback web helpers", () => {
   // --- extractCallbackSearchParams ---
 
   describe("extractCallbackSearchParams", () => {
-    it("returns query string params when search has content", () => {
+    it("merges hash params into search params, with search taking precedence on conflicts", () => {
       const params = extractCallbackSearchParams({
-        search: "?code=abc123&state=xyz",
-        hash: "#other=ignored",
+        search: "?state=from-search&ui_locales=pt-BR",
+        hash: "#code=abc123&state=from-hash&id_token=eyJ",
       });
       expect(params.get("code")).toBe("abc123");
-      expect(params.get("state")).toBe("xyz");
-      expect(params.get("other")).toBeNull();
+      expect(params.get("id_token")).toBe("eyJ");
+      expect(params.get("ui_locales")).toBe("pt-BR");
+      expect(params.get("state")).toBe("from-search"); // search wins
     });
 
-    it("falls back to hash when query string is empty", () => {
+    it("returns hash params when query string is empty", () => {
       const params = extractCallbackSearchParams({
         search: "",
         hash: "#code=abc123&id_token=eyJ&state=xyz",
@@ -40,12 +41,13 @@ describe("mobile consent callback web helpers", () => {
       expect(params.get("state")).toBe("xyz");
     });
 
-    it("falls back to hash when query string is bare question mark", () => {
+    it("includes hash params even when query string has non-auth content", () => {
       const params = extractCallbackSearchParams({
-        search: "?",
+        search: "?ui_locales=pt-BR",
         hash: "#code=abc123",
       });
       expect(params.get("code")).toBe("abc123");
+      expect(params.get("ui_locales")).toBe("pt-BR");
     });
 
     it("returns empty params when both search and hash are empty", () => {
@@ -98,6 +100,41 @@ describe("mobile consent callback web helpers", () => {
       const result = normalizeConsentCallback(new URLSearchParams(""));
       expect(result.outcome).toBe("provider_error");
     });
+  });
+
+  // --- resolveOutcomeFromParams edge cases ---
+
+  it("treats whitespace-only code as non-success (trim asymmetry fix)", () => {
+    const result = normalizeConsentCallback(
+      new URLSearchParams("code=+&state=xyz")
+    );
+    expect(result.outcome).toBe("provider_error");
+  });
+
+  it("code in hash takes precedence over non-empty error in search", () => {
+    const params = extractCallbackSearchParams({
+      search: "?error=server_error&state=xyz",
+      hash: "#code=abc123",
+    });
+    // search has error=server_error, but hash has code — code wins
+    expect(params.get("code")).toBe("abc123");
+    expect(params.get("error")).toBe("server_error");
+    const result = normalizeConsentCallback(params);
+    expect(result.outcome).toBe("success");
+  });
+
+  it("outcome takes precedence over error when both are non-empty", () => {
+    const result = normalizeConsentCallback(
+      new URLSearchParams("outcome=authorized&error=some_error&state=xyz")
+    );
+    // code is absent so explicit-value branch runs; outcome is checked first
+    expect(result.outcome).toBe("success");
+  });
+
+  // --- normalizeConsentOutcome direct coverage ---
+
+  it("maps access_denied directly to cancelled", () => {
+    expect(normalizeConsentOutcome("access_denied")).toBe("cancelled");
   });
 
   // --- buildMobileResumeUrl ---
