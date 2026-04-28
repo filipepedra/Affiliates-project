@@ -17,8 +17,15 @@ import {
   shiftWeekRef,
   type WeeklySnapshotPeriod,
 } from "@/lib/notifications/weekly-snapshot";
-import { resolveUserPhone } from "@/lib/notifications";
-import type { PolicyBlockReasonCode } from "@/lib/notifications/policies/types";
+import {
+  resolveUserPhone,
+  type NotificationSnapshot,
+} from "@/lib/notifications";
+import type {
+  PolicyBlockReasonCode,
+  PolicyDecision,
+} from "@/lib/notifications/policies/types";
+import type { ResolveUserPhoneOutput } from "@/lib/notifications/phone-resolver";
 import { NotificationContactSource } from "@prisma/client";
 import {
   buildManualInsightGenerator,
@@ -79,6 +86,41 @@ export async function resolveLatestWeeklyAnalysisSelection(params: {
     period: lastCompletePeriod,
     hasMovement: false,
     periodKey: lastCompletePeriod.weekRef,
+  };
+}
+
+export function evaluateManualWeeklyAnalysisPolicy(params: {
+  runInput: NotificationRunInput;
+  snapshot: NotificationSnapshot;
+  phoneResolution: ResolveUserPhoneOutput;
+}): PolicyDecision {
+  // For the manual test button, only block on phone/consent issues.
+  // Snapshot availability and delivery dedup checks are intentionally skipped —
+  // the button must work even when the cron already sent this week or Open
+  // Finance data is partially synced.
+  const { runInput, snapshot, phoneResolution } = params;
+  const snapshotSufficient =
+    snapshot.income.status === "available" &&
+    snapshot.expenses.status === "available";
+
+  const reasons: PolicyBlockReasonCode[] = [];
+  if (phoneResolution.status === "unresolved") reasons.push("PHONE_UNRESOLVED");
+  if (phoneResolution.status === "invalid") reasons.push("PHONE_INVALID");
+  if (phoneResolution.consentState !== "opted_in")
+    reasons.push("WHATSAPP_OPT_IN_REQUIRED");
+
+  return {
+    notificationKind: "weekly_digest" as const,
+    channel: "WHATSAPP" as const,
+    facts: {
+      phoneStatus: phoneResolution.status,
+      phoneSource: phoneResolution.source,
+      consentState: phoneResolution.consentState,
+      snapshotSufficient,
+      periodKey: runInput.idempotency.periodKey,
+    },
+    allowed: reasons.length === 0,
+    reasons,
   };
 }
 
@@ -161,29 +203,11 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
         }
       );
     },
-    evaluatePolicy({ runInput, phoneResolution }) {
-      // For the manual test button, only block on phone/consent issues.
-      // Skip snapshot availability and delivery dedup checks — the button
-      // must work even when the cron already sent this week or Open Finance
-      // data is partially synced.
-      const reasons: PolicyBlockReasonCode[] = [];
-      if (phoneResolution.status === "unresolved")
-        reasons.push("PHONE_UNRESOLVED");
-      if (phoneResolution.status === "invalid") reasons.push("PHONE_INVALID");
-      if (phoneResolution.consentState !== "opted_in")
-        reasons.push("WHATSAPP_OPT_IN_REQUIRED");
-      return Promise.resolve({
-        notificationKind: "weekly_digest" as const,
-        channel: "WHATSAPP" as const,
-        facts: {
-          phoneStatus: phoneResolution.status,
-          phoneSource: phoneResolution.source,
-          consentState: phoneResolution.consentState,
-          snapshotSufficient: true,
-          periodKey: runInput.idempotency.periodKey,
-        },
-        allowed: reasons.length === 0,
-        reasons,
+    async evaluatePolicy({ runInput, snapshot, phoneResolution }) {
+      return evaluateManualWeeklyAnalysisPolicy({
+        runInput,
+        snapshot: snapshot as NotificationSnapshot,
+        phoneResolution,
       });
     },
   });
