@@ -19,6 +19,7 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
+  captureMessage: jest.fn(),
 }));
 
 jest.mock("@/components/layout", () => ({
@@ -185,19 +186,46 @@ describe("nova-conexao/callback page", () => {
     expect(mockSyncConsentsAsync).not.toHaveBeenCalled();
   });
 
-  it("shows provider-error fallback with retry guidance and fires best-effort sync when consent context present", async () => {
+  it("awaits sync and redirects to success when provider_error has consent context (Celcoin no-status redirect)", async () => {
+    // Celcoin may redirect with ?consentId=xxx without a code/status param.
+    // outcome=provider_error but the consent IS authorized. Sync succeeds → success.
     setWindowSearch(
       "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=provider_error"
     );
 
     render(<CallbackPage />);
 
+    // Loading state shown while awaiting sync
+    expect(
+      await screen.findByText("Verificando autorização...")
+    ).toBeInTheDocument();
+
+    await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
+
+    // Sync succeeded → success state
+    expect(await screen.findByText("Autorização concluída!")).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(1200);
+    });
+
+    expect(mockPush).toHaveBeenCalledWith("/conexoes-bancos");
+  });
+
+  it("shows error after sync fails when provider_error has consent context", async () => {
+    setWindowSearch(
+      "?mobile_callback_resume=1&consentId=consent-1&state=state-1&outcome=provider_error"
+    );
+    mockSyncConsentsAsync.mockRejectedValueOnce(new Error("celcoin-down"));
+
+    render(<CallbackPage />);
+
+    // After sync failure, show the error
     expect(
       await screen.findByText("Falha ao concluir autorização")
     ).toBeInTheDocument();
     expect(await screen.findByText("Tentar novamente")).toBeInTheDocument();
-    // Best-effort sync is fired because consentId and state are present
-    await waitFor(() => expect(mockSyncConsentsAsync).toHaveBeenCalledTimes(1));
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it("shows provider-error without best-effort sync when no consent context", async () => {

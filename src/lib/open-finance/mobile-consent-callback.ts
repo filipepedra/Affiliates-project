@@ -40,11 +40,20 @@ export function buildCallbackKey(
   const normalizedConsentId = consentId?.trim();
   const normalizedState = state?.trim();
 
-  if (!normalizedConsentId || !normalizedState) {
-    return undefined;
+  // Prefer the composite key when both are available — strongest dedupe guarantee.
+  if (normalizedConsentId && normalizedState) {
+    return `${normalizedConsentId}:${normalizedState}`;
   }
 
-  return `${normalizedConsentId}:${normalizedState}`;
+  // Standard OIDC FAPI callbacks (Itaú, BTG) do not include consentId — only
+  // state is guaranteed. Use state alone so the deep-link flow can still
+  // construct a valid dedupe key. The "state:" prefix avoids collisions with
+  // composite keys from other code paths.
+  if (normalizedState) {
+    return `state:${normalizedState}`;
+  }
+
+  return undefined;
 }
 
 /**

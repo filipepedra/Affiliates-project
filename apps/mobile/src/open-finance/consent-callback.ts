@@ -57,11 +57,17 @@ export function buildCallbackKey(
   const normalizedConsentId = consentId?.trim();
   const normalizedState = state?.trim();
 
-  if (!normalizedConsentId || !normalizedState) {
-    return undefined;
+  if (normalizedConsentId && normalizedState) {
+    return `${normalizedConsentId}:${normalizedState}`;
   }
 
-  return `${normalizedConsentId}:${normalizedState}`;
+  // Standard OIDC FAPI callbacks (Itaú, BTG) do not include consentId — only
+  // state is guaranteed. Use state alone with a prefix to avoid collisions.
+  if (normalizedState) {
+    return `state:${normalizedState}`;
+  }
+
+  return undefined;
 }
 
 export function normalizeOutcome(

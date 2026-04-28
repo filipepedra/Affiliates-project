@@ -155,6 +155,22 @@ describe("mobile consent callback web helpers", () => {
     expect(parsed.callbackKeyHash).toMatch(/^cf_[0-9a-f]+$/);
   });
 
+  it("builds state-only callback key when consentId is absent (standard OIDC FAPI response)", () => {
+    // Itaú/BTG FAPI fragment: #code=xxx&id_token=xxx&state=XYZ — no consentId
+    const params = extractCallbackSearchParams({
+      search: "",
+      hash: "#code=abc123&id_token=eyJhbGci&state=fapi-state-xyz",
+    });
+    const parsed = normalizeConsentCallback(params);
+
+    expect(parsed.outcome).toBe("success");
+    expect(parsed.consentId).toBeUndefined();
+    expect(parsed.state).toBe("fapi-state-xyz");
+    // callbackKey and callbackKeyHash must NOT be undefined — state alone is enough
+    expect(parsed.callbackKey).toBe("state:fapi-state-xyz");
+    expect(parsed.callbackKeyHash).toMatch(/^cf_[0-9a-f]+$/);
+  });
+
   it("builds resume url without provider-sensitive oauth parameters", () => {
     const resumeUrl = buildMobileResumeUrl({
       currentCallbackUrl:

@@ -198,6 +198,25 @@ function CallbackPage() {
         codeSource,
       });
 
+      // Capture to Sentry on every callback so we can observe the real URL
+      // format that Celcoin/banks use in production (param keys only — no values,
+      // which may contain the authorization code).
+      Sentry.captureMessage("[open_finance_consent] callback_received", {
+        level: "info",
+        tags: {
+          flow: "open_finance_consent",
+          stage: "callback_received",
+          outcome: normalizedCallback.outcome,
+        },
+        extra: {
+          codeSource,
+          paramKeys: [...searchParams.keys()].sort().join(",") || "(none)",
+          callbackKeyHash: normalizedCallback.callbackKeyHash ?? "none",
+          route: routeMetadata,
+          isResumeFlow,
+        },
+      });
+
       if (
         shouldAttemptMobileDeepLink({
           isResumeFlow,
@@ -287,20 +306,43 @@ function CallbackPage() {
       }
 
       if (normalizedCallback.outcome !== "success") {
-        // Best-effort sync when the outcome is ambiguous: consentId or state
-        // present means the user reached the bank before something went wrong,
-        // so the consent may already be AUTHORISED at Celcoin even if our
-        // parser failed to detect it (e.g. network hiccup, unknown error param).
+        // When the outcome is ambiguous (provider_error) but the user reached
+        // the bank (consentId or state is present), Celcoin may have authorised
+        // the consent server-side and redirected without a recognisable success
+        // signal (e.g. only ?consentId=xxx, no code/status). Await the sync and
+        // redirect to success if it completes — showing an error before we know
+        // the real status is worse than a brief extra loading screen.
         if (
           normalizedCallback.outcome === "provider_error" &&
           (normalizedCallback.consentId || normalizedCallback.state)
         ) {
-          syncConsentsAsyncRef.current().catch(err =>
+          if (!isCancelled) {
+            setUiState({
+              status: "loading",
+              title: "Verificando autorização...",
+              message: "Aguarde enquanto confirmamos sua autorização com o banco.",
+              showRetryCta: false,
+            });
+          }
+          try {
+            await syncConsentsAsyncRef.current();
+            // Sync succeeded — the consent reached Celcoin. Redirect so the user
+            // can see their connection (background job updates status if needed).
+            if (!isCancelled) {
+              setUiState(SUCCESS_STATE);
+              redirectHandle = setTimeout(() => {
+                if (!isCancelled) {
+                  routerPushRef.current("/conexoes-bancos");
+                }
+              }, SUCCESS_REDIRECT_DELAY_MS);
+            }
+            return;
+          } catch (err) {
             Sentry.captureException(err, {
               tags: { flow: "open_finance_consent", stage: "best_effort_sync" },
               level: "warning",
-            })
-          );
+            });
+          }
         }
         if (!isCancelled) {
           setUiState(mapOutcomeToUiState(normalizedCallback.outcome));
