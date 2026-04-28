@@ -7,9 +7,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp } from "react-feather";
 import {
   Bell,
+  Camera,
   CircleDollarSign,
   Goal,
   History,
+  MessageCircle,
   Mic,
   PiggyBank,
   Plus,
@@ -137,6 +139,8 @@ const SINGLE_LINE_COMPOSER_HEIGHT =
 const UNAVAILABLE_QUICK_ACTION_IDS = new Set(["pix"]);
 const CHAT_SEND_ERROR_MESSAGE =
   "Não consegui enviar sua mensagem. Tente novamente.";
+const THREAD_ACTION_CARD_CLASS =
+  "flex h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-secondary text-center text-[0.82rem] font-medium text-slate-500 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25";
 
 export function AgentChatPage({
   api,
@@ -474,6 +478,7 @@ export function AgentChatPage({
     }
 
     setInput("");
+    setIsHistoryOpen(false);
     setIsQuickActionsOpen(false);
   };
 
@@ -495,6 +500,7 @@ export function AgentChatPage({
       }
 
       setIsHistoryOpen(false);
+      setIsQuickActionsOpen(false);
       await activateThread(thread.id);
     } catch {
       return;
@@ -511,10 +517,15 @@ export function AgentChatPage({
 
       const payload = await response.json();
       setThreads(Array.isArray(payload?.threads) ? payload.threads : []);
+      setIsQuickActionsOpen(false);
       setIsHistoryOpen(true);
     } catch {
       return;
     }
+  };
+
+  const handleHistoryClose = () => {
+    setIsHistoryOpen(false);
   };
 
   const handleThreadSelect = async (threadId: string) => {
@@ -566,355 +577,404 @@ export function AgentChatPage({
           isDrawerLayout ? "md:mx-auto md:w-full md:max-w-[40rem]" : ""
         )}
       >
-        <div className="flex items-center justify-end gap-2 px-4 py-2">
-          <button
-            type="button"
-            onClick={handleNewThread}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" />
-            Nova conversa
-          </button>
-          <button
-            type="button"
-            onClick={handleHistoryOpen}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-slate-600 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <History className="h-4 w-4" />
-            Histórico
-          </button>
-        </div>
         {isHistoryOpen ? (
-          <div className="mx-4 mb-3 max-h-44 overflow-y-auto rounded-2xl border border-border bg-background p-2 shadow-sm">
-            {threads.length === 0 ? (
-              <p className="px-3 py-2 text-sm text-muted-foreground">
-                Nenhuma conversa encontrada.
-              </p>
-            ) : (
-              threads.map(thread => (
-                <button
-                  key={thread.id}
-                  type="button"
-                  onClick={() => handleThreadSelect(thread.id)}
-                  className={cn(
-                    "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
-                    thread.id === activeThreadId ? "bg-secondary" : ""
-                  )}
-                >
-                  <span className="min-w-0 truncate">
-                    {thread.title || "Nova conversa"}
-                  </span>
-                  {thread.metadata?.active ? (
-                    <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
-                      Atual
-                    </span>
-                  ) : null}
-                </button>
-              ))
-            )}
-          </div>
-        ) : null}
-        <Conversation className="h-full">
-          <ConversationContent>
-            {messages.map(message => (
-              <div key={message.id}>
-                {message.parts?.map((part, index) => {
-                  if (part.type === "text") {
-                    return (
-                      <Message
-                        key={`${message.id}-${index}`}
-                        from={message.role}
-                      >
-                        <MessageContent className="group-[.is-user]:rounded-[1.5rem]">
-                          <MessageResponse>{part.text}</MessageResponse>
-                        </MessageContent>
-                      </Message>
-                    );
-                  }
-
-                  if (part.type?.startsWith("tool-")) {
-                    return (
-                      <Tool key={`${message.id}-${index}`}>
-                        <ToolHeader
-                          type={(part as ToolUIPart).type}
-                          state={
-                            (part as ToolUIPart).state || "output-available"
-                          }
-                          className="cursor-pointer"
-                        />
-                        <ToolContent>
-                          <ToolInput input={(part as ToolUIPart).input || {}} />
-                          <ToolOutput
-                            output={(part as ToolUIPart).output}
-                            errorText={(part as ToolUIPart).errorText}
-                          />
-                        </ToolContent>
-                      </Tool>
-                    );
-                  }
-
-                  return null;
-                })}
-              </div>
-            ))}
-            <ConversationScrollButton />
-          </ConversationContent>
-        </Conversation>
-
-        <Popover
-          open={isQuickActionsOpen}
-          onOpenChange={handleComposerMenuOpenChange}
-        >
-          <form
-            onSubmit={event => {
-              event.preventDefault();
-              handleSubmit();
-            }}
-            className={cn(
-              "relative w-full px-4",
-              isDrawerLayout ? "mt-4 md:mt-6" : "mt-8 md:mt-20"
-            )}
-          >
-            <div className="relative">
-              <AnimatePresence>
-                {isQuickActionsOpen ? (
-                  <PopoverContent
-                    forceMount
-                    align={isDrawerLayout ? "start" : "center"}
-                    side="top"
-                    sideOffset={16}
-                    portalled={!isDrawerLayout}
-                    data-vaul-no-drag=""
+          <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
+            <div className="relative flex h-12 shrink-0 items-center justify-center">
+              <button
+                type="button"
+                onClick={handleHistoryClose}
+                aria-label="Fechar histórico"
+                className="absolute left-0 inline-flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-slate-700 transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+              >
+                <X className="h-5 w-5" aria-hidden />
+              </button>
+              <h2 className="text-base font-semibold text-slate-950">
+                Histórico
+              </h2>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto pt-3">
+              {threads.length === 0 ? (
+                <p className="px-3 py-4 text-center text-sm text-muted-foreground">
+                  Nenhuma conversa encontrada.
+                </p>
+              ) : (
+                threads.map(thread => (
+                  <button
+                    key={thread.id}
+                    type="button"
+                    onClick={() => handleThreadSelect(thread.id)}
                     className={cn(
-                      "w-[min(100vw-2rem,26rem)] rounded-[2rem] border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(248,250,255,0.96)_100%)] p-2 shadow-[0_22px_60px_-32px_rgba(25,66,212,0.55),0_24px_48px_-24px_rgba(15,23,42,0.32)] backdrop-blur-xl",
-                      isDrawerLayout ? "mb-1" : "mb-2"
+                      "flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
+                      thread.id === activeThreadId ? "bg-secondary" : ""
                     )}
-                    onOpenAutoFocus={event => event.preventDefault()}
                   >
-                    <div className="relative">
-                      <div
-                        aria-hidden="true"
-                        className={cn(
-                          "pointer-events-none absolute inset-x-0 top-0 z-10 h-12 rounded-t-[1.75rem] bg-gradient-to-b from-white via-white/95 to-transparent transition-opacity",
-                          showTopFade ? "opacity-100" : "opacity-0"
-                        )}
-                      />
-                      <div
-                        aria-hidden="true"
-                        className={cn(
-                          "pointer-events-none absolute inset-x-0 bottom-0 z-10 h-10 rounded-b-[1.75rem] bg-gradient-to-t from-white via-white/90 to-transparent transition-opacity",
-                          showBottomFade ? "opacity-100" : "opacity-0"
-                        )}
-                      />
-                      <div
-                        ref={scrollAreaRef}
-                        data-vaul-no-drag=""
-                        className="h-[20.5rem] overflow-y-auto overscroll-contain rounded-[1.75rem] pr-2 touch-pan-y"
-                        style={{ WebkitOverflowScrolling: "touch" }}
-                      >
-                        <div className="space-y-1.5 px-2 pt-2 pb-1">
-                          {QUICK_ACTIONS.map(action => {
-                            const ActionIcon = action.icon;
-                            const isUnavailable =
-                              UNAVAILABLE_QUICK_ACTION_IDS.has(action.id);
+                    <span className="min-w-0 truncate">
+                      {thread.title || "Nova conversa"}
+                    </span>
+                    {thread.metadata?.active ? (
+                      <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
+                        Atual
+                      </span>
+                    ) : null}
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            <Conversation className="h-full">
+              <ConversationContent>
+                {messages.map(message => (
+                  <div key={message.id}>
+                    {message.parts?.map((part, index) => {
+                      if (part.type === "text") {
+                        return (
+                          <Message
+                            key={`${message.id}-${index}`}
+                            from={message.role}
+                          >
+                            <MessageContent className="group-[.is-user]:rounded-[1.5rem]">
+                              <MessageResponse>{part.text}</MessageResponse>
+                            </MessageContent>
+                          </Message>
+                        );
+                      }
 
-                            return (
-                              <button
-                                key={action.id}
-                                type="button"
-                                aria-disabled={isUnavailable}
-                                className={cn(
-                                  "flex w-full items-start gap-3 rounded-[1.5rem] px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
-                                  isUnavailable
-                                    ? "cursor-default"
-                                    : "hover:bg-primary/5"
-                                )}
-                                onClick={() => handleQuickActionSelect(action)}
-                              >
-                                <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                                  <ActionIcon className="h-5 w-5" />
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2">
-                                    <p className="text-sm font-semibold text-slate-900">
-                                      {action.title}
-                                    </p>
-                                    {action.id === "pix" ? (
-                                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
-                                        Em breve
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <p className="mt-0.5 text-sm leading-5 text-slate-500">
-                                    {action.subtitle}
-                                  </p>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  </PopoverContent>
-                ) : null}
-              </AnimatePresence>
+                      if (part.type?.startsWith("tool-")) {
+                        return (
+                          <Tool key={`${message.id}-${index}`}>
+                            <ToolHeader
+                              type={(part as ToolUIPart).type}
+                              state={
+                                (part as ToolUIPart).state || "output-available"
+                              }
+                              className="cursor-pointer"
+                            />
+                            <ToolContent>
+                              <ToolInput
+                                input={(part as ToolUIPart).input || {}}
+                              />
+                              <ToolOutput
+                                output={(part as ToolUIPart).output}
+                                errorText={(part as ToolUIPart).errorText}
+                              />
+                            </ToolContent>
+                          </Tool>
+                        );
+                      }
 
-              <div
+                      return null;
+                    })}
+                  </div>
+                ))}
+                <ConversationScrollButton />
+              </ConversationContent>
+            </Conversation>
+
+            <Popover
+              open={isQuickActionsOpen}
+              onOpenChange={handleComposerMenuOpenChange}
+            >
+              <form
+                onSubmit={event => {
+                  event.preventDefault();
+                  handleSubmit();
+                }}
                 className={cn(
-                  "flex items-center gap-3",
-                  isDrawerLayout ? "min-h-12" : "min-h-12 md:px-1"
+                  "relative w-full px-4",
+                  isDrawerLayout ? "mt-4 md:mt-6" : "mt-8 md:mt-20"
                 )}
               >
-                {sendError ? (
-                  <p
-                    role="alert"
-                    className="absolute -top-7 left-4 right-4 truncate text-sm text-destructive"
-                  >
-                    {sendError}
-                  </p>
-                ) : null}
-                <AnimatePresence initial={false}>
-                  {!hasInput ? (
-                    <motion.div
-                      key="quick-actions-trigger"
-                      initial={{ opacity: 0, scale: 0.9, width: 0 }}
-                      animate={{ opacity: 1, scale: 1, width: 46 }}
-                      exit={{ opacity: 0, scale: 0.9, width: 0 }}
-                      transition={{ duration: 0.16, ease: "easeOut" }}
-                      className="shrink-0 overflow-hidden"
-                    >
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="Abrir ações rápidas"
-                          data-testid="quick-actions-trigger"
-                          data-state={isQuickActionsOpen ? "open" : "closed"}
-                          disabled={!isReady}
-                          className="flex translate-y-[1px] h-[2.85rem] w-[2.85rem] shrink-0 items-center justify-center rounded-full bg-secondary text-slate-500 transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <motion.span
-                            data-testid="quick-actions-trigger-icon"
-                            data-state={isQuickActionsOpen ? "open" : "closed"}
-                            className="relative flex h-7 w-7 items-center justify-center"
+                <div className="relative">
+                  <AnimatePresence>
+                    {isQuickActionsOpen ? (
+                      <PopoverContent
+                        forceMount
+                        align={isDrawerLayout ? "start" : "center"}
+                        side="top"
+                        sideOffset={16}
+                        portalled={!isDrawerLayout}
+                        data-vaul-no-drag=""
+                        className={cn(
+                          "w-[min(100vw-2rem,26rem)] rounded-[2rem] border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(248,250,255,0.96)_100%)] p-2 shadow-[0_22px_60px_-32px_rgba(25,66,212,0.55),0_24px_48px_-24px_rgba(15,23,42,0.32)] backdrop-blur-xl",
+                          isDrawerLayout ? "mb-1" : "mb-2"
+                        )}
+                        onOpenAutoFocus={event => event.preventDefault()}
+                      >
+                        <div className="relative">
+                          <div
+                            aria-hidden="true"
+                            className={cn(
+                              "pointer-events-none absolute inset-x-0 top-0 z-10 h-12 rounded-t-[1.75rem] bg-gradient-to-b from-white via-white/95 to-transparent transition-opacity",
+                              showTopFade ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          <div
+                            aria-hidden="true"
+                            className={cn(
+                              "pointer-events-none absolute inset-x-0 bottom-0 z-10 h-10 rounded-b-[1.75rem] bg-gradient-to-t from-white via-white/90 to-transparent transition-opacity",
+                              showBottomFade ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          <div
+                            ref={scrollAreaRef}
+                            data-vaul-no-drag=""
+                            className="h-[26rem] overflow-y-auto overscroll-contain rounded-[1.75rem] pr-2 touch-pan-y"
+                            style={{ WebkitOverflowScrolling: "touch" }}
                           >
-                            <motion.span
-                              aria-hidden="true"
-                              animate={{
-                                opacity: isQuickActionsOpen ? 0 : 1,
-                                scale: isQuickActionsOpen ? 0.88 : 1,
-                                rotate: isQuickActionsOpen ? 45 : 0,
-                              }}
-                              transition={{ duration: 0.18, ease: "easeOut" }}
-                              className="absolute inset-0 flex items-center justify-center"
-                            >
-                              <Plus className="h-6.9 w-6.9" strokeWidth={1.9} />
-                            </motion.span>
-                            <motion.span
-                              aria-hidden="true"
-                              animate={{
-                                opacity: isQuickActionsOpen ? 1 : 0,
-                                scale: isQuickActionsOpen ? 1 : 0.88,
-                                rotate: isQuickActionsOpen ? 0 : -45,
-                              }}
-                              transition={{ duration: 0.18, ease: "easeOut" }}
-                              className="absolute inset-0 flex items-center justify-center"
-                            >
-                              <X className="h-6 w-6" strokeWidth={2.1} />
-                            </motion.span>
-                          </motion.span>
-                        </button>
-                      </PopoverTrigger>
-                    </motion.div>
-                  ) : null}
-                </AnimatePresence>
+                            <div className="grid grid-cols-3 gap-3 p-2 pb-6">
+                              <button
+                                type="button"
+                                className={THREAD_ACTION_CARD_CLASS}
+                              >
+                                <Camera className="h-6 w-6" strokeWidth={1.7} />
+                                <span>Câmera</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleNewThread}
+                                aria-label="Nova conversa"
+                                className={THREAD_ACTION_CARD_CLASS}
+                              >
+                                <MessageCircle
+                                  className="h-6 w-6"
+                                  strokeWidth={1.7}
+                                />
+                                <span aria-hidden="true">Novo</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleHistoryOpen}
+                                className={THREAD_ACTION_CARD_CLASS}
+                              >
+                                <History
+                                  className="h-6 w-6"
+                                  strokeWidth={1.7}
+                                />
+                                <span>Histórico</span>
+                              </button>
+                            </div>
+                            <div className="space-y-1.5 px-2 pb-1">
+                              {QUICK_ACTIONS.map(action => {
+                                const ActionIcon = action.icon;
+                                const isUnavailable =
+                                  UNAVAILABLE_QUICK_ACTION_IDS.has(action.id);
 
-                <motion.div
-                  layout
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                  className="min-w-0 flex-1"
-                >
+                                return (
+                                  <button
+                                    key={action.id}
+                                    type="button"
+                                    aria-disabled={isUnavailable}
+                                    className={cn(
+                                      "flex w-full items-start gap-3 rounded-[1.5rem] px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
+                                      isUnavailable
+                                        ? "cursor-default"
+                                        : "hover:bg-primary/5"
+                                    )}
+                                    onClick={() =>
+                                      handleQuickActionSelect(action)
+                                    }
+                                  >
+                                    <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                                      <ActionIcon className="h-5 w-5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-2">
+                                        <p className="text-sm font-semibold text-slate-900">
+                                          {action.title}
+                                        </p>
+                                        {action.id === "pix" ? (
+                                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                                            Em breve
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <p className="mt-0.5 text-sm leading-5 text-slate-500">
+                                        {action.subtitle}
+                                      </p>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      </PopoverContent>
+                    ) : null}
+                  </AnimatePresence>
+
                   <div
                     className={cn(
-                      "flex gap-2 rounded-[2rem] bg-secondary px-4 transition-colors",
-                      isComposerMultiline
-                        ? "min-h-12 items-end"
-                        : "h-12 items-center",
-                      hasInput
-                        ? "shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
-                        : ""
+                      "flex items-center gap-3",
+                      isDrawerLayout ? "min-h-12" : "min-h-12 md:px-1"
                     )}
                   >
-                    <Textarea
-                      ref={textareaRef}
-                      name="message"
-                      rows={1}
-                      onChange={event => setInput(event.target.value)}
-                      onKeyDown={handleTextareaKeyDown}
-                      className={cn(
-                        "box-border flex-1 resize-none overflow-y-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:text-base md:leading-6",
-                        isComposerMultiline ? "" : "h-12",
-                        isDrawerLayout ? "" : "md:py-3"
-                      )}
-                      style={composerTextareaStyle}
-                      value={input}
-                      placeholder={placeholder}
-                      disabled={!isReady}
-                    />
+                    {sendError ? (
+                      <p
+                        role="alert"
+                        className="absolute -top-7 left-4 right-4 truncate text-sm text-destructive"
+                      >
+                        {sendError}
+                      </p>
+                    ) : null}
+                    <AnimatePresence initial={false}>
+                      {!hasInput ? (
+                        <motion.div
+                          key="quick-actions-trigger"
+                          initial={{ opacity: 0, scale: 0.9, width: 0 }}
+                          animate={{ opacity: 1, scale: 1, width: 46 }}
+                          exit={{ opacity: 0, scale: 0.9, width: 0 }}
+                          transition={{ duration: 0.16, ease: "easeOut" }}
+                          className="shrink-0 overflow-hidden"
+                        >
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label="Abrir ações rápidas"
+                              data-testid="quick-actions-trigger"
+                              data-state={
+                                isQuickActionsOpen ? "open" : "closed"
+                              }
+                              disabled={!isReady}
+                              className="flex translate-y-[1px] h-[2.85rem] w-[2.85rem] shrink-0 items-center justify-center rounded-full bg-secondary text-slate-500 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <motion.span
+                                data-testid="quick-actions-trigger-icon"
+                                data-state={
+                                  isQuickActionsOpen ? "open" : "closed"
+                                }
+                                className="relative flex h-7 w-7 items-center justify-center"
+                              >
+                                <motion.span
+                                  aria-hidden="true"
+                                  animate={{
+                                    opacity: isQuickActionsOpen ? 0 : 1,
+                                    scale: isQuickActionsOpen ? 0.88 : 1,
+                                    rotate: isQuickActionsOpen ? 45 : 0,
+                                  }}
+                                  transition={{
+                                    duration: 0.18,
+                                    ease: "easeOut",
+                                  }}
+                                  className="absolute inset-0 flex items-center justify-center"
+                                >
+                                  <Plus
+                                    className="h-6.9 w-6.9"
+                                    strokeWidth={1.9}
+                                  />
+                                </motion.span>
+                                <motion.span
+                                  aria-hidden="true"
+                                  animate={{
+                                    opacity: isQuickActionsOpen ? 1 : 0,
+                                    scale: isQuickActionsOpen ? 1 : 0.88,
+                                    rotate: isQuickActionsOpen ? 0 : -45,
+                                  }}
+                                  transition={{
+                                    duration: 0.18,
+                                    ease: "easeOut",
+                                  }}
+                                  className="absolute inset-0 flex items-center justify-center"
+                                >
+                                  <X className="h-6 w-6" strokeWidth={2.1} />
+                                </motion.span>
+                              </motion.span>
+                            </button>
+                          </PopoverTrigger>
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
 
-                    <motion.button
-                      type={hasInput ? "submit" : "button"}
-                      aria-hidden={!hasInput}
-                      aria-label={hasInput ? "Enviar mensagem" : undefined}
-                      data-testid={
-                        hasInput ? "submit-button" : "microphone-button"
-                      }
-                      tabIndex={hasInput ? 0 : -1}
-                      disabled={hasInput ? !input.trim() || !isReady : true}
-                      animate={{
-                        opacity: 1,
-                        scale: 1,
-                      }}
-                      transition={{ duration: 0.16, ease: "easeOut" }}
-                      className={cn(
-                        "relative flex h-[2.28rem] w-[2.28rem] shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
-                        hasInput && isComposerMultiline ? "mb-1.5" : "",
-                        hasInput
-                          ? "-mr-[0.5rem] bg-primary text-primary-foreground shadow-[0_14px_28px_-18px_rgba(25,66,212,0.95)] transition-transform hover:scale-[1.02] focus-visible:ring-primary/30 disabled:opacity-50"
-                          : "-mr-[0.34rem] text-slate-500 focus-visible:ring-primary/25 disabled:opacity-100"
-                      )}
+                    <motion.div
+                      layout
+                      transition={{ duration: 0.2, ease: "easeOut" }}
+                      className="min-w-0 flex-1"
                     >
-                      <AnimatePresence initial={false} mode="popLayout">
-                        {hasInput ? (
-                          <motion.span
-                            key="send-icon"
-                            initial={{ opacity: 0, scale: 0.82, y: 2 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.82, y: -2 }}
-                            transition={{ duration: 0.14, ease: "easeOut" }}
-                            className="flex -translate-y-[1px] items-center justify-center"
-                          >
-                            <ArrowUp size={22} strokeWidth={2.25} />
-                          </motion.span>
-                        ) : (
-                          <motion.span
-                            key="mic-icon"
-                            initial={{ opacity: 0, scale: 0.82, y: 2 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.82, y: -2 }}
-                            transition={{ duration: 0.14, ease: "easeOut" }}
-                            className="flex items-center justify-center"
-                          >
-                            <Mic className="h-[1.38rem] w-[1.38rem]" />
-                          </motion.span>
+                      <div
+                        className={cn(
+                          "flex gap-2 rounded-[2rem] bg-secondary px-4 transition-colors",
+                          isComposerMultiline
+                            ? "min-h-12 items-end"
+                            : "h-12 items-center",
+                          hasInput
+                            ? "shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
+                            : ""
                         )}
-                      </AnimatePresence>
-                    </motion.button>
+                      >
+                        <Textarea
+                          ref={textareaRef}
+                          name="message"
+                          rows={1}
+                          onChange={event => setInput(event.target.value)}
+                          onKeyDown={handleTextareaKeyDown}
+                          className={cn(
+                            "box-border flex-1 resize-none overflow-y-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:text-base md:leading-6",
+                            isComposerMultiline ? "" : "h-12",
+                            isDrawerLayout ? "" : "md:py-3"
+                          )}
+                          style={composerTextareaStyle}
+                          value={input}
+                          placeholder={placeholder}
+                          disabled={!isReady}
+                        />
+
+                        <motion.button
+                          type={hasInput ? "submit" : "button"}
+                          aria-hidden={!hasInput}
+                          aria-label={hasInput ? "Enviar mensagem" : undefined}
+                          data-testid={
+                            hasInput ? "submit-button" : "microphone-button"
+                          }
+                          tabIndex={hasInput ? 0 : -1}
+                          disabled={hasInput ? !input.trim() || !isReady : true}
+                          animate={{
+                            opacity: 1,
+                            scale: 1,
+                          }}
+                          transition={{ duration: 0.16, ease: "easeOut" }}
+                          className={cn(
+                            "relative flex h-[2.28rem] w-[2.28rem] shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed",
+                            hasInput && isComposerMultiline ? "mb-1.5" : "",
+                            hasInput
+                              ? "-mr-[0.5rem] bg-primary text-primary-foreground shadow-[0_14px_28px_-18px_rgba(25,66,212,0.95)] transition-transform hover:scale-[1.02] focus-visible:ring-primary/30 disabled:opacity-50"
+                              : "-mr-[0.34rem] text-slate-500 focus-visible:ring-primary/25 disabled:opacity-100"
+                          )}
+                        >
+                          <AnimatePresence initial={false} mode="popLayout">
+                            {hasInput ? (
+                              <motion.span
+                                key="send-icon"
+                                initial={{ opacity: 0, scale: 0.82, y: 2 }}
+                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                exit={{ opacity: 0, scale: 0.82, y: -2 }}
+                                transition={{ duration: 0.14, ease: "easeOut" }}
+                                className="flex -translate-y-[1px] items-center justify-center"
+                              >
+                                <ArrowUp size={22} strokeWidth={2.25} />
+                              </motion.span>
+                            ) : (
+                              <motion.span
+                                key="mic-icon"
+                                initial={{ opacity: 0, scale: 0.82, y: 2 }}
+                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                exit={{ opacity: 0, scale: 0.82, y: -2 }}
+                                transition={{ duration: 0.14, ease: "easeOut" }}
+                                className="flex items-center justify-center"
+                              >
+                                <Mic className="h-[1.38rem] w-[1.38rem]" />
+                              </motion.span>
+                            )}
+                          </AnimatePresence>
+                        </motion.button>
+                      </div>
+                    </motion.div>
                   </div>
-                </motion.div>
-              </div>
-            </div>
-          </form>
-        </Popover>
+                </div>
+              </form>
+            </Popover>
+          </>
+        )}
       </div>
     </div>
   );

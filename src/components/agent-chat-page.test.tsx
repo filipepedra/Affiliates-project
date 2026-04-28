@@ -11,9 +11,7 @@ const mockUseChatOptions: Array<{
   };
   onError?: (error: Error) => void;
 }> = [];
-let mockSendMessageImpl:
-  | ((message: { text: string }) => unknown)
-  | null = null;
+let mockSendMessageImpl: ((message: { text: string }) => unknown) | null = null;
 let mockChatError: Error | undefined;
 let mockInitialMessages: Array<{
   id: string;
@@ -571,6 +569,9 @@ describe("AgentChatPage", () => {
         json: async () => [],
       });
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir ações rápidas" })
+    );
     fireEvent.click(screen.getByRole("button", { name: /Nova conversa/i }));
 
     await waitFor(() => {
@@ -608,7 +609,9 @@ describe("AgentChatPage", () => {
     );
 
     expect(
-      await screen.findByText("Não consegui enviar sua mensagem. Tente novamente.")
+      await screen.findByText(
+        "Não consegui enviar sua mensagem. Tente novamente."
+      )
     ).toBeInTheDocument();
   });
 
@@ -1025,6 +1028,9 @@ describe("AgentChatPage", () => {
         ],
       });
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir ações rápidas" })
+    );
     fireEvent.click(screen.getByRole("button", { name: /Nova conversa/i }));
 
     expect(
@@ -1087,10 +1093,22 @@ describe("AgentChatPage", () => {
         ],
       });
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir ações rápidas" })
+    );
     fireEvent.click(screen.getByRole("button", { name: /Histórico/i }));
+
+    await screen.findByRole("button", { name: "Fechar histórico" });
+    expect(
+      screen.queryByPlaceholderText("Fale com a Teller")
+    ).not.toBeInTheDocument();
+
     fireEvent.click(await screen.findByRole("button", { name: /Anterior/i }));
 
     expect(await screen.findByText("Mensagem anterior")).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Fale com a Teller")
+    ).toBeInTheDocument();
   });
 
   it("keeps the current conversation visible when history selection fails", async () => {
@@ -1127,9 +1145,29 @@ describe("AgentChatPage", () => {
         json: async () => ({ success: false }),
       });
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir ações rápidas" })
+    );
     fireEvent.click(screen.getByRole("button", { name: /Histórico/i }));
+
+    expect(
+      await screen.findByRole("button", { name: "Fechar histórico" })
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Ainda estou aqui")).not.toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("Fale com a Teller")
+    ).not.toBeInTheDocument();
+
     fireEvent.click(await screen.findByRole("button", { name: /Anterior/i }));
 
+    expect(
+      screen.getByRole("button", { name: /Anterior/i })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar histórico" }));
+
     expect(await screen.findByText("Ainda estou aqui")).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Fale com a Teller")
+    ).toBeInTheDocument();
   });
 });
