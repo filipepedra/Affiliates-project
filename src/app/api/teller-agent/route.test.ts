@@ -98,6 +98,7 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas Machado",
       },
     });
     (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
@@ -566,7 +567,7 @@ describe("/api/teller-agent", () => {
       threadId: "thread-1",
     });
     expect(generate).toHaveBeenCalledWith(
-      expect.any(String),
+      expect.stringContaining('"Thomas"'),
       expect.objectContaining({
         memory: {
           thread: "thread-1",

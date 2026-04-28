@@ -15,7 +15,7 @@ import {
 } from "@/lib/teller-agent/runtime";
 import { mastra } from "@/mastra";
 
-const BOOTSTRAP_PROMPT = [
+const BOOTSTRAP_PROMPT_BASE = [
   "Inicie a conversa com uma saudacao breve em PT-BR.",
   "Seja acolhedor, curto e nao faca afirmacoes factuais sobre a vida financeira do usuario.",
   "Nao use ferramentas e nao invente dados.",
@@ -44,6 +44,31 @@ function logBootstrapEvent(
   }
 
   console.info("[teller-agent][bootstrap]", payload);
+}
+
+function getBootstrapFirstName(userName: string | null | undefined) {
+  const normalizedName = userName?.trim().replace(/\s+/g, " ");
+
+  if (!normalizedName) {
+    return null;
+  }
+
+  return normalizedName.split(" ")[0] || null;
+}
+
+function buildBootstrapPrompt(userName: string | null | undefined) {
+  const firstName = getBootstrapFirstName(userName);
+
+  if (!firstName) {
+    return BOOTSTRAP_PROMPT_BASE;
+  }
+
+  return [
+    BOOTSTRAP_PROMPT_BASE,
+    `O primeiro nome do usuario e ${JSON.stringify(
+      firstName
+    )}. Inclua esse nome na saudacao inicial.`,
+  ].join(" ");
 }
 
 export async function POST(request: Request) {
@@ -136,18 +161,21 @@ export async function POST(request: Request) {
       return NextResponse.json(toUiMessages(recalledMessages));
     }
 
-    const generatedGreeting = await agent.generate(BOOTSTRAP_PROMPT, {
-      requestContext,
-      toolChoice: "none",
-      memory: {
-        thread: params.data.threadId,
-        resource: memoryScope.resource,
-        options: {
-          lastMessages: false,
-          readOnly: true,
+    const generatedGreeting = await agent.generate(
+      buildBootstrapPrompt(user.name),
+      {
+        requestContext,
+        toolChoice: "none",
+        memory: {
+          thread: params.data.threadId,
+          resource: memoryScope.resource,
+          options: {
+            lastMessages: false,
+            readOnly: true,
+          },
         },
-      },
-    });
+      }
+    );
     const greetingText = generatedGreeting.text.trim();
 
     if (!greetingText) {

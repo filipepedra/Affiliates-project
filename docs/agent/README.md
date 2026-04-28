@@ -159,7 +159,7 @@ Thread metadata currently uses:
 - `origin`: `legacy`, `drawer`, or `manual`.
 - `legacyMigrated`: marker for the fixed historical thread.
 
-Bootstrap assistant messages do not update `lastUserMessageAt`, so assistant-only empty threads do not extend the 24h reuse window. For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with read-only memory options before persisting a deterministic assistant message id directly through Mastra storage. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message.
+Bootstrap assistant messages do not update `lastUserMessageAt`, so assistant-only empty threads do not extend the 24h reuse window. For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with read-only memory options before persisting a deterministic assistant message id directly through Mastra storage. When the local user record has a name, the bootstrap prompt includes the first name so the initial greeting can address the person directly. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message.
 
 ## Observability
 
