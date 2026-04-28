@@ -6,12 +6,9 @@ This folder exists to hold Teller Agent workflow documentation as the agent grow
 
 ```mermaid
 flowchart TD
-  A["Drawer opens or page mounts"] --> B["POST /api/teller-agent/threads/resolve"]
-  B --> C{"Entrypoint"}
-  C -- "drawer" --> D["Reuse active thread or create if missing/stale"]
-  C -- "page" --> E["Load active thread only; no auto-create"]
+  A["Drawer opens"] --> B["POST /api/teller-agent/threads/resolve"]
+  B --> D["Reuse active thread or create if missing/stale"]
   D --> F["GET /api/teller-agent?threadId=..."]
-  E --> F
   F --> G{"History exists?"}
   G -- "yes" --> H["Render recalled thread"]
   G -- "no" --> I["POST /api/teller-agent/bootstrap { threadId }"]
@@ -33,7 +30,7 @@ flowchart TD
 - Chat memory recall is handled in `src/app/api/teller-agent/route.ts`, while first-message bootstrap lives in `src/app/api/teller-agent/bootstrap/route.ts`.
 - Thread resolve/list/create/select live under `src/app/api/teller-agent/threads/*`.
 - `GET /api/teller-agent?threadId=<id>` is intentionally side-effect free. Automatic first-message creation only happens through the dedicated bootstrap `POST`.
-- The drawer may create a new thread when no active thread exists or the active thread is stale. `/teller-agent` page-mode resolve never auto-creates from page load alone.
+- The drawer may create a new thread when no active thread exists or the active thread is stale.
 - Mastra persists memory through the shared Postgres store configured in `src/mastra/storage.ts`, with user ownership enforced by `resourceId = teller-agent-chat:<local-user-id>`.
 - Thread metadata tracks `active`, `lastUserMessageAt`, `selectedAt`, `origin`, and `legacyMigrated`. Only user chat messages refresh `lastUserMessageAt`; bootstrap assistant messages do not.
 

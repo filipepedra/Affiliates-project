@@ -377,7 +377,7 @@ export async function resolveActiveThread(params: {
   >;
   userId: string;
   resourceId: string;
-  entrypoint: "drawer" | "page";
+  entrypoint: "drawer";
   now?: Date;
 }) {
   const now = params.now ?? new Date();
@@ -402,10 +402,6 @@ export async function resolveActiveThread(params: {
       threadId: activeThread.id,
       reason: "older_than_24h",
     });
-  }
-
-  if (params.entrypoint === "page") {
-    return { thread: activeThread ?? null, created: false };
   }
 
   const thread = await createUserThread({

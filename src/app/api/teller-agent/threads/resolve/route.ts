@@ -13,7 +13,7 @@ import {
 import { mastra } from "@/mastra";
 
 const resolveParamsSchema = z.object({
-  entrypoint: z.enum(["drawer", "page"]),
+  entrypoint: z.literal("drawer"),
 });
 
 export async function POST(request: Request) {

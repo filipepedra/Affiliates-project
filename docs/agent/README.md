@@ -1,19 +1,15 @@
 ## Overview
 
-This document is the entrypoint for the Teller Agent documentation in this repository. The current implementation is a Mastra-based authenticated chat agent that answers questions in Brazilian Portuguese and uses a narrow SQL read tool to retrieve user-scoped financial data. The main product entrypoint is now the Teller drawer on the authenticated app shell, while `/teller-agent` remains available as a standalone fallback/debug surface that reuses the same chat UI. Use this page to understand the high-level shape first, then drill into `tools/` and `workflows/` for focused details.
+This document is the entrypoint for the Teller Agent documentation in this repository. The current implementation is a Mastra-based authenticated chat agent that answers questions in Brazilian Portuguese and uses a narrow SQL read tool to retrieve user-scoped financial data. The supported product entrypoint is the Teller drawer on the authenticated app shell. Direct visits to `/teller-agent` are not supported and should fall through to the normal Next.js 404. Use this page to understand the high-level shape first, then drill into `tools/` and `workflows/` for focused details.
 
 ## Diagram
 
 ```mermaid
 flowchart TD
-  A["Authenticated Teller drawer"] --> B["AgentChatPage (drawer mode)"]
-  C["/teller-agent page"] --> D["AgentChatPage (page mode)"]
+  A["Authenticated Teller drawer"] --> B["AgentChatPage"]
   B --> E["POST /api/teller-agent/threads/resolve (drawer)"]
-  D --> F["POST /api/teller-agent/threads/resolve (page)"]
   E --> G["May create active thread if missing/stale"]
-  F --> H["Never auto-creates on page load"]
   G --> I["GET /api/teller-agent?threadId=..."]
-  H --> I
   I --> J{"History exists?"}
   J -- "yes" --> K["Render recalled messages"]
   J -- "no" --> L["POST /api/teller-agent/bootstrap { threadId }"]
@@ -36,20 +32,14 @@ flowchart TD
 - `src/app/api/teller-agent/route.ts` handles authenticated chat streaming and read-only user-scoped memory recall.
 - `src/app/api/teller-agent/bootstrap/route.ts` handles the one-time assistant-first bootstrap for an empty authenticated thread.
 - `src/app/api/teller-agent/threads/*` handles thread resolve, list, create, and select using Mastra thread metadata.
-- `src/components/agent-chat-page.tsx` is the shared chat surface used by both the drawer entrypoint and the standalone page, with explicit `drawer` and `page` layout modes.
-- `src/components/teller-button.tsx` is the primary user-facing entrypoint and opens the drawer-embedded Teller Agent UI.
-- `src/app/teller-agent/page.tsx` keeps the same conversation UI available as a standalone authenticated fallback/debug surface.
+- `src/components/agent-chat-page.tsx` is the drawer-embedded chat surface.
+- `src/components/teller-button.tsx` is the user-facing entrypoint and opens the drawer-embedded Teller Agent UI.
 - `src/mastra/index.ts` registers `tellerAgent` in the Mastra runtime.
 - `src/mastra/storage.ts` creates the shared Postgres-backed Mastra storage singleton.
 
 ## Shared Composer
 
-`AgentChatPage` now owns a Teller-specific shared composer that is reused unchanged across both supported surfaces:
-
-- `drawer`: the authenticated floating Teller drawer in the app shell.
-- `page`: the standalone `/teller-agent` authenticated page.
-
-The interaction model stays the same on both surfaces, with only responsive spacing and width treatment changing between drawer and full-page layouts. The composer keeps the same chat transport and submit path to `/api/teller-agent`, but hydration now has an explicit two-step boot path shared by both surfaces.
+`AgentChatPage` owns the Teller-specific composer for the authenticated floating Teller drawer in the app shell. The composer keeps the same chat transport and submit path to `/api/teller-agent`, but hydration has an explicit two-step boot path through thread resolve and message recall.
 
 ### Thread Lifecycle, Hydration, And Bootstrap
 
@@ -62,8 +52,6 @@ The drawer sequence is:
 3. `GET /api/teller-agent?threadId=<id>` hydrates only that validated user-owned thread.
 4. If the thread is empty, the UI calls `POST /api/teller-agent/bootstrap` with the same `threadId`.
 5. Bootstrap generates one short PT-BR assistant greeting without tools, persists only that assistant message, and returns the updated thread.
-
-The `/teller-agent` page uses the same chat UI but calls resolve with `entrypoint: "page"`. Page-mode resolve may return an existing active/selected thread, but it never creates a new thread solely because the page loaded.
 
 The important contract split is:
 

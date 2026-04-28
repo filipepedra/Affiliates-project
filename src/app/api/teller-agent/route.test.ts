@@ -156,6 +156,7 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
@@ -206,6 +207,7 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
@@ -256,6 +258,7 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
@@ -442,6 +445,7 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
@@ -496,6 +500,7 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
@@ -541,6 +546,7 @@ describe("/api/teller-agent", () => {
       user: {
         id: "user_local_123",
         clerkId: "user_clerk_123",
+        name: "Thomas",
       },
     });
     mastra.getAgentById.mockReturnValue({
@@ -815,12 +821,14 @@ describe("/api/teller-agent", () => {
     expect(createThread).toHaveBeenCalledWith(
       expect.objectContaining({
         resourceId: "teller-agent-chat:user_local_123",
-        title: "Nova conversa",
       })
+    );
+    expect(createThread).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.any(String) })
     );
   });
 
-  it("page-mode resolve does not auto-create a thread", async () => {
+  it("rejects page entrypoint resolve requests", async () => {
     const createThread = jest.fn();
 
     (requireUser as jest.Mock).mockResolvedValue({
@@ -847,8 +855,11 @@ describe("/api/teller-agent", () => {
     );
     const payload = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(payload).toEqual({ thread: null, created: false });
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      error: "A origem da conversa da Teller nao foi reconhecida.",
+    });
     expect(createThread).not.toHaveBeenCalled();
   });
 

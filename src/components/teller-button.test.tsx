@@ -12,13 +12,13 @@ jest.mock("next/image", () => ({
 jest.mock("@/components/agent-chat-page", () => ({
   AgentChatPage: (props: {
     api: string;
-    layout: "drawer" | "page";
+    isOpen?: boolean;
     placeholder?: string;
   }) => (
     <div
       data-testid="agent-chat-page"
       data-api={props.api}
-      data-layout={props.layout}
+      data-open={String(props.isOpen)}
       data-placeholder={props.placeholder}
     >
       Agent Chat Page
@@ -55,8 +55,8 @@ describe("TellerButton", () => {
       expect(lastCall?.open).toBe(true);
     });
     expect(screen.getByTestId("agent-chat-page")).toHaveAttribute(
-      "data-layout",
-      "drawer"
+      "data-open",
+      "true"
     );
   });
 
@@ -65,7 +65,6 @@ describe("TellerButton", () => {
 
     const embeddedAgent = screen.getByTestId("agent-chat-page");
     expect(embeddedAgent).toHaveAttribute("data-api", "/api/teller-agent");
-    expect(embeddedAgent).toHaveAttribute("data-layout", "drawer");
     expect(embeddedAgent).toHaveAttribute(
       "data-placeholder",
       "Fale com a Teller"

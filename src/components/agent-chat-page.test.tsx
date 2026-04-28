@@ -322,8 +322,9 @@ describe("AgentChatPage", () => {
     });
 
     const layout = container.firstChild as HTMLElement;
-    expect(layout).toHaveAttribute("data-layout", "page");
-    expect(layout.className).toContain("h-screen");
+    expect(layout).toHaveAttribute("data-layout", "drawer");
+    expect(layout.className).toContain("min-h-0");
+    expect(layout.className).not.toContain("h-screen");
     expect(
       screen.getByRole("button", { name: "Abrir ações rápidas" })
     ).toBeInTheDocument();
@@ -537,7 +538,7 @@ describe("AgentChatPage", () => {
   });
 
   it("prepares chat requests with the latest active thread id", async () => {
-    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+    render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledTimes(3);
@@ -591,7 +592,7 @@ describe("AgentChatPage", () => {
   it("shows a Portuguese error when sending a chat message fails", async () => {
     mockSendMessageImpl = () => Promise.reject(new Error("Request failed"));
 
-    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+    render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
       expect(mockSetMessages).toHaveBeenCalledWith([]);
@@ -800,7 +801,7 @@ describe("AgentChatPage", () => {
   });
 
   it("fills available quick actions while keeping PIX blocked", async () => {
-    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+    render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
       expect(mockSetMessages).toHaveBeenCalledWith([]);
@@ -912,25 +913,8 @@ describe("AgentChatPage", () => {
     expect(abortSignals.every(signal => signal?.aborted)).toBe(true);
   });
 
-  it("keeps the quick-actions popover portalled on the page layout", async () => {
-    render(<AgentChatPage api="/api/teller-agent" layout="page" />);
-
-    await waitFor(() => {
-      expect(mockSetMessages).toHaveBeenCalledWith([]);
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Abrir ações rápidas" })
-    );
-
-    expect(screen.getByTestId("quick-actions-popover")).toHaveAttribute(
-      "data-portalled",
-      "true"
-    );
-  });
-
   it("returns the quick-actions trigger to the plus state when the menu closes", async () => {
-    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+    render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
       expect(mockSetMessages).toHaveBeenCalledWith([]);
@@ -953,10 +937,8 @@ describe("AgentChatPage", () => {
     expect(getIcon()).toHaveAttribute("data-state", "closed");
   });
 
-  it("keeps placeholder and layout parity across page and drawer surfaces", async () => {
-    const { container, rerender } = render(
-      <AgentChatPage api="/api/teller-agent" layout="drawer" />
-    );
+  it("keeps drawer layout and placeholder stable", async () => {
+    const { container } = render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
       expect(mockSetMessages).toHaveBeenCalledWith([]);
@@ -969,25 +951,16 @@ describe("AgentChatPage", () => {
     expect(
       screen.getByPlaceholderText("Fale com a Teller")
     ).toBeInTheDocument();
-
-    rerender(<AgentChatPage api="/api/teller-agent" layout="page" />);
-
-    const pageLayout = container.firstChild as HTMLElement;
-    expect(pageLayout).toHaveAttribute("data-layout", "page");
-    expect(pageLayout.className).toContain("h-screen");
-    expect(
-      screen.getByPlaceholderText("Fale com a Teller")
-    ).toBeInTheDocument();
   });
 
   it("resolves the drawer thread only when the drawer opens", async () => {
     const { rerender } = render(
-      <AgentChatPage api="/api/teller-agent" layout="drawer" isOpen={false} />
+      <AgentChatPage api="/api/teller-agent" isOpen={false} />
     );
 
     expect(global.fetch).not.toHaveBeenCalled();
 
-    rerender(<AgentChatPage api="/api/teller-agent" layout="drawer" isOpen />);
+    rerender(<AgentChatPage api="/api/teller-agent" isOpen />);
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
@@ -1000,7 +973,7 @@ describe("AgentChatPage", () => {
   });
 
   it("creates and activates a new thread from Nova conversa", async () => {
-    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+    render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledTimes(3);
@@ -1062,7 +1035,7 @@ describe("AgentChatPage", () => {
         ],
       }) as jest.Mock;
 
-    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+    render(<AgentChatPage api="/api/teller-agent" />);
 
     expect(await screen.findByText("Conversa atual")).toBeInTheDocument();
 
@@ -1129,7 +1102,7 @@ describe("AgentChatPage", () => {
         ],
       }) as jest.Mock;
 
-    render(<AgentChatPage api="/api/teller-agent" layout="drawer" />);
+    render(<AgentChatPage api="/api/teller-agent" />);
 
     expect(await screen.findByText("Ainda estou aqui")).toBeInTheDocument();
 

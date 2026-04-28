@@ -60,7 +60,6 @@ import { cn } from "@/lib/utils";
 
 type AgentChatPageProps = {
   api: string;
-  layout?: "page" | "drawer";
   isOpen?: boolean;
   placeholder?: string;
 };
@@ -144,7 +143,6 @@ const THREAD_ACTION_CARD_CLASS =
 
 export function AgentChatPage({
   api,
-  layout = "page",
   isOpen = true,
   placeholder = COMPOSER_PLACEHOLDER,
 }: AgentChatPageProps) {
@@ -167,7 +165,7 @@ export function AgentChatPage({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const posthog = usePostHog();
   const baseApi = api.replace(/\/$/, "");
-  const shouldResolveThread = layout === "page" || isOpen;
+  const shouldResolveThread = isOpen;
   const bootstrappedThreadIdsRef = useRef(new Set<string>());
   const activeThreadIdRef = useRef(activeThreadId);
 
@@ -300,7 +298,7 @@ export function AgentChatPage({
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ entrypoint: layout }),
+          body: JSON.stringify({ entrypoint: "drawer" }),
         });
 
         if (!response.ok) {
@@ -335,12 +333,10 @@ export function AgentChatPage({
     return () => {
       abortController.abort();
     };
-  }, [activateThread, baseApi, layout, setMessages, shouldResolveThread]);
+  }, [activateThread, baseApi, setMessages, shouldResolveThread]);
 
   const hasInput = input.length > 0;
   const isReady = status === "ready" && !!activeThreadId;
-  const isDrawerLayout = layout === "drawer";
-
   useEffect(() => {
     if (hasInput) {
       setIsQuickActionsOpen(false);
@@ -440,7 +436,7 @@ export function AgentChatPage({
 
     if (nextOpen) {
       posthog?.capture(TELLER_AGENT_ANALYTICS.composerMenuOpened, {
-        surface: layout,
+        surface: "drawer",
       });
     }
   };
@@ -453,7 +449,7 @@ export function AgentChatPage({
     setInput(action.title);
     setIsQuickActionsOpen(false);
     posthog?.capture(TELLER_AGENT_ANALYTICS.composerOptionSelected, {
-      surface: layout,
+      surface: "drawer",
       optionId: action.id,
     });
 
@@ -566,16 +562,12 @@ export function AgentChatPage({
   return (
     <div
       className={cn(
-        "relative flex size-full w-full flex-col",
-        isDrawerLayout ? "min-h-0 p-0 md:p-6" : "h-screen p-4 md:p-6"
+        "relative flex size-full min-h-0 w-full flex-col p-0 md:p-6"
       )}
-      data-layout={layout}
+      data-layout="drawer"
     >
       <div
-        className={cn(
-          "flex h-full flex-col",
-          isDrawerLayout ? "md:mx-auto md:w-full md:max-w-[40rem]" : ""
-        )}
+        className="flex h-full flex-col md:mx-auto md:w-full md:max-w-[40rem]"
       >
         {isHistoryOpen ? (
           <div className="flex min-h-0 flex-1 flex-col px-4">
@@ -628,9 +620,7 @@ export function AgentChatPage({
                 {messages.map((message, messageIndex) => (
                   <div
                     key={message.id}
-                    className={cn(
-                      isDrawerLayout && messageIndex === 0 ? "pt-6" : ""
-                    )}
+                    className={cn(messageIndex === 0 ? "pt-6" : "")}
                   >
                     {message.parts?.map((part, index) => {
                       if (part.type === "text") {
@@ -686,25 +676,19 @@ export function AgentChatPage({
                   event.preventDefault();
                   handleSubmit();
                 }}
-                className={cn(
-                  "relative w-full px-4 pb-2",
-                  isDrawerLayout ? "mt-4 md:mt-6" : "mt-8 md:mt-20"
-                )}
+                className="relative mt-4 w-full px-4 pb-2 md:mt-6"
               >
                 <div className="relative">
                   <AnimatePresence>
                     {isQuickActionsOpen ? (
                       <PopoverContent
                         forceMount
-                        align={isDrawerLayout ? "start" : "center"}
+                        align="start"
                         side="top"
                         sideOffset={16}
-                        portalled={!isDrawerLayout}
+                        portalled={false}
                         data-vaul-no-drag=""
-                        className={cn(
-                          "w-[min(100vw-2rem,26rem)] rounded-[2rem] border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(248,250,255,0.96)_100%)] p-2 shadow-[0_22px_60px_-32px_rgba(25,66,212,0.55),0_24px_48px_-24px_rgba(15,23,42,0.32)] backdrop-blur-xl",
-                          isDrawerLayout ? "mb-1" : "mb-2"
-                        )}
+                        className="mb-1 w-[min(100vw-2rem,26rem)] rounded-[2rem] border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.98)_0%,rgba(248,250,255,0.96)_100%)] p-2 shadow-[0_22px_60px_-32px_rgba(25,66,212,0.55),0_24px_48px_-24px_rgba(15,23,42,0.32)] backdrop-blur-xl"
                         onOpenAutoFocus={event => event.preventDefault()}
                       >
                         <div className="relative">
@@ -810,10 +794,7 @@ export function AgentChatPage({
                   </AnimatePresence>
 
                   <div
-                    className={cn(
-                      "flex items-center gap-3",
-                      isDrawerLayout ? "min-h-12" : "min-h-12 md:px-1"
-                    )}
+                    className="flex min-h-12 items-center gap-3"
                   >
                     {sendError ? (
                       <p
@@ -915,8 +896,7 @@ export function AgentChatPage({
                           onKeyDown={handleTextareaKeyDown}
                           className={cn(
                             "box-border flex-1 resize-none overflow-y-hidden border-0 bg-transparent px-0 py-3 text-base leading-6 text-slate-900 shadow-none placeholder:text-slate-400 focus-visible:ring-0 md:text-base md:leading-6",
-                            isComposerMultiline ? "" : "h-12",
-                            isDrawerLayout ? "" : "md:py-3"
+                            isComposerMultiline ? "" : "h-12"
                           )}
                           style={composerTextareaStyle}
                           value={input}
