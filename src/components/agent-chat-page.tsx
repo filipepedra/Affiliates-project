@@ -140,6 +140,10 @@ const CHAT_SEND_ERROR_MESSAGE =
   "Não consegui enviar sua mensagem. Tente novamente.";
 const THREAD_ACTION_CARD_CLASS =
   "flex h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-secondary text-center text-[0.82rem] font-medium text-slate-500 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25";
+const THREAD_VIEW_TRANSITION = {
+  duration: 0.4,
+  ease: [0.16, 1, 0.3, 1],
+} as const;
 
 export function AgentChatPage({
   api,
@@ -569,53 +573,68 @@ export function AgentChatPage({
       <div
         className="flex h-full flex-col md:mx-auto md:w-full md:max-w-[40rem]"
       >
-        {isHistoryOpen ? (
-          <div className="flex min-h-0 flex-1 flex-col px-4">
-            <div className="relative flex h-14 shrink-0 items-center justify-center">
-              <button
-                type="button"
-                onClick={handleHistoryClose}
-                aria-label="Fechar histórico"
-                className="absolute left-0 inline-flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-slate-700 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
-              >
-                <X className="h-4 w-4" aria-hidden />
-              </button>
-              <h2 className="text-lg font-semibold text-slate-950">
-                Histórico
-              </h2>
-            </div>
-            <div className="-mx-4 -mb-8 min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-8 pt-10">
-              {threads.length === 0 ? (
-                <p className="px-3 py-4 text-center text-sm text-muted-foreground">
-                  Nenhuma conversa encontrada.
-                </p>
-              ) : (
-                threads.map(thread => (
-                  <button
-                    key={thread.id}
-                    type="button"
-                    onClick={() => handleThreadSelect(thread.id)}
-                    className={cn(
-                      "flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl px-4 py-0 text-left text-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
-                      thread.id === activeThreadId ? "bg-secondary" : ""
-                    )}
-                  >
-                    <span className="min-w-0 truncate">
-                      {thread.title || "Nova conversa"}
-                    </span>
-                    {thread.metadata?.active ? (
-                      <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
-                        Atual
+        <AnimatePresence initial={false} mode="wait">
+          {isHistoryOpen ? (
+            <motion.div
+              key="thread-history"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={THREAD_VIEW_TRANSITION}
+              className="flex min-h-0 flex-1 flex-col px-4"
+            >
+              <div className="relative flex h-14 shrink-0 items-center justify-center">
+                <button
+                  type="button"
+                  onClick={handleHistoryClose}
+                  aria-label="Fechar histórico"
+                  className="absolute left-0 inline-flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-slate-700 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+                <h2 className="text-lg font-semibold text-slate-950">
+                  Histórico
+                </h2>
+              </div>
+              <div className="-mx-4 -mb-8 min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-8 pt-10">
+                {threads.length === 0 ? (
+                  <p className="px-3 py-4 text-center text-sm text-muted-foreground">
+                    Nenhuma conversa encontrada.
+                  </p>
+                ) : (
+                  threads.map(thread => (
+                    <button
+                      key={thread.id}
+                      type="button"
+                      onClick={() => handleThreadSelect(thread.id)}
+                      className={cn(
+                        "flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl px-4 py-0 text-left text-sm transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
+                        thread.id === activeThreadId ? "bg-secondary" : ""
+                      )}
+                    >
+                      <span className="min-w-0 truncate">
+                        {thread.title || "Nova conversa"}
                       </span>
-                    ) : null}
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        ) : (
-          <>
-            <Conversation className="h-full">
+                      {thread.metadata?.active ? (
+                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[0.68rem] font-semibold text-primary">
+                          Atual
+                        </span>
+                      ) : null}
+                    </button>
+                  ))
+                )}
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="thread-chat"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={THREAD_VIEW_TRANSITION}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <Conversation className="min-h-0 flex-1">
               <ConversationContent>
                 {messages.map((message, messageIndex) => (
                   <div
@@ -665,9 +684,9 @@ export function AgentChatPage({
                 ))}
                 <ConversationScrollButton />
               </ConversationContent>
-            </Conversation>
+              </Conversation>
 
-            <Popover
+              <Popover
               open={isQuickActionsOpen}
               onOpenChange={handleComposerMenuOpenChange}
             >
@@ -957,9 +976,10 @@ export function AgentChatPage({
                   </div>
                 </div>
               </form>
-            </Popover>
-          </>
-        )}
+              </Popover>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );
