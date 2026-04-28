@@ -28,6 +28,7 @@ type CallbackUiState = {
 };
 
 const SUCCESS_REDIRECT_DELAY_MS = 1200;
+const DEDUPE_REDIRECT_DELAY_MS = 400;
 const MOBILE_DEEP_LINK_FALLBACK_MS = 900;
 
 const SUCCESS_STATE: CallbackUiState = {
@@ -259,7 +260,7 @@ function CallbackPage() {
               if (!isCancelled) {
                 routerPushRef.current("/conexoes-bancos");
               }
-            }, 400);
+            }, DEDUPE_REDIRECT_DELAY_MS);
           }
           return;
         }
@@ -276,7 +277,7 @@ function CallbackPage() {
             if (!isCancelled) {
               routerPushRef.current("/conexoes-bancos");
             }
-          }, 400);
+          }, DEDUPE_REDIRECT_DELAY_MS);
         }
         return;
       }
