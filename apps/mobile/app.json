@@ -24,7 +24,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#F4F5FA"
       },
       "edgeToEdgeEnabled": true,
       "package": "com.useteller.app",

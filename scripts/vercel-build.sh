@@ -4,8 +4,8 @@ set -euo pipefail
 # Prisma migrate deploy requires a direct (non-pooled) connection to acquire
 # pg_advisory_lock. Neon pooler URLs contain "-pooler." in the hostname;
 # strip it to derive the direct URL when DIRECT_DATABASE_URL is not set.
-if [ -z "${DIRECT_DATABASE_URL:-}" ] && [ -n "${DATABASE_URL:-}" ]; then
-  export DIRECT_DATABASE_URL="${DATABASE_URL//-pooler./.}"
+if [ -z "${DIRECT_URL:-}" ] && [ -n "${DATABASE_URL:-}" ]; then
+  export DIRECT_URL="${DATABASE_URL//-pooler./.}"
 fi
 
 retry_migrate_deploy() {
