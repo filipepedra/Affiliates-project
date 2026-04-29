@@ -23,6 +23,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`refactor-transaction.md`](../.agents/plans/refactor-transaction.md) - Complete plan and results of transaction categorization refactoring
 - [`backend/categorization-architecture.md`](./backend/categorization-architecture.md) - Detailed architecture documentation for the categorization system
 - [`backend/expense-splitting.md`](./backend/expense-splitting.md) - Backend design for expense splitting with groups and transaction splits
+- [`backend/financial-snapshots.md`](./backend/financial-snapshots.md) - Persisted per-user financial aggregates, retention, rebuild jobs, and backfill
 - [`backend/sync-open-finance-data.md`](./backend/sync-open-finance-data.md) - Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay, and global-account + UserAccountAccess model)
 - [`backend/sync-job-state-and-progress.md`](./backend/sync-job-state-and-progress.md) - SyncJob state semantics and mode transitions
 - [`backend/inngest-jobs.md`](./backend/inngest-jobs.md) - Inngest categorization fanout + chunk worker flow

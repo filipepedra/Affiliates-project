@@ -160,6 +160,7 @@ docs/
 ├── backend/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
 │   ├── expense-splitting.md                   # Expense splitting backend (groups, splits, eligibility)
+│   ├── financial-snapshots.md                 # Persisted per-user financial aggregates, retention, rebuild jobs, and backfill
 │   ├── inngest-jobs.md                        # Inngest categorization fanout + worker flow
 │   ├── manual-transactions.md                 # Manual transaction backend flow (validation, CRUD API, unified projection, split eligibility)
 │   ├── posthog-error-tracking.md              # Server-side PostHog Error Tracking rollout, Sentry coexistence, validation route, and Inngest verification flow

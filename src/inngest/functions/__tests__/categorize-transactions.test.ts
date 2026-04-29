@@ -40,6 +40,12 @@ jest.mock("@/open-finance/consent-replay", () => ({
 const { runConsentReplayAfterSyncFinalization } = jest.requireMock(
   "@/open-finance/consent-replay"
 );
+jest.mock("@/lib/financial-snapshot/build-snapshot-triggers", () => ({
+  enqueueFinancialSnapshotRebuildNonFatal: jest.fn().mockResolvedValue(true),
+}));
+const { enqueueFinancialSnapshotRebuildNonFatal } = jest.requireMock(
+  "@/lib/financial-snapshot/build-snapshot-triggers"
+);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -1019,6 +1025,17 @@ describe("categorize transactions helpers", () => {
           message: "Sync completed",
         }),
       })
+    );
+    expect(enqueueFinancialSnapshotRebuildNonFatal).toHaveBeenCalledWith(
+      {
+        userId: "user-1",
+        reason: "sync_completed",
+      },
+      {
+        stage: "categorization.finalize-success.snapshot-rebuild",
+        jobId: "job-1",
+        syncRunId: "run-1",
+      }
     );
   });
 
