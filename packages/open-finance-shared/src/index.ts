@@ -37,9 +37,7 @@ export function hashCallbackKey(key: string): string {
   let hash = 2166136261;
 
   for (let index = 0; index < key.length; index += 1) {
-    hash ^= key.charCodeAt(index);
-    hash +=
-      (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
+    hash = Math.imul(hash ^ key.charCodeAt(index), 16777619);
   }
 
   return `cf_${(hash >>> 0).toString(16)}`;

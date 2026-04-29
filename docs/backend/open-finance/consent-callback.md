@@ -61,7 +61,7 @@ For all other error outcomes (`cancelled`, `invalid_state`, `expired_state`, `ti
 - **Only `state` present** → `"state:${state}"` (fallback for standard OIDC FAPI responses that do not include `consentId` — Itaú, BTG)
 - **Neither present** → `undefined` (dedupe skipped)
 
-The `"state:"` prefix avoids collisions with composite keys. The same logic is mirrored in `apps/mobile/src/open-finance/consent-callback.ts` so the native app can process a `teller://open-finance-callback?state=XYZ` deep link without requiring `consentId`.
+The `"state:"` prefix avoids collisions with composite keys. Both consumers derive the callback key from `@teller/open-finance-shared` (see [Shared Package](#shared-package-telleropenfinanceshared) below).
 
 ## Diagnostic Logging (Sentry)
 
@@ -76,11 +76,28 @@ This capture is intentionally temporary (diagnostic only) and should be removed 
 
 For mobile users with the Teller app installed, the callback page attempts a `teller://open-finance-callback?...` deep link before the web processing path. `buildMobileResumeUrl` strips both the hash (FAPI banks) and sensitive query params (`code`, `error`, `error_description`) from the resume URL to avoid leaking the authorization code into the deep link.
 
+## Shared Package: `@teller/open-finance-shared`
+
+`buildCallbackKey`, `hashCallbackKey`, `normalizeConsentOutcome`, and `OpenFinanceConsentOutcome` live in `packages/open-finance-shared/src/index.ts` and are consumed by `apps/mobile`. The web app (`src/lib/open-finance/mobile-consent-callback.ts`) still carries its own copy — migrating it is intentionally deferred (tracked in issue #862) to avoid risk to the production web app.
+
+**Monorepo resolution wiring:**
+
+| Consumer | Mechanism |
+|---|---|
+| `apps/mobile` (Metro/Expo) | `metro.config.js` `watchFolders` + `resolver.extraNodeModules` |
+| `apps/mobile` (TypeScript) | `tsconfig.json` `paths` → `../../packages/open-finance-shared/src/index.ts` |
+| `apps/mobile` (Jest) | `jest.config.js` `moduleNameMapper` |
+| Future web migration | Requires `transpilePackages: ['@teller/open-finance-shared']` in `next.config.mjs` (Next.js does not transpile `.ts` from `node_modules` without this) |
+
+`hashCallbackKey` uses FNV-1a 32-bit with `Math.imul` for correct 32-bit overflow semantics on every iteration. The web copy uses a bit-shifting equivalent; they produce different intermediate values across iterations, so hash outputs diverge. When the web is migrated to `@teller/open-finance-shared`, existing localStorage dedupe keys (24 h TTL) will naturally expire.
+
 ## Key Files
 
 | File | Role |
 |---|---|
-| `src/lib/open-finance/mobile-consent-callback.ts` | `extractCallbackSearchParams`, `resolveOutcomeFromParams`, `buildMobileResumeUrl` |
+| `packages/open-finance-shared/src/index.ts` | Shared `buildCallbackKey`, `hashCallbackKey`, `normalizeConsentOutcome`, `OpenFinanceConsentOutcome` |
+| `src/lib/open-finance/mobile-consent-callback.ts` | Web copy (local, pending migration): `extractCallbackSearchParams`, `resolveOutcomeFromParams`, `buildMobileResumeUrl` |
 | `src/app/nova-conexao/callback/page.tsx` | Hash scrubbing, outcome dispatch, best-effort sync |
-| `src/lib/open-finance/mobile-consent-callback.test.ts` | Unit tests for all parsing logic |
+| `src/lib/open-finance/mobile-consent-callback.test.ts` | Unit tests for web parsing logic |
 | `src/app/nova-conexao/callback/page.test.tsx` | Integration tests for callback page business rules |
+| `apps/mobile/src/open-finance/consent-callback.ts` | Mobile-specific: `parseConsentCallbackDeepLink`, `checkAndMarkProcessedCallbackKey` |
