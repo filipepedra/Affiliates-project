@@ -140,7 +140,7 @@ export function BankAccountsOverview() {
   } = useHomeFinancialSummary();
 
   const fallbackTotalBalance = accounts.reduce(
-    (total, account) => total + account.balance.available,
+    (total, account) => total + account.balance.total,
     0
   );
   const hasSummaryError = !!errorHomeFinancialSummary || !homeFinancialSummary;
@@ -265,7 +265,7 @@ export function BankAccountsOverview() {
                   </div>
                 </div>
                 <span className="text-base font-medium leading-5 text-black/60">
-                  {formatCurrency(account.balance.available)}
+                  {formatCurrency(account.balance.total)}
                 </span>
               </div>
             ))}

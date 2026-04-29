@@ -264,21 +264,23 @@ export async function GET(request: Request) {
           },
         },
       },
-      orderBy: {
-        account: {
-          availableAmount: "desc",
-        },
-      },
     });
 
-    accounts = accountAccesses.map(access => ({
-      ...access.account,
-      consentId: access.consentId,
-      consent: {
-        organizationName: access.consent.organizationName,
-        organizationLogo: access.consent.organizationLogo,
-      },
-    }));
+    accounts = accountAccesses
+      .map(access => ({
+        ...access.account,
+        consentId: access.consentId,
+        consent: {
+          organizationName: access.consent.organizationName,
+          organizationLogo: access.consent.organizationLogo,
+        },
+      }))
+      .sort(
+        (a, b) =>
+          b.availableAmount +
+          b.automaticallyInvestedAmount -
+          (a.availableAmount + a.automaticallyInvestedAmount)
+      );
   } catch (error) {
     console.error("Error fetching accounts from database:", error);
     return new NextResponse("Erro no banco de dados", { status: 500 });

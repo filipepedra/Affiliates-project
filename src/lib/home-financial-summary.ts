@@ -185,6 +185,7 @@ export async function getHomeFinancialSummary({
           account: {
             select: {
               availableAmount: true,
+              automaticallyInvestedAmount: true,
             },
           },
         },
@@ -218,7 +219,10 @@ export async function getHomeFinancialSummary({
     ]);
 
   const totalBalance = accountAccesses.reduce(
-    (sum, access) => sum + access.account.availableAmount,
+    (sum, access) =>
+      sum +
+      access.account.availableAmount +
+      access.account.automaticallyInvestedAmount,
     0
   );
   const currentPeriodTotals = getCurrentPeriodTotals(currentPeriodTransactions);

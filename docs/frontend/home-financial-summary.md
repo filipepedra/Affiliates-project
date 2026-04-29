@@ -9,7 +9,7 @@ This endpoint centralizes the totals shown in the `BankAccountsOverview` card so
 
 ```ts
 {
-  totalBalance: number;
+  totalBalance: number;  // sum(availableAmount + automaticallyInvestedAmount) across all authorised accounts
   income: { currentPeriodTotal: number };
   expenses: { currentPeriodTotal: number };
   creditCards: {
@@ -23,6 +23,8 @@ This endpoint centralizes the totals shown in the `BankAccountsOverview` card so
   };
 }
 ```
+
+`totalBalance` includes `automaticallyInvestedAmount` so that accounts using Brazil's Fundo Automático sweep mechanism (e.g. Itaú) show the correct total. Banks without a sweep fund have `automaticallyInvestedAmount = 0`, so their balance is unaffected.
 
 ## Alignment with `/analysis`
 

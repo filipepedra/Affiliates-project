@@ -43,6 +43,7 @@ export const AccountSchema = z
         available: account.availableAmount,
         blocked: account.blockedAmount,
         automaticallyInvested: account.automaticallyInvestedAmount,
+        total: account.availableAmount + account.automaticallyInvestedAmount,
         currency: account.availableAmountCurrency,
         updatedAt: account.balanceUpdateDateTime,
       },

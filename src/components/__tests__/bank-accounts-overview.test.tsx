@@ -10,7 +10,7 @@ jest.mock("@/hooks/use-accounts", () => ({
     accounts: [
       {
         id: "account-1",
-        balance: { available: 1500 },
+        balance: { available: 1500, automaticallyInvested: 0, total: 1500 },
         organization: { logo: null },
         bankName: { shortName: "Banco Teste", longName: "Banco Teste" },
       },

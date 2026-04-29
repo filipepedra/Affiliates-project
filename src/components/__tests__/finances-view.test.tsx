@@ -152,14 +152,14 @@ describe("FinancesView split transaction merging", () => {
   let accounts = [
     {
       id: "account-1",
-      balance: { available: 100 },
+      balance: { available: 100, automaticallyInvested: 0, total: 100 },
       organization: { logo: null },
       bankName: { shortName: "Banco 1", longName: "Banco 1" },
       branch: { code: "0001", number: "000123" },
     },
     {
       id: "account-2",
-      balance: { available: 200 },
+      balance: { available: 200, automaticallyInvested: 0, total: 200 },
       organization: { logo: null },
       bankName: { shortName: "Banco 2", longName: "Banco 2" },
       branch: { code: "0002", number: "000456" },
@@ -410,14 +410,14 @@ describe("FinancesView split transaction merging", () => {
     accounts = [
       {
         id: "account-1",
-        balance: { available: 100 },
+        balance: { available: 100, automaticallyInvested: 0, total: 100 },
         organization: { logo: null },
         bankName: { shortName: "Banco 1", longName: "Banco 1" },
         branch: { code: "0001", number: "000123" },
       },
       {
         id: "account-2",
-        balance: { available: 200 },
+        balance: { available: 200, automaticallyInvested: 0, total: 200 },
         organization: { logo: null },
         bankName: { shortName: "Banco 2", longName: "Banco 2" },
         branch: { code: "0002", number: "000456" },
@@ -988,14 +988,14 @@ describe("FinancesView split transaction merging", () => {
     accounts = [
       {
         id: "account-3",
-        balance: { available: 50 },
+        balance: { available: 50, automaticallyInvested: 0, total: 50 },
         organization: { logo: null },
         bankName: { shortName: "Banco 3", longName: "Banco 3" },
         branch: { code: "0003", number: "000789" },
       },
       {
         id: "account-4",
-        balance: { available: 70 },
+        balance: { available: 70, automaticallyInvested: 0, total: 70 },
         organization: { logo: null },
         bankName: { shortName: "Banco 4", longName: "Banco 4" },
         branch: { code: "0004", number: "000987" },
@@ -1021,14 +1021,14 @@ describe("FinancesView split transaction merging", () => {
     accounts = [
       {
         id: "account-1",
-        balance: { available: 100 },
+        balance: { available: 100, automaticallyInvested: 0, total: 100 },
         organization: { logo: null },
         bankName: { shortName: "Banco 1", longName: "Banco 1" },
         branch: { code: "0001", number: "000123" },
       },
       {
         id: "account-2",
-        balance: { available: 200 },
+        balance: { available: 200, automaticallyInvested: 0, total: 200 },
         organization: { logo: null },
         bankName: { shortName: "Banco 2", longName: "Banco 2" },
         branch: { code: "0002", number: "000456" },

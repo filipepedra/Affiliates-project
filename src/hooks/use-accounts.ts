@@ -116,9 +116,9 @@ export function useAccounts() {
             existingAccountsMap.set(account.id, account);
           });
 
-          return Array.from(existingAccountsMap.values()).sort((a, b) => {
-            return b.balance.available - a.balance.available;
-          });
+          return Array.from(existingAccountsMap.values()).sort(
+            (a, b) => b.balance.total - a.balance.total
+          );
         }
       );
     },
