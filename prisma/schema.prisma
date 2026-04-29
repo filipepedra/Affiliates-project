@@ -574,6 +574,7 @@ model User {
   notificationDeliveries          NotificationDelivery[]
   notificationInteractionReceipts NotificationInteractionReceipt[]
   notificationConsentEvents       NotificationConsentEvent[]
+  financialSnapshots              UserFinancialSnapshot[]
   groupsCreated                   SplitGroup[]                     @relation("SplitGroupCreatedBy")
   groupMemberships                SplitGroupMember[]
   groupInvitationsSent            SplitGroupInvitation[]           @relation("SplitGroupInvitationInvitedBy")
@@ -584,6 +585,38 @@ model User {
   settlementsAsRecipient          SplitSettlement[]                @relation("SplitSettlementRecipient")
 
   @@index([whatsappOptIn])
+}
+
+model UserFinancialSnapshot {
+  id                         String              @id @default(cuid())
+  userId                     String
+  user                       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  granularity                SnapshotGranularity
+  periodKey                  String
+  periodStart                DateTime
+  periodEnd                  DateTime
+  totalIncomeCents           BigInt              @default(0)
+  totalExpensesCents         BigInt              @default(0)
+  netCashFlowCents           BigInt              @default(0)
+  transactionCount           Int                 @default(0)
+  previousTotalExpensesCents BigInt?
+  expenseDeltaCents          BigInt?
+  expenseDeltaPercent        Float?
+  threeMonthAvgCents         BigInt?
+  categoryBreakdown          Json
+  accountBreakdown           Json
+  futureInstallments         Json?
+  intraPeriodPattern         Json?
+  computedAt                 DateTime
+  dataAsOf                   DateTime
+  schemaVersion              String              @default("1")
+  createdAt                  DateTime            @default(now())
+  updatedAt                  DateTime            @updatedAt
+
+  @@unique([userId, granularity, periodKey])
+  @@index([userId, granularity, periodStart])
+  @@index([userId, granularity, periodKey])
+  @@map("user_financial_snapshots")
 }
 
 model UserAccountAccess {
@@ -746,6 +779,13 @@ enum SyncTrigger {
   CLIENT
   CRON
   SCRIPT
+}
+
+enum SnapshotGranularity {
+  DAY
+  WEEK
+  MONTH
+  YEAR
 }
 
 enum NotificationChannel {

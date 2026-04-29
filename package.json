@@ -2,7 +2,9 @@
   "name": "teller-brasil",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -44,6 +46,7 @@
     "consents:backfill-expiration": "tsx scripts/sync-consents/backfill-consent-expiration.ts",
     "sync:user": "tsx scripts/sync-user-data.ts",
     "notifications:send-weekly-digest": "tsx scripts/notifications/send-weekly-digest.ts",
+    "snapshots:backfill": "tsx scripts/backfill-user-financial-snapshots.ts",
     "notifications:check-settings-schema-health": "tsx scripts/notifications/check-settings-schema-health.ts",
     "clear:tokens": "tsx scripts/clear-consent-tokens.ts",
     "mobile:start": "npm --prefix apps/mobile start",

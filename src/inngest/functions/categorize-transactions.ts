@@ -11,6 +11,7 @@ const SENTRY_LEVEL_BY_SEVERITY: Record<
   warning: "warning",
 };
 import { prisma } from "@/lib/prisma";
+import { enqueueFinancialSnapshotRebuildNonFatal } from "@/lib/financial-snapshot/build-snapshot-triggers";
 import {
   categorizeTransactionsBatch,
   type RetryableLLMFailureDetail,
@@ -470,6 +471,21 @@ export async function finalizeSyncJobIfCategorizationCompleted({
             });
           },
         });
+        try {
+          await enqueueFinancialSnapshotRebuildNonFatal(
+            {
+              userId,
+              reason: "sync_completed",
+            },
+            {
+              stage: "categorization.finalize-success.snapshot-rebuild",
+              jobId: syncJob.id,
+              syncRunId,
+            }
+          );
+        } catch {
+          // snapshot rebuild is non-fatal; finalization succeeds regardless
+        }
         return true;
       }
     }

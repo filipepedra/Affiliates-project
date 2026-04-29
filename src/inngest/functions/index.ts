@@ -1,4 +1,8 @@
 export {
+  buildUserFinancialSnapshot,
+  dailySnapshotRebuild,
+} from "./build-user-financial-snapshot";
+export {
   categorizeUncategorizedTransactions,
   categorizeUncategorizedTransactionsFanout,
 } from "./categorize-transactions";

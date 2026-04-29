@@ -2,8 +2,10 @@ import { serve } from "inngest/next";
 import type { NextRequest } from "next/server";
 import { inngest } from "@/inngest/client";
 import {
+  buildUserFinancialSnapshot,
   categorizeUncategorizedTransactionsFanout,
   categorizeUncategorizedTransactions,
+  dailySnapshotRebuild,
   dailyOpenFinanceSync,
   posthogErrorTrackingTest,
   syncUser,
@@ -54,11 +56,13 @@ const handlers = serve({
   functions: [
     categorizeUncategorizedTransactionsFanout,
     categorizeUncategorizedTransactions,
+    buildUserFinancialSnapshot,
     syncUser,
     ...(isPostHogVerificationEnabled ? [posthogErrorTrackingTest] : []),
     whatsappWeeklyAnalysisInteraction,
     ...(weeklyDigestSchedulerGate.enabled ? [weeklyDigestScheduler] : []),
     ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
+    dailySnapshotRebuild,
   ],
 });
 

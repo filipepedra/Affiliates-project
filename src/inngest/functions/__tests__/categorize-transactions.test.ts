@@ -40,6 +40,12 @@ jest.mock("@/open-finance/consent-replay", () => ({
 const { runConsentReplayAfterSyncFinalization } = jest.requireMock(
   "@/open-finance/consent-replay"
 );
+jest.mock("@/lib/financial-snapshot/build-snapshot-triggers", () => ({
+  enqueueFinancialSnapshotRebuildNonFatal: jest.fn().mockResolvedValue(true),
+}));
+const { enqueueFinancialSnapshotRebuildNonFatal } = jest.requireMock(
+  "@/lib/financial-snapshot/build-snapshot-triggers"
+);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -1020,6 +1026,63 @@ describe("categorize transactions helpers", () => {
         }),
       })
     );
+    expect(enqueueFinancialSnapshotRebuildNonFatal).toHaveBeenCalledWith(
+      {
+        userId: "user-1",
+        reason: "sync_completed",
+      },
+      {
+        stage: "categorization.finalize-success.snapshot-rebuild",
+        jobId: "job-1",
+        syncRunId: "run-1",
+      }
+    );
+  });
+
+  test("finalizeSyncJobIfCategorizationCompleted returns true even when snapshot enqueue throws", async () => {
+    (prisma.unifiedTransactions.count as jest.Mock).mockResolvedValue(0);
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-1",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { syncRunId: "run-1" },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
+    enqueueFinancialSnapshotRebuildNonFatal.mockRejectedValue(
+      new Error("inngest down")
+    );
+
+    const finalized = await finalizeSyncJobIfCategorizationCompleted({
+      userId: "user-1",
+      jobId: "job-1",
+      syncRunId: "run-1",
+    });
+
+    expect(finalized).toBe(true);
+  });
+
+  test("finalizeSyncJobAsCategorizationError does not enqueue snapshot rebuild", async () => {
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-err",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { syncRunId: "run-err" },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
+
+    await finalizeSyncJobAsCategorizationError({
+      userId: "user-1",
+      jobId: "job-err",
+      syncRunId: "run-err",
+      reason: "retries_exhausted",
+      remainingCount: 0,
+    });
+
+    expect(enqueueFinancialSnapshotRebuildNonFatal).not.toHaveBeenCalled();
   });
 
   test("finalizeSyncJobIfCategorizationCompleted marks sync job as ERROR for authorised consent with zero resources", async () => {
