@@ -20,6 +20,17 @@ import {
 } from "@/lib/phone-format";
 import { PHONE_REQUIRED_BLOCKING_MESSAGE } from "@/lib/notifications/settings/notification-preferences";
 
+function ChannelBadge({ channel }: { channel: string }) {
+  return (
+    <span
+      className="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800"
+      data-testid="channel-badge"
+    >
+      {channel}
+    </span>
+  );
+}
+
 function getWeeklyDigestEnabled(
   settings: SerializedNotificationSettings
 ): boolean {
@@ -308,9 +319,7 @@ export function WhatsAppNotificationSettings() {
               <p className="text-sm text-muted-foreground">
                 Acompanhamento das movimentações a cada semana
               </p>
-              <span className="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
-                WhatsApp
-              </span>
+              <ChannelBadge channel="WhatsApp" />
             </div>
             <Checkbox
               id="weekly-digest-toggle"
@@ -327,15 +336,24 @@ export function WhatsAppNotificationSettings() {
         <div className="space-y-3 rounded-2xl border bg-background p-4 opacity-60 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-sm font-medium">Resumo mensal</p>
+              <Label
+                htmlFor="monthly-digest-toggle"
+                className="text-sm font-medium"
+              >
+                Resumo mensal
+              </Label>
               <p className="text-sm text-muted-foreground">
                 Análise das movimentações do mês
               </p>
-              <span className="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
-                WhatsApp
-              </span>
+              <div className="flex flex-wrap gap-1.5">
+                <ChannelBadge channel="WhatsApp" />
+                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                  Em breve
+                </span>
+              </div>
             </div>
             <Checkbox
+              id="monthly-digest-toggle"
               checked={false}
               disabled
               aria-label="Ativar resumo mensal"

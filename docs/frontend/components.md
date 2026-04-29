@@ -157,6 +157,12 @@ import { SyncProgressBar } from "@/components/sync-progress-bar";
 
 - None.
 
+**Rendered cards**
+
+- Effective phone card (read-only, shows verified/profile phone source).
+- Resumo semanal card — toggleable weekly digest preference with a WhatsApp channel badge.
+- Resumo mensal card — disabled coming-soon placeholder with WhatsApp and "Em breve" badges.
+
 **Usage**
 
 ```tsx

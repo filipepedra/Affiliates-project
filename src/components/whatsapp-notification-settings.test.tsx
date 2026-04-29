@@ -123,7 +123,7 @@ describe("WhatsAppNotificationSettings", () => {
     expect(
       screen.getByText("Análise das movimentações do mês")
     ).toBeInTheDocument();
-    expect(screen.getAllByText("WhatsApp")).toHaveLength(2);
+    expect(screen.getAllByTestId("channel-badge")).toHaveLength(2);
 
     const monthlyToggle = screen.getByLabelText("Ativar resumo mensal");
     expect(monthlyToggle).toBeDisabled();
