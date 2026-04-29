@@ -252,7 +252,9 @@ describe("deleteUserData", () => {
     // user.delete must be last
     expect(userDeleteIdx).toBe(callOrder.length - 1);
 
-    expect(mockTx.user.delete).toHaveBeenCalledWith({ where: { id: "user-1" } });
+    expect(mockTx.user.delete).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+    });
   });
 
   it("invokes splitGroupMember.deleteMany with userId for member-only user", async () => {
@@ -421,61 +423,95 @@ function buildMockTx(opts?: {
   return {
     user: {
       findUnique: jest.fn().mockResolvedValue(userResult),
-      delete: jest
-        .fn()
-        .mockImplementation(() => { track("user.delete"); }),
+      delete: jest.fn().mockImplementation(() => {
+        track("user.delete");
+      }),
     },
     splitGroup: {
       findMany: jest.fn().mockResolvedValue(ownedGroups),
-      deleteMany: jest.fn().mockImplementation(() => { track("splitGroup"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("splitGroup");
+      }),
     },
     splitSettlement: {
-      deleteMany: jest.fn().mockImplementation(() => { track("splitSettlement"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("splitSettlement");
+      }),
     },
     transactionSplitParticipant: {
-      deleteMany: jest.fn().mockImplementation(() => { track("transactionSplitParticipant"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("transactionSplitParticipant");
+      }),
     },
     transactionSplit: {
-      deleteMany: jest.fn().mockImplementation(() => { track("transactionSplit"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("transactionSplit");
+      }),
     },
     splitBalanceCheckpoint: {
-      deleteMany: jest.fn().mockImplementation(() => { track("splitBalanceCheckpoint"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("splitBalanceCheckpoint");
+      }),
     },
     splitGroupInvitation: {
-      deleteMany: jest.fn().mockImplementation(() => { track("splitGroupInvitation"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("splitGroupInvitation");
+      }),
     },
     splitGroupMember: {
-      deleteMany: jest.fn().mockImplementation(() => { track("splitGroupMember"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("splitGroupMember");
+      }),
     },
     creditCardTransaction: {
-      deleteMany: jest.fn().mockImplementation(() => { track("creditCardTransaction"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("creditCardTransaction");
+      }),
     },
     paymentMethod: {
-      deleteMany: jest.fn().mockImplementation(() => { track("paymentMethod"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("paymentMethod");
+      }),
     },
     creditCardBillFinanceCharge: {
-      deleteMany: jest.fn().mockImplementation(() => { track("creditCardBillFinanceCharge"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("creditCardBillFinanceCharge");
+      }),
     },
     creditCardBillPayment: {
-      deleteMany: jest.fn().mockImplementation(() => { track("creditCardBillPayment"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("creditCardBillPayment");
+      }),
     },
     creditCardLimits: {
-      deleteMany: jest.fn().mockImplementation(() => { track("creditCardLimits"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("creditCardLimits");
+      }),
     },
     creditCardBill: {
-      deleteMany: jest.fn().mockImplementation(() => { track("creditCardBill"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("creditCardBill");
+      }),
     },
     creditCard: {
-      deleteMany: jest.fn().mockImplementation(() => { track("creditCard"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("creditCard");
+      }),
     },
     resource: {
-      deleteMany: jest.fn().mockImplementation(() => { track("resource"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("resource");
+      }),
     },
     consent: {
-      deleteMany: jest.fn().mockImplementation(() => { track("consent"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("consent");
+      }),
     },
     unifiedTransactions: {
-      deleteMany: jest.fn().mockImplementation(() => { track("unifiedTransactions"); }),
+      deleteMany: jest.fn().mockImplementation(() => {
+        track("unifiedTransactions");
+      }),
     },
   };
 }
