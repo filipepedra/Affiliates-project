@@ -1,7 +1,12 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
+    "strict": true,
+    "paths": {
+      "@teller/open-finance-shared": [
+        "../../packages/open-finance-shared/src/index.ts"
+      ]
+    }
   },
   "exclude": ["**/__tests__/**"]
 }

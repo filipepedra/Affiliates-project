@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { normalizeConsentOutcome } from "@teller/open-finance-shared";
 import {
   checkAndMarkProcessedCallbackKey,
-  normalizeOutcome,
   parseConsentCallbackDeepLink,
 } from "../consent-callback";
 
@@ -21,7 +21,11 @@ describe("mobile consent callback normalization", () => {
   });
 
   it("maps denied outcome to cancelled", () => {
-    expect(normalizeOutcome("denied")).toBe("cancelled");
+    expect(normalizeConsentOutcome("denied")).toBe("cancelled");
+  });
+
+  it("maps access_denied to cancelled (bug fix: was missing in mobile)", () => {
+    expect(normalizeConsentOutcome("access_denied")).toBe("cancelled");
   });
 
   it("parses denied outcome callback deep-link as cancelled", () => {

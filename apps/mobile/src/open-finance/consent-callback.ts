@@ -1,12 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  buildCallbackKey,
+  hashCallbackKey,
+  normalizeConsentOutcome,
+  type OpenFinanceConsentOutcome,
+} from "@teller/open-finance-shared";
 
-export type OpenFinanceConsentOutcome =
-  | "success"
-  | "cancelled"
-  | "invalid_state"
-  | "expired_state"
-  | "timeout"
-  | "provider_error";
+export type { OpenFinanceConsentOutcome };
 
 export type ParsedConsentCallbackDeepLink = {
   isConsentCallback: boolean;
@@ -25,10 +25,6 @@ const CONSENT_DEDUPE_TTL_MS = 1000 * 60 * 60 * 24;
 
 type StoredKeyMap = Record<string, number>;
 
-function toAsciiLower(value: string): string {
-  return value.trim().toLowerCase();
-}
-
 function getDeepLinkRoute(url: URL): string {
   const host = url.host.trim();
   if (host) {
@@ -38,90 +34,9 @@ function getDeepLinkRoute(url: URL): string {
   return url.pathname.replace(/^\/+/, "").toLowerCase();
 }
 
-export function hashCallbackKey(key: string): string {
-  let hash = 2166136261;
-
-  for (let index = 0; index < key.length; index += 1) {
-    hash ^= key.charCodeAt(index);
-    hash +=
-      (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
-  }
-
-  return `cf_${(hash >>> 0).toString(16)}`;
-}
-
-export function buildCallbackKey(
-  consentId?: string,
-  state?: string
-): string | undefined {
-  const normalizedConsentId = consentId?.trim();
-  const normalizedState = state?.trim();
-
-  if (normalizedConsentId && normalizedState) {
-    return `${normalizedConsentId}:${normalizedState}`;
-  }
-
-  // Standard OIDC FAPI callbacks (Itaú, BTG) do not include consentId — only
-  // state is guaranteed. Use state alone with a prefix to avoid collisions.
-  if (normalizedState) {
-    return `state:${normalizedState}`;
-  }
-
-  return undefined;
-}
-
-export function normalizeOutcome(
-  rawOutcome?: string
+function normalizeOutcomeFromParams(
+  params: URLSearchParams
 ): OpenFinanceConsentOutcome {
-  const normalized = toAsciiLower(rawOutcome ?? "");
-
-  if (
-    normalized === "success" ||
-    normalized === "authorized" ||
-    normalized === "authorised" ||
-    normalized === "ok"
-  ) {
-    return "success";
-  }
-
-  if (
-    normalized === "cancelled" ||
-    normalized === "canceled" ||
-    normalized === "cancel" ||
-    normalized === "user_cancelled" ||
-    normalized === "denied"
-  ) {
-    return "cancelled";
-  }
-
-  if (
-    normalized === "invalid_state" ||
-    normalized === "state_invalid" ||
-    normalized === "invalidstate"
-  ) {
-    return "invalid_state";
-  }
-
-  if (
-    normalized === "expired_state" ||
-    normalized === "state_expired" ||
-    normalized === "expiredstate"
-  ) {
-    return "expired_state";
-  }
-
-  if (
-    normalized === "timeout" ||
-    normalized === "timed_out" ||
-    normalized === "request_timeout"
-  ) {
-    return "timeout";
-  }
-
-  return "provider_error";
-}
-
-function normalizeOutcomeFromParams(params: URLSearchParams) {
   const explicit =
     params.get("outcome") ??
     params.get("status") ??
@@ -132,7 +47,7 @@ function normalizeOutcomeFromParams(params: URLSearchParams) {
     undefined;
 
   if (explicit) {
-    return normalizeOutcome(explicit);
+    return normalizeConsentOutcome(explicit);
   }
 
   if (params.get("code")) {

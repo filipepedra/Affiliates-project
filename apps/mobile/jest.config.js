@@ -7,4 +7,8 @@ module.exports = {
   },
   testMatch: ["<rootDir>/src/**/*.test.ts", "<rootDir>/src/**/*.test.tsx"],
   clearMocks: true,
+  moduleNameMapper: {
+    "^@teller/open-finance-shared$":
+      "<rootDir>/../../packages/open-finance-shared/src/index.ts",
+  },
 };
