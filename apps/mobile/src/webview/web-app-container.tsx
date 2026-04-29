@@ -30,6 +30,7 @@ import {
 } from "../observability/internal-logger";
 import { MOBILE_COPY } from "../ui/copy";
 import { colors, spacing, typography } from "../theme";
+import { isAllowedNavigation } from "./is-allowed-navigation";
 
 export type WebAppContainerHandle = {
   postNativeEvent: (event: BridgeEventFromNative) => void;
@@ -277,13 +278,16 @@ export const WebAppContainer = forwardRef<
         }}
         onMessage={handleBridgeMessage}
         onShouldStartLoadWithRequest={(request: ShouldStartLoadRequest) => {
+          const { allowed, reason } = isAllowedNavigation(request.url);
           logInternal("webview.navigation_request", {
             url: sanitizeWebViewUrl(request.url),
             navigationType: request.navigationType ?? "unknown",
             isTopFrame: request.isTopFrame,
             mainDocumentUrl: sanitizeWebViewUrl(request.mainDocumentURL),
+            allowed,
+            reason,
           });
-          return true;
+          return allowed;
         }}
         startInLoadingState
       />
