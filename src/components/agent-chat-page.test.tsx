@@ -1317,7 +1317,7 @@ describe("AgentChatPage", () => {
         {
           id: "a1",
           role: "assistant",
-          parts: [{ type: "text", text: "Calculando..." }],
+          parts: [{ type: "text", text: "Calculando...", state: "streaming" }],
         },
       ]);
     });
@@ -1352,7 +1352,7 @@ describe("AgentChatPage", () => {
         {
           id: "a1",
           role: "assistant",
-          parts: [{ type: "text", text: "Calculando..." }],
+          parts: [{ type: "text", text: "Calculando...", state: "streaming" }],
         },
       ]);
     });
@@ -1519,7 +1519,7 @@ describe("AgentChatPage", () => {
     );
 
     act(() => {
-      jest.advanceTimersByTime(299);
+      jest.advanceTimersByTime(999);
     });
 
     expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(

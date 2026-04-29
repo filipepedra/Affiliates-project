@@ -178,7 +178,7 @@ const THREAD_VIEW_TRANSITION = {
 } as const;
 const ACTIVE_STREAM_REHYDRATION_INTERVAL_MS = 5_000;
 const PROGRESS_IDLE_DELAY_MS = 700;
-const PROGRESS_TERMINAL_LOCK_MS = 300;
+const PROGRESS_TERMINAL_LOCK_MS = 1000;
 const GET_USER_DATA_TOOL_TYPE = "tool-get_user_data";
 
 type ToolState = NonNullable<ToolUIPart["state"]>;
@@ -384,6 +384,25 @@ function getAssistantTextSignature(
     .join("\n");
 }
 
+function getLatestAssistantTextState(
+  messages: Array<{ role: string; parts?: Array<unknown> }>
+) {
+  const latestTextPart = messages
+    .filter(message => message.role === "assistant")
+    .flatMap(message => message.parts ?? [])
+    .filter(part => (part as { type?: unknown }).type === "text")
+    .at(-1) as { state?: unknown } | undefined;
+
+  if (
+    latestTextPart?.state === "streaming" ||
+    latestTextPart?.state === "done"
+  ) {
+    return latestTextPart.state;
+  }
+
+  return null;
+}
+
 export function AgentChatPage({
   api,
   isOpen = true,
@@ -421,6 +440,9 @@ export function AgentChatPage({
   const progressMessageStartIndexRef = useRef(0);
   const progressSawInFlightStatusRef = useRef(false);
   const terminalProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const idleProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
   const lastTerminalProgressIdRef = useRef<string | null>(null);
@@ -641,6 +663,7 @@ export function AgentChatPage({
   const progressMessages = messages.slice(progressMessageStartIndexRef.current);
   const progressToolStatus = getToolProgressStatus(progressMessages);
   const assistantTextSignature = getAssistantTextSignature(progressMessages);
+  const latestAssistantTextState = getLatestAssistantTextState(progressMessages);
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -797,9 +820,36 @@ export function AgentChatPage({
   }, [isReady]);
 
   useEffect(() => {
+    if (!hasActiveGenerationRef.current || !progressSawInFlightStatusRef.current) {
+      return;
+    }
+
+    if (!isReady) {
+      return;
+    }
+
+    if (terminalProgressTimerRef.current) {
+      clearTimeout(terminalProgressTimerRef.current);
+      terminalProgressTimerRef.current = null;
+    }
+    if (idleProgressTimerRef.current) {
+      clearTimeout(idleProgressTimerRef.current);
+      idleProgressTimerRef.current = null;
+    }
+
+    setProgressLabel(null);
+    setTerminalProgressLock(null);
+    hasActiveGenerationRef.current = false;
+    progressSawInFlightStatusRef.current = false;
+  }, [isReady]);
+
+  useEffect(() => {
     return () => {
       if (terminalProgressTimerRef.current) {
         clearTimeout(terminalProgressTimerRef.current);
+      }
+      if (idleProgressTimerRef.current) {
+        clearTimeout(idleProgressTimerRef.current);
       }
     };
   }, []);
@@ -872,7 +922,20 @@ export function AgentChatPage({
     }
 
     setProgressLabel(null);
-    const idleTimer = setTimeout(() => {
+    if (
+      assistantTextSignature.trim().length > 0 &&
+      latestAssistantTextState !== "streaming"
+    ) {
+      return;
+    }
+
+    if (idleProgressTimerRef.current) {
+      clearTimeout(idleProgressTimerRef.current);
+      idleProgressTimerRef.current = null;
+    }
+
+    idleProgressTimerRef.current = setTimeout(() => {
+      idleProgressTimerRef.current = null;
       if (!hasActiveGenerationRef.current || terminalProgressTimerRef.current) {
         return;
       }
@@ -881,12 +944,16 @@ export function AgentChatPage({
     }, PROGRESS_IDLE_DELAY_MS);
 
     return () => {
-      clearTimeout(idleTimer);
+      if (idleProgressTimerRef.current) {
+        clearTimeout(idleProgressTimerRef.current);
+        idleProgressTimerRef.current = null;
+      }
     };
   }, [
     assistantTextSignature,
     generationRunId,
     isReady,
+    latestAssistantTextState,
     progressToolStatus.running,
     terminalProgressLock,
   ]);
@@ -1025,6 +1092,10 @@ export function AgentChatPage({
     if (terminalProgressTimerRef.current) {
       clearTimeout(terminalProgressTimerRef.current);
       terminalProgressTimerRef.current = null;
+    }
+    if (idleProgressTimerRef.current) {
+      clearTimeout(idleProgressTimerRef.current);
+      idleProgressTimerRef.current = null;
     }
 
     try {
