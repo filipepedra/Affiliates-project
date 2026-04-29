@@ -159,9 +159,16 @@ import { SyncProgressBar } from "@/components/sync-progress-bar";
 
 **Rendered cards**
 
-- Effective phone card (read-only, shows verified/profile phone source).
-- Resumo semanal card — toggleable weekly digest preference with a WhatsApp channel badge.
-- Resumo mensal card — disabled coming-soon placeholder with WhatsApp and "Em breve" badges.
+- Resumo semanal card — toggleable weekly digest preference with a WhatsApp channel badge (`<Badge variant="secondary">`) inline with the title.
+- Resumo mensal card — disabled coming-soon placeholder with WhatsApp badge and "Em breve" span.
+
+**Canais de Notificação drawer**
+
+Opened via the "Canais de Notificação" button or the blocked-save alert. Contains two sections:
+- **Celular**: shows the effective phone source label (Clerk / user-configured / none), current display value, and an editable input pre-filled with `fallbackPhone.display`. Input is disabled by default (view mode); clicking "Editar" enables it and changes the footer button to "Salvar". After a successful save the drawer returns to view mode without closing.
+- **Email**: read-only Clerk email with hint "Notificações por email em breve."
+
+Opening from the blocked-save alert (`blockedSaveMessage`) sets the drawer directly to edit mode.
 
 **Usage**
 
