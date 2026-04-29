@@ -156,4 +156,6 @@ docs/
 │   ├── components.md                          # Frontend component docs (e.g., CategoryIcon, EmptyState) and category display/style helpers
 │   ├── manual-transactions.md                # Manual transaction creation drawer on /analysis, validation, badge behavior, and raw-list scope boundary
 │   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
+├── mobile/
+│   └── privacy-manifest.md                   # iOS PrivacyInfo.xcprivacy: Required Reason APIs, reason codes, exempt SDKs, NSPrivacyCollectedDataTypes decision, and maintenance guide
 ```
