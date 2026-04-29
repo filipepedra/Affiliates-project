@@ -68,10 +68,12 @@ import GOOGLE_AUTH_ICON from "./assets/auth/google.png";
 import APPLE_AUTH_ICON from "./assets/auth/apple.png";
 import {
   buildCallbackKey,
-  checkAndMarkProcessedCallbackKey,
   hashCallbackKey,
-  parseConsentCallbackDeepLink,
   type OpenFinanceConsentOutcome,
+} from "@teller/open-finance-shared";
+import {
+  checkAndMarkProcessedCallbackKey,
+  parseConsentCallbackDeepLink,
 } from "./src/open-finance/consent-callback";
 
 const HANDSHAKE_STEP_TIMEOUT_MS = 15000;
