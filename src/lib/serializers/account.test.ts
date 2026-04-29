@@ -1,4 +1,5 @@
 import { serializeAccount } from "./account";
+import { ITAU_COMPE_CODE } from "../bank-helper";
 
 const baseAccount = {
   id: "db-1",
@@ -56,12 +57,12 @@ describe("serializeAccount", () => {
     it("sums availableAmount and automaticallyInvestedAmount for Itaú (compeCode 341)", () => {
       const result = serializeAccount({
         ...baseAccount,
-        compeCode: "341",
+        compeCode: ITAU_COMPE_CODE,
         availableAmount: 1.0,
         automaticallyInvestedAmount: 3082.05,
       });
 
-      expect(result.balance.total).toBeCloseTo(3083.05);
+      expect(result.balance.total).toBeCloseTo(3083.05, 2);
     });
 
     it("uses only availableAmount for non-Itaú banks even when automaticallyInvestedAmount > 0", () => {
@@ -73,7 +74,7 @@ describe("serializeAccount", () => {
         automaticallyInvestedAmount: 2.03,
       });
 
-      expect(result.balance.total).toBeCloseTo(2.03);
+      expect(result.balance.total).toBeCloseTo(2.03, 2);
     });
 
     it("uses availableAmount when automaticallyInvestedAmount is zero (any bank)", () => {
@@ -83,7 +84,29 @@ describe("serializeAccount", () => {
         automaticallyInvestedAmount: 0,
       });
 
-      expect(result.balance.total).toBe(500);
+      expect(result.balance.total).toBeCloseTo(500, 2);
+    });
+
+    it("uses availableAmount when automaticallyInvestedAmount is zero for Itaú", () => {
+      const result = serializeAccount({
+        ...baseAccount,
+        compeCode: ITAU_COMPE_CODE,
+        availableAmount: 1000,
+        automaticallyInvestedAmount: 0,
+      });
+
+      expect(result.balance.total).toBeCloseTo(1000, 2);
+    });
+
+    it("does not include blockedAmount in total", () => {
+      const result = serializeAccount({
+        ...baseAccount,
+        availableAmount: 500,
+        blockedAmount: 200,
+        automaticallyInvestedAmount: 0,
+      });
+
+      expect(result.balance.total).toBeCloseTo(500, 2);
     });
   });
 });

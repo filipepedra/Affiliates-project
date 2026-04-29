@@ -29,8 +29,20 @@ describe("getHomeFinancialSummary", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.userAccountAccess.findMany.mockResolvedValue([
-      { account: { availableAmount: 1000, automaticallyInvestedAmount: 0 } },
-      { account: { availableAmount: 500, automaticallyInvestedAmount: 0 } },
+      {
+        account: {
+          compeCode: "001",
+          availableAmount: 1000,
+          automaticallyInvestedAmount: 0,
+        },
+      },
+      {
+        account: {
+          compeCode: "001",
+          availableAmount: 500,
+          automaticallyInvestedAmount: 0,
+        },
+      },
     ]);
     prisma.creditCard.findMany.mockResolvedValue([
       {
@@ -114,10 +126,22 @@ describe("getHomeFinancialSummary", () => {
     });
   });
 
-  it("includes automaticallyInvestedAmount in totalBalance (Fundo Automático)", async () => {
+  it("sums availableAmount and automaticallyInvestedAmount for Itaú (Fundo Automático)", async () => {
     prisma.userAccountAccess.findMany.mockResolvedValue([
-      { account: { availableAmount: 1, automaticallyInvestedAmount: 3082.05 } },
-      { account: { availableAmount: 500, automaticallyInvestedAmount: 0 } },
+      {
+        account: {
+          compeCode: "341",
+          availableAmount: 1,
+          automaticallyInvestedAmount: 3082.05,
+        },
+      },
+      {
+        account: {
+          compeCode: "001",
+          availableAmount: 500,
+          automaticallyInvestedAmount: 0,
+        },
+      },
     ]);
 
     const result = await getHomeFinancialSummary({
@@ -126,6 +150,25 @@ describe("getHomeFinancialSummary", () => {
     });
 
     expect(result.totalBalance).toBeCloseTo(3583.05, 2);
+  });
+
+  it("uses only availableAmount for non-Itaú banks even when automaticallyInvestedAmount > 0", async () => {
+    prisma.userAccountAccess.findMany.mockResolvedValue([
+      {
+        account: {
+          compeCode: "260",
+          availableAmount: 2.03,
+          automaticallyInvestedAmount: 2.03,
+        },
+      },
+    ]);
+
+    const result = await getHomeFinancialSummary({
+      userId: "user-1",
+      monthStartDay: 5,
+    });
+
+    expect(result.totalBalance).toBeCloseTo(2.03, 2);
   });
 
   it("queries only the current custom period and preserves settlement rules", async () => {
@@ -168,6 +211,7 @@ describe("getHomeFinancialSummary", () => {
       select: {
         account: {
           select: {
+            compeCode: true,
             availableAmount: true,
             automaticallyInvestedAmount: true,
           },
