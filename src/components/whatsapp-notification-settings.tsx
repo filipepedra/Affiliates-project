@@ -279,7 +279,6 @@ export function WhatsAppNotificationSettings() {
     <>
       <div className="space-y-6 pb-2">
         <div className="space-y-2">
-          <p className="text-sm font-semibold text-foreground">WhatsApp</p>
           <p className="text-sm leading-6 text-muted-foreground">
             Ative as notificações que fazem mais sentido para você.
           </p>
@@ -307,8 +306,11 @@ export function WhatsAppNotificationSettings() {
                 Resumo semanal
               </Label>
               <p className="text-sm text-muted-foreground">
-                Receber o resumo semanal no WhatsApp.
+                Acompanhamento das movimentações a cada semana
               </p>
+              <span className="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
+                WhatsApp
+              </span>
             </div>
             <Checkbox
               id="weekly-digest-toggle"
@@ -318,6 +320,25 @@ export function WhatsAppNotificationSettings() {
               }
               disabled={isPreferencesSaving}
               aria-label="Ativar resumo semanal"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-3 rounded-2xl border bg-background p-4 opacity-60 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Resumo mensal</p>
+              <p className="text-sm text-muted-foreground">
+                Análise das movimentações do mês
+              </p>
+              <span className="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
+                WhatsApp
+              </span>
+            </div>
+            <Checkbox
+              checked={false}
+              disabled
+              aria-label="Ativar resumo mensal"
             />
           </div>
         </div>

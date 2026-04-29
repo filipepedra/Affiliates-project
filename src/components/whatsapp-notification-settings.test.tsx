@@ -110,6 +110,34 @@ describe("WhatsAppNotificationSettings", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders notification option cards with channel badges and disabled monthly option", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+
+    renderWithProviders();
+
+    expect(await screen.findByText("Resumo semanal")).toBeInTheDocument();
+    expect(
+      screen.getByText("Acompanhamento das movimentações a cada semana")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Resumo mensal")).toBeInTheDocument();
+    expect(
+      screen.getByText("Análise das movimentações do mês")
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("WhatsApp")).toHaveLength(2);
+
+    const monthlyToggle = screen.getByLabelText("Ativar resumo mensal");
+    expect(monthlyToggle).toBeDisabled();
+    expect(monthlyToggle).not.toBeChecked();
+
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Configurar telefone" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Receber Análise Semanal" })
+    ).toBeInTheDocument();
+  });
+
   it("runs weekly analysis trigger, disables duplicate clicks while pending, and shows success state", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
     let resolveTrigger: (
