@@ -24,7 +24,9 @@ function makeTxMock(overrides: {
       create: overrides.consentEventCreate ?? jest.fn().mockResolvedValue({}),
     },
     notificationPreference: {
-      upsert: overrides.notificationPreferenceUpsert ?? jest.fn().mockResolvedValue({}),
+      upsert:
+        overrides.notificationPreferenceUpsert ??
+        jest.fn().mockResolvedValue({}),
     },
     user: {
       update: overrides.userUpdate ?? jest.fn().mockResolvedValue({}),
@@ -42,13 +44,19 @@ const BASE_PARAMS = {
 describe("hasIntentionalWhatsAppOptOut", () => {
   it("returns true when there is at least one OPT_OUT event", async () => {
     const tx = makeTxMock({ optOutCount: 1 });
-    const result = await hasIntentionalWhatsAppOptOut({ tx, userId: "user-abc" });
+    const result = await hasIntentionalWhatsAppOptOut({
+      tx,
+      userId: "user-abc",
+    });
     expect(result).toBe(true);
   });
 
   it("returns false when there are no OPT_OUT events", async () => {
     const tx = makeTxMock({ optOutCount: 0 });
-    const result = await hasIntentionalWhatsAppOptOut({ tx, userId: "user-abc" });
+    const result = await hasIntentionalWhatsAppOptOut({
+      tx,
+      userId: "user-abc",
+    });
     expect(result).toBe(false);
   });
 
@@ -98,7 +106,10 @@ describe("applyWeeklyDigestAutoOptIn", () => {
   it("applies opt-in and returns applied:true with occurredAt on happy path", async () => {
     const tx = makeTxMock({ optOutCount: 0 });
     const result = await applyWeeklyDigestAutoOptIn({ ...BASE_PARAMS, tx });
-    expect(result).toMatchObject({ applied: true, occurredAt: expect.any(Date) });
+    expect(result).toMatchObject({
+      applied: true,
+      occurredAt: expect.any(Date),
+    });
   });
 
   it("upserts notificationPreference and creates OPT_IN consent event on happy path", async () => {

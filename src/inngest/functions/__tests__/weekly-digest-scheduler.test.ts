@@ -250,6 +250,7 @@ function createAudiencePrismaClient(params?: {
       create: notificationConsentEventCreate,
     },
     $transaction: jest.fn(),
+    $executeRaw: jest.fn().mockResolvedValue(undefined),
   };
   client.$transaction.mockImplementation(async callback => callback(client));
 
