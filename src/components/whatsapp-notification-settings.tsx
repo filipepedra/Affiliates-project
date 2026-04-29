@@ -22,7 +22,6 @@ import { PHONE_REQUIRED_BLOCKING_MESSAGE } from "@/lib/notifications/settings/no
 import { useUser } from "@clerk/nextjs";
 import { Badge } from "@/components/ui/badge";
 
-
 function getWeeklyDigestEnabled(
   settings: SerializedNotificationSettings
 ): boolean {
@@ -429,7 +428,11 @@ export function WhatsAppNotificationSettings() {
               disabled={isPhoneSaving}
               className="w-full"
             >
-              {isPhoneSaving ? "Salvando..." : isEditingPhone ? "Salvar" : "Editar"}
+              {isPhoneSaving
+                ? "Salvando..."
+                : isEditingPhone
+                  ? "Salvar"
+                  : "Editar"}
             </Button>
           }
         >
@@ -468,8 +471,17 @@ export function WhatsAppNotificationSettings() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="notification-email" className="text-sm font-medium">Email</Label>
-                <Input id="notification-email" value={clerkEmail ?? "—"} disabled />
+                <Label
+                  htmlFor="notification-email"
+                  className="text-sm font-medium"
+                >
+                  Email
+                </Label>
+                <Input
+                  id="notification-email"
+                  value={clerkEmail ?? "—"}
+                  disabled
+                />
                 <p className="text-xs text-muted-foreground">
                   Notificações por email em breve.
                 </p>

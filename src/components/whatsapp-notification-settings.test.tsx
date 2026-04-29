@@ -404,7 +404,9 @@ describe("WhatsAppNotificationSettings", () => {
     });
 
     // After save, drawer stays open but returns to view mode (Editar button)
-    expect(await screen.findByRole("button", { name: "Editar" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Editar" })
+    ).toBeInTheDocument();
 
     // Main page content is accessible (aria-hidden depends on drawer impl)
     expect(await screen.findByText("Resumo semanal")).toBeInTheDocument();
@@ -505,7 +507,9 @@ describe("WhatsAppNotificationSettings", () => {
     expect(input).toBeDisabled();
 
     // Drawer footer shows Editar; legacy buttons are gone
-    expect(await screen.findByRole("button", { name: "Editar" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Editar" })
+    ).toBeInTheDocument();
     expect(screen.queryByText("Salvar celular")).not.toBeInTheDocument();
     expect(screen.queryByText("Voltar")).not.toBeInTheDocument();
     expect(
@@ -530,7 +534,9 @@ describe("WhatsAppNotificationSettings", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
 
     expect(input).not.toBeDisabled();
-    expect(screen.getAllByRole("button", { name: "Salvar" }).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("button", { name: "Salvar" }).length
+    ).toBeGreaterThan(0);
   });
 
   it("opens drawer directly in edit mode when triggered from blocked save alert", async () => {
@@ -561,7 +567,9 @@ describe("WhatsAppNotificationSettings", () => {
     fireEvent.click(toggle);
 
     const alert = await screen.findByRole("alert");
-    fireEvent.click(within(alert).getByRole("button", { name: "Adicionar celular" }));
+    fireEvent.click(
+      within(alert).getByRole("button", { name: "Adicionar celular" })
+    );
 
     // Drawer opens in edit mode — input enabled immediately (no Editar click needed)
     const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
@@ -593,7 +601,9 @@ describe("WhatsAppNotificationSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
     // After success: drawer stays open, returns to view mode (Editar), updated label shown
-    expect(await screen.findByRole("button", { name: "Editar" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Editar" })
+    ).toBeInTheDocument();
     expect(
       await screen.findByText("Celular ativo (configurado por você)")
     ).toBeInTheDocument();
@@ -611,7 +621,9 @@ describe("WhatsAppNotificationSettings", () => {
     ).not.toBeInTheDocument();
 
     // Open drawer
-    fireEvent.click(screen.getByRole("button", { name: "Canais de Notificação" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Canais de Notificação" })
+    );
 
     // Phone info is inside the drawer
     expect(
@@ -637,7 +649,9 @@ describe("WhatsAppNotificationSettings", () => {
       await screen.findByRole("button", { name: "Canais de Notificação" })
     );
 
-    expect(await screen.findByText("Nenhum celular configurado")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Nenhum celular configurado")
+    ).toBeInTheDocument();
     // effectivePhone.display is null → rendered as "—"
     expect(screen.getByText("—")).toBeInTheDocument();
   });
