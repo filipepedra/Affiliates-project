@@ -22,16 +22,6 @@ import { PHONE_REQUIRED_BLOCKING_MESSAGE } from "@/lib/notifications/settings/no
 import { useUser } from "@clerk/nextjs";
 import { Badge } from "@/components/ui/badge";
 
-function ChannelBadge({ channel }: { channel: string }) {
-  return (
-    <span
-      className="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800"
-      data-testid="channel-badge"
-    >
-      {channel}
-    </span>
-  );
-}
 
 function getWeeklyDigestEnabled(
   settings: SerializedNotificationSettings
@@ -338,7 +328,7 @@ export function WhatsAppNotificationSettings() {
                 Análise das movimentações do mês
               </p>
               <div className="flex flex-wrap gap-1.5">
-                <ChannelBadge channel="WhatsApp" />
+                <Badge variant="secondary">WhatsApp</Badge>
                 <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   Em breve
                 </span>
@@ -446,11 +436,11 @@ export function WhatsAppNotificationSettings() {
           {showPhoneDrawer ? (
             <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%] space-y-6">
               <div className="space-y-2">
-                <Label className="text-sm font-medium">
+                <p className="text-sm font-medium">
                   {getEffectivePhoneTitle(
                     settingsQuery.data.effectivePhone.source
                   )}
-                </Label>
+                </p>
                 <p className="text-sm text-muted-foreground">
                   {settingsQuery.data.effectivePhone.display ?? "—"}
                 </p>
@@ -478,8 +468,8 @@ export function WhatsAppNotificationSettings() {
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium">Email</Label>
-                <Input value={clerkEmail ?? "—"} disabled />
+                <Label htmlFor="notification-email" className="text-sm font-medium">Email</Label>
+                <Input id="notification-email" value={clerkEmail ?? "—"} disabled />
                 <p className="text-xs text-muted-foreground">
                   Notificações por email em breve.
                 </p>

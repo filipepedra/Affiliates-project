@@ -358,7 +358,7 @@ How to read outcomes:
 
 ## Temporary Production Test Button
 
-For production validation without changing the scheduled cron path, the Notifications settings screen now exposes a temporary button below `Configurar telefone`:
+For production validation without changing the scheduled cron path, the Notifications settings screen now exposes a temporary button below `Canais de Notificação`:
 
 - label: `Receber Análise Semanal`
 - route: `POST /api/settings/notifications/weekly-analysis`
