@@ -9,7 +9,7 @@ This endpoint centralizes the totals shown in the `BankAccountsOverview` card so
 
 ```ts
 {
-  totalBalance: number;  // sum(availableAmount + automaticallyInvestedAmount) across all authorised accounts
+  totalBalance: number;  // bank-aware sum of availableAmount across all authorised accounts (see below)
   income: { currentPeriodTotal: number };
   expenses: { currentPeriodTotal: number };
   creditCards: {
@@ -24,7 +24,7 @@ This endpoint centralizes the totals shown in the `BankAccountsOverview` card so
 }
 ```
 
-`totalBalance` includes `automaticallyInvestedAmount` so that accounts using Brazil's Fundo Automático sweep mechanism (e.g. Itaú) show the correct total. Banks without a sweep fund have `automaticallyInvestedAmount = 0`, so their balance is unaffected.
+`totalBalance` uses a bank-aware formula: for Itaú (COMPE 341), `automaticallyInvestedAmount` is exclusive from `availableAmount` (Fundo Automático swept fund), so both fields are summed. For all other banks, only `availableAmount` is used — other banks (e.g. Nubank) report `automaticallyInvestedAmount` as a subset of `availableAmount`, so adding them would double-count the same money.
 
 ## Alignment with `/analysis`
 

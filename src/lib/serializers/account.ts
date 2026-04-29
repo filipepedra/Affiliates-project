@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getBankNameDetails } from "../bank-helper";
+import { getBankNameDetails, ITAU_COMPE_CODE } from "../bank-helper";
 
 export const AccountSchema = z
   .object({
@@ -43,7 +43,16 @@ export const AccountSchema = z
         available: account.availableAmount,
         blocked: account.blockedAmount,
         automaticallyInvested: account.automaticallyInvestedAmount,
-        total: account.availableAmount + account.automaticallyInvestedAmount,
+        // Only Itaú (341) is known to report Fundo Automático as exclusive from availableAmount;
+        // for other banks we conservatively use availableAmount alone to avoid double-counting overlapping fields.
+        total:
+          account.compeCode === ITAU_COMPE_CODE
+            ? Number(
+                (
+                  account.availableAmount + account.automaticallyInvestedAmount
+                ).toFixed(2)
+              )
+            : account.availableAmount,
         currency: account.availableAmountCurrency,
         updatedAt: account.balanceUpdateDateTime,
       },

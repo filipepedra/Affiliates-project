@@ -11,6 +11,8 @@ interface BankNameDetails {
   [bankName: string]: BankCompeCodes;
 }
 
+export const ITAU_COMPE_CODE = "341";
+
 const BANK_NAME_DETAILS: BankNameDetails = {
   XP: {
     "348": {
