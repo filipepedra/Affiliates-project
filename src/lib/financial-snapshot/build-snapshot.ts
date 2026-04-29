@@ -1,3 +1,4 @@
+import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { SnapshotGranularity, type Prisma } from "@prisma/client";
 import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
@@ -62,6 +63,8 @@ export interface BuildAndPersistSnapshotParams {
   periodKey: string;
   now?: Date;
   prismaClient?: typeof prisma;
+  accountInstitutionLookup?: AccountInstitutionLookup;
+  preloadedFutureInstallments?: SnapshotTransaction[];
 }
 
 function toCents(
@@ -127,12 +130,13 @@ function addAccountAmount(
   accountBreakdown.set(key, current);
 }
 
+const SAO_PAULO_DAY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+});
+
 function getSaoPauloDayOfMonth(date: Date) {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    day: "2-digit",
-  });
-  return Number(formatter.format(date));
+  return Number(SAO_PAULO_DAY_FORMATTER.format(date));
 }
 
 function slotForDay(day: number): SnapshotIntraPeriodPatternSlot["slot"] {
@@ -203,7 +207,7 @@ export function buildFinancialSnapshot(
 
   let totalIncomeCents = 0;
   let totalExpensesCents = 0;
-  let dataAsOf = input.periodEnd;
+  let dataAsOf = input.periodStart;
 
   for (const transaction of input.transactions) {
     const cents = toCents(transaction);
@@ -376,8 +380,12 @@ export async function buildAndPersistUserFinancialSnapshot({
   periodKey,
   now = new Date(),
   prismaClient = prisma,
+  accountInstitutionLookup: preloadedLookup,
+  preloadedFutureInstallments,
 }: BuildAndPersistSnapshotParams) {
   const period = resolveSnapshotPeriod(granularity, periodKey);
+  const futureUpperBound = new Date(period.periodEnd);
+  futureUpperBound.setFullYear(futureUpperBound.getFullYear() + 2);
   const [transactions, futureTransactions, accountInstitutionLookup, previous] =
     await Promise.all([
       prismaClient.unifiedTransactions.findMany({
@@ -394,19 +402,32 @@ export async function buildAndPersistUserFinancialSnapshot({
         orderBy: { transactionDateTime: "asc" },
       }),
       granularity === "MONTH" || granularity === "YEAR"
-        ? prismaClient.unifiedTransactions.findMany({
-            where: {
-              userId,
-              transactionDateTime: { gte: period.periodEnd },
-              isInstallment: true,
-              isInvestment: false,
-              sameHolder: false,
-              isBillPayment: false,
-            },
-            orderBy: { transactionDateTime: "asc" },
-          })
+        ? preloadedFutureInstallments !== undefined
+          ? Promise.resolve(
+              preloadedFutureInstallments.filter(
+                tx =>
+                  tx.transactionDateTime >= period.periodEnd &&
+                  tx.transactionDateTime < futureUpperBound
+              )
+            )
+          : prismaClient.unifiedTransactions.findMany({
+              where: {
+                userId,
+                transactionDateTime: {
+                  gte: period.periodEnd,
+                  lt: futureUpperBound,
+                },
+                isInstallment: true,
+                isInvestment: false,
+                sameHolder: false,
+                isBillPayment: false,
+              },
+              orderBy: { transactionDateTime: "asc" },
+            })
         : Promise.resolve([]),
-      getAccountInstitutionLookup(prismaClient, userId),
+      preloadedLookup
+        ? Promise.resolve(preloadedLookup)
+        : getAccountInstitutionLookup(prismaClient, userId),
       getPreviousTotals(prismaClient, userId, granularity, periodKey),
     ]);
 
@@ -534,6 +555,46 @@ export async function buildRetentionWindowForUser({
   const periods = resolveTargetPeriods(targetPeriods, now);
   const built: BuiltFinancialSnapshot[] = [];
 
+  const monthYearPeriods = periods.filter(
+    p => p.granularity === "MONTH" || p.granularity === "YEAR"
+  );
+  let futureInstallmentsPromise: Promise<SnapshotTransaction[] | undefined>;
+  if (monthYearPeriods.length > 0) {
+    const earliestPeriodEnd = monthYearPeriods.reduce(
+      (min, p) => (p.periodEnd < min ? p.periodEnd : min),
+      monthYearPeriods[0].periodEnd
+    );
+    const latestFutureUpperBound = monthYearPeriods.reduce((max, p) => {
+      const ub = new Date(p.periodEnd);
+      ub.setFullYear(ub.getFullYear() + 2);
+      return ub > max ? ub : max;
+    }, new Date(0));
+    futureInstallmentsPromise = prismaClient.unifiedTransactions
+      .findMany({
+        where: {
+          userId,
+          transactionDateTime: {
+            gte: earliestPeriodEnd,
+            lt: latestFutureUpperBound,
+          },
+          isInstallment: true,
+          isInvestment: false,
+          sameHolder: false,
+          isBillPayment: false,
+        },
+        orderBy: { transactionDateTime: "asc" },
+      })
+      .then(rows => rows as SnapshotTransaction[]);
+  } else {
+    futureInstallmentsPromise = Promise.resolve(undefined);
+  }
+
+  const [accountInstitutionLookup, preloadedFutureInstallments] =
+    await Promise.all([
+      getAccountInstitutionLookup(prismaClient, userId),
+      futureInstallmentsPromise,
+    ]);
+
   try {
     for (const period of periods) {
       built.push(
@@ -543,6 +604,8 @@ export async function buildRetentionWindowForUser({
           periodKey: period.periodKey,
           now,
           prismaClient,
+          accountInstitutionLookup,
+          preloadedFutureInstallments,
         })
       );
     }
@@ -561,17 +624,12 @@ export async function buildRetentionWindowForUser({
     });
     return { periodsBuilt: built.length, deletedRows, durationMs };
   } catch (error) {
-    Sentry.captureException(error, {
-      tags: {
-        domain: "financial_snapshot",
-        stage: "builder",
-        reason,
-      },
-      extra: {
-        userId,
-        periodsAttempted: periods.length,
-        periodsBuilt: built.length,
-      },
+    Sentry.withScope(scope => {
+      scope.setUser({ id: userId });
+      Sentry.captureException(error, {
+        tags: { domain: "financial_snapshot", stage: "builder", reason },
+        extra: { periodsAttempted: periods.length, periodsBuilt: built.length },
+      });
     });
     throw error;
   }

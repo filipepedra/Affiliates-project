@@ -35,29 +35,33 @@ The first version intentionally ignores `User.monthStartDay`.
 
 ## Aggregation Rules
 
-Version 1 reads only from `UnifiedTransactions`.
+Version 1 reads from `UnifiedTransactions` for transaction data, and enriches
+account metadata from `UserAccountAccess -> Account.brandName` and
+`CreditCard.brandName`.
 
-Excluded from snapshots:
+Excluded from snapshots (applied as `WHERE` filters on `UnifiedTransactions`):
 
-- `ManualTransaction`.
-- Split-aware effective amounts.
-- Investments.
-- Bill payments.
-- Same-holder transfers.
-- Separate investment snapshots.
+- Investments (`isInvestment = true`).
+- Bill payments (`isBillPayment = true`).
+- Same-holder transfers (`sameHolder = true`).
+
+Note: `ManualTransaction` rows are **not** filtered out — they appear in
+`UnifiedTransactions` and are included in snapshots. Split-aware amount
+adjustments are not yet implemented.
 
 Amounts use `brazilianAmount ?? amount`, converted with
 `Math.round(Math.abs(value) * 100)`. Categories use
 `normalizeCategoryForDisplay()`, including the canonical uncategorized display
 label.
 
-Account breakdowns prefer `UnifiedTransactions.bankName`, then enrich account
-rows from `UserAccountAccess -> Account.brandName`, and credit-card rows from
-`CreditCard.brandName` when the transaction `accountId` matches
-`creditCardAccountId`.
+Account breakdowns prefer `UnifiedTransactions.bankName`, then fall back to the
+institution lookup built from `UserAccountAccess -> Account.brandName` (for
+account transactions) and `CreditCard.brandName` (for credit-card transactions).
 
-`futureInstallments` is computed only for `MONTH` and `YEAR` snapshots from
-future installment transactions. Rows are grouped by category and defensively
+`futureInstallments` is computed only for `MONTH` and `YEAR` snapshots. It
+queries `UnifiedTransactions` where `transactionDateTime >= periodEnd` and
+`< periodEnd + 2 years`, filtered to `isInstallment = true` and
+`creditDebitType = "DEBITO"`. Rows are grouped by category and defensively
 deduped by `chargeIdentificator` when present.
 
 `intraPeriodPattern` is computed only for `MONTH` and `YEAR` using four calendar
@@ -82,8 +86,11 @@ The Inngest event is:
 full retention window when no target list is provided. Rebuilds are idempotent
 upserts and also clean rows outside the active retention window.
 
-`daily-snapshot-rebuild` runs after the daily Open Finance sync schedule and
-enqueues rebuilds for users with at least one `AUTHORISED` consent.
+`daily-snapshot-rebuild` runs on its own daily cron (`30 7 * * *`) and is
+registered unconditionally — it enqueues rebuilds for users with at least one
+`AUTHORISED` consent regardless of whether the daily Open Finance sync is
+enabled. It batches Inngest events in chunks of up to 100 per `inngest.send`
+call to avoid per-user round-trips at scale.
 
 Successful categorization finalization enqueues `sync_completed` rebuilds
 non-fatally. If snapshot enqueue fails, the sync flow still completes and Sentry

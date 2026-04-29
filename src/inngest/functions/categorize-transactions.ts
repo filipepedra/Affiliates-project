@@ -471,17 +471,21 @@ export async function finalizeSyncJobIfCategorizationCompleted({
             });
           },
         });
-        await enqueueFinancialSnapshotRebuildNonFatal(
-          {
-            userId,
-            reason: "sync_completed",
-          },
-          {
-            stage: "categorization.finalize-success.snapshot-rebuild",
-            jobId: syncJob.id,
-            syncRunId,
-          }
-        );
+        try {
+          await enqueueFinancialSnapshotRebuildNonFatal(
+            {
+              userId,
+              reason: "sync_completed",
+            },
+            {
+              stage: "categorization.finalize-success.snapshot-rebuild",
+              jobId: syncJob.id,
+              syncRunId,
+            }
+          );
+        } catch {
+          // snapshot rebuild is non-fatal; finalization succeeds regardless
+        }
         return true;
       }
     }

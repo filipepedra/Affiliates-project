@@ -7,6 +7,7 @@ module.exports = {
     "^@/(.*)$": "<rootDir>/src/$1",
     "^@teller/open-finance-shared$":
       "<rootDir>/packages/open-finance-shared/src/index.ts",
+    "^server-only$": "<rootDir>/src/__mocks__/server-only.ts",
   },
   transform: {
     "^.+\\.(t|j)sx?$": ["ts-jest", { tsconfig: "tsconfig.test.json" }],

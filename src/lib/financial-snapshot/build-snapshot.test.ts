@@ -1,8 +1,13 @@
 import {
   buildFinancialSnapshot,
+  buildRetentionWindowForUser,
+  cleanupOldUserFinancialSnapshots,
   type BuildSnapshotInput,
   type SnapshotTransaction,
 } from "./build-snapshot";
+import { prisma } from "@/lib/prisma";
+
+type PrismaClientParam = typeof prisma;
 
 const tx = (
   overrides: Partial<SnapshotTransaction> = {}
@@ -149,5 +154,143 @@ describe("buildFinancialSnapshot", () => {
     expect(
       snapshot.intraPeriodPattern?.map(item => item.transactionCount)
     ).toEqual([1, 0, 1, 0]);
+  });
+
+  test("dataAsOf reflects latest transaction timestamp, not periodEnd", () => {
+    const txDate = new Date("2026-04-20T10:00:00.000Z");
+    const periodEnd = new Date("2026-05-01T03:00:00.000Z");
+    const snapshot = build({
+      periodEnd,
+      transactions: [tx({ transactionDateTime: txDate })],
+    });
+    expect(snapshot.dataAsOf).toEqual(txDate);
+    expect(snapshot.dataAsOf).not.toEqual(periodEnd);
+  });
+
+  test("dataAsOf falls back to periodStart when there are no transactions", () => {
+    const periodStart = new Date("2026-04-01T03:00:00.000Z");
+    const snapshot = build({ periodStart, transactions: [] });
+    expect(snapshot.dataAsOf).toEqual(periodStart);
+  });
+
+  test("expenseDeltaPercent is undefined when previousTotalExpensesCents is zero", () => {
+    const snapshot = build({
+      transactions: [tx({ amount: 50 })],
+      previousTotalExpensesCents: 0n,
+    });
+    expect(snapshot.expenseDeltaPercent).toBeUndefined();
+    expect(snapshot.expenseDeltaCents).toBe(5000n - 0n);
+  });
+});
+
+describe("cleanupOldUserFinancialSnapshots", () => {
+  test("deletes rows outside the retention window per granularity", async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 3 });
+    const deleted = await cleanupOldUserFinancialSnapshots({
+      userId: "user-1",
+      now: new Date("2026-04-29T12:00:00.000Z"),
+      prismaClient: {
+        userFinancialSnapshot: { deleteMany },
+      } as unknown as PrismaClientParam,
+    });
+    expect(deleted).toBe(12);
+    expect(deleteMany).toHaveBeenCalledTimes(4);
+    expect(deleteMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: "user-1",
+          periodKey: expect.objectContaining({ notIn: expect.any(Array) }),
+        }),
+      })
+    );
+  });
+});
+
+describe("buildRetentionWindowForUser", () => {
+  function makeUpsert() {
+    return jest.fn().mockResolvedValue({});
+  }
+  function makeFindMany(rows: unknown[] = []) {
+    return jest.fn().mockResolvedValue(rows);
+  }
+
+  function makeSnapshotClient(overrides: Record<string, jest.Mock> = {}) {
+    return {
+      unifiedTransactions: { findMany: makeFindMany() },
+      userFinancialSnapshot: {
+        findMany: makeFindMany(),
+        upsert: makeUpsert(),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        ...overrides,
+      },
+      userAccountAccess: { findMany: makeFindMany() },
+      creditCard: { findMany: makeFindMany() },
+    } as unknown as PrismaClientParam;
+  }
+
+  test("cleanup runs after all builds succeed", async () => {
+    const callOrder: string[] = [];
+    const upsert = jest.fn().mockImplementation(() => {
+      callOrder.push("upsert");
+      return Promise.resolve({});
+    });
+    const deleteMany = jest.fn().mockImplementation(() => {
+      callOrder.push("deleteMany");
+      return Promise.resolve({ count: 0 });
+    });
+
+    await buildRetentionWindowForUser({
+      userId: "user-1",
+      targetPeriods: [{ granularity: "DAY", periodKey: "2026-04-29" }],
+      reason: "test",
+      now: new Date("2026-04-29T12:00:00.000Z"),
+      prismaClient: makeSnapshotClient({ upsert, deleteMany }),
+    });
+
+    expect(callOrder.indexOf("upsert")).toBeLessThan(
+      callOrder.indexOf("deleteMany")
+    );
+  });
+
+  test("cleanup does not run when a build throws", async () => {
+    const deleteMany = jest.fn();
+
+    await expect(
+      buildRetentionWindowForUser({
+        userId: "user-1",
+        targetPeriods: [{ granularity: "DAY", periodKey: "2026-04-29" }],
+        reason: "test",
+        now: new Date("2026-04-29T12:00:00.000Z"),
+        prismaClient: makeSnapshotClient({
+          upsert: jest.fn().mockRejectedValue(new Error("db error")),
+          deleteMany,
+        }),
+      })
+    ).rejects.toThrow("db error");
+
+    expect(deleteMany).not.toHaveBeenCalled();
+  });
+
+  test("upsert update branch sets nullable fields to null when absent", async () => {
+    const upsert = makeUpsert();
+
+    await buildRetentionWindowForUser({
+      userId: "user-1",
+      targetPeriods: [{ granularity: "DAY", periodKey: "2026-04-29" }],
+      reason: "test",
+      now: new Date("2026-04-29T12:00:00.000Z"),
+      prismaClient: makeSnapshotClient({ upsert }),
+    });
+
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          previousTotalExpensesCents: null,
+          expenseDeltaCents: null,
+          expenseDeltaPercent: null,
+          threeMonthAvgCents: null,
+        }),
+      })
+    );
   });
 });

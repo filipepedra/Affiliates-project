@@ -1,5 +1,7 @@
+import "server-only";
 import { SnapshotGranularity } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { normalizeCategoryForDisplay } from "@/lib/categories/category-display";
 import {
   FINANCIAL_SNAPSHOT_SCHEMA_VERSION,
   type FinancialSnapshotSummary,
@@ -74,12 +76,14 @@ export async function getCategoryMovingAverageCents({
   months: number;
   prismaClient?: typeof prisma;
 }) {
+  const normalizedCategory = normalizeCategoryForDisplay(category);
   const rows = await prismaClient.userFinancialSnapshot.findMany({
     where: {
       userId,
       granularity: "MONTH",
       schemaVersion: FINANCIAL_SNAPSHOT_SCHEMA_VERSION,
     },
+    select: { categoryBreakdown: true },
     orderBy: { periodStart: "desc" },
     take: months,
   });
@@ -89,7 +93,7 @@ export async function getCategoryMovingAverageCents({
     const breakdown = asArray<SnapshotCategoryBreakdownItem>(
       row.categoryBreakdown
     );
-    const item = breakdown.find(entry => entry.category === category);
+    const item = breakdown.find(entry => entry.category === normalizedCategory);
     return sum + (item?.totalExpensesCents ?? 0);
   }, 0);
 

@@ -62,7 +62,7 @@ const handlers = serve({
     whatsappWeeklyAnalysisInteraction,
     ...(weeklyDigestSchedulerGate.enabled ? [weeklyDigestScheduler] : []),
     ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
-    ...(dailySyncGate.enabled ? [dailySnapshotRebuild] : []),
+    dailySnapshotRebuild,
   ],
 });
 

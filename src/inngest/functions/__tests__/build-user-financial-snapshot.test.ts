@@ -9,6 +9,9 @@ type PrismaClientParam = typeof prisma;
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
   captureMessage: jest.fn(),
+  withScope: jest.fn((callback: (scope: { setUser: jest.Mock }) => void) =>
+    callback({ setUser: jest.fn() })
+  ),
 }));
 
 describe("build-user-financial-snapshot inngest helpers", () => {
@@ -97,13 +100,11 @@ describe("build-user-financial-snapshot inngest helpers", () => {
     const findMany = jest
       .fn()
       .mockResolvedValue([{ id: "user-1" }, { id: "user-2" }]);
-    const enqueueFinancialSnapshotRebuildNonFatal = jest
-      .fn()
-      .mockResolvedValue(true);
+    const enqueueFinancialSnapshotRebuildBatch = jest.fn().mockResolvedValue(2);
 
     const result = await runDailySnapshotRebuild({
       prisma: { user: { findMany } } as unknown as PrismaClientParam,
-      enqueueFinancialSnapshotRebuildNonFatal,
+      enqueueFinancialSnapshotRebuildBatch,
       captureException: jest.fn(),
     });
 
@@ -112,25 +113,28 @@ describe("build-user-financial-snapshot inngest helpers", () => {
       where: { consents: { some: { status: "AUTHORISED" } } },
       select: { id: true },
     });
+    expect(enqueueFinancialSnapshotRebuildBatch).toHaveBeenCalledWith(
+      [
+        { userId: "user-1", reason: "daily_cron" },
+        { userId: "user-2", reason: "daily_cron" },
+      ],
+      { stage: "daily-snapshot-rebuild" }
+    );
   });
 
-  test("daily rebuild keeps enqueue failures non-fatal", async () => {
+  test("daily rebuild reflects partial batch enqueue count", async () => {
     const findMany = jest
       .fn()
       .mockResolvedValue([{ id: "user-1" }, { id: "user-2" }]);
-    const enqueueFinancialSnapshotRebuildNonFatal = jest
-      .fn()
-      .mockResolvedValueOnce(true)
-      .mockResolvedValueOnce(false);
+    const enqueueFinancialSnapshotRebuildBatch = jest.fn().mockResolvedValue(1);
 
     const result = await runDailySnapshotRebuild({
       prisma: { user: { findMany } } as unknown as PrismaClientParam,
-      enqueueFinancialSnapshotRebuildNonFatal,
+      enqueueFinancialSnapshotRebuildBatch,
       captureException: jest.fn(),
     });
 
     expect(result).toEqual({ usersSelected: 2, enqueued: 1 });
-    expect(enqueueFinancialSnapshotRebuildNonFatal).toHaveBeenCalledTimes(2);
   });
 
   test("daily rebuild captures fatal selection failures", async () => {
@@ -142,7 +146,7 @@ describe("build-user-financial-snapshot inngest helpers", () => {
         prisma: {
           user: { findMany: jest.fn().mockRejectedValue(error) },
         } as unknown as PrismaClientParam,
-        enqueueFinancialSnapshotRebuildNonFatal: jest.fn(),
+        enqueueFinancialSnapshotRebuildBatch: jest.fn(),
         captureException,
       })
     ).rejects.toThrow("database unavailable");

@@ -1039,6 +1039,52 @@ describe("categorize transactions helpers", () => {
     );
   });
 
+  test("finalizeSyncJobIfCategorizationCompleted returns true even when snapshot enqueue throws", async () => {
+    (prisma.unifiedTransactions.count as jest.Mock).mockResolvedValue(0);
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-1",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { syncRunId: "run-1" },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
+    enqueueFinancialSnapshotRebuildNonFatal.mockRejectedValue(
+      new Error("inngest down")
+    );
+
+    const finalized = await finalizeSyncJobIfCategorizationCompleted({
+      userId: "user-1",
+      jobId: "job-1",
+      syncRunId: "run-1",
+    });
+
+    expect(finalized).toBe(true);
+  });
+
+  test("finalizeSyncJobAsCategorizationError does not enqueue snapshot rebuild", async () => {
+    (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({
+      id: "job-err",
+      status: "RUNNING",
+      step: "categorization-enqueued",
+      meta: { syncRunId: "run-err" },
+      updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+    });
+    (prisma.syncJob.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    runConsentReplayAfterSyncFinalization.mockResolvedValue(undefined);
+
+    await finalizeSyncJobAsCategorizationError({
+      userId: "user-1",
+      jobId: "job-err",
+      syncRunId: "run-err",
+      reason: "retries_exhausted",
+      remainingCount: 0,
+    });
+
+    expect(enqueueFinancialSnapshotRebuildNonFatal).not.toHaveBeenCalled();
+  });
+
   test("finalizeSyncJobIfCategorizationCompleted marks sync job as ERROR for authorised consent with zero resources", async () => {
     (prisma.unifiedTransactions.count as jest.Mock).mockResolvedValue(0);
     (prisma.syncJob.findUnique as jest.Mock).mockResolvedValue({

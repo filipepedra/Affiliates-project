@@ -2,11 +2,11 @@ import * as Sentry from "@sentry/nextjs";
 import { type SnapshotGranularity } from "@prisma/client";
 import { inngest } from "../client";
 import { prisma } from "@/lib/prisma";
+import { buildRetentionWindowForUser } from "@/lib/financial-snapshot/build-snapshot";
 import {
-  buildRetentionWindowForUser,
-  resolveTargetPeriods,
-} from "@/lib/financial-snapshot/build-snapshot";
-import { enqueueFinancialSnapshotRebuildNonFatal } from "@/lib/financial-snapshot/build-snapshot-triggers";
+  enqueueFinancialSnapshotRebuildBatch,
+  type SnapshotRebuildRequest,
+} from "@/lib/financial-snapshot/build-snapshot-triggers";
 import { type SnapshotRebuildReason } from "@/lib/financial-snapshot/snapshot-types";
 
 export interface SnapshotRebuildEventData {
@@ -33,7 +33,6 @@ export async function runBuildUserFinancialSnapshot(
   }
 ) {
   const now = deps.now();
-  const periods = resolveTargetPeriods(data.targetPeriods, now);
   const startedAt = Date.now();
 
   try {
@@ -59,17 +58,18 @@ export async function runBuildUserFinancialSnapshot(
       durationMs,
     };
   } catch (error) {
-    deps.captureException(error, {
-      tags: {
-        domain: "financial_snapshot",
-        stage: "inngest.rebuild",
-        reason: data.reason,
-      },
-      extra: {
-        userId: data.userId,
-        targetPeriods: data.targetPeriods?.length ?? null,
-        resolvedPeriods: periods.length,
-      },
+    Sentry.withScope(scope => {
+      scope.setUser({ id: data.userId });
+      deps.captureException(error, {
+        tags: {
+          domain: "financial_snapshot",
+          stage: "inngest.rebuild",
+          reason: data.reason,
+        },
+        extra: {
+          targetPeriods: data.targetPeriods?.length ?? null,
+        },
+      });
     });
     throw error;
   }
@@ -77,14 +77,17 @@ export async function runBuildUserFinancialSnapshot(
 
 export interface DailySnapshotRebuildDeps {
   prisma: typeof prisma;
-  enqueueFinancialSnapshotRebuildNonFatal: typeof enqueueFinancialSnapshotRebuildNonFatal;
+  enqueueFinancialSnapshotRebuildBatch: (
+    requests: SnapshotRebuildRequest[],
+    context: { stage: string }
+  ) => Promise<number>;
   captureException: typeof Sentry.captureException;
 }
 
 export async function runDailySnapshotRebuild(
   deps: DailySnapshotRebuildDeps = {
     prisma,
-    enqueueFinancialSnapshotRebuildNonFatal,
+    enqueueFinancialSnapshotRebuildBatch,
     captureException: Sentry.captureException,
   }
 ) {
@@ -98,17 +101,14 @@ export async function runDailySnapshotRebuild(
       select: { id: true },
     });
 
-    let enqueued = 0;
-    for (const user of users) {
-      const ok = await deps.enqueueFinancialSnapshotRebuildNonFatal(
-        {
-          userId: user.id,
-          reason: "daily_cron",
-        },
-        { stage: "daily-snapshot-rebuild" }
-      );
-      if (ok) enqueued += 1;
-    }
+    const requests: SnapshotRebuildRequest[] = users.map(user => ({
+      userId: user.id,
+      reason: "daily_cron",
+    }));
+
+    const enqueued = await deps.enqueueFinancialSnapshotRebuildBatch(requests, {
+      stage: "daily-snapshot-rebuild",
+    });
 
     console.info("financial_snapshot_daily_rebuild_enqueued", {
       usersSelected: users.length,

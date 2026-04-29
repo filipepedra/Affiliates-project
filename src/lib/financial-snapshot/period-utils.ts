@@ -117,7 +117,20 @@ export function resolveSnapshotPeriod(
   periodKey: string
 ): SnapshotPeriod {
   if (granularity === "DAY") {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(periodKey)) {
+      throw new Error(`Invalid DAY period key: ${periodKey}`);
+    }
     const [year, month, day] = periodKey.split("-").map(Number);
+    if (
+      year < 2000 ||
+      year > 2200 ||
+      month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > 31
+    ) {
+      throw new Error(`Invalid DAY period key: ${periodKey}`);
+    }
     const endParts = addLocalDays({ year, month, day }, 1);
     return {
       granularity,
@@ -151,7 +164,13 @@ export function resolveSnapshotPeriod(
   }
 
   if (granularity === "MONTH") {
+    if (!/^\d{4}-\d{2}$/.test(periodKey)) {
+      throw new Error(`Invalid MONTH period key: ${periodKey}`);
+    }
     const [year, month] = periodKey.split("-").map(Number);
+    if (year < 2000 || year > 2200 || month < 1 || month > 12) {
+      throw new Error(`Invalid MONTH period key: ${periodKey}`);
+    }
     const endYear = month === 12 ? year + 1 : year;
     const endMonth = month === 12 ? 1 : month + 1;
     return {
@@ -162,7 +181,13 @@ export function resolveSnapshotPeriod(
     };
   }
 
+  if (!/^\d{4}$/.test(periodKey)) {
+    throw new Error(`Invalid YEAR period key: ${periodKey}`);
+  }
   const year = Number(periodKey);
+  if (year < 2000 || year > 2200) {
+    throw new Error(`Invalid YEAR period key: ${periodKey}`);
+  }
   return {
     granularity,
     periodKey,
