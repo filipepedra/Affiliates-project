@@ -9,7 +9,15 @@ import type {
   SnapshotMetric,
 } from "../contracts";
 import type { SnapshotMetricUnit } from "../contracts/shared";
-import { buildAllowedNumericTokenSet } from "./numeric-guard";
+import type { HistoricalExpenseBaseline } from "./fetch-monthly-expense-baseline";
+import {
+  buildAllowedNumericTokenSet,
+  extractNumericTokens,
+} from "./numeric-guard";
+import {
+  classifyWeeklySnapshotCase,
+  type WeeklyCaseContext,
+} from "./weekly-analysis-classifier";
 
 type ComposerFactMetric = {
   sectionKey: string;
@@ -80,6 +88,7 @@ export type ComposerFacts = {
     breakdowns: ComposerFactBreakdown[];
   };
   weeklyAnalysis: WeeklyAnalysisDerivedFacts;
+  weeklyCaseContext?: WeeklyCaseContext;
   promptFacts: string[];
   allowedNumericTokens: Set<string>;
 };
@@ -472,6 +481,7 @@ export function buildComposerFacts(params: {
   input: NotificationRunInput;
   snapshot: NotificationSnapshot;
   candidate: InsightCandidate;
+  weeklyCaseBaseline?: HistoricalExpenseBaseline | null;
 }): ComposerFacts {
   const { input, snapshot, candidate } = params;
   const metrics: ComposerFactMetric[] = [];
@@ -572,13 +582,42 @@ export function buildComposerFacts(params: {
           : {
               largestExpenseCategoryCommonness: "no_previous_data",
             },
+      weeklyCaseContext:
+        candidate.notificationKind === "weekly_digest"
+          ? classifyWeeklySnapshotCase(
+              snapshot,
+              params.weeklyCaseBaseline ?? null
+            )
+          : undefined,
     };
 
   const promptFacts = buildPromptFacts({ facts: baseFacts });
+  const allowedNumericTokens = buildAllowedNumericTokenSet(promptFacts);
+
+  if (baseFacts.weeklyCaseContext) {
+    const ctx = baseFacts.weeklyCaseContext;
+    const centsAmounts = [
+      ctx.totalExpensesCents,
+      ctx.weeklyBaselineCents,
+      ctx.totalIncomeCents,
+      ...(ctx.anomalousCategory
+        ? [ctx.anomalousCategory.currentCents, ctx.anomalousCategory.baselineCents]
+        : []),
+      ...ctx.top3Categories.map(c => c.amountCents),
+    ];
+    for (const cents of centsAmounts) {
+      const formatted = normalizeFormattedValue(
+        currencyFormatter.format(cents / 100)
+      );
+      for (const token of extractNumericTokens(formatted)) {
+        allowedNumericTokens.add(token);
+      }
+    }
+  }
 
   return {
     ...baseFacts,
     promptFacts,
-    allowedNumericTokens: buildAllowedNumericTokenSet(promptFacts),
+    allowedNumericTokens,
   };
 }

@@ -674,11 +674,8 @@ describe("createNotificationPayloadRenderer", () => {
     const firstCall = setup.invokeModel.mock.calls[0]?.[0] as
       | { prompt?: string }
       | undefined;
-    expect(firstCall?.prompt).toContain(
-      "Contexto: follow-up do quick reply da analise semanal."
-    );
-    expect(firstCall?.prompt).toContain(
-      "Nao calcule nem mencione saldo liquido."
-    );
+    expect(firstCall?.prompt).toContain("CASO IDENTIFICADO:");
+    expect(firstCall?.prompt).toContain("FORMATO DE SAIDA (JSON):");
+    expect(firstCall?.prompt).toContain("TOM OBRIGATORIO:");
   });
 });
