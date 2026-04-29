@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import * as notifications from "@/lib/notifications";
+import * as weeklyAnalysisFlow from "./weekly-analysis-flow";
 import { prisma } from "@/lib/prisma";
 import {
   evaluateManualWeeklyAnalysisPolicy,
@@ -13,12 +14,35 @@ jest.mock("@/lib/prisma", () => ({
     unifiedTransactions: {
       count: jest.fn(),
     },
+    user: {
+      findUnique: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    notificationRun: {
+      update: jest.fn(),
+    },
+  },
+}));
+
+jest.mock("@/lib/notifications/adapters/clerk/clerk-phone-source", () => ({
+  clerkPhoneSource: {
+    getPhoneCandidates: jest.fn(async () => ({
+      status: "resolved",
+      candidates: [{ rawPhone: "+5511999999999", source: "primary" }],
+    })),
   },
 }));
 
 const mockedPrisma = prisma as unknown as {
   unifiedTransactions: {
     count: jest.Mock;
+  };
+  user: {
+    findUnique: jest.Mock;
+    updateMany: jest.Mock;
+  };
+  notificationRun: {
+    update: jest.Mock;
   };
 };
 
@@ -107,20 +131,212 @@ describe("weekly analysis manual trigger helpers", () => {
 
     runWeeklyDigestForUserSpy.mockRestore();
   });
+
+  it("persists a Clerk-resolved phone after a successful manual send", async () => {
+    mockedPrisma.unifiedTransactions.count.mockResolvedValue(2);
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      clerkId: "clerk-user-1",
+      phone: null,
+      phoneSource: null,
+      whatsappOptIn: true,
+    });
+    mockedPrisma.user.updateMany.mockResolvedValue({ count: 1 });
+    mockedPrisma.notificationRun.update.mockResolvedValue({});
+
+    const runWeeklyDigestForUserSpy = jest
+      .spyOn(notifications, "runWeeklyDigestForUser")
+      .mockImplementation(async (input, deps) => {
+        const phoneResolution = await deps.resolvePhone?.({
+          userId: input.userId,
+        });
+
+        expect(phoneResolution).toEqual(
+          expect.objectContaining({
+            source: "clerk",
+            phoneE164: "+5511999999999",
+          })
+        );
+
+        return {
+          notificationKind: "weekly_digest",
+          outcome: "queued",
+          run: {
+            id: "run-1",
+            userId: "user-1",
+            status: "COMPLETED",
+            triggerSource: "manual",
+            notificationType: "weekly_digest",
+            periodKey: "2026-04-13:manualretry:run-manual-1",
+            dedupeKey:
+              "notif:user-1:weekly_digest:2026-04-13:manualretry:run-manual-1",
+            meta: {},
+            error: null,
+            startedAt: "2026-04-13T03:00:00.000Z",
+            finishedAt: "2026-04-13T03:00:01.000Z",
+            createdAt: "2026-04-13T03:00:00.000Z",
+            updatedAt: "2026-04-13T03:00:01.000Z",
+          },
+          delivery: null,
+          snapshot: buildSnapshotAvailable(),
+          candidates: [],
+          selectedCandidates: [],
+          payloads: [],
+          skipReasonCodes: [],
+        };
+      });
+    const buildPayloadsSpy = jest
+      .spyOn(weeklyAnalysisFlow, "buildWeeklyAnalysisPayloadsForPeriod")
+      .mockResolvedValue({
+        generationMode: "ai",
+        payloads: [
+          {
+            id: "payload-1",
+            notificationKind: "weekly_digest",
+            content: {
+              title: "Resumo",
+              summary: "Resumo da semana",
+              highlights: ["Destaque"],
+              tip: "Dica",
+            },
+            metadata: {},
+          } as never,
+        ],
+      });
+    jest
+      .spyOn(weeklyAnalysisFlow, "buildWeeklyAnalysisFollowupText")
+      .mockReturnValue("Análise pré-gerada.");
+
+    await runWeeklyAnalysisManualTestForUser({
+      userId: "user-1",
+      runId: "run-manual-1",
+    });
+
+    expect(mockedPrisma.user.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: "user-1",
+        phone: null,
+      },
+      data: {
+        phone: "+5511999999999",
+        phoneSource: "CLERK",
+      },
+    });
+
+    runWeeklyDigestForUserSpy.mockRestore();
+    buildPayloadsSpy.mockRestore();
+  });
+
+  it("pre-generates and saves manual follow-up text after a successful manual send", async () => {
+    mockedPrisma.unifiedTransactions.count.mockResolvedValue(2);
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      clerkId: "clerk-user-1",
+      phone: "+5511999999999",
+      phoneSource: "USER_INPUT",
+      whatsappOptIn: true,
+    });
+    mockedPrisma.notificationRun.update.mockResolvedValue({});
+
+    const snapshot = buildSnapshotAvailable();
+    const runWeeklyDigestForUserSpy = jest
+      .spyOn(notifications, "runWeeklyDigestForUser")
+      .mockResolvedValue({
+        notificationKind: "weekly_digest",
+        outcome: "sent",
+        run: {
+          id: "run-1",
+          userId: "user-1",
+          status: "COMPLETED",
+          triggerSource: "manual",
+          notificationType: "weekly_digest",
+          periodKey: "2026-04-13:manualretry:run-manual-1",
+          dedupeKey:
+            "notif:user-1:weekly_digest:2026-04-13:manualretry:run-manual-1",
+          meta: { existing: true },
+          error: null,
+          startedAt: "2026-04-13T03:00:00.000Z",
+          finishedAt: "2026-04-13T03:00:01.000Z",
+          createdAt: "2026-04-13T03:00:00.000Z",
+          updatedAt: "2026-04-13T03:00:01.000Z",
+        },
+        delivery: null,
+        snapshot,
+        candidates: [],
+        selectedCandidates: [],
+        payloads: [],
+        skipReasonCodes: [],
+      });
+    const buildPayloadsSpy = jest
+      .spyOn(weeklyAnalysisFlow, "buildWeeklyAnalysisPayloadsForPeriod")
+      .mockResolvedValue({
+        generationMode: "ai",
+        payloads: [
+          {
+            id: "payload-1",
+            notificationKind: "weekly_digest",
+            content: {
+              title: "Resumo",
+              summary: "Resumo da semana",
+              highlights: ["Destaque"],
+              tip: "Dica",
+            },
+            metadata: {},
+          } as never,
+        ],
+      });
+    const followupTextSpy = jest
+      .spyOn(weeklyAnalysisFlow, "buildWeeklyAnalysisFollowupText")
+      .mockReturnValue("Análise pré-gerada da semana.");
+
+    await runWeeklyAnalysisManualTestForUser({
+      userId: "user-1",
+      runId: "run-manual-1",
+    });
+
+    expect(buildPayloadsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        snapshot,
+        hasMovement: true,
+        actionKey: expect.stringMatching(
+          /^open_weekly_analysis:\d{4}-\d{2}-\d{2}$/
+        ),
+      })
+    );
+    expect(mockedPrisma.notificationRun.update).toHaveBeenCalledWith({
+      where: { id: "run-1" },
+      data: {
+        meta: expect.objectContaining({
+          existing: true,
+          preGeneratedFollowupText: "Análise pré-gerada da semana.",
+          preGeneratedFollowupGenerationMode: "ai",
+          preGeneratedAt: expect.any(String),
+        }),
+      },
+    });
+
+    runWeeklyDigestForUserSpy.mockRestore();
+    buildPayloadsSpy.mockRestore();
+    followupTextSpy.mockRestore();
+  });
 });
 
 function buildSnapshotAvailable() {
   return {
     income: { status: "available" as const, summaryMetrics: [] },
     expenses: { status: "available" as const, summaryMetrics: [] },
-  } as unknown as Parameters<typeof evaluateManualWeeklyAnalysisPolicy>[0]["snapshot"];
+  } as unknown as Parameters<
+    typeof evaluateManualWeeklyAnalysisPolicy
+  >[0]["snapshot"];
 }
 
 function buildSnapshotUnavailable() {
   return {
     income: { status: "unavailable" as const },
     expenses: { status: "unavailable" as const },
-  } as unknown as Parameters<typeof evaluateManualWeeklyAnalysisPolicy>[0]["snapshot"];
+  } as unknown as Parameters<
+    typeof evaluateManualWeeklyAnalysisPolicy
+  >[0]["snapshot"];
 }
 
 function buildRunInput() {

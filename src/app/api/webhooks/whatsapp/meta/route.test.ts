@@ -386,6 +386,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
         notificationRunId: "run-1",
         notificationDeliveryId: "delivery-1",
         runtimePeriodKey: "2026-04-13",
+        phoneE164: "+5511999999999",
       }),
     });
   });
@@ -805,18 +806,19 @@ describe("/api/webhooks/whatsapp/meta", () => {
       name: "notifications/whatsapp.interaction.received",
       data: expect.objectContaining({
         runtimePeriodKey: "2026-04-13:manualretry:run-manual-1",
+        phoneE164: "+5511999999999",
       }),
     });
   });
 
-  it("resolves context from interactive context message id", async () => {
+  it("resolves context from interactive context message id with normalized destination", async () => {
     const body = JSON.stringify(
       buildQuickReplyPayloadWithContext("wamid.outbound.ctx")
     );
     mockedPrisma.notificationDelivery.findFirst.mockResolvedValueOnce({
       id: "delivery-ctx",
       periodKey: "2026-04-13:manualretry:run-ctx",
-      destination: "+5511999999999",
+      destination: "5511999999999",
       notificationRun: {
         id: "run-ctx",
         userId: "user-ctx",
@@ -858,6 +860,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
         notificationRunId: "run-ctx",
         notificationDeliveryId: "delivery-ctx",
         contextMessageId: "wamid.outbound.ctx",
+        phoneE164: "+5511999999999",
       }),
     });
   });

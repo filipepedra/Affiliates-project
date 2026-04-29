@@ -112,6 +112,12 @@ function normalizeIncomingPhone(raw: string | null | undefined): string | null {
   return normalized.status === "normalized" ? normalized.phoneE164 : null;
 }
 
+function normalizeStoredDestinationPhone(
+  raw: string | null | undefined
+): string | null {
+  return normalizeIncomingPhone(raw);
+}
+
 function extractQuickReplyEvent(
   payload: WhatsAppMetaWebhookPayload
 ): QuickReplyWebhookEvent | null {
@@ -606,6 +612,67 @@ function logQuickReplyIgnored(params: {
   });
 }
 
+function logMissingContextMessageId(params: {
+  correlationId: string;
+  ingestMode: WeeklyAnalysisInteractionIngestMode;
+  canonicalPeriodKey: string;
+  actionKey: string;
+  sourceMessageId: string;
+  contextResolutionPath:
+    | "provider_context"
+    | "period_runtime"
+    | "phone_fallback"
+    | null;
+  userId?: string | null;
+  notificationRunId?: string | null;
+  notificationDeliveryId?: string | null;
+}) {
+  const logContext = buildWebhookLogContext({
+    stage: "webhook_context_missing",
+    correlationId: params.correlationId,
+    ingestMode: params.ingestMode,
+    userId: params.userId,
+    canonicalPeriodKey: params.canonicalPeriodKey,
+    actionKey: params.actionKey,
+    sourceMessageId: params.sourceMessageId,
+    notificationRunId: params.notificationRunId,
+    notificationDeliveryId: params.notificationDeliveryId,
+  });
+
+  console.info("weekly_analysis_quick_reply_context_missing", {
+    ...logContext,
+    hasContextMessageId: false,
+    contextResolutionPath: params.contextResolutionPath,
+  });
+
+  Sentry.captureMessage("Weekly analysis quick reply context message missing", {
+    level: "info",
+    tags: {
+      feature: "notifications-weekly-digest",
+      component: "control-plane",
+      stage: "webhook_context_missing",
+    },
+    extra: {
+      correlationId: params.correlationId,
+      ingestMode: params.ingestMode,
+      canonicalPeriodKey: params.canonicalPeriodKey,
+      contextResolutionPath: params.contextResolutionPath,
+      ...(params.userId ? { userRef: hashNotificationRef(params.userId) } : {}),
+      ...(params.notificationRunId
+        ? { notificationRunRef: hashNotificationRef(params.notificationRunId) }
+        : {}),
+      ...(params.notificationDeliveryId
+        ? {
+            notificationDeliveryRef: hashNotificationRef(
+              params.notificationDeliveryId
+            ),
+          }
+        : {}),
+      sourceMessageHandle: hashNotificationRef(params.sourceMessageId),
+    },
+  });
+}
+
 export async function ingestWeeklyAnalysisInteractionPayload(params: {
   payload: WhatsAppMetaWebhookPayload;
   correlationId?: string;
@@ -697,7 +764,8 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
 
     if (
       contextDelivery?.notificationRun &&
-      contextDelivery.destination === event.phoneE164
+      normalizeStoredDestinationPhone(contextDelivery.destination) ===
+        event.phoneE164
     ) {
       resolvedUserId = contextDelivery.notificationRun.userId;
       resolvedRunId = contextDelivery.notificationRun.id;
@@ -918,6 +986,7 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
         contextResolutionPath,
         canonicalPeriodKey: event.canonicalPeriodKey,
         runtimePeriodKey: resolvedRuntimePeriodKey,
+        phoneE164: event.phoneE164,
         ...(recoveredFromStaleProcessing
           ? { recoveredFromStaleProcessing: true }
           : {}),
@@ -988,12 +1057,27 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
     recoveredFromStalePending,
   });
 
+  if (!event.contextMessageId) {
+    logMissingContextMessageId({
+      correlationId,
+      ingestMode: params.ingestMode,
+      canonicalPeriodKey: event.canonicalPeriodKey,
+      actionKey: event.actionKey,
+      sourceMessageId: event.sourceMessageId,
+      contextResolutionPath,
+      userId: resolvedUserId,
+      notificationRunId: resolvedRunId,
+      notificationDeliveryId: resolvedDeliveryId,
+    });
+  }
+
   await inngest.send({
     name: "notifications/whatsapp.interaction.received",
     data: {
       sourceMessageId: event.sourceMessageId,
       replyMessageId: event.replyMessageId,
       contextMessageId: event.contextMessageId,
+      phoneE164: event.phoneE164,
       actionKey: event.actionKey,
       canonicalPeriodKey: event.canonicalPeriodKey,
       buttonLabel: event.buttonLabel,

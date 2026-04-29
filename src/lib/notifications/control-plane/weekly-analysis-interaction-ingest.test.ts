@@ -96,6 +96,23 @@ function buildQuickReplyPayload(): Record<string, unknown> {
   };
 }
 
+function buildQuickReplyPayloadWithContext(
+  contextMessageId: string
+): Record<string, unknown> {
+  const payload = buildQuickReplyPayload() as {
+    entry: Array<{
+      changes: Array<{
+        value: {
+          messages: Array<Record<string, unknown>>;
+        };
+      }>;
+    }>;
+  };
+  const message = payload.entry[0].changes[0].value.messages[0];
+  message.context = { id: contextMessageId };
+  return payload;
+}
+
 describe("ingestWeeklyAnalysisInteractionPayload", () => {
   const originalProcessingStaleThresholdSec =
     process.env.PROCESSING_STALE_THRESHOLD_SEC;
@@ -168,6 +185,7 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
         meta: expect.objectContaining({
           source: "replay_local",
           ingestMode: "replay_local",
+          phoneE164: "+5511999999999",
         }),
       })
     );
@@ -176,8 +194,98 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
       data: expect.objectContaining({
         ingestMode: "replay_local",
         receivedAt: "2024-04-15T02:00:00.000Z",
+        phoneE164: "+5511999999999",
       }),
     });
+  });
+
+  it("resolves provider context when stored destination omits plus prefix", async () => {
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
+      id: "delivery-ctx",
+      periodKey: "2026-04-13:manualretry:run-ctx",
+      destination: "5511999999999",
+      notificationRun: {
+        id: "run-ctx",
+        userId: "user-ctx",
+        periodKey: "2026-04-13:manualretry:run-ctx",
+      },
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-ctx",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    const response = await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayloadWithContext("wamid.outbound.ctx"),
+      correlationId: "corr-provider-context",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(response).toEqual({
+      success: true,
+      statusesHandled: 0,
+      correlationId: "corr-provider-context",
+    });
+    expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
+    expect(mockedReceiptRepository.upsertPendingReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-ctx",
+        notificationRunId: "run-ctx",
+        notificationDeliveryId: "delivery-ctx",
+        meta: expect.objectContaining({
+          contextResolutionPath: "provider_context",
+          phoneE164: "+5511999999999",
+        }),
+      })
+    );
+    expect(mockedInngest.send).toHaveBeenCalledWith({
+      name: "notifications/whatsapp.interaction.received",
+      data: expect.objectContaining({
+        notificationRunId: "run-ctx",
+        notificationDeliveryId: "delivery-ctx",
+        contextMessageId: "wamid.outbound.ctx",
+        phoneE164: "+5511999999999",
+      }),
+    });
+  });
+
+  it("logs a safe diagnostic when context message id is absent", async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      periodKey: "2026-04-13:manualretry:run-1",
+      notificationDeliveries: [
+        {
+          id: "delivery-1",
+          providerMessageId: "wamid.outbound.1",
+        },
+      ],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-1",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayload(),
+      correlationId: "corr-context-absent",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(mockedCaptureMessage).toHaveBeenCalledWith(
+      "Weekly analysis quick reply context message missing",
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          correlationId: "corr-context-absent",
+          ingestMode: "webhook_meta",
+          canonicalPeriodKey: "2026-04-13",
+          contextResolutionPath: "period_runtime",
+          sourceMessageHandle: expect.any(String),
+        }),
+      })
+    );
   });
 
   it("returns duplicate ignore result for existing pending receipt", async () => {

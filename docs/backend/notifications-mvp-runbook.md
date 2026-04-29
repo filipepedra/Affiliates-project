@@ -372,6 +372,8 @@ Behavior:
 - reuses the weekly digest snapshot and payload pipeline
 - sends the first WhatsApp template with the quick reply `Ver análise`
 - persists the normal `NotificationRun` / `NotificationDelivery` trail
+- persists a Clerk-resolved phone to `User.phone` with `phoneSource=CLERK` after a successful manual send when the user did not already have a stored phone
+- pre-generates the second-message text into `NotificationRun.meta.preGeneratedFollowupText` after a successful manual send; failures are logged/captured with `stage=manual_followup_pre_generation` and do not fail the first template send
 - encodes the selected week inside the quick reply payload so the inbound webhook can route the confirmation to the correct analysis week
 - always returns `correlationId` in the response body; failures return a stable `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_CONFIGURATION_MISSING`, `MANUAL_TRIGGER_WEBHOOK_NOT_READY`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`)
 - webhook readiness pre-flight calls `GET /{wabaId}/subscribed_apps` (requires `whatsapp_business_management` scope). When the call returns HTTP 401/403 the route logs `weekly_analysis_webhook_readiness_unverifiable` as a `console.warn` and a Sentry warning (`failure_class=webhook_readiness_unverifiable`) and proceeds — it treats a scope-permission error as "readiness unverifiable, not readiness absent". Any other non-OK status (5xx, network failure) or a confirmed missing/absent subscription still blocks with `MANUAL_TRIGGER_WEBHOOK_NOT_READY`.
@@ -383,7 +385,8 @@ Inbound transition:
 - `GET /api/webhooks/whatsapp/meta` is the Meta challenge endpoint
 - `POST /api/webhooks/whatsapp/meta` verifies `X-Hub-Signature-256` and enqueues the follow-up worker
   - extraction accepts both `interactive.button_reply.id` and `button.payload`
-  - enqueue event includes optional `extractedMessageType` (`interactive` | `button`)
+  - provider context lookup normalizes the stored first-message destination before comparing it with inbound `phoneE164`
+  - enqueue event includes normalized `phoneE164` and optional `extractedMessageType` (`interactive` | `button`)
   - dedupe ignores return optional `ignoreReason` (`already_sent_for_period`, `already_pending`, `already_processing_recent`)
   - stale `PROCESSING` receipts are recovered to `PENDING` when age exceeds `PROCESSING_STALE_THRESHOLD_SEC` (default `300s`)
 - `POST /api/admin/notifications/weekly-analysis/webhook-replay` enables non-production admin replay of raw Meta payloads using the same shared ingest/dedupe/queue path
@@ -567,11 +570,13 @@ If template v3 is delivered but no second follow-up arrives after `Ver análise`
 
 1. Capture the webhook `correlationId` and trace logs in this order: `webhook_received` -> `context_resolved` -> `event_enqueued` -> `followup_sent|followup_failed`.
    - extraction diagnostics: `weekly_analysis_quick_reply_extracted`.
+   - missing Meta context diagnostics: `weekly_analysis_quick_reply_context_missing`.
    - dedupe diagnostics: `weekly_analysis_quick_reply_ignored` (only for `already_sent_for_period`, `already_pending`, `already_processing_recent`).
    - extraction ignores (`unsupported_or_missing_quick_reply`) are tracked via Sentry with `stage=webhook_quick_reply_extraction`.
 2. Validate Meta interactive context linkage:
-   - inbound click payload must include `messages[0].context.id` (the outbound template wamid)
+   - preferred path: inbound click payload includes `messages[0].context.id` (the outbound template wamid)
    - this wamid should map to `NotificationDelivery.providerMessageId` for the first message.
+   - if Meta omits context id, the fallback path uses the normalized inbound phone and latest compatible period context.
 3. Validate `NotificationInteractionReceipt` progression for the same click:
    - `PENDING` right after webhook receipt
    - `PROCESSING` when worker claims the receipt
