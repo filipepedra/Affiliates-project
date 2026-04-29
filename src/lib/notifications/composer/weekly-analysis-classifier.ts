@@ -43,6 +43,16 @@ function formatDate(isoString: string): string {
   return `${day}/${month}/${year}`;
 }
 
+// Strip control characters, collapse whitespace, and hard-cap length so
+// category labels derived from merchant strings cannot inject prompt instructions.
+function sanitizeLabelForPrompt(label: string): string {
+  return label
+    .replace(/[\x00-\x1F\x7F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 64);
+}
+
 function findExpenseMetric(snapshot: NotificationSnapshot, key: string) {
   return snapshot.expenses.summaryMetrics.find(m => m.key === key) ?? null;
 }
@@ -79,12 +89,15 @@ export function classifyWeeklySnapshotCase(
     snapshot,
     "expense_categories_all_previous_week"
   );
-  const top3Items = findBreakdownItems(snapshot, "expense_categories_top3");
 
   const periodLabel = `${formatDate(snapshot.period.startAt)} a ${formatDate(snapshot.period.endAt)}`;
 
-  const top3Categories = top3Items
+  // Derive top-3 directly from allCurrentCategories so there is a single
+  // source of truth and no risk of the two breakdowns diverging.
+  const top3Categories = [...allCurrentCategories]
     .filter(item => item.amount != null && item.amount > 0)
+    .sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0))
+    .slice(0, 3)
     .map(item => ({ label: item.label, amountCents: item.amount! }));
 
   // Determine the comparison baseline (monthly historical or cold-start fallback)
@@ -102,7 +115,9 @@ export function classifyWeeklySnapshotCase(
       ])
     );
   } else if (prevWeekTotalCents > 0) {
-    // Cold-start: use previous week as proxy
+    // Cold-start: use previous week as proxy.
+    // Both the snapshot breakdowns and fetchMonthlyExpenseBaseline go through
+    // normalizeCategoryForDisplay, so labels match without additional normalization.
     weeklyBaselineCents = prevWeekTotalCents;
     hasHistoricalBaseline = false;
     categoryBaselineMap = new Map(
@@ -267,8 +282,9 @@ export function buildWeeklyAnalysisPrompt(ctx: WeeklyCaseContext): string {
   }
 
   if (ctx.case === "B" && ctx.anomalousCategory) {
+    const safeLabel = sanitizeLabelForPrompt(ctx.anomalousCategory.label);
     lines.push(
-      `- Categoria anomala: ${ctx.anomalousCategory.label} — ${formatCents(ctx.anomalousCategory.currentCents)} esta semana vs. ${formatCents(ctx.anomalousCategory.baselineCents)} na media`
+      `- Categoria anomala: ${safeLabel} — ${formatCents(ctx.anomalousCategory.currentCents)} esta semana vs. ${formatCents(ctx.anomalousCategory.baselineCents)} na media`
     );
     if (ctx.totalBelowPatternWhileCategoryAnomalous) {
       lines.push(
@@ -279,7 +295,10 @@ export function buildWeeklyAnalysisPrompt(ctx: WeeklyCaseContext): string {
 
   if (ctx.top3Categories.length > 0) {
     const top3Str = ctx.top3Categories
-      .map(c => `${c.label} (${formatCents(c.amountCents)})`)
+      .map(
+        c =>
+          `${sanitizeLabelForPrompt(c.label)} (${formatCents(c.amountCents)})`
+      )
       .join(", ");
     lines.push(`- Top categorias: ${top3Str}`);
   }
@@ -305,7 +324,7 @@ export function buildWeeklyAnalysisPrompt(ctx: WeeklyCaseContext): string {
 
   lines.push("");
   lines.push("FORMATO DE SAIDA (JSON):");
-  lines.push(`- "title": exatamente "Analise de ${ctx.periodLabel}"`);
+  lines.push(`- "title": exatamente "Análise de ${ctx.periodLabel}"`);
   lines.push(
     '- "summary": narrativa completa (maximo 150 palavras, 2-3 paragrafos)'
   );

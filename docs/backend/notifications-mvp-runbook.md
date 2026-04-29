@@ -393,8 +393,9 @@ Inbound transition:
   - latest webhook-origin `NotificationInteractionReceipt.receivedAt` for recent ingress evidence
 - the worker sends the second WhatsApp message as a text reply after the user taps `Ver análise`
 - follow-up composition is AI-first (Gemini structured JSON via canonical composer) with deterministic fallback on timeout/provider/schema/guard failures
-- follow-up style contract: pt-BR, friendly/empathetic, non-judgmental, concise/actionable, emoji optional (recommended when citing spending/income categories)
-- hard output constraints: final text `<= 450` chars and `<= 3` highlights
+- follow-up composition uses a deterministic case classifier (A–E) before AI generation: the classifier identifies the user's financial scenario (no transactions, category anomaly, high/low/normal total) using a monthly historical baseline (last completed month ÷ 4), then passes a structured context to Gemini so the message is always scenario-aware
+- follow-up style contract: pt-BR, friendly/empathetic, non-judgmental, concise/actionable; always positive; values in absolute BRL (never percentages); emoji max 1–2 when natural
+- hard output constraints: summary narrative ≤ 150 words, exactly 1 highlight (the most actionable sentence), no CTA
 
 Operational expectations:
 
@@ -446,6 +447,10 @@ Derived `outcome` precedence:
 - Composer output remains channel-agnostic and must stay in `pt-BR`.
 - If AI output fails validation (schema, numeric guard, channel instruction guard, timeout/provider failures), the composer falls back to deterministic templates from normalized facts.
 - Deterministic fallback copy must not rely on free-form model text and should remain byte-stable for fixed inputs.
+- Weekly-analysis follow-up uses a two-step pipeline: (1) deterministic case classifier (`classifyWeeklySnapshotCase`) identifies case A–E from a monthly historical baseline; (2) Gemini generates a scenario-aware narrative. The classifier runs once per run (baseline fetched once regardless of candidate count).
+- Case priority order: A (no transactions) → B (category anomaly ≥ 200 % baseline) → C (total ≥ 150 %) → D (total ≤ 50 %) → E (normal). Thresholds are configurable via `WEEKLY_CASE_THRESHOLDS` constants.
+- Cold-start (no monthly history): falls back to previous-week data as proxy (`hasHistoricalBaseline=false`). If no previous week either, classifies as Case E.
+- Monthly baseline fetch failure is non-fatal: logged as `warn` and cold-start is used; never blocks message delivery.
 - Weekly-analysis follow-up logs one structured composition event with:
   - `generationMode=ai|fallback`
   - `fallbackReason` when fallback is used

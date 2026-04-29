@@ -89,6 +89,8 @@ export async function fetchMonthlyExpenseBaseline(
     byCategory[key] = {
       label: entry.label,
       totalCents: entry.totalCents,
+      // Deliberate approximation: monthly total ÷ 4 rather than ÷ actual weeks.
+      // Simpler and consistent with the classifier's intent of a rough baseline.
       weeklyAverageCents: Math.round(entry.totalCents / 4),
     };
   }

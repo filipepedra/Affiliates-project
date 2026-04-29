@@ -6,6 +6,13 @@ import type {
 import { hashNotificationRef } from "../observability";
 import { createNotificationPayloadRenderer } from "./compose-notification-payloads";
 
+jest.mock("./fetch-monthly-expense-baseline", () => ({
+  fetchMonthlyExpenseBaseline: jest.fn().mockResolvedValue(null),
+}));
+
+import { fetchMonthlyExpenseBaseline } from "./fetch-monthly-expense-baseline";
+const mockFetchBaseline = fetchMonthlyExpenseBaseline as jest.Mock;
+
 function buildInput(
   overrides: Partial<NotificationRunInput> = {}
 ): NotificationRunInput {
@@ -677,5 +684,34 @@ describe("createNotificationPayloadRenderer", () => {
     expect(firstCall?.prompt).toContain("CASO IDENTIFICADO:");
     expect(firstCall?.prompt).toContain("FORMATO DE SAIDA (JSON):");
     expect(firstCall?.prompt).toContain("TOM OBRIGATORIO:");
+  });
+
+  it("continues with cold-start classifier when baseline fetch throws", async () => {
+    mockFetchBaseline.mockRejectedValueOnce(new Error("DB connection refused"));
+
+    const setup = setupRenderer({
+      styleProfile: "weekly_analysis_followup",
+    });
+
+    const payloads = await setup.renderer.renderPayloads({
+      input: buildInput(),
+      snapshot: buildSnapshot(),
+      selectedCandidates: [buildCandidate()],
+    });
+
+    // Pipeline must not throw and must produce a payload
+    expect(payloads).toHaveLength(1);
+
+    // Prompt should still use the weekly analysis path (cold-start case)
+    const firstCall = setup.invokeModel.mock.calls[0]?.[0] as
+      | { prompt?: string }
+      | undefined;
+    expect(firstCall?.prompt).toContain("CASO IDENTIFICADO:");
+
+    // Failure must be logged as a warning (not silently swallowed)
+    expect(setup.logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining("baseline"),
+      expect.objectContaining({ userId: "user-1" })
+    );
   });
 });

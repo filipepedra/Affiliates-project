@@ -16,6 +16,7 @@ import {
 } from "./numeric-guard";
 import {
   classifyWeeklySnapshotCase,
+  formatCents,
   type WeeklyCaseContext,
 } from "./weekly-analysis-classifier";
 
@@ -425,7 +426,11 @@ function buildPromptFacts(params: {
 function buildWeeklyAnalysisDerivedFacts(
   snapshot: NotificationSnapshot
 ): WeeklyAnalysisDerivedFacts {
-  const totalExpensesMetric = findMetric(snapshot, "expenses", "total_expenses");
+  const totalExpensesMetric = findMetric(
+    snapshot,
+    "expenses",
+    "total_expenses"
+  );
   const totalIncomeMetric = findMetric(snapshot, "income", "total_income");
   const [largestCurrent] = findBreakdown(
     snapshot,
@@ -582,8 +587,12 @@ export function buildComposerFacts(params: {
           : {
               largestExpenseCategoryCommonness: "no_previous_data",
             },
+      // Only computed when the caller explicitly passes weeklyCaseBaseline
+      // (i.e., styleProfile === "weekly_analysis_followup" was requested).
+      // This keeps the gating aligned with a single source of truth in the caller
+      // and avoids a Prisma fetch for callers using the default style profile.
       weeklyCaseContext:
-        candidate.notificationKind === "weekly_digest"
+        params.weeklyCaseBaseline !== undefined
           ? classifyWeeklySnapshotCase(
               snapshot,
               params.weeklyCaseBaseline ?? null
@@ -596,20 +605,35 @@ export function buildComposerFacts(params: {
 
   if (baseFacts.weeklyCaseContext) {
     const ctx = baseFacts.weeklyCaseContext;
+
+    // Allow all R$ amounts that appear in the prompt so the model can echo them.
+    // Uses the same formatCents as the prompt builder to guarantee identical tokens.
     const centsAmounts = [
       ctx.totalExpensesCents,
       ctx.weeklyBaselineCents,
       ctx.totalIncomeCents,
       ...(ctx.anomalousCategory
-        ? [ctx.anomalousCategory.currentCents, ctx.anomalousCategory.baselineCents]
+        ? [
+            ctx.anomalousCategory.currentCents,
+            ctx.anomalousCategory.baselineCents,
+          ]
         : []),
       ...ctx.top3Categories.map(c => c.amountCents),
     ];
     for (const cents of centsAmounts) {
-      const formatted = normalizeFormattedValue(
-        currencyFormatter.format(cents / 100)
-      );
-      for (const token of extractNumericTokens(formatted)) {
+      for (const token of extractNumericTokens(formatCents(cents))) {
+        allowedNumericTokens.add(token);
+      }
+    }
+
+    // Allow numeric tokens that appear in category labels (e.g. "Loja 24h",
+    // "Cinema 3D") so the model echoing them back is not incorrectly blocked.
+    const labels = [
+      ...ctx.top3Categories.map(c => c.label),
+      ...(ctx.anomalousCategory ? [ctx.anomalousCategory.label] : []),
+    ];
+    for (const label of labels) {
+      for (const token of extractNumericTokens(label)) {
         allowedNumericTokens.add(token);
       }
     }

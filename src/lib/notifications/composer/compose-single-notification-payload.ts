@@ -7,7 +7,7 @@ import type {
 } from "../contracts";
 import { buildComposerFacts, type ComposerFacts } from "./build-composer-facts";
 import { buildFallbackContent } from "./fallback-template";
-import { fetchMonthlyExpenseBaseline } from "./fetch-monthly-expense-baseline";
+import type { HistoricalExpenseBaseline } from "./fetch-monthly-expense-baseline";
 import { buildWeeklyAnalysisPrompt } from "./weekly-analysis-classifier";
 import {
   notificationComposerModelOutputJsonSchema,
@@ -303,6 +303,7 @@ export async function composeSingleNotificationPayload(params: {
   invokeModel: NotificationComposerModelInvoker;
   captureException?: NotificationComposerCaptureException;
   styleProfile?: NotificationComposerStyleProfile;
+  weeklyCaseBaseline?: HistoricalExpenseBaseline | null;
 }): Promise<ComposeSingleNotificationPayloadResult> {
   const {
     input,
@@ -313,19 +314,8 @@ export async function composeSingleNotificationPayload(params: {
     invokeModel,
     captureException,
     styleProfile = "default",
+    weeklyCaseBaseline,
   } = params;
-
-  let weeklyCaseBaseline = null;
-  if (styleProfile === "weekly_analysis_followup") {
-    try {
-      weeklyCaseBaseline = await fetchMonthlyExpenseBaseline(
-        input.userId,
-        new Date(input.period.startAt)
-      );
-    } catch {
-      // Non-fatal: classifier will use previous-week cold-start fallback
-    }
-  }
 
   let facts: ComposerFacts;
   try {

@@ -14,6 +14,10 @@ import {
   type NotificationComposerModelInvoker,
   type NotificationComposerStyleProfile,
 } from "./compose-single-notification-payload";
+import {
+  fetchMonthlyExpenseBaseline,
+  type HistoricalExpenseBaseline,
+} from "./fetch-monthly-expense-baseline";
 
 const DEFAULT_COMPOSER_TIMEOUT_MS = 15000;
 
@@ -93,6 +97,24 @@ export async function composeNotificationPayloads(
   const styleProfile = deps.styleProfile ?? "default";
   const payloads: NotificationPayload[] = [];
 
+  // Hoist the monthly baseline fetch so it runs once per (userId, period)
+  // regardless of how many weekly_digest candidates there are, avoiding N+1 queries.
+  let weeklyCaseBaseline: HistoricalExpenseBaseline | null | undefined;
+  if (styleProfile === "weekly_analysis_followup") {
+    try {
+      weeklyCaseBaseline = await fetchMonthlyExpenseBaseline(
+        params.input.userId,
+        new Date(params.input.period.startAt)
+      );
+    } catch (err) {
+      logger.warn(
+        "Failed to fetch monthly expense baseline; falling back to cold-start",
+        { userId: params.input.userId, err }
+      );
+      weeklyCaseBaseline = null;
+    }
+  }
+
   logger.info("Notification composer start", {
     candidateCount: params.selectedCandidates.length,
   });
@@ -114,6 +136,7 @@ export async function composeNotificationPayloads(
       invokeModel,
       captureException,
       styleProfile,
+      weeklyCaseBaseline,
     });
 
     if (result.usedFallback && result.fallbackReason) {
