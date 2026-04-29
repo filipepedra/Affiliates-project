@@ -78,8 +78,8 @@ PR3 intentionally does not include a `meta` column in this table.
 PR3 provides the contact/consent primitives used by future eligibility logic. Combined with PR2 operational persistence (`NotificationRun` / `NotificationDelivery`):
 
 - Runtime compatibility gate today: `User.phone IS NOT NULL` and `User.whatsappOptIn = true`
-- `User.whatsappOptIn` is mirrored from `NotificationPreference(notificationKind="weekly_digest").enabled` in the settings PATCH flow
-- Canonical settings source of truth is `NotificationPreference`; scheduler/runtime direct-table migration is still pending
+- `User.whatsappOptIn` is mirrored from `NotificationPreference(notificationKind="weekly_digest").enabled` in settings PATCH, scheduler materialization, and backfill writes
+- Canonical settings source of truth is `NotificationPreference`; `User.whatsappOptIn` remains a compatibility mirror for current weekly policy consumers
 - Ineligible to receive: missing phone and/or `whatsappOptIn = false`
 - Delivery failure reporting still depends on PR2 delivery statuses (`FAILED`, `SKIPPED`, etc.)
 
@@ -89,12 +89,13 @@ PR3 provides the contact/consent primitives used by future eligibility logic. Co
 
 - `phone` set to normalized E.164 value
 - `phoneSource = CLERK`
-- `whatsappOptIn` can remain `false`
+- `whatsappOptIn` is automatically enabled when the scheduler or backfill materializes the Clerk phone and no prior explicit WhatsApp `OPT_OUT` exists
 
 ### Fallback-only contact
 
 - `phone` set to normalized E.164 value
 - `phoneSource = USER_INPUT`
+- Saving a valid fallback phone through settings automatically enables `weekly_digest` unless the user has a prior explicit WhatsApp `OPT_OUT`
 
 ### No opt-in
 
@@ -125,7 +126,7 @@ PR290 now adds the first downstream policy consumer:
 - Snapshot sufficiency requires both `income.status` and `expenses.status` to be `available`
 - Read-only dedupe/suppression checks use `NotificationDelivery` history (`QUEUED` / `SENT`) as the blocking source of truth
 
-The recurring scheduler may materialize a valid Clerk phone into `User.phone` before runtime, but runtime policy remains the final eligibility boundary.
+The recurring scheduler may materialize a valid Clerk phone into `User.phone` before runtime and auto-enable `weekly_digest` when no prior explicit WhatsApp `OPT_OUT` exists, but runtime policy remains the final eligibility boundary.
 
 Still pending in downstream PRs (for example `#299`, `#293`):
 
@@ -150,7 +151,7 @@ Route behavior:
   - phone path: `fallbackPhone`
   - preference path: `notificationPreferences.weekly_digest`
 - enabling `notificationPreferences.weekly_digest=true` is rejected immediately on toggle attempt when no effective valid phone exists
-- saving `fallbackPhone` no longer auto-enables notification preference
+- saving a valid `fallbackPhone` auto-enables `notificationPreferences.weekly_digest` even when the request omits the preference or sends `weekly_digest=false`, unless an existing WhatsApp `OPT_OUT` audit event exists
 
 Persistence rules in this flow:
 
@@ -160,9 +161,12 @@ Persistence rules in this flow:
 - `GET` is read-only and does not persist Clerk phone materialization writes
 - `NotificationPreference` now stores per-notification enabled state (`notificationKind`, `enabled`) and is the source of truth for settings UI toggles
 - `User.whatsappOptIn` is still mirrored from `weekly_digest` preference for runtime compatibility in current weekly policy consumers
+- Automatic opt-in writes update `User.whatsappOptIn=true`, set `User.whatsappOptInAt`, upsert `NotificationPreference(weekly_digest).enabled=true`, and create one `NotificationConsentEvent(OPT_IN)` in the same transaction
+- Automatic opt-in from manual settings input uses audit source `USER_INPUT`; automatic opt-in from Clerk materialization/backfill uses audit source `CLERK`
+- Any existing `NotificationConsentEvent` with `channel=WHATSAPP` and `eventType=OPT_OUT` blocks automatic opt-in, preserving intentional opt-outs
 - `whatsappOptInAt` is set when changing from opted out to opted in
 - `whatsappOptInAt` is preserved when remaining opted in
 - `whatsappOptInAt` is cleared whenever the saved state is opted out
 - `NotificationConsentEvent` is inserted only when the opt-in boolean changes and the contact source can be attributed truthfully
 
-This keeps manual user input as the higher-priority runtime source while enforcing explicit activation from the weekly digest toggle action.
+This keeps manual user input as the higher-priority runtime source while treating a valid saved phone as implicit weekly digest consent unless the audit trail records an intentional opt-out.

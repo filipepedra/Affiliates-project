@@ -1,6 +1,10 @@
 /** @jest-environment node */
 
-import { NotificationContactSource } from "@prisma/client";
+import {
+  NotificationChannel,
+  NotificationContactSource,
+  NotificationConsentEventType,
+} from "@prisma/client";
 import { captureServerAnalyticsEvent } from "@/lib/posthog";
 import * as weeklySnapshot from "@/lib/notifications/weekly-snapshot";
 import type {
@@ -198,6 +202,66 @@ function createPrefilteredAudienceResult(
   };
 }
 
+function createAudiencePrismaClient(params?: {
+  intentionalOptOutUserIds?: string[];
+}) {
+  const intentionalOptOutUserIds = new Set(
+    params?.intentionalOptOutUserIds ?? []
+  );
+  const userUpdate = jest.fn(async ({ where, data }) => ({
+    id: where.id,
+    clerkId: `clerk-${where.id}`,
+    phone: data.phone ?? null,
+    phoneSource: data.phoneSource ?? null,
+    whatsappOptIn: data.whatsappOptIn ?? false,
+  }));
+  const notificationPreferenceUpsert = jest.fn();
+  const notificationConsentEventCreate = jest.fn();
+  const notificationConsentEventCount = jest.fn(async ({ where }) =>
+    intentionalOptOutUserIds.has(where.userId) &&
+    where.channel === NotificationChannel.WHATSAPP &&
+    where.eventType === NotificationConsentEventType.OPT_OUT
+      ? 1
+      : 0
+  );
+  const client: {
+    user: {
+      findMany: jest.Mock;
+      update: jest.Mock;
+    };
+    notificationPreference: {
+      upsert: jest.Mock;
+    };
+    notificationConsentEvent: {
+      count: jest.Mock;
+      create: jest.Mock;
+    };
+    $transaction: jest.Mock;
+  } = {
+    user: {
+      findMany: jest.fn(),
+      update: userUpdate,
+    },
+    notificationPreference: {
+      upsert: notificationPreferenceUpsert,
+    },
+    notificationConsentEvent: {
+      count: notificationConsentEventCount,
+      create: notificationConsentEventCreate,
+    },
+    $transaction: jest.fn(),
+  };
+  client.$transaction.mockImplementation(async callback => callback(client));
+
+  return {
+    client,
+    userUpdate,
+    notificationPreferenceUpsert,
+    notificationConsentEventCreate,
+    notificationConsentEventCount,
+  };
+}
+
 function passthroughPrepareAudience(params: {
   audienceUsers: WeeklyDigestSchedulerAudienceUser[];
 }): Promise<WeeklyDigestSchedulerAudiencePrefilterResult> {
@@ -244,7 +308,7 @@ describe("weekly-digest-scheduler", () => {
     expect(period.periodKey).toBe("2026-W10");
   });
 
-  it("audience query uses persisted eligibility signals and selects users", async () => {
+  it("audience query selects users for persisted and Clerk-backed eligibility checks", async () => {
     const firstPage = Array.from({ length: 500 }, (_, index) => ({
       id: `user-${index + 1}`,
       clerkId: `clerk-${index + 1}`,
@@ -315,7 +379,7 @@ describe("weekly-digest-scheduler", () => {
   });
 
   it("materializes a valid Clerk phone before the scheduler runtime runs", async () => {
-    const executeRaw = jest.fn().mockResolvedValue({});
+    const prismaMock = createAudiencePrismaClient();
     const clerkPhoneSource = {
       getPhoneCandidates: jest.fn().mockResolvedValue({
         status: "success",
@@ -339,18 +403,21 @@ describe("weekly-digest-scheduler", () => {
         },
       ],
       clerkPhoneSource,
-      prismaClient: {
-        user: {
-          findMany: jest.fn(),
-        },
-        $executeRaw: executeRaw,
-      } as never,
+      prismaClient: prismaMock.client as never,
       concurrencyLimit: 10,
       captureException: jest.fn(),
       logger: createSilentLogger(),
     });
 
-    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect(prismaMock.notificationPreferenceUpsert).not.toHaveBeenCalled();
+    expect(prismaMock.userUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          phone: "+5511999999999",
+          phoneSource: NotificationContactSource.CLERK,
+        },
+      })
+    );
     expect(result.users).toEqual([
       expect.objectContaining({
         id: "user-1",
@@ -369,8 +436,139 @@ describe("weekly-digest-scheduler", () => {
     );
   });
 
-  it("batches Clerk persistence for multiple materialized phones", async () => {
-    const executeRaw = jest.fn().mockResolvedValue({});
+  it("excludes user with Clerk phone and no opt-in from audience without any writes", async () => {
+    const prismaMock = createAudiencePrismaClient();
+    const clerkPhoneSource = {
+      getPhoneCandidates: jest.fn().mockResolvedValue({
+        status: "success",
+        candidates: [
+          {
+            rawPhone: "11999999999",
+            source: "primary_phone_number",
+          },
+        ],
+      }),
+    };
+
+    const result = await prefilterWeeklyDigestSchedulerAudience({
+      users: [
+        {
+          id: "user-1",
+          clerkId: "clerk-1",
+          phone: null,
+          phoneSource: null,
+          whatsappOptIn: false,
+        },
+      ],
+      clerkPhoneSource,
+      prismaClient: prismaMock.client as never,
+      concurrencyLimit: 10,
+      captureException: jest.fn(),
+      logger: createSilentLogger(),
+    });
+
+    expect(result.users).toEqual([]);
+    expect(result.stats.excludedByContactCount).toBe(1);
+    expect(result.stats.excludedByConsentCount).toBe(0);
+    expect(prismaMock.userUpdate).not.toHaveBeenCalled();
+    expect(prismaMock.notificationPreferenceUpsert).not.toHaveBeenCalled();
+    expect(prismaMock.notificationConsentEventCreate).not.toHaveBeenCalled();
+  });
+
+  it("excludes user with Clerk phone regardless of opt-out history when not opted-in", async () => {
+    const prismaMock = createAudiencePrismaClient({
+      intentionalOptOutUserIds: ["user-1"],
+    });
+    const clerkPhoneSource = {
+      getPhoneCandidates: jest.fn().mockResolvedValue({
+        status: "success",
+        candidates: [
+          {
+            rawPhone: "11999999999",
+            source: "primary_phone_number",
+          },
+        ],
+      }),
+    };
+
+    const result = await prefilterWeeklyDigestSchedulerAudience({
+      users: [
+        {
+          id: "user-1",
+          clerkId: "clerk-1",
+          phone: null,
+          phoneSource: null,
+          whatsappOptIn: false,
+        },
+      ],
+      clerkPhoneSource,
+      prismaClient: prismaMock.client as never,
+      concurrencyLimit: 10,
+      captureException: jest.fn(),
+      logger: createSilentLogger(),
+    });
+
+    expect(result.users).toEqual([]);
+    expect(result.stats.excludedByContactCount).toBe(1);
+    expect(result.stats.excludedByConsentCount).toBe(0);
+    expect(prismaMock.notificationPreferenceUpsert).not.toHaveBeenCalled();
+    expect(prismaMock.userUpdate).not.toHaveBeenCalled();
+    expect(prismaMock.notificationConsentEventCreate).not.toHaveBeenCalled();
+  });
+
+  it("auto opts in a user with persisted phone and writes preference plus audit", async () => {
+    const prismaMock = createAudiencePrismaClient();
+    const clerkPhoneSource = {
+      getPhoneCandidates: jest.fn().mockResolvedValue({
+        status: "success",
+        candidates: [],
+      }),
+    };
+
+    const result = await prefilterWeeklyDigestSchedulerAudience({
+      users: [
+        {
+          id: "user-1",
+          clerkId: "clerk-1",
+          phone: "+5511998887777",
+          phoneSource: NotificationContactSource.USER_INPUT,
+          whatsappOptIn: false,
+        },
+      ],
+      clerkPhoneSource,
+      prismaClient: prismaMock.client as never,
+      concurrencyLimit: 10,
+      captureException: jest.fn(),
+      logger: createSilentLogger(),
+    });
+
+    expect(result.users).toEqual([
+      expect.objectContaining({
+        id: "user-1",
+        whatsappOptIn: true,
+      }),
+    ]);
+    expect(prismaMock.userUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: "user-1",
+        },
+        data: expect.objectContaining({
+          whatsappOptIn: true,
+        }),
+      })
+    );
+    expect(prismaMock.notificationPreferenceUpsert).toHaveBeenCalled();
+    expect(prismaMock.notificationConsentEventCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        eventType: NotificationConsentEventType.OPT_IN,
+        source: NotificationContactSource.USER_INPUT,
+      }),
+    });
+  });
+
+  it("resolves multiple materialized Clerk phones", async () => {
+    const prismaMock = createAudiencePrismaClient();
     const clerkPhoneSource = {
       getPhoneCandidates: jest
         .fn()
@@ -412,24 +610,19 @@ describe("weekly-digest-scheduler", () => {
         },
       ],
       clerkPhoneSource,
-      prismaClient: {
-        user: {
-          findMany: jest.fn(),
-        },
-        $executeRaw: executeRaw,
-      } as never,
+      prismaClient: prismaMock.client as never,
       concurrencyLimit: 10,
       captureException: jest.fn(),
       logger: createSilentLogger(),
     });
 
-    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect(prismaMock.notificationPreferenceUpsert).not.toHaveBeenCalled();
     expect(result.stats.materializedPhoneCount).toBe(2);
     expect(result.users).toHaveLength(2);
   });
 
   it("skips Clerk persistence when the phone is already materialized", async () => {
-    const executeRaw = jest.fn();
+    const prismaMock = createAudiencePrismaClient();
     const clerkPhoneSource = {
       getPhoneCandidates: jest.fn().mockResolvedValue({
         status: "success",
@@ -453,18 +646,13 @@ describe("weekly-digest-scheduler", () => {
         },
       ],
       clerkPhoneSource,
-      prismaClient: {
-        user: {
-          findMany: jest.fn(),
-        },
-        $executeRaw: executeRaw,
-      } as never,
+      prismaClient: prismaMock.client as never,
       concurrencyLimit: 10,
       captureException: jest.fn(),
       logger: createSilentLogger(),
     });
 
-    expect(executeRaw).not.toHaveBeenCalled();
+    expect(prismaMock.userUpdate).not.toHaveBeenCalled();
     expect(result.resolvedPhonesByUserId["user-1"]).toEqual(
       expect.objectContaining({
         phoneE164: "+5511999999999",
@@ -476,7 +664,9 @@ describe("weekly-digest-scheduler", () => {
   });
 
   it("excludes users that remain without contact after Clerk lookup", async () => {
-    const executeRaw = jest.fn();
+    const prismaMock = createAudiencePrismaClient({
+      intentionalOptOutUserIds: ["user-consent-off"],
+    });
     const clerkPhoneSource = {
       getPhoneCandidates: jest.fn().mockResolvedValue({
         status: "success",
@@ -502,18 +692,13 @@ describe("weekly-digest-scheduler", () => {
         },
       ],
       clerkPhoneSource,
-      prismaClient: {
-        user: {
-          findMany: jest.fn(),
-        },
-        $executeRaw: executeRaw,
-      } as never,
+      prismaClient: prismaMock.client as never,
       concurrencyLimit: 10,
       captureException: jest.fn(),
       logger: createSilentLogger(),
     });
 
-    expect(executeRaw).not.toHaveBeenCalled();
+    expect(prismaMock.userUpdate).not.toHaveBeenCalled();
     expect(result.users).toEqual([]);
     expect(result.stats).toEqual(
       expect.objectContaining({
@@ -544,12 +729,7 @@ describe("weekly-digest-scheduler", () => {
         },
       ],
       clerkPhoneSource,
-      prismaClient: {
-        user: {
-          findMany: jest.fn(),
-        },
-        $executeRaw: jest.fn(),
-      } as never,
+      prismaClient: createAudiencePrismaClient().client as never,
       concurrencyLimit: 10,
       captureException,
       logger,

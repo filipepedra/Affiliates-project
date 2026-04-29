@@ -100,7 +100,7 @@ Weekly digest candidate quality gate:
 `src/inngest/functions/weekly-digest-scheduler.ts` is a control-plane adapter for recurring execution.
 
 - It owns only scheduling, audience selection, deterministic runtime input creation, and operational retry or concurrency orchestration
-- The scheduler audience path is a persisted-signal prefilter: it selects users from `User` using stored opt-in/contact signals, materializes a valid Clerk phone into `User.phone` when needed, and still leaves the runtime policy as the final eligibility gate
+- The scheduler audience path is a persisted-signal prefilter: it selects users from `User` using stored opt-in/contact signals plus Clerk-backed candidates, materializes a valid Clerk phone into `User.phone` when needed, auto-enables `weekly_digest` only when no prior explicit WhatsApp `OPT_OUT` exists, and still leaves the runtime policy as the final eligibility gate
 - It must not duplicate policy, candidate, composer, or delivery business logic from the notifications core
 - Weekly schedule decision is fixed for MVP: Monday 01:00 (`America/Sao_Paulo`)
 - Runtime period decision is fixed for MVP: last closed Monday-Sunday (`America/Sao_Paulo`) with canonical `periodKey` for idempotency and history checks
