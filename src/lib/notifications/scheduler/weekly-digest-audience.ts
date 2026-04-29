@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import type { ClerkPhoneSourcePort } from "@/lib/notifications/ports";
 import type { ResolveUserPhoneOutput } from "@/lib/notifications/phone-resolver";
+import { applyWeeklyDigestAutoOptIn } from "@/lib/notifications/settings/auto-opt-in";
 import { chunkItems } from "./chunk-items";
 import {
   buildWeeklyDigestSentryTags,
@@ -164,19 +165,51 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
 
   for (const userChunk of userChunks) {
     const chunkResults = await Promise.all(
-      userChunk.map(async user => {
+      userChunk.map(async initialUser => {
+        let user = initialUser;
+
         if (!user.whatsappOptIn) {
-          return {
-            user: null as WeeklyDigestSchedulerAudienceUser | null,
-            resolution: null as ResolveUserPhoneOutput | null,
-            excludedByConsent: 1,
-            excludedByContact: 0,
-            materializedPhone: 0,
-            persistedPhoneUpdate: null as {
-              userId: string;
-              phoneE164: string;
-            } | null,
-          };
+          // Auto-opt-in: users with a persisted Clerk phone who have never
+          // explicitly opted out are eligible for the weekly digest.
+          if (
+            user.phone &&
+            user.phoneSource === NotificationContactSource.CLERK
+          ) {
+            const autoOptInResult = await applyWeeklyDigestAutoOptIn({
+              userId: user.id,
+              phoneSource: NotificationContactSource.CLERK,
+              prismaClient: params.prismaClient,
+            });
+
+            if (!autoOptInResult.applied) {
+              return {
+                user: null as WeeklyDigestSchedulerAudienceUser | null,
+                resolution: null as ResolveUserPhoneOutput | null,
+                excludedByConsent: 1,
+                excludedByContact: 0,
+                materializedPhone: 0,
+                persistedPhoneUpdate: null as {
+                  userId: string;
+                  phoneE164: string;
+                } | null,
+              };
+            }
+
+            // Reflect the new opt-in state in the local snapshot.
+            user = { ...user, whatsappOptIn: true };
+          } else {
+            return {
+              user: null as WeeklyDigestSchedulerAudienceUser | null,
+              resolution: null as ResolveUserPhoneOutput | null,
+              excludedByConsent: 1,
+              excludedByContact: 0,
+              materializedPhone: 0,
+              persistedPhoneUpdate: null as {
+                userId: string;
+                phoneE164: string;
+              } | null,
+            };
+          }
         }
 
         if (isPersistedPhonePresent(user)) {
