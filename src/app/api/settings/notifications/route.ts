@@ -527,6 +527,10 @@ export async function PATCH(request: Request) {
     let updatedWeeklyDigestEnabled = requestedWeeklyDigestEnabled;
 
     const updatedUser = await prisma.$transaction(async tx => {
+      // Serialize consent writes per user so auto-opt-in from the scheduler
+      // cannot overwrite a concurrent OPT_OUT (and vice versa).
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.id}))`;
+
       const notificationPreferenceDelegate = canPersistNotificationPreference({
         schemaDriftError,
         transactionClient: tx,

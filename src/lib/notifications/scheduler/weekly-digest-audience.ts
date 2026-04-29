@@ -122,6 +122,11 @@ async function autoOptInWeeklyDigestAudienceUser(params: {
   logger: WeeklyDigestAudienceLogger;
 }): Promise<"applied" | "intentional_opt_out" | "skipped"> {
   return params.prismaClient.$transaction(async tx => {
+    // Serialize all consent writes for this user so a concurrent OPT_OUT
+    // from the settings PATCH cannot be lost between the opt-out check and
+    // the OPT_IN insert inside applyWeeklyDigestAutoOptIn.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${params.user.id}))`;
+
     const result = await applyWeeklyDigestAutoOptIn({
       tx,
       userId: params.user.id,
