@@ -116,13 +116,9 @@ export function useAccounts() {
             existingAccountsMap.set(account.id, account);
           });
 
-          return Array.from(existingAccountsMap.values()).sort((a, b) => {
-            const totalA =
-              a.balance.available + (a.balance.automaticallyInvested ?? 0);
-            const totalB =
-              b.balance.available + (b.balance.automaticallyInvested ?? 0);
-            return totalB - totalA;
-          });
+          return Array.from(existingAccountsMap.values()).sort(
+            (a, b) => b.balance.total - a.balance.total
+          );
         }
       );
     },
