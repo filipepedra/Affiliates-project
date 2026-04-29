@@ -250,6 +250,76 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
     });
   });
 
+  it("does not let a prior canonical SENT receipt block a manual retry click", async () => {
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
+      id: "delivery-manual-retry",
+      periodKey: "2026-04-13:manualretry:run-latest",
+      destination: "+5511999999999",
+      notificationRun: {
+        id: "run-latest",
+        userId: "user-1",
+        periodKey: "2026-04-13:manualretry:run-latest",
+      },
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockImplementation(
+      async ({ periodKey }: { periodKey: string }) =>
+        periodKey === "2026-04-13"
+          ? {
+              id: "receipt-old-canonical",
+              status: "SENT",
+              receivedAt: "2026-04-22T00:00:00.000Z",
+              updatedAt: "2026-04-22T00:01:00.000Z",
+            }
+          : null
+    );
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-manual-retry",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    const response = await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayloadWithContext("wamid.outbound.latest"),
+      correlationId: "corr-manual-retry-dedupe",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(response).toEqual({
+      success: true,
+      statusesHandled: 0,
+      correlationId: "corr-manual-retry-dedupe",
+    });
+    expect(mockedReceiptRepository.findByUserPeriodAction).toHaveBeenCalledWith(
+      {
+        userId: "user-1",
+        periodKey: "2026-04-13:manualretry:run-latest",
+        actionKey: "open_weekly_analysis:2026-04-13",
+      }
+    );
+    expect(mockedReceiptRepository.upsertPendingReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        notificationRunId: "run-latest",
+        notificationDeliveryId: "delivery-manual-retry",
+        periodKey: "2026-04-13:manualretry:run-latest",
+        actionKey: "open_weekly_analysis:2026-04-13",
+        meta: expect.objectContaining({
+          canonicalPeriodKey: "2026-04-13",
+          runtimePeriodKey: "2026-04-13:manualretry:run-latest",
+          contextResolutionPath: "provider_context",
+        }),
+      })
+    );
+    expect(mockedInngest.send).toHaveBeenCalledWith({
+      name: "notifications/whatsapp.interaction.received",
+      data: expect.objectContaining({
+        receiptId: "receipt-manual-retry",
+        notificationRunId: "run-latest",
+        notificationDeliveryId: "delivery-manual-retry",
+        runtimePeriodKey: "2026-04-13:manualretry:run-latest",
+      }),
+    });
+  });
+
   it("falls back to user period context when provider context phone mismatches inbound phone", async () => {
     mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
       id: "delivery-ctx",
