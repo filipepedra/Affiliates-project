@@ -34,7 +34,9 @@ function getDeepLinkRoute(url: URL): string {
   return url.pathname.replace(/^\/+/, "").toLowerCase();
 }
 
-function normalizeOutcomeFromParams(params: URLSearchParams): OpenFinanceConsentOutcome {
+function normalizeOutcomeFromParams(
+  params: URLSearchParams
+): OpenFinanceConsentOutcome {
   const explicit =
     params.get("outcome") ??
     params.get("status") ??

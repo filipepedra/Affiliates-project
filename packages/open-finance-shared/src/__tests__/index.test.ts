@@ -71,7 +71,11 @@ describe("normalizeConsentOutcome", () => {
     "denied",
     "access_denied",
   ];
-  const invalidStateAliases = ["invalid_state", "state_invalid", "invalidstate"];
+  const invalidStateAliases = [
+    "invalid_state",
+    "state_invalid",
+    "invalidstate",
+  ];
   const expiredStateAliases = [
     "expired_state",
     "state_expired",
@@ -79,31 +83,31 @@ describe("normalizeConsentOutcome", () => {
   ];
   const timeoutAliases = ["timeout", "timed_out", "request_timeout"];
 
-  it.each(successAliases)('maps "%s" to success', (alias) => {
+  it.each(successAliases)('maps "%s" to success', alias => {
     expect(normalizeConsentOutcome(alias)).toBe<OpenFinanceConsentOutcome>(
       "success"
     );
   });
 
-  it.each(cancelledAliases)('maps "%s" to cancelled', (alias) => {
+  it.each(cancelledAliases)('maps "%s" to cancelled', alias => {
     expect(normalizeConsentOutcome(alias)).toBe<OpenFinanceConsentOutcome>(
       "cancelled"
     );
   });
 
-  it.each(invalidStateAliases)('maps "%s" to invalid_state', (alias) => {
+  it.each(invalidStateAliases)('maps "%s" to invalid_state', alias => {
     expect(normalizeConsentOutcome(alias)).toBe<OpenFinanceConsentOutcome>(
       "invalid_state"
     );
   });
 
-  it.each(expiredStateAliases)('maps "%s" to expired_state', (alias) => {
+  it.each(expiredStateAliases)('maps "%s" to expired_state', alias => {
     expect(normalizeConsentOutcome(alias)).toBe<OpenFinanceConsentOutcome>(
       "expired_state"
     );
   });
 
-  it.each(timeoutAliases)('maps "%s" to timeout', (alias) => {
+  it.each(timeoutAliases)('maps "%s" to timeout', alias => {
     expect(normalizeConsentOutcome(alias)).toBe<OpenFinanceConsentOutcome>(
       "timeout"
     );
