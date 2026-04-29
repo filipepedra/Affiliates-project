@@ -7,6 +7,10 @@ export const MOBILE_COPY = {
     signInWithApple: "Entrar com Apple",
     viewPrivacyPolicy: "Política de Privacidade",
   },
+  links: {
+    privacyPolicy:
+      "https://www.useteller.com.br/politica-de-privacidade/index.html",
+  },
   errors: {
     bootstrapTitle: "Nao foi possivel iniciar o app",
     webviewLoadFailure: "Nao foi possivel carregar o app. Tente novamente.",

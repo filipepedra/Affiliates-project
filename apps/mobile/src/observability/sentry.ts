@@ -205,6 +205,28 @@ export function captureNativeLoginError(
   });
 }
 
+type PrivacyPolicySentryContext = {
+  reason: string;
+};
+
+export function capturePrivacyPolicyError(
+  error: unknown,
+  context: PrivacyPolicySentryContext
+): void {
+  Sentry.withScope(scope => {
+    scope.setTag("flow", "privacy_policy");
+    scope.setTag("channel", "mobile");
+    scope.setTag("stage", "privacy_policy_open");
+    scope.setExtra("reason", context.reason);
+    Sentry.captureException(error);
+  });
+
+  logInternalError("sentry.capture_privacy_policy_error", {
+    stage: "privacy_policy_open",
+    reason: context.reason,
+  });
+}
+
 export function captureOpenFinanceConsentError(
   error: unknown,
   context: OpenFinanceConsentSentryContext

@@ -60,6 +60,7 @@ import {
 import {
   captureAuthBridgeError,
   captureOpenFinanceConsentError,
+  capturePrivacyPolicyError,
   captureWrapperError,
 } from "./src/observability/sentry";
 import { logInternal } from "./src/observability/internal-logger";
@@ -256,6 +257,16 @@ function NativeSignInScreen({
 }) {
   const shouldShowDetailedDiagnostic = runtimeProfile !== "production";
 
+  const handleOpenPrivacyPolicy = async () => {
+    try {
+      await WebBrowser.openBrowserAsync(MOBILE_COPY.links.privacyPolicy);
+    } catch (error) {
+      capturePrivacyPolicyError(error, {
+        reason: "system_browser_open_failed",
+      });
+    }
+  };
+
   return (
     <SafeAreaView style={styles.nativeSignInScreen}>
       {isLoading ? (
@@ -398,11 +409,10 @@ function NativeSignInScreen({
               </Pressable>
             </View>
             <Pressable
-              onPress={() =>
-                WebBrowser.openBrowserAsync(
-                  "https://www.useteller.com.br/politica-de-privacidade/index.html"
-                )
-              }
+              accessibilityRole="link"
+              accessibilityLabel={MOBILE_COPY.actions.viewPrivacyPolicy}
+              hitSlop={10}
+              onPress={handleOpenPrivacyPolicy}
             >
               <Text style={styles.nativeSignInPrivacyLink}>
                 {MOBILE_COPY.actions.viewPrivacyPolicy}
