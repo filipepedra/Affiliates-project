@@ -117,7 +117,11 @@ export function useAccounts() {
           });
 
           return Array.from(existingAccountsMap.values()).sort((a, b) => {
-            return b.balance.available - a.balance.available;
+            const totalA =
+              a.balance.available + (a.balance.automaticallyInvested ?? 0);
+            const totalB =
+              b.balance.available + (b.balance.automaticallyInvested ?? 0);
+            return totalB - totalA;
           });
         }
       );

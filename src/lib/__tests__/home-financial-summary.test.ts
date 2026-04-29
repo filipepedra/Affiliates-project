@@ -160,6 +160,21 @@ describe("getHomeFinancialSummary", () => {
       },
     });
 
+    expect(prisma.userAccountAccess.findMany).toHaveBeenCalledWith({
+      where: {
+        userId: "user-1",
+        consent: { status: "AUTHORISED" },
+      },
+      select: {
+        account: {
+          select: {
+            availableAmount: true,
+            automaticallyInvestedAmount: true,
+          },
+        },
+      },
+    });
+
     expect(prisma.creditCard.findMany).toHaveBeenCalledWith({
       where: {
         userId: "user-1",

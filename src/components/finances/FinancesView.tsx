@@ -378,7 +378,10 @@ export function FinancesView({
   const totalSelectedAccountBalance = useMemo(
     () =>
       selectedAccounts.reduce(
-        (acc, account) => acc + account.balance.available,
+        (acc, account) =>
+          acc +
+          account.balance.available +
+          (account.balance.automaticallyInvested ?? 0),
         0
       ),
     [selectedAccounts]
@@ -1222,7 +1225,8 @@ export function FinancesView({
                   {accounts.map(account => {
                     const isSelected = selectedAccountIdsSet.has(account.id);
                     const formattedBalance = formatCurrency(
-                      account.balance.available
+                      account.balance.available +
+                        (account.balance.automaticallyInvested ?? 0)
                     );
 
                     return (
