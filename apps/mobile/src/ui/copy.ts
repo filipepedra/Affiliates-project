@@ -5,6 +5,7 @@ export const MOBILE_COPY = {
     signInAgain: "Entrar novamente",
     signInWithGoogle: "Entrar com Google",
     signInWithApple: "Entrar com Apple",
+    viewPrivacyPolicy: "Política de Privacidade",
   },
   errors: {
     bootstrapTitle: "Nao foi possivel iniciar o app",

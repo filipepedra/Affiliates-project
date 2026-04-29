@@ -397,6 +397,17 @@ function NativeSignInScreen({
                 </View>
               </Pressable>
             </View>
+            <Pressable
+              onPress={() =>
+                WebBrowser.openBrowserAsync(
+                  "https://www.useteller.com.br/politica-de-privacidade/index.html"
+                )
+              }
+            >
+              <Text style={styles.nativeSignInPrivacyLink}>
+                {MOBILE_COPY.actions.viewPrivacyPolicy}
+              </Text>
+            </Pressable>
           </View>
         </>
       )}
@@ -1975,5 +1986,12 @@ const styles = StyleSheet.create({
   nativeSignInAppleButtonText: {
     ...typography.button,
     color: colors.onPrimary,
+  },
+  nativeSignInPrivacyLink: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    textDecorationLine: "underline",
+    textAlign: "center",
+    marginTop: spacing.sm,
   },
 });
