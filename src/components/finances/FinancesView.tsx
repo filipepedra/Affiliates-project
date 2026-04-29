@@ -1218,7 +1218,9 @@ export function FinancesView({
                 >
                   {accounts.map(account => {
                     const isSelected = selectedAccountIdsSet.has(account.id);
-                    const formattedBalance = formatCurrency(account.balance.total);
+                    const formattedBalance = formatCurrency(
+                      account.balance.total
+                    );
 
                     return (
                       <button
