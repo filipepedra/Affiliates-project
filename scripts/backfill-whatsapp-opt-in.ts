@@ -22,6 +22,7 @@ type BackfillSummary = {
   dryRun: boolean;
   processed: number;
   optedIn: number;
+  persistedClerkPhone: number;
   skippedNoPhone: number;
   skippedIntentionalOptOut: number;
   clerkLookupFailures: number;
@@ -135,6 +136,7 @@ async function main(): Promise<void> {
     dryRun: args.dryRun,
     processed: 0,
     optedIn: 0,
+    persistedClerkPhone: 0,
     skippedNoPhone: 0,
     skippedIntentionalOptOut: 0,
     clerkLookupFailures: 0,
@@ -173,15 +175,45 @@ async function main(): Promise<void> {
 
       const existingPhone = existingPhonesByUserId.get(user.id);
       const clerkPhone = clerkPhonesByUserId.get(user.id);
-      const phoneE164 = existingPhone ?? clerkPhone ?? null;
-      const source = existingPhone
-        ? NotificationContactSource.USER_INPUT
-        : NotificationContactSource.CLERK;
 
-      if (!phoneE164) {
+      if (!existingPhone && !clerkPhone) {
         summary.skippedNoPhone += 1;
         continue;
       }
+
+      if (!existingPhone && clerkPhone) {
+        if (!args.dryRun) {
+          try {
+            await prisma.user.update({
+              where: { id: user.id },
+              data: {
+                phone: clerkPhone,
+                phoneSource: NotificationContactSource.CLERK,
+              },
+            });
+          } catch (error) {
+            Sentry.captureException(error, {
+              tags: {
+                feature: "notifications-weekly-digest",
+                component: "backfill",
+                stage: "persist_clerk_phone",
+              },
+              extra: {
+                userRef: hashNotificationRef(user.id),
+                errorSummary: getErrorSummary(error),
+              },
+            });
+            console.error("backfill_persist_clerk_phone_failed", {
+              userRef: hashNotificationRef(user.id),
+              errorSummary: getErrorSummary(error),
+            });
+          }
+        }
+        summary.persistedClerkPhone += 1;
+        continue;
+      }
+
+      const phoneE164 = existingPhone!;
 
       if (args.dryRun) {
         summary.optedIn += 1;
@@ -194,9 +226,9 @@ async function main(): Promise<void> {
             tx,
             userId: user.id,
             phoneE164,
-            source,
+            source: NotificationContactSource.USER_INPUT,
             isAlreadyOptedIn: user.whatsappOptIn,
-            persistPhone: true,
+            persistPhone: false,
           })
         );
 

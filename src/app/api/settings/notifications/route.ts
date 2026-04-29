@@ -22,10 +22,7 @@ import {
   updateNotificationSettingsSchema,
 } from "@/lib/validations/notifications";
 import { WEEKLY_DIGEST_NOTIFICATION_KIND } from "@/lib/notifications/settings/notification-preferences";
-import {
-  applyWeeklyDigestAutoOptIn,
-  hasIntentionalWhatsAppOptOut,
-} from "@/lib/notifications/settings/auto-opt-in";
+import { applyWeeklyDigestAutoOptIn } from "@/lib/notifications/settings/auto-opt-in";
 
 export const dynamic = "force-dynamic";
 
@@ -548,27 +545,7 @@ export async function PATCH(request: Request) {
         requestedWeeklyDigestEnabled !== true
       );
 
-      const hasIntentionalOptOut = shouldAutoOptInFromManualPhone
-        ? await hasIntentionalWhatsAppOptOut({
-            tx,
-            userId: user.id,
-          })
-        : false;
-
-      const targetWeeklyDigestEnabled =
-        shouldAutoOptInFromManualPhone && !hasIntentionalOptOut
-          ? true
-          : requestedWeeklyDigestEnabled;
-      const optInChanged =
-        currentWeeklyDigestEnabled !== targetWeeklyDigestEnabled;
-
-      updatedWeeklyDigestEnabled = targetWeeklyDigestEnabled;
-
-      if (
-        shouldAutoOptInFromManualPhone &&
-        !hasIntentionalOptOut &&
-        notificationPreferenceDelegate
-      ) {
+      if (shouldAutoOptInFromManualPhone && notificationPreferenceDelegate) {
         patchFailureStage = "auto_opt_in";
         const autoOptInResult = await applyWeeklyDigestAutoOptIn({
           tx: {
@@ -582,22 +559,28 @@ export async function PATCH(request: Request) {
           persistPhone: true,
           now,
         });
+        patchFailureStage = "save";
 
         if (autoOptInResult.applied) {
+          updatedWeeklyDigestEnabled = true;
           console.info("notification_settings_auto_opt_in_applied", {
             userRef: hashNotificationRef(user.id),
             source: "USER_INPUT",
             reason: "manual_phone_saved",
           });
+          return tx.user.findUnique({
+            where: {
+              id: user.id,
+            },
+          });
         }
-        patchFailureStage = "save";
-
-        return tx.user.findUnique({
-          where: {
-            id: user.id,
-          },
-        });
       }
+
+      const targetWeeklyDigestEnabled = requestedWeeklyDigestEnabled;
+      const optInChanged =
+        currentWeeklyDigestEnabled !== targetWeeklyDigestEnabled;
+
+      updatedWeeklyDigestEnabled = targetWeeklyDigestEnabled;
 
       if (notificationPreferenceDelegate) {
         await notificationPreferenceDelegate.upsert({

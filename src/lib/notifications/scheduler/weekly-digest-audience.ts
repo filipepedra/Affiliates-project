@@ -82,6 +82,9 @@ export async function fetchWeeklyDigestAudienceUsers(params: {
 
   while (hasMore) {
     const page = await prismaClient.user.findMany({
+      where: {
+        OR: [{ phone: { not: null } }, { whatsappOptIn: true }],
+      },
       select: {
         id: true,
         clerkId: true,
@@ -189,24 +192,31 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
           const resolution = buildPersistedPhoneResolution(user);
 
           if (!user.whatsappOptIn) {
-            const source =
+            if (
               user.phoneSource === NotificationContactSource.CLERK
-                ? NotificationContactSource.CLERK
-                : NotificationContactSource.USER_INPUT;
+            ) {
+              return {
+                user: null as WeeklyDigestSchedulerAudienceUser | null,
+                resolution: null as ResolveUserPhoneOutput | null,
+                excludedByConsent: 0,
+                excludedByContact: 1,
+                materializedPhone: 0,
+              };
+            }
 
             try {
               const optInResult = await autoOptInWeeklyDigestAudienceUser({
                 prismaClient: params.prismaClient,
                 user,
                 phoneE164: user.phone!,
-                source,
+                source: NotificationContactSource.USER_INPUT,
                 logger: params.logger,
               });
 
               if (optInResult === "intentional_opt_out") {
                 return {
-                  user: null as WeeklyDigestSchedulerAudienceUser | null,
-                  resolution: null as ResolveUserPhoneOutput | null,
+                  user: null,
+                  resolution: null,
                   excludedByConsent: 1,
                   excludedByContact: 0,
                   materializedPhone: 0,
@@ -228,6 +238,14 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
                   materializedPhone: 0,
                 };
               }
+
+              return {
+                user: null,
+                resolution: null,
+                excludedByConsent: 0,
+                excludedByContact: 1,
+                materializedPhone: 0,
+              };
             } catch (error) {
               params.captureException(error, {
                 level: "warning",
@@ -298,33 +316,13 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
             phoneResolution.phoneE164
           ) {
             if (!user.whatsappOptIn) {
-              const optInResult = await autoOptInWeeklyDigestAudienceUser({
-                prismaClient: params.prismaClient,
-                user,
-                phoneE164: phoneResolution.phoneE164,
-                source: NotificationContactSource.CLERK,
-                logger: params.logger,
-              });
-
-              if (optInResult === "intentional_opt_out") {
-                return {
-                  user: null,
-                  resolution: null,
-                  excludedByConsent: 1,
-                  excludedByContact: 0,
-                  materializedPhone: 0,
-                };
-              }
-
-              if (optInResult !== "applied") {
-                return {
-                  user: null,
-                  resolution: null,
-                  excludedByConsent: 0,
-                  excludedByContact: 1,
-                  materializedPhone: 0,
-                };
-              }
+              return {
+                user: null,
+                resolution: null,
+                excludedByConsent: 0,
+                excludedByContact: 1,
+                materializedPhone: 0,
+              };
             }
 
             await params.prismaClient.user.update({

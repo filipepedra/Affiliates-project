@@ -340,6 +340,9 @@ describe("weekly-digest-scheduler", () => {
     });
 
     expect(findMany).toHaveBeenNthCalledWith(1, {
+      where: {
+        OR: [{ phone: { not: null } }, { whatsappOptIn: true }],
+      },
       select: {
         id: true,
         clerkId: true,
@@ -353,6 +356,9 @@ describe("weekly-digest-scheduler", () => {
       take: 500,
     });
     expect(findMany).toHaveBeenNthCalledWith(2, {
+      where: {
+        OR: [{ phone: { not: null } }, { whatsappOptIn: true }],
+      },
       select: {
         id: true,
         clerkId: true,
@@ -430,7 +436,7 @@ describe("weekly-digest-scheduler", () => {
     );
   });
 
-  it("auto opts in a user with valid Clerk phone and no prior opt-out", async () => {
+  it("excludes user with Clerk phone and no opt-in from audience without any writes", async () => {
     const prismaMock = createAudiencePrismaClient();
     const clerkPhoneSource = {
       getPhoneCandidates: jest.fn().mockResolvedValue({
@@ -461,36 +467,15 @@ describe("weekly-digest-scheduler", () => {
       logger: createSilentLogger(),
     });
 
-    expect(result.users).toEqual([
-      expect.objectContaining({
-        id: "user-1",
-        phone: "+5511999999999",
-        phoneSource: NotificationContactSource.CLERK,
-        whatsappOptIn: true,
-      }),
-    ]);
-    expect(prismaMock.notificationPreferenceUpsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        create: expect.objectContaining({
-          notificationKind: "weekly_digest",
-          enabled: true,
-        }),
-        update: {
-          enabled: true,
-        },
-      })
-    );
-    expect(prismaMock.notificationConsentEventCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        userId: "user-1",
-        channel: NotificationChannel.WHATSAPP,
-        eventType: NotificationConsentEventType.OPT_IN,
-        source: NotificationContactSource.CLERK,
-      }),
-    });
+    expect(result.users).toEqual([]);
+    expect(result.stats.excludedByContactCount).toBe(1);
+    expect(result.stats.excludedByConsentCount).toBe(0);
+    expect(prismaMock.userUpdate).not.toHaveBeenCalled();
+    expect(prismaMock.notificationPreferenceUpsert).not.toHaveBeenCalled();
+    expect(prismaMock.notificationConsentEventCreate).not.toHaveBeenCalled();
   });
 
-  it("excludes Clerk auto opt-in candidates with prior explicit opt-out", async () => {
+  it("excludes user with Clerk phone regardless of opt-out history when not opted-in", async () => {
     const prismaMock = createAudiencePrismaClient({
       intentionalOptOutUserIds: ["user-1"],
     });
@@ -524,7 +509,8 @@ describe("weekly-digest-scheduler", () => {
     });
 
     expect(result.users).toEqual([]);
-    expect(result.stats.excludedByConsentCount).toBe(1);
+    expect(result.stats.excludedByContactCount).toBe(1);
+    expect(result.stats.excludedByConsentCount).toBe(0);
     expect(prismaMock.notificationPreferenceUpsert).not.toHaveBeenCalled();
     expect(prismaMock.userUpdate).not.toHaveBeenCalled();
     expect(prismaMock.notificationConsentEventCreate).not.toHaveBeenCalled();
