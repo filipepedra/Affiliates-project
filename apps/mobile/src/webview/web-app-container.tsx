@@ -88,6 +88,23 @@ function sanitizeWebViewUrl(rawUrl: string | undefined): string {
   }
 }
 
+const ALLOWED_ORIGINS = new Set([
+  "https://app.useteller.com.br",
+  "https://staging.useteller.com.br",
+]);
+
+function isAllowedNavigation(url: string): boolean {
+  if (__DEV__ && url.startsWith("http://localhost")) {
+    return true;
+  }
+  try {
+    const { origin } = new URL(url);
+    return ALLOWED_ORIGINS.has(origin);
+  } catch {
+    return false;
+  }
+}
+
 function isCancelledNavigationError(
   errorCode: number | undefined,
   description: string
@@ -277,13 +294,15 @@ export const WebAppContainer = forwardRef<
         }}
         onMessage={handleBridgeMessage}
         onShouldStartLoadWithRequest={(request: ShouldStartLoadRequest) => {
+          const allowed = isAllowedNavigation(request.url);
           logInternal("webview.navigation_request", {
             url: sanitizeWebViewUrl(request.url),
             navigationType: request.navigationType ?? "unknown",
             isTopFrame: request.isTopFrame,
             mainDocumentUrl: sanitizeWebViewUrl(request.mainDocumentURL),
+            allowed,
           });
-          return true;
+          return allowed;
         }}
         startInLoadingState
       />
