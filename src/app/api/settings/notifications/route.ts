@@ -22,6 +22,10 @@ import {
   updateNotificationSettingsSchema,
 } from "@/lib/validations/notifications";
 import { WEEKLY_DIGEST_NOTIFICATION_KIND } from "@/lib/notifications/settings/notification-preferences";
+import {
+  applyWeeklyDigestAutoOptIn,
+  hasIntentionalWhatsAppOptOut,
+} from "@/lib/notifications/settings/auto-opt-in";
 
 export const dynamic = "force-dynamic";
 
@@ -74,8 +78,8 @@ function hasNotificationPreferenceDelegate(
 
   return Boolean(
     maybeDelegate &&
-      typeof maybeDelegate === "object" &&
-      typeof maybeDelegate.upsert === "function"
+    typeof maybeDelegate === "object" &&
+    typeof maybeDelegate.upsert === "function"
   );
 }
 
@@ -165,11 +169,14 @@ function canPersistNotificationPreference(args: {
 type SettingsLoadFailureClass = "schema_drift" | "unknown";
 
 function buildSentryTags(
-  stage: "load" | "validate" | "save",
+  stage: "load" | "validate" | "save" | "auto_opt_in",
   failureClass?: SettingsLoadFailureClass
 ) {
   return {
-    feature: "notifications-settings",
+    feature:
+      stage === "auto_opt_in"
+        ? "notifications-weekly-digest"
+        : "notifications-settings",
     component: "settings-api",
     stage,
     ...(failureClass ? { failure_class: failureClass } : {}),
@@ -401,6 +408,7 @@ export async function GET() {
 export async function PATCH(request: Request) {
   let clerkId: string | null = null;
   let internalUserId: string | null = null;
+  let patchFailureStage: "save" | "auto_opt_in" = "save";
 
   try {
     const authResult = await auth();
@@ -463,14 +471,14 @@ export async function PATCH(request: Request) {
       ? normalizeNullablePhoneInput(validationResult.data.fallbackPhone ?? null)
       : getPersistedFallbackPhone(user);
 
-    const targetWeeklyDigestEnabled =
+    const requestedWeeklyDigestEnabled =
       validationResult.data.notificationPreferences?.weekly_digest ??
       currentWeeklyDigestEnabled;
 
     console.info("notification_settings_save_attempt", {
       userRef: hashNotificationRef(user.id),
       sourceUsed: hasFallbackPhoneUpdate ? "user_input" : "unchanged",
-      weeklyDigestEnabled: targetWeeklyDigestEnabled,
+      weeklyDigestEnabled: requestedWeeklyDigestEnabled,
       hasPhoneUpdate: hasFallbackPhoneUpdate,
       hasPreferenceUpdate:
         validationResult.data.notificationPreferences?.weekly_digest !==
@@ -481,7 +489,7 @@ export async function PATCH(request: Request) {
       {
         user,
         fallbackPhone,
-        weeklyDigestEnabled: targetWeeklyDigestEnabled,
+        weeklyDigestEnabled: requestedWeeklyDigestEnabled,
       },
       {
         clerkPhoneSource: cachedClerkPhoneSource,
@@ -493,7 +501,7 @@ export async function PATCH(request: Request) {
         console.info("notification_settings_save_blocked_missing_phone", {
           userRef: hashNotificationRef(user.id),
           sourceUsed: "none",
-          weeklyDigestEnabled: targetWeeklyDigestEnabled,
+          weeklyDigestEnabled: requestedWeeklyDigestEnabled,
         });
       } else {
         console.info("notification_settings_save_validation_failed", {
@@ -519,8 +527,7 @@ export async function PATCH(request: Request) {
     );
 
     const now = new Date();
-    const optInChanged =
-      currentWeeklyDigestEnabled !== targetWeeklyDigestEnabled;
+    let updatedWeeklyDigestEnabled = requestedWeeklyDigestEnabled;
 
     const updatedUser = await prisma.$transaction(async tx => {
       const notificationPreferenceDelegate = canPersistNotificationPreference({
@@ -533,6 +540,64 @@ export async function PATCH(request: Request) {
             }
           ).notificationPreference
         : null;
+
+      const shouldAutoOptInFromManualPhone = Boolean(
+        hasFallbackPhoneUpdate &&
+        nextState.normalizedFallbackPhone &&
+        !currentWeeklyDigestEnabled &&
+        requestedWeeklyDigestEnabled !== true
+      );
+
+      const hasIntentionalOptOut = shouldAutoOptInFromManualPhone
+        ? await hasIntentionalWhatsAppOptOut({
+            tx,
+            userId: user.id,
+          })
+        : false;
+
+      const targetWeeklyDigestEnabled =
+        shouldAutoOptInFromManualPhone && !hasIntentionalOptOut
+          ? true
+          : requestedWeeklyDigestEnabled;
+      const optInChanged =
+        currentWeeklyDigestEnabled !== targetWeeklyDigestEnabled;
+
+      updatedWeeklyDigestEnabled = targetWeeklyDigestEnabled;
+
+      if (
+        shouldAutoOptInFromManualPhone &&
+        !hasIntentionalOptOut &&
+        notificationPreferenceDelegate
+      ) {
+        patchFailureStage = "auto_opt_in";
+        const autoOptInResult = await applyWeeklyDigestAutoOptIn({
+          tx: {
+            ...tx,
+            notificationPreference: notificationPreferenceDelegate,
+          },
+          userId: user.id,
+          phoneE164: nextState.normalizedFallbackPhone,
+          source: NotificationContactSource.USER_INPUT,
+          isAlreadyOptedIn: currentWeeklyDigestEnabled,
+          persistPhone: true,
+          now,
+        });
+
+        if (autoOptInResult.applied) {
+          console.info("notification_settings_auto_opt_in_applied", {
+            userRef: hashNotificationRef(user.id),
+            source: "USER_INPUT",
+            reason: "manual_phone_saved",
+          });
+        }
+        patchFailureStage = "save";
+
+        return tx.user.findUnique({
+          where: {
+            id: user.id,
+          },
+        });
+      }
 
       if (notificationPreferenceDelegate) {
         await notificationPreferenceDelegate.upsert({
@@ -598,10 +663,9 @@ export async function PATCH(request: Request) {
       return persistedUser;
     });
 
-    const updatedWeeklyDigestEnabled = targetWeeklyDigestEnabled;
     const snapshot = await buildNotificationSettingsSnapshot(
       {
-        user: updatedUser,
+        user: updatedUser ?? user,
         weeklyDigestEnabled: updatedWeeklyDigestEnabled,
       },
       {
@@ -633,7 +697,7 @@ export async function PATCH(request: Request) {
     }
 
     Sentry.captureException(error, {
-      tags: buildSentryTags("save"),
+      tags: buildSentryTags(patchFailureStage),
       extra: {
         clerkUserRef: hashRef(clerkId),
         userRef: hashRef(internalUserId),

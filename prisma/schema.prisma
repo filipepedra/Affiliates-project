@@ -548,6 +548,20 @@ model NotificationConsentEvent {
   createdAt  DateTime                     @default(now())
 }
 
+model NotificationPreference {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notificationKind String
+  enabled          Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, notificationKind])
+  @@index([userId])
+  @@index([notificationKind])
+}
+
 model User {
   id                              String                           @id @default(cuid())
   clerkId                         String                           @unique
@@ -575,6 +589,7 @@ model User {
   notificationInteractionReceipts NotificationInteractionReceipt[]
   notificationConsentEvents       NotificationConsentEvent[]
   financialSnapshots              UserFinancialSnapshot[]
+  notificationPreferences         NotificationPreference[]
   groupsCreated                   SplitGroup[]                     @relation("SplitGroupCreatedBy")
   groupMemberships                SplitGroupMember[]
   groupInvitationsSent            SplitGroupInvitation[]           @relation("SplitGroupInvitationInvitedBy")
