@@ -38,12 +38,6 @@ import {
 } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
 import {
-  ChainOfThought,
-  ChainOfThoughtContent,
-  ChainOfThoughtHeader,
-  ChainOfThoughtStep,
-} from "@/components/ai-elements/chain-of-thought";
-import {
   Conversation,
   ConversationContent,
   ConversationScrollButton,
@@ -65,6 +59,7 @@ import {
   ToolInput,
   ToolOutput,
 } from "@/components/ai-elements/tool";
+import { Shimmer } from "@/components/ai-elements/shimmer";
 import {
   Popover,
   PopoverContent,
@@ -182,10 +177,15 @@ const THREAD_VIEW_TRANSITION = {
   ease: [0.16, 1, 0.3, 1],
 } as const;
 const ACTIVE_STREAM_REHYDRATION_INTERVAL_MS = 5_000;
-const PROGRESS_FADE_MS = 220;
+const PROGRESS_IDLE_DELAY_MS = 700;
+const PROGRESS_TERMINAL_LOCK_MS = 300;
 const GET_USER_DATA_TOOL_TYPE = "tool-get_user_data";
 
 type ToolState = NonNullable<ToolUIPart["state"]>;
+type ProgressToolStatus = {
+  id: string;
+  label: string;
+};
 
 function getMessageText(message: UIMessage) {
   const maybeMessage = message as UIMessage & {
@@ -292,52 +292,96 @@ function isGetUserDataToolPart(part: unknown): part is ToolUIPart {
   return candidate.type === GET_USER_DATA_TOOL_TYPE;
 }
 
-function getCurrentProgressSteps(
+function isToolPart(part: unknown): part is ToolUIPart {
+  const candidate = part as Partial<ToolUIPart>;
+
+  return (
+    typeof candidate.type === "string" && candidate.type.startsWith("tool-")
+  );
+}
+
+function isRunningToolState(state: ToolState | undefined) {
+  return state === "input-streaming" || state === "input-available";
+}
+
+function isTerminalSuccessToolState(state: ToolState | undefined) {
+  return state === "output-available";
+}
+
+function isTerminalErrorToolState(state: ToolState | undefined) {
+  return state === "output-error" || state === "output-denied";
+}
+
+function getToolProgressLabel(part: ToolUIPart) {
+  const isGetUserDataTool = isGetUserDataToolPart(part);
+
+  if (isRunningToolState(part.state)) {
+    return isGetUserDataTool
+      ? "Consultando seus dados financeiros"
+      : "Executando ferramenta";
+  }
+
+  if (isTerminalSuccessToolState(part.state)) {
+    return isGetUserDataTool
+      ? "Dados financeiros carregados"
+      : "Ferramenta concluída";
+  }
+
+  if (isTerminalErrorToolState(part.state)) {
+    return isGetUserDataTool
+      ? "Não consegui consultar seus dados financeiros"
+      : "Não consegui executar a ferramenta";
+  }
+
+  return null;
+}
+
+function getToolProgressStatus(
+  messages: Array<{ role: string; parts?: Array<unknown> }>
+): { running: ProgressToolStatus | null; terminal: ProgressToolStatus | null } {
+  const parts = messages.flatMap(message => message.parts ?? []);
+  const runningTools: ProgressToolStatus[] = [];
+  const terminalTools: ProgressToolStatus[] = [];
+
+  parts.filter(isToolPart).forEach((part, index) => {
+    const label = getToolProgressLabel(part);
+
+    if (!label) {
+      return;
+    }
+
+    const status = {
+      id: `${part.toolCallId ?? index}-${part.type}-${part.state}`,
+      label,
+    };
+
+    if (isRunningToolState(part.state)) {
+      runningTools.push(status);
+      return;
+    }
+
+    terminalTools.push(status);
+  });
+
+  return {
+    running: runningTools.at(-1) ?? null,
+    terminal: terminalTools.at(-1) ?? null,
+  };
+}
+
+function getAssistantTextSignature(
   messages: Array<{ role: string; parts?: Array<unknown> }>
 ) {
-  const steps = ["Recebi sua pergunta"];
-  const parts = messages.flatMap(message => message.parts ?? []);
-  const hasAssistantText = messages.some(
-    message =>
-      message.role === "assistant" &&
-      message.parts?.some(
-        part =>
-          typeof (part as { type?: unknown }).type === "string" &&
-          (part as { type?: string }).type === "text" &&
-          typeof (part as { text?: unknown }).text === "string" &&
-          (part as { text: string }).text.trim().length > 0
-      )
-  );
-  const getUserDataStates = parts
-    .filter(isGetUserDataToolPart)
-    .map(part => part.state)
-    .filter((state): state is ToolState => Boolean(state));
-
-  if (
-    getUserDataStates.some(
-      state => state === "input-streaming" || state === "input-available"
+  return messages
+    .filter(message => message.role === "assistant")
+    .flatMap(message => message.parts ?? [])
+    .filter(
+      part =>
+        (part as { type?: unknown }).type === "text" &&
+        typeof (part as { text?: unknown }).text === "string"
     )
-  ) {
-    steps.push("Consultando seus dados financeiros");
-  }
-
-  if (getUserDataStates.some(state => state === "output-available")) {
-    steps.push("Dados financeiros carregados");
-  }
-
-  if (
-    getUserDataStates.some(
-      state => state === "output-error" || state === "output-denied"
-    )
-  ) {
-    steps.push("Não consegui consultar seus dados financeiros");
-  }
-
-  if (hasAssistantText) {
-    steps.push("Preparando resposta");
-  }
-
-  return steps;
+    .map(part => (part as { text: string }).text)
+    .join("\n");
 }
 
 export function AgentChatPage({
@@ -357,8 +401,10 @@ export function AgentChatPage({
   const [isComposerMultiline, setIsComposerMultiline] = useState(false);
   const [isComposerRecoveredAfterStream, setIsComposerRecoveredAfterStream] =
     useState(false);
-  const [isProgressVisible, setIsProgressVisible] = useState(false);
-  const [isProgressFading, setIsProgressFading] = useState(false);
+  const [progressLabel, setProgressLabel] = useState<string | null>(null);
+  const [terminalProgressLock, setTerminalProgressLock] =
+    useState<ProgressToolStatus | null>(null);
+  const [generationRunId, setGenerationRunId] = useState(0);
   const [composerTextareaStyle, setComposerTextareaStyle] =
     useState<CSSProperties>({
       height: `${SINGLE_LINE_COMPOSER_HEIGHT}px`,
@@ -374,6 +420,10 @@ export function AgentChatPage({
   const hasActiveGenerationRef = useRef(false);
   const progressMessageStartIndexRef = useRef(0);
   const progressSawInFlightStatusRef = useRef(false);
+  const terminalProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const lastTerminalProgressIdRef = useRef<string | null>(null);
   const scrollConversationToBottom = conversationStickToBottom.scrollToBottom;
   const shouldStickToBottomAfterSendRef = useRef(false);
   const lastConversationTouchYRef = useRef<number | null>(null);
@@ -589,7 +639,8 @@ export function AgentChatPage({
     !!activeThreadId &&
     readyThreadId === activeThreadId;
   const progressMessages = messages.slice(progressMessageStartIndexRef.current);
-  const progressSteps = getCurrentProgressSteps(progressMessages);
+  const progressToolStatus = getToolProgressStatus(progressMessages);
+  const assistantTextSignature = getAssistantTextSignature(progressMessages);
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -740,38 +791,105 @@ export function AgentChatPage({
   }, [hasInput]);
 
   useEffect(() => {
-    if (!isProgressVisible) {
-      return;
-    }
-
     if (!isReady) {
       progressSawInFlightStatusRef.current = true;
-      setIsProgressFading(false);
-      return;
     }
+  }, [isReady]);
 
-    if (!progressSawInFlightStatusRef.current) {
-      return;
-    }
-
-    let removeTimer: ReturnType<typeof setTimeout> | undefined;
-    const fadeTimer = setTimeout(() => {
-      setIsProgressFading(true);
-      removeTimer = setTimeout(() => {
-        setIsProgressVisible(false);
-        setIsProgressFading(false);
-        hasActiveGenerationRef.current = false;
-        progressSawInFlightStatusRef.current = false;
-      }, PROGRESS_FADE_MS);
-    }, 0);
-
+  useEffect(() => {
     return () => {
-      clearTimeout(fadeTimer);
-      if (removeTimer) {
-        clearTimeout(removeTimer);
+      if (terminalProgressTimerRef.current) {
+        clearTimeout(terminalProgressTimerRef.current);
       }
     };
-  }, [isProgressVisible, isReady]);
+  }, []);
+
+  useEffect(() => {
+    if (!hasActiveGenerationRef.current) {
+      return;
+    }
+
+    if (progressToolStatus.running) {
+      if (terminalProgressTimerRef.current) {
+        clearTimeout(terminalProgressTimerRef.current);
+        terminalProgressTimerRef.current = null;
+      }
+
+      setTerminalProgressLock(null);
+      lastTerminalProgressIdRef.current = null;
+      setProgressLabel(progressToolStatus.running.label);
+      return;
+    }
+
+    if (
+      progressToolStatus.terminal &&
+      progressToolStatus.terminal.id !== terminalProgressLock?.id &&
+      progressToolStatus.terminal.id !== lastTerminalProgressIdRef.current
+    ) {
+      if (terminalProgressTimerRef.current) {
+        clearTimeout(terminalProgressTimerRef.current);
+      }
+
+      const nextTerminalLock = progressToolStatus.terminal;
+      lastTerminalProgressIdRef.current = nextTerminalLock.id;
+      setTerminalProgressLock(nextTerminalLock);
+      setProgressLabel(nextTerminalLock.label);
+      terminalProgressTimerRef.current = setTimeout(() => {
+        terminalProgressTimerRef.current = null;
+        setTerminalProgressLock(currentLock =>
+          currentLock?.id === nextTerminalLock.id ? null : currentLock
+        );
+        setProgressLabel(currentLabel =>
+          currentLabel === nextTerminalLock.label ? null : currentLabel
+        );
+      }, PROGRESS_TERMINAL_LOCK_MS);
+      return;
+    }
+
+    if (terminalProgressLock) {
+      setProgressLabel(terminalProgressLock.label);
+    }
+  }, [
+    progressToolStatus.running,
+    progressToolStatus.terminal,
+    terminalProgressLock,
+  ]);
+
+  useEffect(() => {
+    if (
+      !hasActiveGenerationRef.current ||
+      progressToolStatus.running ||
+      terminalProgressLock
+    ) {
+      return;
+    }
+
+    if (isReady && progressSawInFlightStatusRef.current) {
+      setProgressLabel(null);
+      hasActiveGenerationRef.current = false;
+      progressSawInFlightStatusRef.current = false;
+      return;
+    }
+
+    setProgressLabel(null);
+    const idleTimer = setTimeout(() => {
+      if (!hasActiveGenerationRef.current || terminalProgressTimerRef.current) {
+        return;
+      }
+
+      setProgressLabel("Pensando");
+    }, PROGRESS_IDLE_DELAY_MS);
+
+    return () => {
+      clearTimeout(idleTimer);
+    };
+  }, [
+    assistantTextSignature,
+    generationRunId,
+    isReady,
+    progressToolStatus.running,
+    terminalProgressLock,
+  ]);
 
   const syncTextareaHeight = useCallback(() => {
     const textarea = textareaRef.current;
@@ -900,8 +1018,14 @@ export function AgentChatPage({
     progressMessageStartIndexRef.current = messages.length;
     hasActiveGenerationRef.current = true;
     progressSawInFlightStatusRef.current = false;
-    setIsProgressVisible(true);
-    setIsProgressFading(false);
+    setProgressLabel(null);
+    setTerminalProgressLock(null);
+    lastTerminalProgressIdRef.current = null;
+    setGenerationRunId(currentRunId => currentRunId + 1);
+    if (terminalProgressTimerRef.current) {
+      clearTimeout(terminalProgressTimerRef.current);
+      terminalProgressTimerRef.current = null;
+    }
 
     try {
       const sendResult = sendMessage({ text: input });
@@ -1220,27 +1344,22 @@ export function AgentChatPage({
                     </div>
                   ))}
                   <AnimatePresence>
-                    {isProgressVisible ? (
+                    {progressLabel ? (
                       <motion.div
                         key="teller-agent-progress"
                         initial={{ opacity: 0 }}
-                        animate={{ opacity: isProgressFading ? 0 : 1 }}
+                        animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.22, ease: "easeOut" }}
+                        className="translate-x-[3px] text-sm text-muted-foreground"
                         data-testid="teller-agent-progress"
                       >
-                        <ChainOfThought defaultOpen open>
-                          <ChainOfThoughtHeader>Pensando</ChainOfThoughtHeader>
-                          <ChainOfThoughtContent>
-                            {progressSteps.map(step => (
-                              <ChainOfThoughtStep
-                                key={step}
-                                label={step}
-                                status="complete"
-                              />
-                            ))}
-                          </ChainOfThoughtContent>
-                        </ChainOfThought>
+                        <Shimmer
+                          as="span"
+                          className="text-sm [--color-background:hsl(var(--background))] [--color-muted-foreground:hsl(var(--muted-foreground))]"
+                        >
+                          {progressLabel}
+                        </Shimmer>
                       </motion.div>
                     ) : null}
                   </AnimatePresence>

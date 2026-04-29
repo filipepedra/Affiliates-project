@@ -231,17 +231,10 @@ jest.mock("@/components/ai-elements/message", () => ({
   ),
 }));
 
-jest.mock("@/components/ai-elements/chain-of-thought", () => ({
-  ChainOfThought: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
+jest.mock("@/components/ai-elements/shimmer", () => ({
+  Shimmer: ({ children }: { children: string }) => (
+    <span data-testid="shimmer">{children}</span>
   ),
-  ChainOfThoughtContent: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-  ChainOfThoughtHeader: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-  ChainOfThoughtStep: ({ label }: { label: ReactNode }) => <div>{label}</div>,
 }));
 
 jest.mock("@/components/ai-elements/reasoning", () => ({
@@ -1269,7 +1262,8 @@ describe("AgentChatPage", () => {
     });
   });
 
-  it("shows Recebi sua pergunta immediately after submit", async () => {
+  it("shows one shimmered Pensando while waiting before first text", async () => {
+    jest.useFakeTimers();
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
@@ -1281,13 +1275,20 @@ describe("AgentChatPage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
+    expect(
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(700);
+    });
+
     expect(screen.getByTestId("teller-agent-progress")).toBeInTheDocument();
-    expect(screen.getByText("Pensando")).toBeInTheDocument();
-    expect(screen.getByText("Recebi sua pergunta")).toBeInTheDocument();
-    expect(screen.queryByText("Preparando resposta")).not.toBeInTheDocument();
+    expect(screen.getByTestId("shimmer")).toHaveTextContent("Pensando");
+    expect(screen.getAllByTestId("teller-agent-progress")).toHaveLength(1);
   });
 
-  it("starts fading progress immediately after completion", async () => {
+  it("hides progress while assistant text is actively streaming", async () => {
     jest.useFakeTimers();
     const { rerender } = render(<AgentChatPage api="/api/teller-agent" />);
 
@@ -1300,28 +1301,35 @@ describe("AgentChatPage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
-    mockChatStatus = "submitted";
-    rerender(<AgentChatPage api="/api/teller-agent" />);
-
-    mockChatStatus = "ready";
-    rerender(<AgentChatPage api="/api/teller-agent" />);
-
     act(() => {
-      jest.advanceTimersByTime(219);
+      jest.advanceTimersByTime(700);
     });
+    expect(screen.getByText("Pensando")).toBeInTheDocument();
 
-    expect(screen.getByTestId("teller-agent-progress")).toBeInTheDocument();
-
+    mockChatStatus = "streaming";
     act(() => {
-      jest.advanceTimersByTime(1);
+      mockSetMessagesState?.([
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", text: "Quanto é 13 + 17?" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [{ type: "text", text: "Calculando..." }],
+        },
+      ]);
     });
+    rerender(<AgentChatPage api="/api/teller-agent" />);
 
     expect(
       screen.queryByTestId("teller-agent-progress")
     ).not.toBeInTheDocument();
   });
 
-  it("does not duplicate temporary progress when the latest assistant message is already streaming", async () => {
+  it("shows Pensando after a 700ms pause in text streaming", async () => {
+    jest.useFakeTimers();
     const { rerender } = render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
@@ -1350,47 +1358,25 @@ describe("AgentChatPage", () => {
     });
     rerender(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(screen.getAllByTestId("teller-agent-progress")).toHaveLength(1);
-    expect(screen.getAllByText("Pensando")).toHaveLength(1);
-  });
-
-  it("adds Preparando resposta only after assistant text starts streaming", async () => {
-    const { rerender } = render(<AgentChatPage api="/api/teller-agent" />);
-
-    await waitFor(() => {
-      expect(mockSetMessages).toHaveBeenCalledWith([]);
-    });
-
-    fireEvent.change(screen.getByPlaceholderText("Fale com a Teller"), {
-      target: { value: "Quanto é 13 + 17?" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
-
-    expect(screen.getByText("Recebi sua pergunta")).toBeInTheDocument();
-    expect(screen.queryByText("Preparando resposta")).not.toBeInTheDocument();
-
-    mockChatStatus = "streaming";
     act(() => {
-      mockSetMessagesState?.([
-        {
-          id: "u1",
-          role: "user",
-          parts: [{ type: "text", text: "Quanto é 13 + 17?" }],
-        },
-        {
-          id: "a1",
-          role: "assistant",
-          parts: [{ type: "text", text: "Calculando..." }],
-        },
-      ]);
+      jest.advanceTimersByTime(699);
     });
-    rerender(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(screen.getByText("Preparando resposta")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Pensando"
+    );
   });
 
-  it("shows get_user_data running, success, and error progress labels from tool state", async () => {
-    const { rerender } = render(<AgentChatPage api="/api/teller-agent" />);
+  it("shows get_user_data start, success, and error labels one at a time", async () => {
+    render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
       expect(mockSetMessages).toHaveBeenCalledWith([]);
@@ -1400,10 +1386,6 @@ describe("AgentChatPage", () => {
       target: { value: "Quanto gastei este mês?" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
-
-    expect(
-      screen.queryByText("Consultando seus dados financeiros")
-    ).not.toBeInTheDocument();
 
     mockChatStatus = "streaming";
     act(() => {
@@ -1428,9 +1410,9 @@ describe("AgentChatPage", () => {
       ]);
     });
 
-    expect(
-      screen.getByText("Consultando seus dados financeiros")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Consultando seus dados financeiros"
+    );
     expect(
       screen.queryByText("Dados financeiros carregados")
     ).not.toBeInTheDocument();
@@ -1461,9 +1443,9 @@ describe("AgentChatPage", () => {
       ]);
     });
 
-    expect(
-      screen.getByText("Dados financeiros carregados")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Dados financeiros carregados"
+    );
     expect(
       screen.queryByText("Consultando seus dados financeiros")
     ).not.toBeInTheDocument();
@@ -1491,12 +1473,13 @@ describe("AgentChatPage", () => {
       ]);
     });
 
-    expect(
-      screen.getByText("Não consegui consultar seus dados financeiros")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Não consegui consultar seus dados financeiros"
+    );
   });
 
-  it("shows the get_user_data denied progress label from tool state", async () => {
+  it("keeps terminal labels briefly before hiding them", async () => {
+    jest.useFakeTimers();
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
@@ -1531,12 +1514,28 @@ describe("AgentChatPage", () => {
       ]);
     });
 
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Não consegui consultar seus dados financeiros"
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(299);
+    });
+
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Não consegui consultar seus dados financeiros"
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+
     expect(
-      screen.getByText("Não consegui consultar seus dados financeiros")
-    ).toBeInTheDocument();
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
   });
 
-  it("ignores other tools for friendly financial-data progress labels", async () => {
+  it("uses generic labels for non-financial tools", async () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
@@ -1571,10 +1570,36 @@ describe("AgentChatPage", () => {
       ]);
     });
 
-    expect(screen.getByText("Recebi sua pergunta")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Consultando seus dados financeiros")
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Executando ferramenta"
+    );
+
+    act(() => {
+      mockSetMessagesState?.([
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", text: "Busque informações externas" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-web_search",
+              state: "output-available",
+              toolCallId: "tool-1",
+              input: { query: "taxa selic" },
+              output: { results: 1 },
+            },
+          ],
+        },
+      ]);
+    });
+
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Ferramenta concluída"
+    );
   });
 
   it("keeps rendering real Tool parts with their actual status", async () => {
