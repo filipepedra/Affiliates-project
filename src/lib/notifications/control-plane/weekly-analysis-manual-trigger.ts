@@ -50,6 +50,11 @@ type WeeklyAnalysisRuntimeKeyParams = {
   runId: string;
 };
 
+type ManualPhoneResolutionObservation = {
+  phoneResolution: ResolveUserPhoneOutput;
+  shouldPersistClerkPhone: boolean;
+};
+
 export function buildWeeklyAnalysisRuntimePeriodKey(
   params: WeeklyAnalysisRuntimeKeyParams
 ): string {
@@ -159,8 +164,7 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
     },
   };
 
-  let lastPhoneResolution: ResolveUserPhoneOutput | null = null;
-  let shouldPersistClerkPhone = false;
+  const phoneResolutionObservations: ManualPhoneResolutionObservation[] = [];
 
   const runtime = await runWeeklyDigestForUser(runtimeInput, {
     snapshotBuilder: {
@@ -209,12 +213,14 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
           clerkPhoneSource,
         }
       );
-      lastPhoneResolution = phoneResolution;
-      shouldPersistClerkPhone =
-        !user.phone &&
-        phoneResolution.status === "resolved" &&
-        phoneResolution.source === "clerk" &&
-        Boolean(phoneResolution.phoneE164);
+      phoneResolutionObservations.push({
+        phoneResolution,
+        shouldPersistClerkPhone:
+          !user.phone &&
+          phoneResolution.status === "resolved" &&
+          phoneResolution.source === "clerk" &&
+          Boolean(phoneResolution.phoneE164),
+      });
 
       return phoneResolution;
     },
@@ -228,10 +234,14 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
   });
 
   if (runtime.outcome === "queued" || runtime.outcome === "sent") {
+    const clerkPhoneResolution = phoneResolutionObservations.find(
+      observation => observation.shouldPersistClerkPhone
+    );
+
     await persistManualTriggerClerkPhoneIfNeeded({
       userId: params.userId,
-      phoneResolution: lastPhoneResolution,
-      shouldPersist: shouldPersistClerkPhone,
+      phoneResolution: clerkPhoneResolution?.phoneResolution ?? null,
+      shouldPersist: Boolean(clerkPhoneResolution),
     });
 
     await preGenerateManualFollowupText({
@@ -307,11 +317,15 @@ async function preGenerateManualFollowupText(params: {
     }
 
     const followupText = buildWeeklyAnalysisFollowupText(followupPayload);
+    const currentRun = await prisma.notificationRun.findUnique({
+      where: { id: params.runtime.run.id },
+      select: { meta: true },
+    });
     const existingMeta =
-      params.runtime.run.meta &&
-      typeof params.runtime.run.meta === "object" &&
-      !Array.isArray(params.runtime.run.meta)
-        ? params.runtime.run.meta
+      currentRun?.meta &&
+      typeof currentRun.meta === "object" &&
+      !Array.isArray(currentRun.meta)
+        ? (currentRun.meta as Record<string, unknown>)
         : {};
 
     await prisma.notificationRun.update({

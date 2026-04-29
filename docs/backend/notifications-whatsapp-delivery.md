@@ -162,6 +162,7 @@ The interactive follow-up path uses the Meta webhook endpoint in `src/app/api/we
   - Enqueues `notifications/whatsapp.interaction.received` for the approved quick reply
     - Includes optional `extractedMessageType` (`interactive` or `button`) for tracing
     - Includes normalized `phoneE164` so the worker can send the follow-up even when `User.phone` was not previously persisted
+      - `phoneE164` is an explicit operational routing exception for this webhook/worker path; keep it out of analytics events, free-form logs, and shared debug output
   - Emits `whatsapp_meta_webhook_ingest_completed` with `ignored/success/statusesHandled`
   - Delegates to shared ingest logic (`weekly-analysis-interaction-ingest`) used by local replay as well
 - `POST /api/admin/notifications/weekly-analysis/webhook-replay`
@@ -174,7 +175,7 @@ The interactive follow-up path uses the Meta webhook endpoint in `src/app/api/we
   - Combines secret preflight state and Graph API `/{waba_id}/subscribed_apps` verification
   - Reports the latest webhook-origin receipt from the last 7 days (`NotificationInteractionReceipt.receivedAt`) as ingress evidence
 
-The quick reply payload uses the stable prefix `open_weekly_analysis` with the selected week key appended, for example `open_weekly_analysis:2026-04-13`. The Inngest worker then uses a pre-generated follow-up stored in `NotificationRun.meta.preGeneratedFollowupText` when available; otherwise it rebuilds the weekly analysis follow-up and sends the second WhatsApp message as a text reply.
+The quick reply payload uses the stable prefix `open_weekly_analysis` with the selected week key appended, for example `open_weekly_analysis:2026-04-13`. The Inngest worker then uses a pre-generated follow-up stored in `NotificationRun.meta.preGeneratedFollowupText` when available; otherwise it rebuilds the weekly analysis follow-up and sends the second WhatsApp message as a text reply. Manual pre-generation also records `preGeneratedFollowupGenerationMode`, optional `preGeneratedFollowupFallbackReason`, and `preGeneratedAt`.
 
 The single body variable is rendered from canonical content only:
 

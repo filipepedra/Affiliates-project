@@ -373,7 +373,14 @@ Behavior:
 - sends the first WhatsApp template with the quick reply `Ver análise`
 - persists the normal `NotificationRun` / `NotificationDelivery` trail
 - persists a Clerk-resolved phone to `User.phone` with `phoneSource=CLERK` after a successful manual send when the user did not already have a stored phone
-- pre-generates the second-message text into `NotificationRun.meta.preGeneratedFollowupText` after a successful manual send; failures are logged/captured with `stage=manual_followup_pre_generation` and do not fail the first template send
+- pre-generates the second-message text after a successful manual send; failures are logged/captured with `stage=manual_followup_pre_generation` and do not fail the first template send
+  - writes `NotificationRun.meta.preGeneratedFollowupText`
+  - writes `NotificationRun.meta.preGeneratedFollowupGenerationMode`
+  - writes optional `NotificationRun.meta.preGeneratedFollowupFallbackReason`
+  - writes `NotificationRun.meta.preGeneratedAt`
+  - emits `manual_followup_pre_generation_completed` on success
+  - emits `manual_followup_pre_generation_failed` and captures Sentry on failure
+- emits `weekly_analysis_manual_clerk_phone_persisted` when a Clerk-resolved phone is persisted after the first successful manual send
 - encodes the selected week inside the quick reply payload so the inbound webhook can route the confirmation to the correct analysis week
 - always returns `correlationId` in the response body; failures return a stable `errorCode` (`NOT_PRODUCTION`, `UNAUTHORIZED`, `USER_NOT_FOUND`, `RATE_LIMITED`, `MANUAL_TRIGGER_CONFIGURATION_MISSING`, `MANUAL_TRIGGER_WEBHOOK_NOT_READY`, `MANUAL_TRIGGER_TEMPLATE_REJECTED`, `MANUAL_TRIGGER_PROVIDER_ERROR`, `MANUAL_TRIGGER_CONFLICT`, `MANUAL_TRIGGER_FAILED`)
 - webhook readiness pre-flight calls `GET /{wabaId}/subscribed_apps` (requires `whatsapp_business_management` scope). When the call returns HTTP 401/403 the route logs `weekly_analysis_webhook_readiness_unverifiable` as a `console.warn` and a Sentry warning (`failure_class=webhook_readiness_unverifiable`) and proceeds — it treats a scope-permission error as "readiness unverifiable, not readiness absent". Any other non-OK status (5xx, network failure) or a confirmed missing/absent subscription still blocks with `MANUAL_TRIGGER_WEBHOOK_NOT_READY`.
@@ -387,6 +394,7 @@ Inbound transition:
   - extraction accepts both `interactive.button_reply.id` and `button.payload`
   - provider context lookup normalizes the stored first-message destination before comparing it with inbound `phoneE164`
   - enqueue event includes normalized `phoneE164` and optional `extractedMessageType` (`interactive` | `button`)
+  - `phoneE164` is treated as operational routing data in `NotificationInteractionReceipt.meta` and the Inngest event payload; do not copy it into analytics events, free-form logs, or shared debug output
   - dedupe ignores return optional `ignoreReason` (`already_sent_for_period`, `already_pending`, `already_processing_recent`)
   - stale `PROCESSING` receipts are recovered to `PENDING` when age exceeds `PROCESSING_STALE_THRESHOLD_SEC` (default `300s`)
 - `POST /api/admin/notifications/weekly-analysis/webhook-replay` enables non-production admin replay of raw Meta payloads using the same shared ingest/dedupe/queue path

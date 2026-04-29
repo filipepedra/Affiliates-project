@@ -250,6 +250,61 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
     });
   });
 
+  it("falls back to user period context when provider context phone mismatches inbound phone", async () => {
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
+      id: "delivery-ctx",
+      periodKey: "2026-04-13:manualretry:run-ctx",
+      destination: "+5511000000000",
+      notificationRun: {
+        id: "run-ctx",
+        userId: "user-ctx",
+        periodKey: "2026-04-13:manualretry:run-ctx",
+      },
+    });
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      periodKey: "2026-04-13:manualretry:run-1",
+      notificationDeliveries: [
+        {
+          id: "delivery-1",
+          providerMessageId: "wamid.outbound.1",
+        },
+      ],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-1",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    const response = await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayloadWithContext("wamid.outbound.ctx"),
+      correlationId: "corr-provider-mismatch",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(response).toEqual({
+      success: true,
+      statusesHandled: 0,
+      correlationId: "corr-provider-mismatch",
+    });
+    expect(mockedPrisma.user.findFirst).toHaveBeenCalledWith({
+      where: { phone: "+5511999999999" },
+      select: { id: true },
+    });
+    expect(mockedReceiptRepository.upsertPendingReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        notificationRunId: "run-1",
+        notificationDeliveryId: "delivery-1",
+        meta: expect.objectContaining({
+          contextResolutionPath: "period_runtime",
+        }),
+      })
+    );
+  });
+
   it("logs a safe diagnostic when context message id is absent", async () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
     mockedPrisma.notificationRun.findFirst.mockResolvedValue({
@@ -283,6 +338,56 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
           canonicalPeriodKey: "2026-04-13",
           contextResolutionPath: "period_runtime",
           sourceMessageHandle: expect.any(String),
+        }),
+      })
+    );
+  });
+
+  it("logs missing-context diagnostics for the phone fallback context path", async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst
+      .mockResolvedValueOnce({
+        id: "run-no-delivery",
+        periodKey: "2026-04-13:manualretry:run-no-delivery",
+        notificationDeliveries: [],
+      })
+      .mockResolvedValueOnce({
+        id: "run-fallback",
+        periodKey: "2026-04-13:manualretry:run-fallback",
+        notificationDeliveries: [
+          {
+            id: "delivery-fallback",
+            providerMessageId: "wamid.outbound.fallback",
+          },
+        ],
+      });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-fallback",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayload(),
+      correlationId: "corr-phone-fallback",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(mockedReceiptRepository.upsertPendingReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notificationRunId: "run-fallback",
+        notificationDeliveryId: "delivery-fallback",
+        meta: expect.objectContaining({
+          contextResolutionPath: "phone_fallback",
+        }),
+      })
+    );
+    expect(mockedCaptureMessage).toHaveBeenCalledWith(
+      "Weekly analysis quick reply context message missing",
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          correlationId: "corr-phone-fallback",
+          contextResolutionPath: "phone_fallback",
         }),
       })
     );

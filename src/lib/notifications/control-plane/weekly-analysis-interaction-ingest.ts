@@ -112,12 +112,6 @@ function normalizeIncomingPhone(raw: string | null | undefined): string | null {
   return normalized.status === "normalized" ? normalized.phoneE164 : null;
 }
 
-function normalizeStoredDestinationPhone(
-  raw: string | null | undefined
-): string | null {
-  return normalizeIncomingPhone(raw);
-}
-
 function extractQuickReplyEvent(
   payload: WhatsAppMetaWebhookPayload
 ): QuickReplyWebhookEvent | null {
@@ -764,8 +758,7 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
 
     if (
       contextDelivery?.notificationRun &&
-      normalizeStoredDestinationPhone(contextDelivery.destination) ===
-        event.phoneE164
+      normalizeIncomingPhone(contextDelivery.destination) === event.phoneE164
     ) {
       resolvedUserId = contextDelivery.notificationRun.userId;
       resolvedRunId = contextDelivery.notificationRun.id;
