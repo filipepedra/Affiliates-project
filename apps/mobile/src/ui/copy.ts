@@ -5,6 +5,11 @@ export const MOBILE_COPY = {
     signInAgain: "Entrar novamente",
     signInWithGoogle: "Entrar com Google",
     signInWithApple: "Entrar com Apple",
+    viewPrivacyPolicy: "Política de Privacidade",
+  },
+  links: {
+    privacyPolicy:
+      "https://www.useteller.com.br/politica-de-privacidade/index.html",
   },
   errors: {
     bootstrapTitle: "Nao foi possivel iniciar o app",

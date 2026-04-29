@@ -60,6 +60,7 @@ import {
 import {
   captureAuthBridgeError,
   captureOpenFinanceConsentError,
+  capturePrivacyPolicyError,
   captureWrapperError,
 } from "./src/observability/sentry";
 import { logInternal } from "./src/observability/internal-logger";
@@ -256,6 +257,16 @@ function NativeSignInScreen({
 }) {
   const shouldShowDetailedDiagnostic = runtimeProfile !== "production";
 
+  const handleOpenPrivacyPolicy = async () => {
+    try {
+      await WebBrowser.openBrowserAsync(MOBILE_COPY.links.privacyPolicy);
+    } catch (error) {
+      capturePrivacyPolicyError(error, {
+        reason: "system_browser_open_failed",
+      });
+    }
+  };
+
   return (
     <SafeAreaView style={styles.nativeSignInScreen}>
       {isLoading ? (
@@ -397,6 +408,16 @@ function NativeSignInScreen({
                 </View>
               </Pressable>
             </View>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={MOBILE_COPY.actions.viewPrivacyPolicy}
+              hitSlop={10}
+              onPress={handleOpenPrivacyPolicy}
+            >
+              <Text style={styles.nativeSignInPrivacyLink}>
+                {MOBILE_COPY.actions.viewPrivacyPolicy}
+              </Text>
+            </Pressable>
           </View>
         </>
       )}
@@ -1975,5 +1996,12 @@ const styles = StyleSheet.create({
   nativeSignInAppleButtonText: {
     ...typography.button,
     color: colors.onPrimary,
+  },
+  nativeSignInPrivacyLink: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    textDecorationLine: "underline",
+    textAlign: "center",
+    marginTop: spacing.sm,
   },
 });
