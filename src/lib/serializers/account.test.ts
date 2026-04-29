@@ -1,28 +1,33 @@
 import { serializeAccount } from "./account";
 
+const baseAccount = {
+  id: "db-1",
+  accountId: "acc-1",
+  consentId: "consent-1",
+  brandName: "Banco Teste",
+  type: "CONTA",
+  compeCode: "001",
+  availableAmount: 100,
+  blockedAmount: 0,
+  automaticallyInvestedAmount: 0,
+  availableAmountCurrency: "BRL",
+  balanceUpdateDateTime: null,
+  branchCode: "0001",
+  number: "123",
+  checkDigit: "0",
+  consent: {
+    organizationName: "Banco Teste",
+    organizationLogo: "logo",
+  },
+  lastTransactionUpdate: null,
+  lastTransactionSync: null,
+};
+
 describe("serializeAccount", () => {
   it("keeps persisted brandName when it is already set", () => {
     const result = serializeAccount({
-      id: "db-1",
-      accountId: "acc-1",
-      consentId: "consent-1",
+      ...baseAccount,
       brandName: "Banco do Brasil",
-      type: "CONTA",
-      compeCode: "001",
-      availableAmount: 100,
-      blockedAmount: 0,
-      automaticallyInvestedAmount: 0,
-      availableAmountCurrency: "BRL",
-      balanceUpdateDateTime: null,
-      branchCode: "0001",
-      number: "123",
-      checkDigit: "0",
-      consent: {
-        organizationName: "Banco Teste",
-        organizationLogo: "logo",
-      },
-      lastTransactionUpdate: null,
-      lastTransactionSync: null,
     });
 
     expect(result.brandName).toBe("Banco do Brasil");
@@ -30,26 +35,8 @@ describe("serializeAccount", () => {
 
   it("uses consent organizationName when brandName is null", () => {
     const result = serializeAccount({
-      id: "db-1",
-      accountId: "acc-1",
-      consentId: "consent-1",
+      ...baseAccount,
       brandName: null,
-      type: "CONTA",
-      compeCode: "001",
-      availableAmount: 100,
-      blockedAmount: 0,
-      automaticallyInvestedAmount: 0,
-      availableAmountCurrency: "BRL",
-      balanceUpdateDateTime: null,
-      branchCode: "0001",
-      number: "123",
-      checkDigit: "0",
-      consent: {
-        organizationName: "Banco Teste",
-        organizationLogo: "logo",
-      },
-      lastTransactionUpdate: null,
-      lastTransactionSync: null,
     });
 
     expect(result.brandName).toBe("Banco Teste");
@@ -57,28 +44,46 @@ describe("serializeAccount", () => {
 
   it('uses "Banco" when both brandName and organizationName are null', () => {
     const result = serializeAccount({
-      id: "db-1",
-      accountId: "acc-1",
-      consentId: "consent-1",
+      ...baseAccount,
       brandName: null,
-      type: "CONTA",
-      compeCode: "001",
-      availableAmount: 100,
-      blockedAmount: 0,
-      automaticallyInvestedAmount: 0,
-      availableAmountCurrency: "BRL",
-      balanceUpdateDateTime: null,
-      branchCode: "0001",
-      number: "123",
-      checkDigit: "0",
-      consent: {
-        organizationName: null,
-        organizationLogo: null,
-      },
-      lastTransactionUpdate: null,
-      lastTransactionSync: null,
+      consent: { organizationName: null, organizationLogo: null },
     });
 
     expect(result.brandName).toBe("Banco");
+  });
+
+  describe("balance.total", () => {
+    it("sums availableAmount and automaticallyInvestedAmount for Itaú (compeCode 341)", () => {
+      const result = serializeAccount({
+        ...baseAccount,
+        compeCode: "341",
+        availableAmount: 1.0,
+        automaticallyInvestedAmount: 3082.05,
+      });
+
+      expect(result.balance.total).toBeCloseTo(3083.05);
+    });
+
+    it("uses only availableAmount for non-Itaú banks even when automaticallyInvestedAmount > 0", () => {
+      // Nubank reports automaticallyInvestedAmount == availableAmount (overlap, not exclusive)
+      const result = serializeAccount({
+        ...baseAccount,
+        compeCode: "260", // Nubank
+        availableAmount: 2.03,
+        automaticallyInvestedAmount: 2.03,
+      });
+
+      expect(result.balance.total).toBeCloseTo(2.03);
+    });
+
+    it("uses availableAmount when automaticallyInvestedAmount is zero (any bank)", () => {
+      const result = serializeAccount({
+        ...baseAccount,
+        availableAmount: 500,
+        automaticallyInvestedAmount: 0,
+      });
+
+      expect(result.balance.total).toBe(500);
+    });
   });
 });

@@ -43,7 +43,12 @@ export const AccountSchema = z
         available: account.availableAmount,
         blocked: account.blockedAmount,
         automaticallyInvested: account.automaticallyInvestedAmount,
-        total: account.availableAmount + account.automaticallyInvestedAmount,
+        // Itaú (341) reports Fundo Automático as exclusive from availableAmount — sum both.
+        // All other banks overlap automaticallyInvestedAmount with availableAmount, so use only availableAmount.
+        total:
+          account.compeCode === "341"
+            ? account.availableAmount + account.automaticallyInvestedAmount
+            : account.availableAmount,
         currency: account.availableAmountCurrency,
         updatedAt: account.balanceUpdateDateTime,
       },
