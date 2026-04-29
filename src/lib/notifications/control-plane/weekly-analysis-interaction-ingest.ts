@@ -900,7 +900,7 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
     await prismaNotificationInteractionReceiptRepository.findByUserPeriodAction(
       {
         userId: resolvedUserId,
-        periodKey: event.canonicalPeriodKey,
+        periodKey: resolvedRuntimePeriodKey,
         actionKey: event.actionKey,
       }
     );
@@ -967,7 +967,7 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
       notificationDeliveryId: resolvedDeliveryId,
       sourceMessageId: event.sourceMessageId,
       replyMessageId: event.replyMessageId,
-      periodKey: event.canonicalPeriodKey,
+      periodKey: resolvedRuntimePeriodKey,
       actionKey: event.actionKey,
       meta: {
         source:

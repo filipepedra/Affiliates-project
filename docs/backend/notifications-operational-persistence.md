@@ -106,10 +106,13 @@ Consistency note:
 
 ## `NotificationInteractionReceipt`
 
-Represents one logical inbound quick-reply interaction for a specific weekly digest period.
+Represents one logical inbound quick-reply interaction for a specific weekly digest run.
 
 - Unique key: `userId + periodKey + actionKey`
-- Dedupes repeat clicks for the same period/action so the follow-up analysis is sent only once
+- Dedupes repeat clicks for the same run/action so the follow-up analysis is sent only once
+- For scheduled runs, `periodKey` is the canonical week key (`YYYY-MM-DD`)
+- For manual retry runs, `periodKey` is the runtime key (`YYYY-MM-DD:manualretry:<runId>`) so an older sent receipt for the same canonical week does not block a newer manual test message
+- The canonical week remains available in `actionKey` and receipt `meta.canonicalPeriodKey`
 - `sourceMessageId` stores the inbound WhatsApp message id and is unique for replay dedupe
 - `meta` stores sanitized webhook/provider audit context for debugging and traceability
 - Application logic (future repositories/services/jobs) must keep these fields consistent when creating/updating receipts

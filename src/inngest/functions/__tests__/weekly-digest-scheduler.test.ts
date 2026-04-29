@@ -237,6 +237,7 @@ function createAudiencePrismaClient(params?: {
       create: jest.Mock;
     };
     $transaction: jest.Mock;
+    $executeRaw: jest.Mock;
   } = {
     user: {
       findMany: jest.fn(),

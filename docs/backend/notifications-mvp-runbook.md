@@ -395,6 +395,7 @@ Inbound transition:
   - provider context lookup normalizes the stored first-message destination before comparing it with inbound `phoneE164`
   - enqueue event includes normalized `phoneE164` and optional `extractedMessageType` (`interactive` | `button`)
   - `phoneE164` is treated as operational routing data in `NotificationInteractionReceipt.meta` and the Inngest event payload; do not copy it into analytics events, free-form logs, or shared debug output
+  - `NotificationInteractionReceipt.periodKey` uses the resolved runtime period key. Scheduled runs use the canonical week key, while manual retry runs use `YYYY-MM-DD:manualretry:<runId>` so an older sent receipt for the same canonical week does not block a new manual test message.
   - dedupe ignores return optional `ignoreReason` (`already_sent_for_period`, `already_pending`, `already_processing_recent`)
   - stale `PROCESSING` receipts are recovered to `PENDING` when age exceeds `PROCESSING_STALE_THRESHOLD_SEC` (default `300s`)
 - `POST /api/admin/notifications/weekly-analysis/webhook-replay` enables non-production admin replay of raw Meta payloads using the same shared ingest/dedupe/queue path
@@ -589,7 +590,7 @@ If template v3 is delivered but no second follow-up arrives after `Ver análise`
    - `PENDING` right after webhook receipt
    - `PROCESSING` when worker claims the receipt
    - terminal state `SENT` or `FAILED` after worker execution.
-4. Confirm receipt references are populated (`notificationRunId`, `notificationDeliveryId`) and match the same canonical week from the quick reply action key.
+4. Confirm receipt references are populated (`notificationRunId`, `notificationDeliveryId`) and match the resolved runtime period for that outbound message. For manual retry runs, the receipt `periodKey` should be the `:manualretry:` runtime key, while `actionKey` and `meta.canonicalPeriodKey` keep the canonical week.
 5. If canonical week is `YYYY-MM-DD` and runtime key is `YYYY-MM-DD:manualretry:<runId>`, treat it as expected compatibility:
    - webhook context resolution first tries wamid linkage
    - period fallback accepts both canonical and `:manualretry:` runtime variants for the same user.
