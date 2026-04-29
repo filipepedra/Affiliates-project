@@ -34,6 +34,7 @@ jest.mock("@/lib/prisma", () => ({
     },
     notificationConsentEvent: {
       create: jest.fn(),
+      count: jest.fn(),
     },
     notificationPreference: {
       upsert: jest.fn(),
@@ -87,6 +88,7 @@ const mockedPrisma = prisma as unknown as {
   };
   notificationConsentEvent: {
     create: jest.Mock;
+    count: jest.Mock;
   };
   notificationPreference: {
     upsert: jest.Mock;
@@ -316,6 +318,24 @@ beforeEach(() => {
         ...data,
       };
     }
+  );
+
+  mockedPrisma.notificationConsentEvent.count.mockImplementation(
+    async ({
+      where,
+    }: {
+      where: {
+        userId: string;
+        channel: NotificationChannel;
+        eventType: NotificationConsentEventType;
+      };
+    }) =>
+      consentEvents.filter(
+        event =>
+          event.userId === where.userId &&
+          event.channel === where.channel &&
+          event.eventType === where.eventType
+      ).length
   );
 
   mockedPrisma.$transaction.mockImplementation(
@@ -731,7 +751,7 @@ describe("/api/settings/notifications", () => {
     ).toBeUndefined();
   });
 
-  it("PATCH saves manual phone without implicit activation", async () => {
+  it("PATCH saves manual phone and auto-enables weekly digest", async () => {
     const user = createMockUser({
       whatsappOptIn: false,
       weeklyDigestPreference: false,
@@ -759,9 +779,124 @@ describe("/api/settings/notifications", () => {
       e164: "+5511998887777",
       display: "+55 (11) 99888-7777",
     });
-    expect(payload.notificationPreferences.weekly_digest.enabled).toBe(false);
-    expect(usersById[user.id]?.whatsappOptIn).toBe(false);
+    expect(payload.notificationPreferences.weekly_digest.enabled).toBe(true);
+    expect(usersById[user.id]?.whatsappOptIn).toBe(true);
+    expect(usersById[user.id]?.whatsappOptInAt).toBeInstanceOf(Date);
+    expect(
+      preferencesByCompositeKey[`${user.id}:${WEEKLY_DIGEST_KIND}`]?.enabled
+    ).toBe(true);
+    expect(consentEvents).toHaveLength(1);
+    expect(consentEvents[0]).toMatchObject({
+      eventType: NotificationConsentEventType.OPT_IN,
+      source: NotificationContactSource.USER_INPUT,
+    });
+  });
+
+  it("PATCH auto-enables weekly digest when manual phone is saved with weekly_digest=false", async () => {
+    const user = createMockUser({
+      whatsappOptIn: false,
+      weeklyDigestPreference: false,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: "+5511998887777",
+          notificationPreferences: {
+            weekly_digest: false,
+          },
+        }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.notificationPreferences.weekly_digest.enabled).toBe(true);
+    expect(usersById[user.id]?.whatsappOptIn).toBe(true);
+    expect(consentEvents).toHaveLength(1);
+    expect(consentEvents[0]?.eventType).toBe(
+      NotificationConsentEventType.OPT_IN
+    );
+  });
+
+  it("PATCH preserves existing opt-in when manual phone is saved", async () => {
+    const originalOptInAt = new Date("2026-02-01T10:00:00.000Z");
+    const user = createMockUser({
+      whatsappOptIn: true,
+      whatsappOptInAt: originalOptInAt,
+      weeklyDigestPreference: true,
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: "+5511998887777",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(usersById[user.id]?.whatsappOptIn).toBe(true);
+    expect(usersById[user.id]?.whatsappOptInAt?.toISOString()).toBe(
+      originalOptInAt.toISOString()
+    );
     expect(consentEvents).toHaveLength(0);
+  });
+
+  it("PATCH saves manual phone without auto opt-in after prior explicit opt-out", async () => {
+    const user = createMockUser({
+      whatsappOptIn: false,
+      weeklyDigestPreference: false,
+    });
+    consentEvents.push({
+      userId: user.id,
+      channel: NotificationChannel.WHATSAPP,
+      eventType: NotificationConsentEventType.OPT_OUT,
+      source: NotificationContactSource.USER_INPUT,
+      occurredAt: new Date("2026-02-01T10:00:00.000Z"),
+    });
+
+    mockAuthUser(user.clerkId);
+    mockedGetPhoneCandidates.mockResolvedValue({
+      status: "success",
+      candidates: [],
+    });
+
+    const response = await PATCH(
+      new Request("http://localhost/api/settings/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackPhone: "+5511998887777",
+          notificationPreferences: {
+            weekly_digest: false,
+          },
+        }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.notificationPreferences.weekly_digest.enabled).toBe(false);
+    expect(usersById[user.id]?.phone).toBe("+5511998887777");
+    expect(usersById[user.id]?.whatsappOptIn).toBe(false);
+    expect(consentEvents).toHaveLength(1);
   });
 
   it("PATCH rejects malformed manual phone input", async () => {

@@ -1,64 +1,174 @@
 import {
   NotificationChannel,
-  NotificationConsentEventType,
   NotificationContactSource,
+  NotificationConsentEventType,
 } from "@prisma/client";
-import type { PrismaClient } from "@prisma/client";
+import { WEEKLY_DIGEST_NOTIFICATION_KIND } from "./notification-preferences";
+
+type AutoOptInTransactionClient = {
+  user: {
+    update(args: {
+      where: { id: string };
+      data: {
+        phone?: string | null;
+        phoneSource?: NotificationContactSource | null;
+        whatsappOptIn: boolean;
+        whatsappOptInAt: Date;
+      };
+    }): Promise<unknown>;
+  };
+  notificationPreference: {
+    upsert(args: {
+      where: {
+        userId_notificationKind: {
+          userId: string;
+          notificationKind: string;
+        };
+      };
+      create: {
+        userId: string;
+        notificationKind: string;
+        enabled: boolean;
+      };
+      update: {
+        enabled: boolean;
+      };
+    }): Promise<unknown>;
+  };
+  notificationConsentEvent: {
+    count(args: {
+      where: {
+        userId: string;
+        channel: NotificationChannel;
+        eventType: NotificationConsentEventType;
+      };
+    }): Promise<number>;
+    create(args: {
+      data: {
+        userId: string;
+        channel: NotificationChannel;
+        eventType: NotificationConsentEventType;
+        source: NotificationContactSource;
+        occurredAt: Date;
+      };
+    }): Promise<unknown>;
+  };
+};
+
+export type WeeklyDigestAutoOptInSource =
+  | typeof NotificationContactSource.USER_INPUT
+  | typeof NotificationContactSource.CLERK;
 
 export type ApplyWeeklyDigestAutoOptInResult =
-  | { applied: true }
-  | { applied: false; reason: "prior_opt_out" | "already_opted_in" };
+  | {
+      applied: true;
+      occurredAt: Date;
+    }
+  | {
+      applied: false;
+      reason:
+        | "already_opted_in"
+        | "missing_valid_phone"
+        | "intentional_opt_out";
+    };
+
+export async function hasIntentionalWhatsAppOptOut(params: {
+  tx: Pick<AutoOptInTransactionClient, "notificationConsentEvent">;
+  userId: string;
+}): Promise<boolean> {
+  const optOutCount = await params.tx.notificationConsentEvent.count({
+    where: {
+      userId: params.userId,
+      channel: NotificationChannel.WHATSAPP,
+      eventType: NotificationConsentEventType.OPT_OUT,
+    },
+  });
+
+  return optOutCount > 0;
+}
 
 export async function applyWeeklyDigestAutoOptIn(params: {
+  tx: AutoOptInTransactionClient;
   userId: string;
-  phoneSource: NotificationContactSource;
-  prismaClient: PrismaClient;
+  phoneE164: string | null;
+  source: WeeklyDigestAutoOptInSource;
+  isAlreadyOptedIn: boolean;
+  persistPhone?: boolean;
+  now?: Date;
 }): Promise<ApplyWeeklyDigestAutoOptInResult> {
-  const { userId, phoneSource, prismaClient } = params;
+  if (!params.phoneE164) {
+    return {
+      applied: false,
+      reason: "missing_valid_phone",
+    };
+  }
 
-  return prismaClient.$transaction(async tx => {
-    // Serialize all consent writes for this user so a concurrent OPT_OUT
-    // from the settings PATCH cannot be lost between our count() and INSERT.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+  if (params.isAlreadyOptedIn) {
+    return {
+      applied: false,
+      reason: "already_opted_in",
+    };
+  }
 
-    const priorOptOutCount = await tx.notificationConsentEvent.count({
-      where: {
-        userId,
-        channel: NotificationChannel.WHATSAPP,
-        eventType: NotificationConsentEventType.OPT_OUT,
+  if (
+    await hasIntentionalWhatsAppOptOut({
+      tx: params.tx,
+      userId: params.userId,
+    })
+  ) {
+    return {
+      applied: false,
+      reason: "intentional_opt_out",
+    };
+  }
+
+  const occurredAt = params.now ?? new Date();
+
+  await params.tx.notificationPreference.upsert({
+    where: {
+      userId_notificationKind: {
+        userId: params.userId,
+        notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
       },
-    });
-
-    if (priorOptOutCount > 0) {
-      return { applied: false, reason: "prior_opt_out" as const };
-    }
-
-    const user = await tx.user.findUnique({
-      where: { id: userId },
-      select: { whatsappOptIn: true },
-    });
-
-    if (user?.whatsappOptIn) {
-      return { applied: false, reason: "already_opted_in" as const };
-    }
-
-    const now = new Date();
-
-    await tx.user.update({
-      where: { id: userId },
-      data: { whatsappOptIn: true, whatsappOptInAt: now },
-    });
-
-    await tx.notificationConsentEvent.create({
-      data: {
-        userId,
-        channel: NotificationChannel.WHATSAPP,
-        eventType: NotificationConsentEventType.OPT_IN,
-        source: phoneSource,
-        occurredAt: now,
-      },
-    });
-
-    return { applied: true };
+    },
+    create: {
+      userId: params.userId,
+      notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+      enabled: true,
+    },
+    update: {
+      enabled: true,
+    },
   });
+
+  await params.tx.user.update({
+    where: {
+      id: params.userId,
+    },
+    data: {
+      ...(params.persistPhone
+        ? {
+            phone: params.phoneE164,
+            phoneSource: params.source,
+          }
+        : {}),
+      whatsappOptIn: true,
+      whatsappOptInAt: occurredAt,
+    },
+  });
+
+  await params.tx.notificationConsentEvent.create({
+    data: {
+      userId: params.userId,
+      channel: NotificationChannel.WHATSAPP,
+      eventType: NotificationConsentEventType.OPT_IN,
+      source: params.source,
+      occurredAt,
+    },
+  });
+
+  return {
+    applied: true,
+    occurredAt,
+  };
 }

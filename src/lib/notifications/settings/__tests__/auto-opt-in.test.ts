@@ -5,66 +5,119 @@ import {
   NotificationConsentEventType,
   NotificationContactSource,
 } from "@prisma/client";
-import { applyWeeklyDigestAutoOptIn } from "../auto-opt-in";
+import {
+  applyWeeklyDigestAutoOptIn,
+  hasIntentionalWhatsAppOptOut,
+} from "../auto-opt-in";
 
-function makeTransactionMock(overrides: {
-  executeRaw?: jest.Mock;
-  consentEventCount?: number;
-  userWhatsappOptIn?: boolean;
-  userUpdateResult?: object;
+const WEEKLY_DIGEST_NOTIFICATION_KIND = "weekly_digest";
+
+function makeTxMock(overrides: {
+  optOutCount?: number;
+  notificationPreferenceUpsert?: jest.Mock;
+  userUpdate?: jest.Mock;
   consentEventCreate?: jest.Mock;
 }) {
-  const executeRaw =
-    overrides.executeRaw ?? jest.fn().mockResolvedValue(undefined);
-  const consentEventCreate =
-    overrides.consentEventCreate ??
-    jest.fn().mockResolvedValue({ id: "evt-1" });
-
-  const tx = {
-    $executeRaw: executeRaw,
+  return {
     notificationConsentEvent: {
-      count: jest.fn().mockResolvedValue(overrides.consentEventCount ?? 0),
-      create: consentEventCreate,
+      count: jest.fn().mockResolvedValue(overrides.optOutCount ?? 0),
+      create: overrides.consentEventCreate ?? jest.fn().mockResolvedValue({}),
+    },
+    notificationPreference: {
+      upsert: overrides.notificationPreferenceUpsert ?? jest.fn().mockResolvedValue({}),
     },
     user: {
-      findUnique: jest.fn().mockResolvedValue({
-        whatsappOptIn: overrides.userWhatsappOptIn ?? false,
-      }),
-      update: jest.fn().mockResolvedValue(overrides.userUpdateResult ?? {}),
+      update: overrides.userUpdate ?? jest.fn().mockResolvedValue({}),
     },
   };
-
-  const prismaClient = {
-    $transaction: jest.fn().mockImplementation(fn => fn(tx)),
-  };
-
-  return { prismaClient, tx };
 }
 
 const BASE_PARAMS = {
   userId: "user-abc",
-  phoneSource: NotificationContactSource.CLERK,
+  phoneE164: "+5511999990000",
+  source: NotificationContactSource.CLERK,
+  isAlreadyOptedIn: false,
 };
 
-describe("applyWeeklyDigestAutoOptIn", () => {
-  it("applies opt-in and returns applied:true when no prior opt-out and user not opted in", async () => {
-    const { prismaClient, tx } = makeTransactionMock({
-      consentEventCount: 0,
-      userWhatsappOptIn: false,
-    });
+describe("hasIntentionalWhatsAppOptOut", () => {
+  it("returns true when there is at least one OPT_OUT event", async () => {
+    const tx = makeTxMock({ optOutCount: 1 });
+    const result = await hasIntentionalWhatsAppOptOut({ tx, userId: "user-abc" });
+    expect(result).toBe(true);
+  });
 
+  it("returns false when there are no OPT_OUT events", async () => {
+    const tx = makeTxMock({ optOutCount: 0 });
+    const result = await hasIntentionalWhatsAppOptOut({ tx, userId: "user-abc" });
+    expect(result).toBe(false);
+  });
+
+  it("queries by userId, WHATSAPP channel, and OPT_OUT type", async () => {
+    const tx = makeTxMock({ optOutCount: 0 });
+    await hasIntentionalWhatsAppOptOut({ tx, userId: "user-abc" });
+    expect(tx.notificationConsentEvent.count).toHaveBeenCalledWith({
+      where: {
+        userId: "user-abc",
+        channel: NotificationChannel.WHATSAPP,
+        eventType: NotificationConsentEventType.OPT_OUT,
+      },
+    });
+  });
+});
+
+describe("applyWeeklyDigestAutoOptIn", () => {
+  it("returns missing_valid_phone when phoneE164 is null", async () => {
+    const tx = makeTxMock({});
     const result = await applyWeeklyDigestAutoOptIn({
       ...BASE_PARAMS,
-      prismaClient: prismaClient as never,
+      tx,
+      phoneE164: null,
     });
+    expect(result).toEqual({ applied: false, reason: "missing_valid_phone" });
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
 
-    expect(result).toEqual({ applied: true });
-    expect(tx.user.update).toHaveBeenCalledWith(
+  it("returns already_opted_in when isAlreadyOptedIn is true", async () => {
+    const tx = makeTxMock({});
+    const result = await applyWeeklyDigestAutoOptIn({
+      ...BASE_PARAMS,
+      tx,
+      isAlreadyOptedIn: true,
+    });
+    expect(result).toEqual({ applied: false, reason: "already_opted_in" });
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  it("returns intentional_opt_out when prior OPT_OUT exists", async () => {
+    const tx = makeTxMock({ optOutCount: 1 });
+    const result = await applyWeeklyDigestAutoOptIn({ ...BASE_PARAMS, tx });
+    expect(result).toEqual({ applied: false, reason: "intentional_opt_out" });
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  it("applies opt-in and returns applied:true with occurredAt on happy path", async () => {
+    const tx = makeTxMock({ optOutCount: 0 });
+    const result = await applyWeeklyDigestAutoOptIn({ ...BASE_PARAMS, tx });
+    expect(result).toMatchObject({ applied: true, occurredAt: expect.any(Date) });
+  });
+
+  it("upserts notificationPreference and creates OPT_IN consent event on happy path", async () => {
+    const tx = makeTxMock({ optOutCount: 0 });
+    await applyWeeklyDigestAutoOptIn({ ...BASE_PARAMS, tx });
+
+    expect(tx.notificationPreference.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "user-abc" },
-        data: expect.objectContaining({ whatsappOptIn: true }),
+        where: {
+          userId_notificationKind: {
+            userId: "user-abc",
+            notificationKind: WEEKLY_DIGEST_NOTIFICATION_KIND,
+          },
+        },
+        create: expect.objectContaining({ enabled: true }),
+        update: { enabled: true },
       })
     );
+
     expect(tx.notificationConsentEvent.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -77,88 +130,52 @@ describe("applyWeeklyDigestAutoOptIn", () => {
     );
   });
 
-  it("returns prior_opt_out when user has previous OPT_OUT events", async () => {
-    const { prismaClient, tx } = makeTransactionMock({ consentEventCount: 1 });
-
-    const result = await applyWeeklyDigestAutoOptIn({
-      ...BASE_PARAMS,
-      prismaClient: prismaClient as never,
-    });
-
-    expect(result).toEqual({ applied: false, reason: "prior_opt_out" });
-    expect(tx.user.update).not.toHaveBeenCalled();
-    expect(tx.notificationConsentEvent.create).not.toHaveBeenCalled();
-  });
-
-  it("returns already_opted_in when user.whatsappOptIn is already true", async () => {
-    const { prismaClient, tx } = makeTransactionMock({
-      consentEventCount: 0,
-      userWhatsappOptIn: true,
-    });
-
-    const result = await applyWeeklyDigestAutoOptIn({
-      ...BASE_PARAMS,
-      prismaClient: prismaClient as never,
-    });
-
-    expect(result).toEqual({ applied: false, reason: "already_opted_in" });
-    expect(tx.user.update).not.toHaveBeenCalled();
-    expect(tx.notificationConsentEvent.create).not.toHaveBeenCalled();
-  });
-
-  it("acquires the advisory lock before reading consent events", async () => {
-    const callOrder: string[] = [];
-    const executeRaw = jest.fn().mockImplementation(() => {
-      callOrder.push("advisory_lock");
-      return Promise.resolve(undefined);
-    });
-    const countMock = jest.fn().mockImplementation(() => {
-      callOrder.push("count");
-      return Promise.resolve(0);
-    });
-
-    const tx = {
-      $executeRaw: executeRaw,
-      notificationConsentEvent: {
-        count: countMock,
-        create: jest.fn().mockResolvedValue({}),
-      },
-      user: {
-        findUnique: jest.fn().mockResolvedValue({ whatsappOptIn: false }),
-        update: jest.fn().mockResolvedValue({}),
-      },
-    };
-
-    const prismaClient = {
-      $transaction: jest.fn().mockImplementation(fn => fn(tx)),
-    };
-
+  it("persists phone on user.update when persistPhone is true", async () => {
+    const tx = makeTxMock({ optOutCount: 0 });
     await applyWeeklyDigestAutoOptIn({
       ...BASE_PARAMS,
-      prismaClient: prismaClient as never,
+      tx,
+      persistPhone: true,
     });
 
-    expect(callOrder[0]).toBe("advisory_lock");
-    expect(callOrder[1]).toBe("count");
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          phone: "+5511999990000",
+          phoneSource: NotificationContactSource.CLERK,
+          whatsappOptIn: true,
+        }),
+      })
+    );
   });
 
-  it("counts OPT_OUT events scoped to the correct user and channel", async () => {
-    const { prismaClient, tx } = makeTransactionMock({
-      consentEventCount: 0,
-      userWhatsappOptIn: false,
-    });
-
+  it("does not set phone fields when persistPhone is false", async () => {
+    const tx = makeTxMock({ optOutCount: 0 });
     await applyWeeklyDigestAutoOptIn({
       ...BASE_PARAMS,
-      prismaClient: prismaClient as never,
+      tx,
+      persistPhone: false,
     });
 
-    expect(tx.notificationConsentEvent.count).toHaveBeenCalledWith({
-      where: {
-        userId: "user-abc",
-        channel: NotificationChannel.WHATSAPP,
-        eventType: NotificationConsentEventType.OPT_OUT,
-      },
+    const updateCall = (tx.user.update as jest.Mock).mock.calls[0][0];
+    expect(updateCall.data).not.toHaveProperty("phone");
+    expect(updateCall.data).not.toHaveProperty("phoneSource");
+  });
+
+  it("uses the provided now value as occurredAt", async () => {
+    const tx = makeTxMock({ optOutCount: 0 });
+    const fixedNow = new Date("2026-04-29T12:00:00.000Z");
+    const result = await applyWeeklyDigestAutoOptIn({
+      ...BASE_PARAMS,
+      tx,
+      now: fixedNow,
     });
+
+    expect(result).toEqual({ applied: true, occurredAt: fixedNow });
+    expect(tx.notificationConsentEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ occurredAt: fixedNow }),
+      })
+    );
   });
 });
