@@ -19,6 +19,8 @@ import {
   normalizePhoneInputToE164,
 } from "@/lib/phone-format";
 import { PHONE_REQUIRED_BLOCKING_MESSAGE } from "@/lib/notifications/settings/notification-preferences";
+import { useUser } from "@clerk/nextjs";
+import { Badge } from "@/components/ui/badge";
 
 function ChannelBadge({ channel }: { channel: string }) {
   return (
@@ -40,15 +42,9 @@ function getWeeklyDigestEnabled(
 function getEffectivePhoneTitle(
   source: SerializedNotificationSettings["effectivePhone"]["source"]
 ) {
-  if (source === "CLERK") {
-    return "Celular ativo (importado do Clerk)";
-  }
-
-  if (source === null) {
-    return "Celular";
-  }
-
-  return "Celular ativo";
+  if (source === "CLERK") return "Celular ativo (importado do Clerk)";
+  if (source === "USER_INPUT") return "Celular ativo (configurado por você)";
+  return "Nenhum celular configurado";
 }
 
 function getWeeklyAnalysisRuntimeOutcomeLabel(
@@ -103,6 +99,10 @@ export function WhatsAppNotificationSettings() {
   } | null>(null);
   const [draftWeeklyDigestEnabled, setDraftWeeklyDigestEnabled] =
     useState(false);
+  const [isEditingPhone, setIsEditingPhone] = useState(false);
+
+  const { user: clerkUser } = useUser();
+  const clerkEmail = clerkUser?.primaryEmailAddress?.emailAddress ?? null;
 
   useEffect(() => {
     if (!settingsQuery.data) {
@@ -119,7 +119,7 @@ export function WhatsAppNotificationSettings() {
       }),
     onSuccess: updatedSettings => {
       queryClient.setQueryData(["notification-settings"], updatedSettings);
-      setShowPhoneDrawer(false);
+      setIsEditingPhone(false);
       setPhoneFieldError(null);
       setSaveError(null);
       toast({
@@ -204,9 +204,10 @@ export function WhatsAppNotificationSettings() {
     ? "Alterar celular"
     : "Adicionar celular";
 
-  const handleOpenPhoneDrawer = () => {
+  const handleOpenPhoneDrawer = (openInEditMode = false) => {
     setManualPhoneInput(settingsQuery.data?.fallbackPhone.display ?? "");
     setPhoneFieldError(null);
+    setIsEditingPhone(openInEditMode);
     setShowPhoneDrawer(true);
   };
 
@@ -215,6 +216,7 @@ export function WhatsAppNotificationSettings() {
 
     if (!open) {
       setPhoneFieldError(null);
+      setIsEditingPhone(false);
     }
   };
 
@@ -296,30 +298,20 @@ export function WhatsAppNotificationSettings() {
         </div>
 
         <div className="space-y-3 rounded-2xl border bg-background p-4 shadow-sm">
-          <div className="space-y-1">
-            <p className="text-sm font-medium">
-              {getEffectivePhoneTitle(settingsQuery.data.effectivePhone.source)}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {settingsQuery.data.effectivePhone.display ??
-                "Nenhum celular válido"}
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-3 rounded-2xl border bg-background p-4 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <Label
-                htmlFor="weekly-digest-toggle"
-                className="text-sm font-medium"
-              >
-                Resumo semanal
-              </Label>
+              <div className="flex items-center gap-2">
+                <Label
+                  htmlFor="weekly-digest-toggle"
+                  className="text-sm font-medium"
+                >
+                  Resumo semanal
+                </Label>
+                <Badge variant="secondary">WhatsApp</Badge>
+              </div>
               <p className="text-sm text-muted-foreground">
-                Acompanhamento das movimentações a cada semana
+                Receber o resumo semanal das suas finanças.
               </p>
-              <ChannelBadge channel="WhatsApp" />
             </div>
             <Checkbox
               id="weekly-digest-toggle"
@@ -376,7 +368,7 @@ export function WhatsAppNotificationSettings() {
             <Button
               type="button"
               variant="outline"
-              onClick={handleOpenPhoneDrawer}
+              onClick={() => handleOpenPhoneDrawer(true)}
               className="w-full"
             >
               {phoneActionLabel}
@@ -396,10 +388,10 @@ export function WhatsAppNotificationSettings() {
           <Button
             type="button"
             variant="outline"
-            onClick={handleOpenPhoneDrawer}
+            onClick={() => handleOpenPhoneDrawer()}
             className="w-full"
           >
-            Configurar telefone
+            Canais de Notificação
           </Button>
           <Button
             type="button"
@@ -434,33 +426,34 @@ export function WhatsAppNotificationSettings() {
       <Drawer open={showPhoneDrawer} onOpenChange={handlePhoneDrawerOpenChange}>
         <DrawerContent
           className="max-h-[90vh] px-0"
-          title="Configurar telefone"
-          description="Atualize o celular para receber notificações no WhatsApp."
+          title="Canais de Notificação"
+          description="Configure por onde você prefere receber suas notificações."
           stickyFooter={
-            <div className="flex flex-col gap-3">
-              <Button
-                type="button"
-                onClick={handleSaveManualPhone}
-                disabled={isPhoneSaving}
-                className="w-full"
-              >
-                {isPhoneSaving ? "Salvando..." : "Salvar celular"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handlePhoneDrawerOpenChange(false)}
-                disabled={isPhoneSaving}
-                className="w-full"
-              >
-                Voltar
-              </Button>
-            </div>
+            <Button
+              type="button"
+              onClick={
+                isEditingPhone
+                  ? handleSaveManualPhone
+                  : () => setIsEditingPhone(true)
+              }
+              disabled={isPhoneSaving}
+              className="w-full"
+            >
+              {isPhoneSaving ? "Salvando..." : isEditingPhone ? "Salvar" : "Editar"}
+            </Button>
           }
         >
           {showPhoneDrawer ? (
-            <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%]">
+            <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%] space-y-6">
               <div className="space-y-2">
+                <Label className="text-sm font-medium">
+                  {getEffectivePhoneTitle(
+                    settingsQuery.data.effectivePhone.source
+                  )}
+                </Label>
+                <p className="text-sm text-muted-foreground">
+                  {settingsQuery.data.effectivePhone.display ?? "—"}
+                </p>
                 <Label htmlFor="notification-manual-phone">Celular</Label>
                 <Input
                   id="notification-manual-phone"
@@ -469,13 +462,27 @@ export function WhatsAppNotificationSettings() {
                     setManualPhoneInput(formatBrPhoneInput(event.target.value))
                   }
                   placeholder="+55 (11) 99999-9999"
-                  disabled={isPhoneSaving}
+                  disabled={isPhoneSaving || !isEditingPhone}
                 />
+                {settingsQuery.data.detectedPhone.e164 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Substitui o celular importado do Clerk como prioridade de
+                    envio.
+                  </p>
+                ) : null}
                 {phoneFieldError ? (
                   <p className="text-sm text-destructive" role="alert">
                     {phoneFieldError}
                   </p>
                 ) : null}
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Email</Label>
+                <Input value={clerkEmail ?? "—"} disabled />
+                <p className="text-xs text-muted-foreground">
+                  Notificações por email em breve.
+                </p>
               </div>
             </div>
           ) : null}
