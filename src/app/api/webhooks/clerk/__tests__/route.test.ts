@@ -66,16 +66,32 @@ describe("POST /api/webhooks/clerk", () => {
     process.env.CLERK_WEBHOOK_SECRET = originalSecret;
   });
 
-  it("returns 400 when CLERK_WEBHOOK_SECRET is not set", async () => {
+  it("returns 400 when svix headers are missing", async () => {
+    const request = new Request("https://example.com/api/webhooks/clerk", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(buildUserDeletedEvent()),
+    });
+
+    const response = await POST(request);
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.success).toBe(false);
+    expect(body.error).toBe("Missing webhook headers.");
+    expect(mockedPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 when CLERK_WEBHOOK_SECRET is not set", async () => {
     delete process.env.CLERK_WEBHOOK_SECRET;
 
     const request = buildRequest(buildUserDeletedEvent());
     const response = await POST(request);
     const body = await response.json();
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(500);
     expect(body.success).toBe(false);
-    expect(body.error).toBe("Webhook signature verification failed.");
+    expect(body.error).toBe("Webhook is not configured.");
     expect(mockedSentry.captureException).toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({
@@ -86,7 +102,7 @@ describe("POST /api/webhooks/clerk", () => {
     );
   });
 
-  it("returns 400 when svix signature is invalid", async () => {
+  it("returns 401 when svix signature is invalid", async () => {
     mockVerify.mockImplementation(() => {
       throw new Error("Invalid signature");
     });
@@ -95,7 +111,7 @@ describe("POST /api/webhooks/clerk", () => {
     const response = await POST(request);
     const body = await response.json();
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(401);
     expect(body.success).toBe(false);
     expect(body.error).toBe("Webhook signature verification failed.");
     expect(mockedSentry.captureException).toHaveBeenCalledWith(
@@ -114,7 +130,10 @@ describe("POST /api/webhooks/clerk", () => {
       data: { id: "clerk_user_123" },
     });
 
-    const request = buildRequest({ type: "user.created", data: { id: "clerk_user_123" } });
+    const request = buildRequest({
+      type: "user.created",
+      data: { id: "clerk_user_123" },
+    });
     const response = await POST(request);
     const body = await response.json();
 
@@ -158,7 +177,9 @@ describe("POST /api/webhooks/clerk", () => {
 
   it("returns 500 and captures exception when transaction throws", async () => {
     mockVerify.mockReturnValue(buildUserDeletedEvent("clerk_user_123"));
-    mockedPrisma.$transaction.mockRejectedValue(new Error("DB_CONNECTION_FAILURE"));
+    mockedPrisma.$transaction.mockRejectedValue(
+      new Error("DB_CONNECTION_FAILURE")
+    );
 
     const request = buildRequest(buildUserDeletedEvent("clerk_user_123"));
     const response = await POST(request);
@@ -185,29 +206,11 @@ describe("deleteUserData", () => {
   });
 
   it("returns early when user is not found", async () => {
-    const mockTx = {
-      user: { findUnique: jest.fn().mockResolvedValue(null), delete: jest.fn() },
-      splitGroup: { findMany: jest.fn(), deleteMany: jest.fn() },
-      splitSettlement: { deleteMany: jest.fn() },
-      transactionSplitParticipant: { deleteMany: jest.fn() },
-      transactionSplit: { deleteMany: jest.fn() },
-      splitBalanceCheckpoint: { deleteMany: jest.fn() },
-      splitGroupInvitation: { deleteMany: jest.fn() },
-      splitGroupMember: { deleteMany: jest.fn() },
-      creditCardTransaction: { deleteMany: jest.fn() },
-      paymentMethod: { deleteMany: jest.fn() },
-      creditCardBillFinanceCharge: { deleteMany: jest.fn() },
-      creditCardBillPayment: { deleteMany: jest.fn() },
-      creditCardLimits: { deleteMany: jest.fn() },
-      creditCardBill: { deleteMany: jest.fn() },
-      creditCard: { deleteMany: jest.fn() },
-      resource: { deleteMany: jest.fn() },
-      consent: { deleteMany: jest.fn() },
-      unifiedTransactions: { deleteMany: jest.fn() },
-    };
+    const mockTx = buildMockTx({ userResult: null });
 
     mockedPrisma.$transaction.mockImplementation(
-      async (fn: (tx: typeof mockTx) => Promise<void>) => fn(mockTx)
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
     );
 
     await deleteUserData("clerk_nonexistent");
@@ -218,35 +221,11 @@ describe("deleteUserData", () => {
 
   it("deletes all user data in correct order when user exists with no groups", async () => {
     const callOrder: string[] = [];
-    const mockTx = {
-      user: {
-        findUnique: jest.fn().mockResolvedValue({ id: "user-1" }),
-        delete: jest.fn().mockImplementation(() => { callOrder.push("user.delete"); }),
-      },
-      splitGroup: {
-        findMany: jest.fn().mockResolvedValue([]),
-        deleteMany: jest.fn(),
-      },
-      splitSettlement: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("splitSettlement"); }) },
-      transactionSplitParticipant: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("transactionSplitParticipant"); }) },
-      transactionSplit: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("transactionSplit"); }) },
-      splitBalanceCheckpoint: { deleteMany: jest.fn() },
-      splitGroupInvitation: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("splitGroupInvitation"); }) },
-      splitGroupMember: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("splitGroupMember"); }) },
-      creditCardTransaction: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("creditCardTransaction"); }) },
-      paymentMethod: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("paymentMethod"); }) },
-      creditCardBillFinanceCharge: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("creditCardBillFinanceCharge"); }) },
-      creditCardBillPayment: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("creditCardBillPayment"); }) },
-      creditCardLimits: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("creditCardLimits"); }) },
-      creditCardBill: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("creditCardBill"); }) },
-      creditCard: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("creditCard"); }) },
-      resource: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("resource"); }) },
-      consent: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("consent"); }) },
-      unifiedTransactions: { deleteMany: jest.fn().mockImplementation(() => { callOrder.push("unifiedTransactions"); }) },
-    };
+    const mockTx = buildMockTx({ callOrder });
 
     mockedPrisma.$transaction.mockImplementation(
-      async (fn: (tx: typeof mockTx) => Promise<void>) => fn(mockTx)
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
     );
 
     await deleteUserData("clerk_user_1");
@@ -259,14 +238,12 @@ describe("deleteUserData", () => {
     const creditCardBillIdx = callOrder.indexOf("creditCardBill");
     expect(creditCardBillIdx).toBeLessThan(creditCardIdx);
 
-    // Consent must be deleted before user
+    // Resource before consent, consent before user
+    const resourceIdx = callOrder.indexOf("resource");
     const consentIdx = callOrder.indexOf("consent");
     const userDeleteIdx = callOrder.indexOf("user.delete");
-    expect(consentIdx).toBeLessThan(userDeleteIdx);
-
-    // Resource must be deleted before consent
-    const resourceIdx = callOrder.indexOf("resource");
     expect(resourceIdx).toBeLessThan(consentIdx);
+    expect(consentIdx).toBeLessThan(userDeleteIdx);
 
     // UnifiedTransactions before user
     const unifiedIdx = callOrder.indexOf("unifiedTransactions");
@@ -278,46 +255,137 @@ describe("deleteUserData", () => {
     expect(mockTx.user.delete).toHaveBeenCalledWith({ where: { id: "user-1" } });
   });
 
-  it("deletes group-related data when user owns groups", async () => {
-    const mockTx = {
-      user: {
-        findUnique: jest.fn().mockResolvedValue({ id: "user-1" }),
-        delete: jest.fn(),
-      },
-      splitGroup: {
-        findMany: jest.fn().mockResolvedValue([{ id: "group-1" }, { id: "group-2" }]),
-        deleteMany: jest.fn(),
-      },
-      splitSettlement: { deleteMany: jest.fn() },
-      transactionSplitParticipant: { deleteMany: jest.fn() },
-      transactionSplit: { deleteMany: jest.fn() },
-      splitBalanceCheckpoint: { deleteMany: jest.fn() },
-      splitGroupInvitation: { deleteMany: jest.fn() },
-      splitGroupMember: { deleteMany: jest.fn() },
-      creditCardTransaction: { deleteMany: jest.fn() },
-      paymentMethod: { deleteMany: jest.fn() },
-      creditCardBillFinanceCharge: { deleteMany: jest.fn() },
-      creditCardBillPayment: { deleteMany: jest.fn() },
-      creditCardLimits: { deleteMany: jest.fn() },
-      creditCardBill: { deleteMany: jest.fn() },
-      creditCard: { deleteMany: jest.fn() },
-      resource: { deleteMany: jest.fn() },
-      consent: { deleteMany: jest.fn() },
-      unifiedTransactions: { deleteMany: jest.fn() },
-    };
+  it("invokes splitGroupMember.deleteMany with userId for member-only user", async () => {
+    const mockTx = buildMockTx();
 
     mockedPrisma.$transaction.mockImplementation(
-      async (fn: (tx: typeof mockTx) => Promise<void>) => fn(mockTx)
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_member");
+
+    expect(mockTx.splitGroupMember.deleteMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.arrayContaining([{ userId: "user-1" }]),
+        }),
+      })
+    );
+    // Does not attempt to delete groups when none owned
+    expect(mockTx.splitGroup.deleteMany).not.toHaveBeenCalled();
+    expect(mockTx.splitBalanceCheckpoint.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("invokes creditCard.deleteMany with userId filter", async () => {
+    const mockTx = buildMockTx();
+
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
     );
 
     await deleteUserData("clerk_user_1");
 
-    // Groups should be deleted
+    expect(mockTx.creditCard.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "user-1" },
+    });
+  });
+
+  it("invokes consent.deleteMany with userId filter", async () => {
+    const mockTx = buildMockTx();
+
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockTx.consent.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "user-1" },
+    });
+  });
+
+  it("invokes unifiedTransactions.deleteMany with userId filter", async () => {
+    const mockTx = buildMockTx();
+
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockTx.unifiedTransactions.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "user-1" },
+    });
+  });
+
+  it("invokes paymentMethod.deleteMany with nested creditCard.userId filter", async () => {
+    const mockTx = buildMockTx();
+
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockTx.paymentMethod.deleteMany).toHaveBeenCalledWith({
+      where: { creditCard: { userId: "user-1" } },
+    });
+  });
+
+  it("invokes resource.deleteMany with nested consent.userId filter", async () => {
+    const mockTx = buildMockTx();
+
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockTx.resource.deleteMany).toHaveBeenCalledWith({
+      where: { consent: { userId: "user-1" } },
+    });
+  });
+
+  it("includes user.email in splitGroupInvitation filter", async () => {
+    const mockTx = buildMockTx();
+
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockTx.splitGroupInvitation.deleteMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.arrayContaining([{ email: "user@example.com" }]),
+        }),
+      })
+    );
+  });
+
+  it("deletes group-related data when user owns groups", async () => {
+    const mockTx = buildMockTx({
+      ownedGroups: [{ id: "group-1" }, { id: "group-2" }],
+    });
+
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
     expect(mockTx.splitGroup.deleteMany).toHaveBeenCalledWith({
       where: { createdByUserId: "user-1" },
     });
-
-    // SplitSettlement should include group filter
     expect(mockTx.splitSettlement.deleteMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -327,10 +395,87 @@ describe("deleteUserData", () => {
         }),
       })
     );
-
-    // Balance checkpoints should be deleted for owned groups
     expect(mockTx.splitBalanceCheckpoint.deleteMany).toHaveBeenCalledWith({
       where: { groupId: { in: ["group-1", "group-2"] } },
     });
   });
 });
+
+// ─── helpers ────────────────────────────────────────────────────────────────
+
+function buildMockTx(opts?: {
+  userResult?: { id: string; email: string } | null;
+  ownedGroups?: { id: string }[];
+  callOrder?: string[];
+}) {
+  const {
+    userResult = { id: "user-1", email: "user@example.com" },
+    ownedGroups = [],
+    callOrder,
+  } = opts ?? {};
+
+  function track(name: string) {
+    callOrder?.push(name);
+  }
+
+  return {
+    user: {
+      findUnique: jest.fn().mockResolvedValue(userResult),
+      delete: jest
+        .fn()
+        .mockImplementation(() => { track("user.delete"); }),
+    },
+    splitGroup: {
+      findMany: jest.fn().mockResolvedValue(ownedGroups),
+      deleteMany: jest.fn().mockImplementation(() => { track("splitGroup"); }),
+    },
+    splitSettlement: {
+      deleteMany: jest.fn().mockImplementation(() => { track("splitSettlement"); }),
+    },
+    transactionSplitParticipant: {
+      deleteMany: jest.fn().mockImplementation(() => { track("transactionSplitParticipant"); }),
+    },
+    transactionSplit: {
+      deleteMany: jest.fn().mockImplementation(() => { track("transactionSplit"); }),
+    },
+    splitBalanceCheckpoint: {
+      deleteMany: jest.fn().mockImplementation(() => { track("splitBalanceCheckpoint"); }),
+    },
+    splitGroupInvitation: {
+      deleteMany: jest.fn().mockImplementation(() => { track("splitGroupInvitation"); }),
+    },
+    splitGroupMember: {
+      deleteMany: jest.fn().mockImplementation(() => { track("splitGroupMember"); }),
+    },
+    creditCardTransaction: {
+      deleteMany: jest.fn().mockImplementation(() => { track("creditCardTransaction"); }),
+    },
+    paymentMethod: {
+      deleteMany: jest.fn().mockImplementation(() => { track("paymentMethod"); }),
+    },
+    creditCardBillFinanceCharge: {
+      deleteMany: jest.fn().mockImplementation(() => { track("creditCardBillFinanceCharge"); }),
+    },
+    creditCardBillPayment: {
+      deleteMany: jest.fn().mockImplementation(() => { track("creditCardBillPayment"); }),
+    },
+    creditCardLimits: {
+      deleteMany: jest.fn().mockImplementation(() => { track("creditCardLimits"); }),
+    },
+    creditCardBill: {
+      deleteMany: jest.fn().mockImplementation(() => { track("creditCardBill"); }),
+    },
+    creditCard: {
+      deleteMany: jest.fn().mockImplementation(() => { track("creditCard"); }),
+    },
+    resource: {
+      deleteMany: jest.fn().mockImplementation(() => { track("resource"); }),
+    },
+    consent: {
+      deleteMany: jest.fn().mockImplementation(() => { track("consent"); }),
+    },
+    unifiedTransactions: {
+      deleteMany: jest.fn().mockImplementation(() => { track("unifiedTransactions"); }),
+    },
+  };
+}

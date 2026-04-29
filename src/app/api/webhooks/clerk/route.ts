@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { randomUUID, createHash } from "crypto";
 import { Webhook } from "svix";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
@@ -12,12 +12,23 @@ function getWebhookSecret(): string {
   return secret;
 }
 
+function hashForLog(value: string): string {
+  return createHash("sha256").update(value).digest("hex").slice(0, 12);
+}
+
 type ClerkUserDeletedEvent = {
   type: "user.deleted";
   data: { id: string; deleted: boolean };
 };
 
-type ClerkWebhookEvent = ClerkUserDeletedEvent | { type: string; data: unknown };
+type ClerkUnknownEvent = { type: string; data: unknown };
+type ClerkWebhookEvent = ClerkUserDeletedEvent | ClerkUnknownEvent;
+
+function isUserDeletedEvent(
+  event: ClerkWebhookEvent
+): event is ClerkUserDeletedEvent {
+  return event.type === "user.deleted";
+}
 
 export async function deleteUserData(clerkId: string): Promise<void> {
   await prisma.$transaction(
@@ -85,11 +96,12 @@ export async function deleteUserData(clerkId: string): Promise<void> {
         });
       }
 
-      // 5. SplitGroupInvitation (references SplitGroup + User)
+      // 5. SplitGroupInvitation (references SplitGroup + User + email)
       await tx.splitGroupInvitation.deleteMany({
         where: {
           OR: [
             { invitedByUserId: userId },
+            { email: user.email },
             ...(ownedGroupIds.length > 0
               ? [{ groupId: { in: ownedGroupIds } }]
               : []),
@@ -181,6 +193,18 @@ export async function POST(request: Request): Promise<Response> {
       hasSvixSignature: Boolean(svixSignature),
     });
 
+    if (!svixId || !svixTimestamp || !svixSignature) {
+      console.warn("clerk_webhook_missing_svix_headers", { correlationId });
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Missing webhook headers.",
+          correlationId,
+        },
+        { status: 400 }
+      );
+    }
+
     let secret: string;
     try {
       secret = getWebhookSecret();
@@ -197,10 +221,10 @@ export async function POST(request: Request): Promise<Response> {
       return NextResponse.json(
         {
           success: false,
-          error: "Webhook signature verification failed.",
+          error: "Webhook is not configured.",
           correlationId,
         },
-        { status: 400 }
+        { status: 500 }
       );
     }
 
@@ -208,9 +232,9 @@ export async function POST(request: Request): Promise<Response> {
     let event: ClerkWebhookEvent;
     try {
       event = wh.verify(rawBody, {
-        "svix-id": svixId ?? "",
-        "svix-timestamp": svixTimestamp ?? "",
-        "svix-signature": svixSignature ?? "",
+        "svix-id": svixId,
+        "svix-timestamp": svixTimestamp,
+        "svix-signature": svixSignature,
       }) as ClerkWebhookEvent;
     } catch (err) {
       console.warn("clerk_webhook_signature_invalid", { correlationId });
@@ -228,11 +252,11 @@ export async function POST(request: Request): Promise<Response> {
           error: "Webhook signature verification failed.",
           correlationId,
         },
-        { status: 400 }
+        { status: 401 }
       );
     }
 
-    if (event.type !== "user.deleted") {
+    if (!isUserDeletedEvent(event)) {
       console.info("clerk_webhook_event_ignored", {
         correlationId,
         type: event.type,
@@ -244,7 +268,7 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
 
-    const clerkId = (event as ClerkUserDeletedEvent).data.id;
+    const clerkId = event.data.id;
     if (!clerkId) {
       console.warn("clerk_webhook_user_deleted_missing_id", { correlationId });
       return NextResponse.json(
@@ -259,14 +283,14 @@ export async function POST(request: Request): Promise<Response> {
 
     console.info("clerk_webhook_user_delete_started", {
       correlationId,
-      clerkId,
+      clerkIdHash: hashForLog(clerkId),
     });
 
     await deleteUserData(clerkId);
 
     console.info("clerk_webhook_user_delete_completed", {
       correlationId,
-      clerkId,
+      clerkIdHash: hashForLog(clerkId),
     });
 
     return NextResponse.json({ success: true, correlationId });
