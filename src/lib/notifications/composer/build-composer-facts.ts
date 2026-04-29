@@ -9,7 +9,16 @@ import type {
   SnapshotMetric,
 } from "../contracts";
 import type { SnapshotMetricUnit } from "../contracts/shared";
-import { buildAllowedNumericTokenSet } from "./numeric-guard";
+import type { HistoricalExpenseBaseline } from "./fetch-monthly-expense-baseline";
+import {
+  buildAllowedNumericTokenSet,
+  extractNumericTokens,
+} from "./numeric-guard";
+import {
+  classifyWeeklySnapshotCase,
+  formatCents,
+  type WeeklyCaseContext,
+} from "./weekly-analysis-classifier";
 
 type ComposerFactMetric = {
   sectionKey: string;
@@ -80,6 +89,7 @@ export type ComposerFacts = {
     breakdowns: ComposerFactBreakdown[];
   };
   weeklyAnalysis: WeeklyAnalysisDerivedFacts;
+  weeklyCaseContext?: WeeklyCaseContext;
   promptFacts: string[];
   allowedNumericTokens: Set<string>;
 };
@@ -416,7 +426,11 @@ function buildPromptFacts(params: {
 function buildWeeklyAnalysisDerivedFacts(
   snapshot: NotificationSnapshot
 ): WeeklyAnalysisDerivedFacts {
-  const totalExpensesMetric = findMetric(snapshot, "expenses", "total_expenses");
+  const totalExpensesMetric = findMetric(
+    snapshot,
+    "expenses",
+    "total_expenses"
+  );
   const totalIncomeMetric = findMetric(snapshot, "income", "total_income");
   const [largestCurrent] = findBreakdown(
     snapshot,
@@ -472,6 +486,7 @@ export function buildComposerFacts(params: {
   input: NotificationRunInput;
   snapshot: NotificationSnapshot;
   candidate: InsightCandidate;
+  weeklyCaseBaseline?: HistoricalExpenseBaseline | null;
 }): ComposerFacts {
   const { input, snapshot, candidate } = params;
   const metrics: ComposerFactMetric[] = [];
@@ -572,13 +587,61 @@ export function buildComposerFacts(params: {
           : {
               largestExpenseCategoryCommonness: "no_previous_data",
             },
+      // Only computed when the caller explicitly passes weeklyCaseBaseline
+      // (i.e., styleProfile === "weekly_analysis_followup" was requested).
+      // This keeps the gating aligned with a single source of truth in the caller
+      // and avoids a Prisma fetch for callers using the default style profile.
+      weeklyCaseContext:
+        params.weeklyCaseBaseline !== undefined
+          ? classifyWeeklySnapshotCase(
+              snapshot,
+              params.weeklyCaseBaseline ?? null
+            )
+          : undefined,
     };
 
   const promptFacts = buildPromptFacts({ facts: baseFacts });
+  const allowedNumericTokens = buildAllowedNumericTokenSet(promptFacts);
+
+  if (baseFacts.weeklyCaseContext) {
+    const ctx = baseFacts.weeklyCaseContext;
+
+    // Allow all R$ amounts that appear in the prompt so the model can echo them.
+    // Uses the same formatCents as the prompt builder to guarantee identical tokens.
+    const centsAmounts = [
+      ctx.totalExpensesCents,
+      ctx.weeklyBaselineCents,
+      ctx.totalIncomeCents,
+      ...(ctx.anomalousCategory
+        ? [
+            ctx.anomalousCategory.currentCents,
+            ctx.anomalousCategory.baselineCents,
+          ]
+        : []),
+      ...ctx.top3Categories.map(c => c.amountCents),
+    ];
+    for (const cents of centsAmounts) {
+      for (const token of extractNumericTokens(formatCents(cents))) {
+        allowedNumericTokens.add(token);
+      }
+    }
+
+    // Allow numeric tokens that appear in category labels (e.g. "Loja 24h",
+    // "Cinema 3D") so the model echoing them back is not incorrectly blocked.
+    const labels = [
+      ...ctx.top3Categories.map(c => c.label),
+      ...(ctx.anomalousCategory ? [ctx.anomalousCategory.label] : []),
+    ];
+    for (const label of labels) {
+      for (const token of extractNumericTokens(label)) {
+        allowedNumericTokens.add(token);
+      }
+    }
+  }
 
   return {
     ...baseFacts,
     promptFacts,
-    allowedNumericTokens: buildAllowedNumericTokenSet(promptFacts),
+    allowedNumericTokens,
   };
 }
