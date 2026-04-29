@@ -8,6 +8,21 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 const PROGRESS_IDLE_DELAY_MS = 700;
 const PROGRESS_TERMINAL_LOCK_MS = 1000;
 const GET_USER_DATA_TOOL_TYPE = "tool-get_user_data";
+const FALLBACK_TOOL_PROGRESS_LABELS = {
+  start: "Executando ferramenta",
+  success: "Ferramenta concluída",
+  error: "Não consegui executar a ferramenta",
+};
+const TOOL_PROGRESS_LABELS: Record<
+  string,
+  typeof FALLBACK_TOOL_PROGRESS_LABELS
+> = {
+  [GET_USER_DATA_TOOL_TYPE]: {
+    start: "Consultando seus dados financeiros",
+    success: "Dados financeiros carregados",
+    error: "Não consegui consultar seus dados financeiros",
+  },
+};
 
 type ToolState = NonNullable<ToolUIPart["state"]>;
 type ProgressToolStatus = {
@@ -18,12 +33,6 @@ type StreamingIndicatorMessage = {
   role: string;
   parts?: Array<unknown>;
 };
-
-function isGetUserDataToolPart(part: unknown): part is ToolUIPart {
-  const candidate = part as Partial<ToolUIPart>;
-
-  return candidate.type === GET_USER_DATA_TOOL_TYPE;
-}
 
 function isToolPart(part: unknown): part is ToolUIPart {
   const candidate = part as Partial<ToolUIPart>;
@@ -46,24 +55,18 @@ function isTerminalErrorToolState(state: ToolState | undefined) {
 }
 
 function getToolProgressLabel(part: ToolUIPart) {
-  const isGetUserDataTool = isGetUserDataToolPart(part);
+  const labels = TOOL_PROGRESS_LABELS[part.type] ?? FALLBACK_TOOL_PROGRESS_LABELS;
 
   if (isRunningToolState(part.state)) {
-    return isGetUserDataTool
-      ? "Consultando seus dados financeiros"
-      : "Executando ferramenta";
+    return labels.start;
   }
 
   if (isTerminalSuccessToolState(part.state)) {
-    return isGetUserDataTool
-      ? "Dados financeiros carregados"
-      : "Ferramenta concluída";
+    return labels.success;
   }
 
   if (isTerminalErrorToolState(part.state)) {
-    return isGetUserDataTool
-      ? "Não consegui consultar seus dados financeiros"
-      : "Não consegui executar a ferramenta";
+    return labels.error;
   }
 
   return null;
@@ -74,8 +77,8 @@ function getToolProgressStatus(messages: StreamingIndicatorMessage[]): {
   terminal: ProgressToolStatus | null;
 } {
   const parts = messages.flatMap(message => message.parts ?? []);
-  const runningTools: ProgressToolStatus[] = [];
-  const terminalTools: ProgressToolStatus[] = [];
+  let runningTool: ProgressToolStatus | null = null;
+  let terminalTool: ProgressToolStatus | null = null;
 
   parts.filter(isToolPart).forEach((part, index) => {
     const label = getToolProgressLabel(part);
@@ -90,16 +93,16 @@ function getToolProgressStatus(messages: StreamingIndicatorMessage[]): {
     };
 
     if (isRunningToolState(part.state)) {
-      runningTools.push(status);
+      runningTool = status;
       return;
     }
 
-    terminalTools.push(status);
+    terminalTool = status;
   });
 
   return {
-    running: runningTools.at(-1) ?? null,
-    terminal: terminalTools.at(-1) ?? null,
+    running: runningTool,
+    terminal: terminalTool,
   };
 }
 
@@ -283,13 +286,6 @@ export function useTellerAgentStreamingIndicator({
       progressToolStatus.running ||
       terminalProgressLock
     ) {
-      return;
-    }
-
-    if (isReady && progressSawInFlightStatusRef.current) {
-      setProgressLabel(null);
-      hasActiveGenerationRef.current = false;
-      progressSawInFlightStatusRef.current = false;
       return;
     }
 
