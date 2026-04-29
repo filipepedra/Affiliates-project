@@ -30,6 +30,7 @@ import {
 } from "../observability/internal-logger";
 import { MOBILE_COPY } from "../ui/copy";
 import { colors, spacing, typography } from "../theme";
+import { isAllowedNavigation } from "./is-allowed-navigation";
 
 export type WebAppContainerHandle = {
   postNativeEvent: (event: BridgeEventFromNative) => void;
@@ -85,23 +86,6 @@ function sanitizeWebViewUrl(rawUrl: string | undefined): string {
     return `${parsed.origin}${parsed.pathname}${serializedKeys}`;
   } catch {
     return "invalid-url";
-  }
-}
-
-const ALLOWED_ORIGINS = new Set([
-  "https://app.useteller.com.br",
-  "https://staging.useteller.com.br",
-]);
-
-function isAllowedNavigation(url: string): boolean {
-  if (__DEV__ && url.startsWith("http://localhost")) {
-    return true;
-  }
-  try {
-    const { origin } = new URL(url);
-    return ALLOWED_ORIGINS.has(origin);
-  } catch {
-    return false;
   }
 }
 
@@ -294,13 +278,14 @@ export const WebAppContainer = forwardRef<
         }}
         onMessage={handleBridgeMessage}
         onShouldStartLoadWithRequest={(request: ShouldStartLoadRequest) => {
-          const allowed = isAllowedNavigation(request.url);
+          const { allowed, reason } = isAllowedNavigation(request.url);
           logInternal("webview.navigation_request", {
             url: sanitizeWebViewUrl(request.url),
             navigationType: request.navigationType ?? "unknown",
             isTopFrame: request.isTopFrame,
             mainDocumentUrl: sanitizeWebViewUrl(request.mainDocumentURL),
             allowed,
+            reason,
           });
           return allowed;
         }}
