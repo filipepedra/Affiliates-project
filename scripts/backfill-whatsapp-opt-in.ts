@@ -3,11 +3,7 @@
 import "./load-env";
 
 import * as Sentry from "@sentry/nextjs";
-import {
-  NotificationChannel,
-  NotificationContactSource,
-  NotificationConsentEventType,
-} from "@prisma/client";
+import { NotificationContactSource } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { clerkPhoneSource } from "@/lib/notifications/adapters/clerk/clerk-phone-source";
 import { hashNotificationRef } from "@/lib/notifications/observability";
@@ -55,18 +51,6 @@ function getErrorSummary(error: unknown): string {
   }
 
   return "Unknown backfill failure";
-}
-
-async function hasPriorOptOut(userId: string): Promise<boolean> {
-  const count = await prisma.notificationConsentEvent.count({
-    where: {
-      userId,
-      channel: NotificationChannel.WHATSAPP,
-      eventType: NotificationConsentEventType.OPT_OUT,
-    },
-  });
-
-  return count > 0;
 }
 
 async function fetchUsersPage(cursor?: {
@@ -186,11 +170,6 @@ async function main(): Promise<void> {
 
     for (const user of users) {
       summary.processed += 1;
-
-      if (await hasPriorOptOut(user.id)) {
-        summary.skippedIntentionalOptOut += 1;
-        continue;
-      }
 
       const existingPhone = existingPhonesByUserId.get(user.id);
       const clerkPhone = clerkPhonesByUserId.get(user.id);

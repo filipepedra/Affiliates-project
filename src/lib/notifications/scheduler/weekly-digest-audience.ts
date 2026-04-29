@@ -3,10 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import * as Sentry from "@sentry/nextjs";
 import type { ClerkPhoneSourcePort } from "@/lib/notifications/ports";
 import type { ResolveUserPhoneOutput } from "@/lib/notifications/phone-resolver";
-import {
-  applyWeeklyDigestAutoOptIn,
-  hasIntentionalWhatsAppOptOut,
-} from "@/lib/notifications/settings/auto-opt-in";
+import { applyWeeklyDigestAutoOptIn } from "@/lib/notifications/settings/auto-opt-in";
 import { chunkItems } from "./chunk-items";
 import {
   buildWeeklyDigestSentryTags,
@@ -263,32 +260,6 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
             }
           }
 
-          if (
-            await hasIntentionalWhatsAppOptOut({
-              tx: params.prismaClient,
-              userId: user.id,
-            })
-          ) {
-            params.logger.info(
-              "[weekly-digest-scheduler] auto_opt_in_skipped_intentional_opt_out",
-              {
-                event: "weekly_digest_auto_opt_in_skipped_intentional_opt_out",
-                component: WEEKLY_DIGEST_COMPONENT.scheduler,
-                notificationKind: "weekly_digest",
-                stage: "auto_opt_in",
-                userRef: hashNotificationRef(user.id),
-              }
-            );
-
-            return {
-              user: null,
-              resolution: null,
-              excludedByConsent: 1,
-              excludedByContact: 0,
-              materializedPhone: 0,
-            };
-          }
-
           return {
             user,
             resolution,
@@ -354,31 +325,6 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
                   materializedPhone: 0,
                 };
               }
-            } else if (
-              await hasIntentionalWhatsAppOptOut({
-                tx: params.prismaClient,
-                userId: user.id,
-              })
-            ) {
-              params.logger.info(
-                "[weekly-digest-scheduler] auto_opt_in_skipped_intentional_opt_out",
-                {
-                  event:
-                    "weekly_digest_auto_opt_in_skipped_intentional_opt_out",
-                  component: WEEKLY_DIGEST_COMPONENT.scheduler,
-                  notificationKind: "weekly_digest",
-                  stage: "auto_opt_in",
-                  userRef: hashNotificationRef(user.id),
-                }
-              );
-
-              return {
-                user: null,
-                resolution: null,
-                excludedByConsent: 1,
-                excludedByContact: 0,
-                materializedPhone: 0,
-              };
             }
 
             await params.prismaClient.user.update({
