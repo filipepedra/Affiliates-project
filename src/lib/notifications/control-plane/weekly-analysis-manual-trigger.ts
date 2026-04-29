@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
 import {
   createNotificationPayloadRenderer,
@@ -27,7 +28,10 @@ import type {
 } from "@/lib/notifications/policies/types";
 import type { ResolveUserPhoneOutput } from "@/lib/notifications/phone-resolver";
 import { NotificationContactSource } from "@prisma/client";
+import { hashNotificationRef } from "@/lib/notifications/observability";
 import {
+  buildWeeklyAnalysisFollowupText,
+  buildWeeklyAnalysisPayloadsForPeriod,
   buildManualInsightGenerator,
   buildWeeklyAnalysisQuickReplyActionKey,
   countWeeklyTransactions,
@@ -44,6 +48,11 @@ type WeeklyAnalysisSelection = {
 type WeeklyAnalysisRuntimeKeyParams = {
   canonicalPeriodKey: string;
   runId: string;
+};
+
+type ManualPhoneResolutionObservation = {
+  phoneResolution: ResolveUserPhoneOutput;
+  shouldPersistClerkPhone: boolean;
 };
 
 export function buildWeeklyAnalysisRuntimePeriodKey(
@@ -155,6 +164,8 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
     },
   };
 
+  const phoneResolutionObservations: ManualPhoneResolutionObservation[] = [];
+
   const runtime = await runWeeklyDigestForUser(runtimeInput, {
     snapshotBuilder: {
       async buildSnapshot(input) {
@@ -188,7 +199,7 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
         throw new Error("Target user not found while resolving phone.");
       }
 
-      return resolveUserPhone(
+      const phoneResolution = await resolveUserPhone(
         {
           userId: user.id,
           clerkUserId: user.clerkId,
@@ -202,6 +213,16 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
           clerkPhoneSource,
         }
       );
+      phoneResolutionObservations.push({
+        phoneResolution,
+        shouldPersistClerkPhone:
+          !user.phone &&
+          phoneResolution.status === "resolved" &&
+          phoneResolution.source === "clerk" &&
+          Boolean(phoneResolution.phoneE164),
+      });
+
+      return phoneResolution;
     },
     async evaluatePolicy({ runInput, snapshot, phoneResolution }) {
       return evaluateManualWeeklyAnalysisPolicy({
@@ -212,9 +233,148 @@ export async function runWeeklyAnalysisManualTestForUser(params: {
     },
   });
 
+  if (runtime.outcome === "queued" || runtime.outcome === "sent") {
+    const clerkPhoneResolution = phoneResolutionObservations.find(
+      observation => observation.shouldPersistClerkPhone
+    );
+
+    await persistManualTriggerClerkPhoneIfNeeded({
+      userId: params.userId,
+      phoneResolution: clerkPhoneResolution?.phoneResolution ?? null,
+      shouldPersist: Boolean(clerkPhoneResolution),
+    });
+
+    await preGenerateManualFollowupText({
+      runtime,
+      runtimeInput,
+      hasMovement: selection.hasMovement,
+      actionKey,
+      canonicalPeriodKey: selection.periodKey,
+    });
+  }
+
   return {
     runtime,
     selection,
     runtimePeriodKey,
   };
+}
+
+async function persistManualTriggerClerkPhoneIfNeeded(params: {
+  userId: string;
+  phoneResolution: ResolveUserPhoneOutput | null;
+  shouldPersist: boolean;
+}) {
+  if (!params.shouldPersist || !params.phoneResolution?.phoneE164) {
+    return;
+  }
+
+  const updateResult = await prisma.user.updateMany({
+    where: {
+      id: params.userId,
+      phone: null,
+    },
+    data: {
+      phone: params.phoneResolution.phoneE164,
+      phoneSource: NotificationContactSource.CLERK,
+    },
+  });
+
+  if (updateResult.count === 0) {
+    return;
+  }
+
+  console.info("weekly_analysis_manual_clerk_phone_persisted", {
+    feature: "notifications-weekly-digest",
+    component: "control-plane",
+    stage: "manual_phone_persistence",
+    userRef: hashNotificationRef(params.userId),
+    phoneSource: NotificationContactSource.CLERK,
+  });
+}
+
+async function preGenerateManualFollowupText(params: {
+  runtime: NotificationsEngineRunResult;
+  runtimeInput: NotificationRunInput;
+  hasMovement: boolean;
+  actionKey: string;
+  canonicalPeriodKey: string;
+}) {
+  if (!params.runtime.snapshot) {
+    return;
+  }
+
+  try {
+    const composition = await buildWeeklyAnalysisPayloadsForPeriod({
+      input: params.runtimeInput,
+      snapshot: params.runtime.snapshot,
+      hasMovement: params.hasMovement,
+      actionKey: params.actionKey,
+    });
+    const followupPayload = composition.payloads[0];
+    if (!followupPayload) {
+      return;
+    }
+
+    const followupText = buildWeeklyAnalysisFollowupText(followupPayload);
+    const currentRun = await prisma.notificationRun.findUnique({
+      where: { id: params.runtime.run.id },
+      select: { meta: true },
+    });
+    const existingMeta =
+      currentRun?.meta &&
+      typeof currentRun.meta === "object" &&
+      !Array.isArray(currentRun.meta)
+        ? (currentRun.meta as Record<string, unknown>)
+        : {};
+
+    await prisma.notificationRun.update({
+      where: { id: params.runtime.run.id },
+      data: {
+        meta: {
+          ...existingMeta,
+          preGeneratedFollowupText: followupText,
+          preGeneratedFollowupGenerationMode: composition.generationMode,
+          ...(composition.fallbackReason
+            ? { preGeneratedFollowupFallbackReason: composition.fallbackReason }
+            : {}),
+          preGeneratedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    console.info("manual_followup_pre_generation_completed", {
+      feature: "notifications-weekly-digest",
+      component: "control-plane",
+      stage: "manual_followup_pre_generation",
+      userRef: hashNotificationRef(params.runtime.run.userId),
+      notificationRunRef: hashNotificationRef(params.runtime.run.id),
+      canonicalPeriodKey: params.canonicalPeriodKey,
+      generationMode: composition.generationMode,
+      charCount: followupText.length,
+    });
+  } catch (error) {
+    console.error("manual_followup_pre_generation_failed", {
+      feature: "notifications-weekly-digest",
+      component: "control-plane",
+      stage: "manual_followup_pre_generation",
+      userRef: hashNotificationRef(params.runtime.run.userId),
+      notificationRunRef: hashNotificationRef(params.runtime.run.id),
+      canonicalPeriodKey: params.canonicalPeriodKey,
+      error: error instanceof Error ? error.message : "Unknown failure",
+    });
+
+    Sentry.captureException(error, {
+      tags: {
+        feature: "notifications-weekly-digest",
+        component: "control-plane",
+        stage: "manual_followup_pre_generation",
+      },
+      extra: {
+        userRef: hashNotificationRef(params.runtime.run.userId),
+        notificationRunRef: hashNotificationRef(params.runtime.run.id),
+        canonicalPeriodKey: params.canonicalPeriodKey,
+      },
+    });
+  }
 }
