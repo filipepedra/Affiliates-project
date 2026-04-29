@@ -13,6 +13,7 @@ try {
 const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
+  transpilePackages: ["@teller/open-finance-shared"],
   eslint: {
     ignoreDuringBuilds: true,
   },
