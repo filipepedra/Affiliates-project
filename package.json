@@ -153,6 +153,7 @@
     "recharts": "^2.15.2",
     "shiki": "^4.0.2",
     "streamdown": "^2.5.0",
+    "svix": "^1.92.2",
     "tailwind-merge": "^2.2.2",
     "tailwindcss-animate": "^1.0.7",
     "tokenlens": "^1.3.1",
