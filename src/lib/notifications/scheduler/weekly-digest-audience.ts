@@ -192,9 +192,7 @@ export async function prefilterWeeklyDigestSchedulerAudience(params: {
           const resolution = buildPersistedPhoneResolution(user);
 
           if (!user.whatsappOptIn) {
-            if (
-              user.phoneSource === NotificationContactSource.CLERK
-            ) {
+            if (user.phoneSource === NotificationContactSource.CLERK) {
               return {
                 user: null as WeeklyDigestSchedulerAudienceUser | null,
                 resolution: null as ResolveUserPhoneOutput | null,
