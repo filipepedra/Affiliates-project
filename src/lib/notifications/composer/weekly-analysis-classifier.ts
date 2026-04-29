@@ -46,11 +46,14 @@ function formatDate(isoString: string): string {
 // Strip control characters, collapse whitespace, and hard-cap length so
 // category labels derived from merchant strings cannot inject prompt instructions.
 function sanitizeLabelForPrompt(label: string): string {
-  return label
-    .replace(/[\x00-\x1F\x7F]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 64);
+  return (
+    label
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001F\u007F]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 64)
+  );
 }
 
 function findExpenseMetric(snapshot: NotificationSnapshot, key: string) {
