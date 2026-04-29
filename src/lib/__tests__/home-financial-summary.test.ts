@@ -29,8 +29,8 @@ describe("getHomeFinancialSummary", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.userAccountAccess.findMany.mockResolvedValue([
-      { account: { availableAmount: 1000 } },
-      { account: { availableAmount: 500 } },
+      { account: { availableAmount: 1000, automaticallyInvestedAmount: 0 } },
+      { account: { availableAmount: 500, automaticallyInvestedAmount: 0 } },
     ]);
     prisma.creditCard.findMany.mockResolvedValue([
       {
@@ -112,6 +112,20 @@ describe("getHomeFinancialSummary", () => {
         label: "abril",
       },
     });
+  });
+
+  it("includes automaticallyInvestedAmount in totalBalance (Fundo Automático)", async () => {
+    prisma.userAccountAccess.findMany.mockResolvedValue([
+      { account: { availableAmount: 1, automaticallyInvestedAmount: 3082.05 } },
+      { account: { availableAmount: 500, automaticallyInvestedAmount: 0 } },
+    ]);
+
+    const result = await getHomeFinancialSummary({
+      userId: "user-1",
+      monthStartDay: 5,
+    });
+
+    expect(result.totalBalance).toBeCloseTo(3583.05, 2);
   });
 
   it("queries only the current custom period and preserves settlement rules", async () => {
