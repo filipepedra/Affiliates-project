@@ -14,10 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { toast } from "@/hooks/use-toast";
-import {
-  formatPhoneE164ForDisplay,
-  normalizePhoneInputToE164,
-} from "@/lib/phone-format";
+import { normalizePhoneInputToE164 } from "@/lib/phone-format";
 import { PHONE_REQUIRED_BLOCKING_MESSAGE } from "@/lib/notifications/settings/notification-preferences";
 import { useUser } from "@clerk/nextjs";
 import { Badge } from "@/components/ui/badge";
@@ -184,13 +181,10 @@ export function WhatsAppNotificationSettings() {
   const phoneActionLabel = hasManualPhone
     ? "Alterar celular"
     : "Adicionar celular";
-  const fallbackPhoneDisplay =
-    settingsQuery.data?.fallbackPhone.display ??
-    formatPhoneE164ForDisplay(settingsQuery.data?.fallbackPhone.e164 ?? null) ??
-    "—";
+  const fallbackPhoneDisplay = settingsQuery.data?.fallbackPhone.display ?? "—";
 
   const handleOpenPhoneDrawer = (openInEditMode = false) => {
-    setManualPhoneInput(settingsQuery.data?.fallbackPhone.e164 ?? "");
+    setManualPhoneInput(settingsQuery.data?.fallbackPhone.display ?? "");
     setPhoneFieldError(null);
     setIsEditingPhone(openInEditMode);
     setShowPhoneDrawer(true);
@@ -285,14 +279,17 @@ export function WhatsAppNotificationSettings() {
         <div className="space-y-3 rounded-2xl border bg-background p-4 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <Label htmlFor="weekly-digest-toggle" className="text-sm font-medium">
+              <Label
+                htmlFor="weekly-digest-toggle"
+                className="text-sm font-medium"
+              >
                 Resumo semanal
               </Label>
               <p className="text-sm text-muted-foreground">
                 Receber o resumo semanal das suas finanças.
               </p>
+              <Badge variant="secondary">WhatsApp</Badge>
             </div>
-            <Badge variant="secondary">WhatsApp</Badge>
             <Checkbox
               id="weekly-digest-toggle"
               checked={draftWeeklyDigestEnabled}
@@ -317,12 +314,12 @@ export function WhatsAppNotificationSettings() {
               <p className="text-sm text-muted-foreground">
                 Análise das movimentações do mês
               </p>
-            </div>
-            <div className="flex flex-wrap justify-end gap-1.5">
-              <Badge variant="secondary">WhatsApp</Badge>
-              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                Em breve
-              </span>
+              <div className="flex flex-wrap gap-1.5">
+                <Badge variant="secondary">WhatsApp</Badge>
+                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                  Em breve
+                </span>
+              </div>
             </div>
             <Checkbox
               id="monthly-digest-toggle"
@@ -430,7 +427,14 @@ export function WhatsAppNotificationSettings() {
           {showPhoneDrawer ? (
             <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%] space-y-6">
               <div className="space-y-2">
-                <Label htmlFor="notification-manual-phone">Celular</Label>
+                <Label
+                  id="notification-manual-phone-label"
+                  htmlFor={
+                    isEditingPhone ? "notification-manual-phone" : undefined
+                  }
+                >
+                  Celular
+                </Label>
                 {isEditingPhone ? (
                   <Input
                     id="notification-manual-phone"
@@ -441,7 +445,7 @@ export function WhatsAppNotificationSettings() {
                   />
                 ) : (
                   <p
-                    id="notification-manual-phone"
+                    aria-labelledby="notification-manual-phone-label"
                     className="min-h-9 py-2 text-sm text-foreground"
                   >
                     {fallbackPhoneDisplay}
@@ -462,13 +466,13 @@ export function WhatsAppNotificationSettings() {
 
               <div className="space-y-2">
                 <Label
-                  htmlFor="notification-email"
+                  id="notification-email-label"
                   className="text-sm font-medium"
                 >
                   Email
                 </Label>
                 <p
-                  id="notification-email"
+                  aria-labelledby="notification-email-label"
                   className="min-h-9 py-2 text-sm text-foreground"
                 >
                   {clerkEmail ?? "—"}

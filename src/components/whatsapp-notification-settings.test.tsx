@@ -137,6 +137,12 @@ describe("WhatsAppNotificationSettings", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("WhatsApp")).toHaveLength(2);
     expect(screen.getByText("Em breve")).toBeInTheDocument();
+    expect(screen.getByText("Resumo semanal").parentElement).toContainElement(
+      screen.getAllByText("WhatsApp")[0]
+    );
+    expect(
+      screen.getByText("Resumo mensal").parentElement?.parentElement
+    ).toContainElement(screen.getByText("Em breve"));
 
     const monthlyToggle = screen.getByLabelText("Ativar resumo mensal");
     expect(monthlyToggle).toBeDisabled();
@@ -540,6 +546,30 @@ describe("WhatsAppNotificationSettings", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("seeds formatted fallback phone value when opening edit mode", async () => {
+    mockedGetNotificationSettings.mockResolvedValue({
+      ...baseSettings,
+      fallbackPhone: {
+        e164: "+5511999991111",
+        display: "+55 (11) 99999-1111",
+      },
+      effectivePhone: {
+        e164: "+5511999991111",
+        display: "+55 (11) 99999-1111",
+        source: "USER_INPUT",
+      },
+    });
+
+    renderWithProviders();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Canais de Notificação" })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    expect(input.value).toBe("+55 (11) 99999-1111");
+  });
+
   it("opens drawer directly in edit mode when triggered from blocked save alert", async () => {
     mockedGetNotificationSettings.mockResolvedValue({
       ...baseSettings,
@@ -664,6 +694,8 @@ describe("WhatsAppNotificationSettings", () => {
     expect(
       screen.queryByText("Notificações por email em breve.")
     ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Celular")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
   });
 
   it("keeps typed value untouched while editing phone input", async () => {
@@ -681,6 +713,41 @@ describe("WhatsAppNotificationSettings", () => {
     expect(input.value).toBe("5511999991111");
     fireEvent.change(input, { target: { value: "551199999111" } });
     expect(input.value).toBe("551199999111");
+  });
+
+  it("resets edit mode and field error after closing and reopening drawer", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Canais de Notificação" })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "12345" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Digite um celular válido."
+    );
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Canais de Notificação",
+        hidden: true,
+      })
+    );
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Editar" })
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Celular")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Celular" })
+    ).not.toBeInTheDocument();
   });
 
   it("shows backend validation error in Portuguese", async () => {
