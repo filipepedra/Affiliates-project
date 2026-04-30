@@ -384,6 +384,14 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
         }),
       })
     );
+    const acceptedProviderContextWarningCalls = mockedCaptureMessage.mock.calls
+      .filter(
+        ([message]) =>
+          message ===
+          "Weekly analysis provider context accepted with phone mismatch"
+      )
+      .map(([, context]) => context);
+    expect(acceptedProviderContextWarningCalls).toHaveLength(1);
   });
 
   it("uses valid provider context even when phone fallback would not find a user", async () => {
@@ -491,6 +499,136 @@ describe("ingestWeeklyAnalysisInteractionPayload", () => {
           rejectReason: "notification_type_mismatch",
           contextMessageHandle: expect.any(String),
           notificationRunRef: expect.any(String),
+          notificationDeliveryRef: expect.any(String),
+        }),
+      })
+    );
+  });
+
+  it("rejects provider context with incompatible period key and falls back by phone", async () => {
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
+      id: "delivery-invalid-period",
+      periodKey: "2026-04-06:manualretry:run-invalid-period",
+      destination: "+5511999999999",
+      notificationRun: {
+        id: "run-invalid-period",
+        userId: "user-invalid-period",
+        notificationType: "weekly_digest",
+        periodKey: "2026-04-06:manualretry:run-invalid-period",
+      },
+    });
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      periodKey: "2026-04-13:manualretry:run-1",
+      notificationDeliveries: [
+        {
+          id: "delivery-1",
+          providerMessageId: "wamid.outbound.1",
+        },
+      ],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-1",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    const response = await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayloadWithContext(
+        "wamid.outbound.invalid-period"
+      ),
+      correlationId: "corr-provider-invalid-period",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(response).toEqual({
+      success: true,
+      statusesHandled: 0,
+      correlationId: "corr-provider-invalid-period",
+    });
+    expect(mockedPrisma.user.findFirst).toHaveBeenCalledWith({
+      where: { phone: "+5511999999999" },
+      select: { id: true },
+    });
+    expect(mockedReceiptRepository.upsertPendingReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        notificationRunId: "run-1",
+        notificationDeliveryId: "delivery-1",
+        meta: expect.objectContaining({
+          contextResolutionPath: "period_runtime",
+        }),
+      })
+    );
+    expect(mockedCaptureMessage).toHaveBeenCalledWith(
+      "Weekly analysis provider context rejected by integrity check",
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          rejectReason: "period_key_mismatch",
+          contextMessageHandle: expect.any(String),
+          notificationRunRef: expect.any(String),
+          notificationDeliveryRef: expect.any(String),
+        }),
+      })
+    );
+  });
+
+  it("rejects provider context without notification run and falls back by phone", async () => {
+    mockedPrisma.notificationDelivery.findFirst.mockResolvedValue({
+      id: "delivery-missing-run",
+      periodKey: "2026-04-13:manualretry:run-missing",
+      destination: "+5511999999999",
+      notificationRun: null,
+    });
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
+    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
+      id: "run-1",
+      periodKey: "2026-04-13:manualretry:run-1",
+      notificationDeliveries: [
+        {
+          id: "delivery-1",
+          providerMessageId: "wamid.outbound.1",
+        },
+      ],
+    });
+    mockedReceiptRepository.findByUserPeriodAction.mockResolvedValue(null);
+    mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
+      id: "receipt-1",
+    });
+    mockedInngest.send.mockResolvedValue(undefined);
+
+    const response = await ingestWeeklyAnalysisInteractionPayload({
+      payload: buildQuickReplyPayloadWithContext("wamid.outbound.missing-run"),
+      correlationId: "corr-provider-missing-run",
+      ingestMode: "webhook_meta",
+    });
+
+    expect(response).toEqual({
+      success: true,
+      statusesHandled: 0,
+      correlationId: "corr-provider-missing-run",
+    });
+    expect(mockedPrisma.user.findFirst).toHaveBeenCalledWith({
+      where: { phone: "+5511999999999" },
+      select: { id: true },
+    });
+    expect(mockedReceiptRepository.upsertPendingReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: "user-1",
+        notificationRunId: "run-1",
+        notificationDeliveryId: "delivery-1",
+        meta: expect.objectContaining({
+          contextResolutionPath: "period_runtime",
+        }),
+      })
+    );
+    expect(mockedCaptureMessage).toHaveBeenCalledWith(
+      "Weekly analysis provider context rejected by integrity check",
+      expect.objectContaining({
+        extra: expect.objectContaining({
+          rejectReason: "missing_notification_run",
+          contextMessageHandle: expect.any(String),
           notificationDeliveryRef: expect.any(String),
         }),
       })

@@ -699,20 +699,6 @@ async function resolveByContextMessageId(params: {
       notificationDeliveryId: contextDelivery.id,
       inboundPhoneE164: params.event.phoneE164,
       deliveryDestination: contextDelivery.destination,
-      accepted: false,
-    });
-    logProviderContextPhoneMismatch({
-      correlationId: params.correlationId,
-      ingestMode: params.ingestMode,
-      canonicalPeriodKey: params.event.canonicalPeriodKey,
-      runtimePeriodKey,
-      actionKey: params.event.actionKey,
-      sourceMessageId: params.event.sourceMessageId,
-      contextMessageId: params.event.contextMessageId,
-      notificationRunId: contextDelivery.notificationRun.id,
-      notificationDeliveryId: contextDelivery.id,
-      inboundPhoneE164: params.event.phoneE164,
-      deliveryDestination: contextDelivery.destination,
       accepted: true,
     });
   }

@@ -157,7 +157,9 @@ The interactive follow-up path uses the Meta webhook endpoint in `src/app/api/we
   - Tracks extraction ignores (`unsupported_or_missing_quick_reply`) via Sentry (`stage=webhook_quick_reply_extraction`)
   - Returns optional `ignoreReason` on dedupe ignores (`already_sent_for_period`, `already_pending`, `already_processing_recent`)
   - Recovers stale `PROCESSING` receipts (age above `PROCESSING_STALE_THRESHOLD_SEC`) by reactivating them to `PENDING` before re-enqueue
-  - Normalizes the stored first-message destination before comparing it with the inbound WhatsApp phone, so provider context lookup works whether the stored value has a `+` prefix or not
+  - Prefers provider context resolution from `messages[].context.id`; when integrity checks pass (`weekly_digest` + compatible period key), it accepts this path even if normalized destination and inbound phone do not match
+  - Treats phone mismatch as a non-blocking operational signal (`providerContextPhoneMismatch`), not as a hard rejection
+  - Records provider-context integrity rejection reasons (`missing_notification_run`, `notification_type_mismatch`, `period_key_mismatch`) and continues fallback resolution
   - Emits `weekly_analysis_quick_reply_context_missing` when Meta omits `messages[].context.id`; diagnostics use only safe correlation ids and hashed refs/handles
   - Enqueues `notifications/whatsapp.interaction.received` for the approved quick reply
     - Includes optional `extractedMessageType` (`interactive` or `button`) for tracing
