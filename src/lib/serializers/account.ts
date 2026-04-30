@@ -1,8 +1,5 @@
 import { z } from "zod";
-import {
-  computeAccountTotalBalance,
-  getBankNameDetails,
-} from "../bank-helper";
+import { computeAccountTotalBalance, getBankNameDetails } from "../bank-helper";
 
 export const AccountSchema = z
   .object({

@@ -277,8 +277,7 @@ export async function GET(request: Request) {
         },
       }))
       .sort(
-        (a, b) =>
-          computeAccountTotalBalance(b) - computeAccountTotalBalance(a)
+        (a, b) => computeAccountTotalBalance(b) - computeAccountTotalBalance(a)
       );
   } catch (error) {
     console.error("Error fetching accounts from database:", error);
