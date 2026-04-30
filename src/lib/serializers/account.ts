@@ -43,10 +43,12 @@ export const AccountSchema = z
         available: account.availableAmount,
         blocked: account.blockedAmount,
         automaticallyInvested: account.automaticallyInvestedAmount,
-        // Only Itaú (341) is known to report Fundo Automático as exclusive from availableAmount;
-        // for other banks we conservatively use availableAmount alone to avoid double-counting overlapping fields.
+        // Only Itaú (341) is known to report Fundo Automático as exclusive from availableAmount.
+        // Guard: skip the sum when both amounts are equal — that signals the invested amount is a
+        // subset of availableAmount (same behaviour as Nubank), not an exclusive swept fund.
         total:
-          account.compeCode === ITAU_COMPE_CODE
+          account.compeCode === ITAU_COMPE_CODE &&
+          account.automaticallyInvestedAmount !== account.availableAmount
             ? Number(
                 (
                   account.availableAmount + account.automaticallyInvestedAmount

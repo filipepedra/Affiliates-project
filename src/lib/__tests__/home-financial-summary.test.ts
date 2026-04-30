@@ -126,6 +126,25 @@ describe("getHomeFinancialSummary", () => {
     });
   });
 
+  it("uses only availableAmount for Itaú when amounts are equal (Personalité inclusive reporting)", async () => {
+    prisma.userAccountAccess.findMany.mockResolvedValue([
+      {
+        account: {
+          compeCode: "341",
+          availableAmount: 1.06,
+          automaticallyInvestedAmount: 1.06,
+        },
+      },
+    ]);
+
+    const result = await getHomeFinancialSummary({
+      userId: "user-1",
+      monthStartDay: 5,
+    });
+
+    expect(result.totalBalance).toBeCloseTo(1.06, 2);
+  });
+
   it("sums availableAmount and automaticallyInvestedAmount for Itaú (Fundo Automático)", async () => {
     prisma.userAccountAccess.findMany.mockResolvedValue([
       {

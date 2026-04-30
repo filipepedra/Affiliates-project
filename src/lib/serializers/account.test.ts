@@ -65,6 +65,28 @@ describe("serializeAccount", () => {
       expect(result.balance.total).toBeCloseTo(3083.05, 2);
     });
 
+    it("uses only availableAmount for Itaú when automaticallyInvestedAmount equals availableAmount (Personalité inclusive reporting)", () => {
+      const result = serializeAccount({
+        ...baseAccount,
+        compeCode: ITAU_COMPE_CODE,
+        availableAmount: 1.06,
+        automaticallyInvestedAmount: 1.06,
+      });
+
+      expect(result.balance.total).toBeCloseTo(1.06, 2);
+    });
+
+    it("sums for Itaú when availableAmount is zero and automaticallyInvestedAmount is non-zero (all-in fund)", () => {
+      const result = serializeAccount({
+        ...baseAccount,
+        compeCode: ITAU_COMPE_CODE,
+        availableAmount: 0,
+        automaticallyInvestedAmount: 500,
+      });
+
+      expect(result.balance.total).toBeCloseTo(500, 2);
+    });
+
     it("uses only availableAmount for non-Itaú banks even when automaticallyInvestedAmount > 0", () => {
       // Nubank reports automaticallyInvestedAmount == availableAmount (overlap, not exclusive)
       const result = serializeAccount({

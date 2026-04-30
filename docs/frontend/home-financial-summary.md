@@ -26,6 +26,8 @@ This endpoint centralizes the totals shown in the `BankAccountsOverview` card so
 
 `totalBalance` uses a bank-aware formula: for Itaú (COMPE 341), `automaticallyInvestedAmount` is exclusive from `availableAmount` (Fundo Automático swept fund), so both fields are summed. For all other banks, only `availableAmount` is used — other banks (e.g. Nubank) report `automaticallyInvestedAmount` as a subset of `availableAmount`, so adding them would double-count the same money.
 
+**Guard condition for Itaú:** the sum is only applied when `automaticallyInvestedAmount !== availableAmount`. When both are equal, the invested amount is treated as inclusive (same subset behaviour as other banks), not as a separate exclusive fund. This handles Itaú Personalité accounts where the API reports the invested amount as a view of the available balance rather than a separate Fundo Automático.
+
 ## Alignment with `/analysis`
 
 - The endpoint resolves the authenticated user's `monthStartDay`.

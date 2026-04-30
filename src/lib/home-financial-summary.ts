@@ -221,15 +221,18 @@ export async function getHomeFinancialSummary({
     ]);
 
   const totalBalance = accountAccesses.reduce((sum, access) => {
-    const accountTotal =
-      access.account.compeCode === ITAU_COMPE_CODE
-        ? Number(
-            (
-              access.account.availableAmount +
-              access.account.automaticallyInvestedAmount
-            ).toFixed(2)
-          )
-        : access.account.availableAmount;
+    const isExclusiveInvestment =
+      access.account.compeCode === ITAU_COMPE_CODE &&
+      access.account.automaticallyInvestedAmount !==
+        access.account.availableAmount;
+    const accountTotal = isExclusiveInvestment
+      ? Number(
+          (
+            access.account.availableAmount +
+            access.account.automaticallyInvestedAmount
+          ).toFixed(2)
+        )
+      : access.account.availableAmount;
     return sum + accountTotal;
   }, 0);
   const currentPeriodTotals = getCurrentPeriodTotals(currentPeriodTransactions);
