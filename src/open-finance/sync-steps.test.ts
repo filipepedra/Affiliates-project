@@ -3518,3 +3518,71 @@ describe("sync-steps bill-transactions reconciliation", () => {
     }
   });
 });
+
+describe("syncCreditCardTransactions full-sync parameter names", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.creditCardBill.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
+    prisma.creditCard.update.mockResolvedValue({});
+  });
+
+  it("sends fromTransactionDate and toTransactionDate (not fromBookingDate/toBookingDate) to the credit card transactions endpoint", async () => {
+    creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+
+    await syncCreditCardTransactions([
+      {
+        creditCardAccountId: "card-params",
+        consentId: "consent-params",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-params",
+        billIds: [],
+      },
+    ]);
+
+    expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
+    const searchParams: URLSearchParams =
+      creditCardsApi.getAllTransactions.mock.calls[0][2];
+    expect(searchParams.has("fromTransactionDate")).toBe(true);
+    expect(searchParams.has("toTransactionDate")).toBe(true);
+    expect(searchParams.has("fromBookingDate")).toBe(false);
+    expect(searchParams.has("toBookingDate")).toBe(false);
+  });
+
+  it("triggers a full sync when there is a gap between lastTransactionUpdate and the incremental window", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-04-29T12:00:00Z"));
+
+    try {
+      creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+
+      // lastTransactionSync is recent (fresh = true), but lastTransactionUpdate is
+      // 20 days ago — larger than the 6-day freshness window — so a gap exists.
+      await syncCreditCardTransactions([
+        {
+          creditCardAccountId: "card-gap",
+          consentId: "consent-gap",
+          lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
+          lastTransactionUpdate: new Date("2026-04-09T00:00:00Z"),
+          userId: "user-gap",
+          billIds: [],
+        },
+      ]);
+
+      // getAllTransactions (full sync path) must have been called instead of
+      // getCurrentTransactions (incremental path).
+      expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getCurrentTransactions).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

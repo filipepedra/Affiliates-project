@@ -13,7 +13,7 @@ import { logOpenFinanceError } from "@/open-finance/helper";
 import { markConsentResourcesUnavailable } from "@/open-finance/consent-resource-lifecycle";
 import { serializeConsent } from "@/lib/serializers";
 import type { SerializedConsent } from "@/lib/serializers";
-import { isAfter, subMonths, subDays, format } from "date-fns";
+import { isAfter, subMonths, subDays, format, differenceInDays } from "date-fns";
 import {
   ConsentStatus,
   ResourceStatus,
@@ -2193,7 +2193,18 @@ export async function syncCreditCardTransactions(
     let repeatedNextLinkUsed: string | null = null;
     try {
       const fresh = isFresh(card.lastTransactionSync, freshnessDays, nowUtcDay);
-      let modeUsed: string = fresh ? "incremental" : "full";
+      // Force a full sync when there is a gap between the last known transaction
+      // and the incremental window, so transactions that were missed (e.g. due to
+      // a previous full-sync with wrong API params) get re-fetched automatically.
+      const hasGap =
+        fresh &&
+        card.lastTransactionUpdate !== null &&
+        differenceInDays(
+          subDays(nowUtcDay, freshnessDays),
+          card.lastTransactionUpdate
+        ) > freshnessDays;
+      const effectiveFresh = fresh && !hasGap;
+      let modeUsed: string = effectiveFresh ? "incremental" : "full";
       let latestTransactionDateTimeMs = 0;
       let newTransactionsCount = 0;
       let reconciledBillIds = 0;
@@ -2291,7 +2302,7 @@ export async function syncCreditCardTransactions(
         }
       };
 
-      if (fresh) {
+      if (effectiveFresh) {
         try {
           const response = await creditCardsApi.getCurrentTransactions(
             card.consentId,
@@ -2328,13 +2339,13 @@ export async function syncCreditCardTransactions(
       }
 
       if (
-        !fresh ||
+        !effectiveFresh ||
         latestTransactionDateTimeMs === 0 ||
         fallbacks[card.creditCardAccountId] === "current_error"
       ) {
         // Try bills first when coming from incremental path
         if (
-          fresh &&
+          effectiveFresh &&
           latestTransactionDateTimeMs === 0 &&
           card.billIds.length > 0
         ) {
@@ -2348,12 +2359,12 @@ export async function syncCreditCardTransactions(
         }
 
         if (latestTransactionDateTimeMs === 0) {
-          modeUsed = fresh ? "fallback_full" : "full";
+          modeUsed = effectiveFresh ? "fallback_full" : "full";
           const fromDate =
             card.lastTransactionUpdate || subMonths(new Date(), 12);
           const toDate = new Date();
-          const fromBookingDate = format(fromDate, "yyyy-MM-dd");
-          const toBookingDate = format(toDate, "yyyy-MM-dd");
+          const fromTransactionDate = format(fromDate, "yyyy-MM-dd");
+          const toTransactionDate = format(toDate, "yyyy-MM-dd");
 
           let nextLink: string | undefined = undefined;
           let hasMore = true;
@@ -2368,7 +2379,7 @@ export async function syncCreditCardTransactions(
             }
             pageCount++;
             const searchParams = !nextLink
-              ? new URLSearchParams({ fromBookingDate, toBookingDate })
+              ? new URLSearchParams({ fromTransactionDate, toTransactionDate })
               : undefined;
 
             const response = await creditCardsApi.getAllTransactions(

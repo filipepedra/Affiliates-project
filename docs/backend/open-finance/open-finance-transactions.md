@@ -25,8 +25,8 @@ The endpoints below follow the official Open Finance v2.3.x specification. Limit
 
 ## How these endpoints are used internally
 
-1. `sync:user` uses only historical endpoints (`/accounts/.../transactions` and `/credit-cards-accounts/.../transactions`) with ranges up to 12 months, consuming one of the 30 monthly slots per CPF/CNPJ. After saving `creditCardTransaction`, it transforms into `UnifiedTransactions`; `billPostDate` may set a future `transactionDate` for installments.
-2. Cron first tries `/transactions-current` (240/month). If empty, it fetches `/bills/{billId}/transactions`, which consumes the historical bucket. All results flow through `transformCreditCardTransaction`, which prefers `billPostDate` for `A_PRAZO` purchases.
+1. `sync:user` uses only historical endpoints (`/accounts/.../transactions` and `/credit-cards-accounts/.../transactions`) with ranges up to 12 months, consuming one of the 30 monthly slots per CPF/CNPJ. **Important:** account transactions use `fromBookingDate`/`toBookingDate` query params; credit card transactions use `fromTransactionDate`/`toTransactionDate` — the names differ between products. After saving `creditCardTransaction`, it transforms into `UnifiedTransactions`; `billPostDate` may set a future `transactionDate` for installments.
+2. Cron first tries `/transactions-current` (240/month). If empty, it fetches `/bills/{billId}/transactions`, which consumes the historical bucket. All results flow through `transformCreditCardTransaction`, which prefers `billPostDate` for `A_PRAZO` purchases. Additionally, if there is a gap between `lastTransactionUpdate` and `today - freshnessDays` larger than `freshnessDays`, the cron forces a full sync regardless of the freshness flag to recover any missed transactions.
 3. Limits are enforced per CPF/CNPJ + product + institution. Hitting the limit cap blocks the corresponding endpoint until the first day of the next month. Re-running `sync:user` on the same CPF before that burns another slot, so we run it cautiously.
 
 ## Quick notes
