@@ -238,6 +238,7 @@ Flow:
 - If fresh: try `transactions-current`.
   - If empty and there are bills, try bills (mode `incremental_bills`).
   - If current errors, try bills; if still empty/error, fall back to full (`fallback_full`).
+  - **Gap-detection override**: even when fresh, if the gap between `lastTransactionUpdate` and `today - freshnessDays` exceeds `freshnessDays` (≈12 days default), the sync is promoted to full (`effectiveFresh = false`) to recover transactions that prior syncs may have missed. This only applies to credit card transactions — account transactions are unaffected.
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
 - Full and fallback-full pagination is fail-fast per card when `links.next` repeats (cyclic pagination): the affected card fails immediately with telemetry context (`pageCount`, repeated URL), while other cards in the same stage run continue.
@@ -246,6 +247,7 @@ Cursor updates:
 
 - `lastTransactionSync` always updates on success.
 - `lastTransactionUpdate` only advances if newer transactions arrived and `shouldAdvanceCursor` approves.
+- **Gap-recovery cursor**: when gap detection triggered a full sync but no transactions were returned (inactive card or empty API window), `lastTransactionUpdate` is advanced to `today - freshnessDays`. This closes the detected gap so the recovery doesn't re-fire on the next run and exhaust the 8/month historical quota.
 - This stage also runs placeholder-based Bill ID reconciliation. See `Bill ID reconciliation (cross-stage)`.
 
 ## Bill ID reconciliation (cross-stage)

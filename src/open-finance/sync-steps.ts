@@ -13,7 +13,13 @@ import { logOpenFinanceError } from "@/open-finance/helper";
 import { markConsentResourcesUnavailable } from "@/open-finance/consent-resource-lifecycle";
 import { serializeConsent } from "@/lib/serializers";
 import type { SerializedConsent } from "@/lib/serializers";
-import { isAfter, subMonths, subDays, format } from "date-fns";
+import {
+  isAfter,
+  subMonths,
+  subDays,
+  format,
+  differenceInDays,
+} from "date-fns";
 import {
   ConsentStatus,
   ResourceStatus,
@@ -2193,7 +2199,22 @@ export async function syncCreditCardTransactions(
     let repeatedNextLinkUsed: string | null = null;
     try {
       const fresh = isFresh(card.lastTransactionSync, freshnessDays, nowUtcDay);
-      let modeUsed: string = fresh ? "incremental" : "full";
+      // Force a full sync when there is a gap between the last known transaction
+      // and the incremental window, so transactions that were missed (e.g. due to
+      // a previous full-sync with wrong API params) get re-fetched automatically.
+      // The threshold is intentionally 2× freshnessDays (≈12 days default): a gap of
+      // 1–freshnessDays days is expected for low-activity cards and does not warrant a
+      // costly historical call. We only trigger when the gap clearly exceeds what the
+      // incremental window can bridge.
+      const hasGap =
+        fresh &&
+        card.lastTransactionUpdate !== null &&
+        differenceInDays(
+          subDays(nowUtcDay, freshnessDays),
+          card.lastTransactionUpdate
+        ) > freshnessDays;
+      const effectiveFresh = fresh && !hasGap;
+      let modeUsed: string = effectiveFresh ? "incremental" : "full";
       let latestTransactionDateTimeMs = 0;
       let newTransactionsCount = 0;
       let reconciledBillIds = 0;
@@ -2291,7 +2312,7 @@ export async function syncCreditCardTransactions(
         }
       };
 
-      if (fresh) {
+      if (effectiveFresh) {
         try {
           const response = await creditCardsApi.getCurrentTransactions(
             card.consentId,
@@ -2328,13 +2349,13 @@ export async function syncCreditCardTransactions(
       }
 
       if (
-        !fresh ||
+        !effectiveFresh ||
         latestTransactionDateTimeMs === 0 ||
         fallbacks[card.creditCardAccountId] === "current_error"
       ) {
         // Try bills first when coming from incremental path
         if (
-          fresh &&
+          effectiveFresh &&
           latestTransactionDateTimeMs === 0 &&
           card.billIds.length > 0
         ) {
@@ -2348,12 +2369,12 @@ export async function syncCreditCardTransactions(
         }
 
         if (latestTransactionDateTimeMs === 0) {
-          modeUsed = fresh ? "fallback_full" : "full";
+          modeUsed = effectiveFresh ? "fallback_full" : "full";
           const fromDate =
             card.lastTransactionUpdate || subMonths(new Date(), 12);
           const toDate = new Date();
-          const fromBookingDate = format(fromDate, "yyyy-MM-dd");
-          const toBookingDate = format(toDate, "yyyy-MM-dd");
+          const fromTransactionDate = format(fromDate, "yyyy-MM-dd");
+          const toTransactionDate = format(toDate, "yyyy-MM-dd");
 
           let nextLink: string | undefined = undefined;
           let hasMore = true;
@@ -2368,7 +2389,7 @@ export async function syncCreditCardTransactions(
             }
             pageCount++;
             const searchParams = !nextLink
-              ? new URLSearchParams({ fromBookingDate, toBookingDate })
+              ? new URLSearchParams({ fromTransactionDate, toTransactionDate })
               : undefined;
 
             const response = await creditCardsApi.getAllTransactions(
@@ -2403,14 +2424,28 @@ export async function syncCreditCardTransactions(
         card.lastTransactionUpdate
       );
 
+      // When gap detection triggered a full sync but the API returned no
+      // transactions, advance lastTransactionUpdate to the start of the
+      // incremental window so hasGap won't re-fire indefinitely and exhaust
+      // the 8/month historical quota for inactive cards.
+      const gapRecoveryCursorMs =
+        hasGap && latestTransactionDateTimeMs === 0
+          ? subDays(nowUtcDay, freshnessDays).getTime()
+          : 0;
+
       await prisma.creditCard.update({
         where: { creditCardAccountId: card.creditCardAccountId },
         data: {
           lastTransactionSync: new Date(),
-          ...(newTransactionsCount > 0 &&
-          shouldAdvanceLastTransactionUpdate &&
-          latestTransactionDateTimeMs
-            ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
+          ...((newTransactionsCount > 0 &&
+            shouldAdvanceLastTransactionUpdate &&
+            latestTransactionDateTimeMs) ||
+          gapRecoveryCursorMs > 0
+            ? {
+                lastTransactionUpdate: new Date(
+                  latestTransactionDateTimeMs || gapRecoveryCursorMs
+                ),
+              }
             : {}),
         },
       });
