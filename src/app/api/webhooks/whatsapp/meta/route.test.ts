@@ -822,6 +822,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
       notificationRun: {
         id: "run-ctx",
         userId: "user-ctx",
+        notificationType: "weekly_digest",
         periodKey: "2026-04-13:manualretry:run-ctx",
       },
     });
@@ -865,7 +866,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
     });
   });
 
-  it("ignores provider-context ownership mismatches and falls back to user period context", async () => {
+  it("accepts provider-context phone mismatches without falling back to user lookup", async () => {
     const body = JSON.stringify(
       buildQuickReplyPayloadWithContext("wamid.outbound.ctx")
     );
@@ -876,20 +877,15 @@ describe("/api/webhooks/whatsapp/meta", () => {
       notificationRun: {
         id: "run-ctx",
         userId: "user-ctx",
+        notificationType: "weekly_digest",
         periodKey: "2026-04-13:manualretry:run-ctx",
       },
     });
-    mockedPrisma.user.findFirst.mockResolvedValue({ id: "user-1" });
-    mockedPrisma.notificationRun.findFirst.mockResolvedValue({
-      id: "run-1",
-      periodKey: "2026-04-13:manualretry:run-1",
-      notificationDeliveries: [{ id: "delivery-1" }],
-    });
     mockedReceiptRepository.findByUserPeriodAction
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: "receipt-1" });
+      .mockResolvedValueOnce({ id: "receipt-ctx" });
     mockedReceiptRepository.upsertPendingReceipt.mockResolvedValue({
-      id: "receipt-1",
+      id: "receipt-ctx",
     });
     mockedInngest.send.mockResolvedValue(undefined);
 
@@ -910,12 +906,13 @@ describe("/api/webhooks/whatsapp/meta", () => {
 
     expect(response.status).toBe(200);
     expect(payload.success).toBe(true);
-    expect(mockedPrisma.user.findFirst).toHaveBeenCalled();
+    expect(mockedPrisma.user.findFirst).not.toHaveBeenCalled();
     expect(mockedInngest.send).toHaveBeenCalledWith({
       name: "notifications/whatsapp.interaction.received",
       data: expect.objectContaining({
-        notificationRunId: "run-1",
-        notificationDeliveryId: "delivery-1",
+        notificationRunId: "run-ctx",
+        notificationDeliveryId: "delivery-ctx",
+        runtimePeriodKey: "2026-04-13:manualretry:run-ctx",
       }),
     });
   });
@@ -1058,6 +1055,7 @@ describe("/api/webhooks/whatsapp/meta", () => {
       notificationRun: {
         id: "run-ctx",
         userId: "user-ctx",
+        notificationType: "daily_digest",
         periodKey: "2026-04-13:manualretry:run-ctx",
       },
     });
