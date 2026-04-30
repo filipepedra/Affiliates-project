@@ -13,7 +13,13 @@ import { logOpenFinanceError } from "@/open-finance/helper";
 import { markConsentResourcesUnavailable } from "@/open-finance/consent-resource-lifecycle";
 import { serializeConsent } from "@/lib/serializers";
 import type { SerializedConsent } from "@/lib/serializers";
-import { isAfter, subMonths, subDays, format, differenceInDays } from "date-fns";
+import {
+  isAfter,
+  subMonths,
+  subDays,
+  format,
+  differenceInDays,
+} from "date-fns";
 import {
   ConsentStatus,
   ResourceStatus,
