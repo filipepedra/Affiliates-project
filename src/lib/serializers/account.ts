@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { getBankNameDetails, ITAU_COMPE_CODE } from "../bank-helper";
+import {
+  computeAccountTotalBalance,
+  getBankNameDetails,
+} from "../bank-helper";
 
 export const AccountSchema = z
   .object({
@@ -43,18 +46,11 @@ export const AccountSchema = z
         available: account.availableAmount,
         blocked: account.blockedAmount,
         automaticallyInvested: account.automaticallyInvestedAmount,
-        // Only Itaú (341) is known to report Fundo Automático as exclusive from availableAmount.
-        // Guard: skip the sum when both amounts are equal — that signals the invested amount is a
-        // subset of availableAmount (same behaviour as Nubank), not an exclusive swept fund.
-        total:
-          account.compeCode === ITAU_COMPE_CODE &&
-          account.automaticallyInvestedAmount !== account.availableAmount
-            ? Number(
-                (
-                  account.availableAmount + account.automaticallyInvestedAmount
-                ).toFixed(2)
-              )
-            : account.availableAmount,
+        total: computeAccountTotalBalance({
+          compeCode: account.compeCode,
+          availableAmount: account.availableAmount,
+          automaticallyInvestedAmount: account.automaticallyInvestedAmount,
+        }),
         currency: account.availableAmountCurrency,
         updatedAt: account.balanceUpdateDateTime,
       },
