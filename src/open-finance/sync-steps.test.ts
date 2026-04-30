@@ -3519,11 +3519,31 @@ describe("sync-steps bill-transactions reconciliation", () => {
   });
 });
 
+const minimalCreditCardTx = (id: string) => ({
+  transactionId: id,
+  transactionName: "Compra",
+  transactionDateTime: "2026-04-20T00:00:00Z",
+  creditDebitType: "DEBITO",
+  transactionType: "OUTROS",
+  paymentType: null,
+  feeType: null,
+  otherCreditsType: null,
+  identificationNumber: null,
+  billId: null,
+  billPostDate: null,
+  amount: { amount: "10.00", currency: "BRL" },
+  brazilianAmount: { amount: "10.00", currency: "BRL" },
+  payeeMCC: null,
+  chargeIdentificator: null,
+  chargeNumber: null,
+});
+
 describe("syncCreditCardTransactions full-sync parameter names", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.creditCardBill.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.upsert.mockResolvedValue({});
     prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
     prisma.creditCard.update.mockResolvedValue({});
   });
@@ -3581,6 +3601,189 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
       // getCurrentTransactions (incremental path).
       expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
       expect(creditCardsApi.getCurrentTransactions).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("does NOT trigger gap detection when lastTransactionUpdate is null (new card stays incremental)", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-04-29T12:00:00Z"));
+
+    try {
+      // Return a transaction so the incremental path completes without falling back to full.
+      creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+        data: [minimalCreditCardTx("tx-null-1")],
+      });
+
+      await syncCreditCardTransactions([
+        {
+          creditCardAccountId: "card-null-update",
+          consentId: "consent-null-update",
+          lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
+          lastTransactionUpdate: null,
+          userId: "user-null-update",
+          billIds: [],
+        },
+      ]);
+
+      // lastTransactionUpdate === null: hasGap guard short-circuits, stays incremental.
+      expect(creditCardsApi.getCurrentTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getAllTransactions).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("stays incremental when gap is exactly freshnessDays (boundary: strict > threshold)", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-04-29T12:00:00Z"));
+
+    try {
+      // gap = differenceInDays(Apr29-6d=Apr23, Apr17) = 6 = exactly freshnessDays → NOT > freshnessDays
+      // Return a transaction so the incremental path completes without falling back to full.
+      creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+        data: [minimalCreditCardTx("tx-boundary-1")],
+      });
+
+      await syncCreditCardTransactions([
+        {
+          creditCardAccountId: "card-boundary",
+          consentId: "consent-boundary",
+          lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
+          lastTransactionUpdate: new Date("2026-04-17T00:00:00Z"),
+          userId: "user-boundary",
+          billIds: [],
+        },
+      ]);
+
+      expect(creditCardsApi.getCurrentTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getAllTransactions).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("triggers gap detection when gap is freshnessDays + 1 (just over the boundary)", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-04-29T12:00:00Z"));
+
+    try {
+      creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+
+      // gap = differenceInDays(Apr23, Apr16) = 7 > 6 (freshnessDays) → triggers full sync
+      await syncCreditCardTransactions([
+        {
+          creditCardAccountId: "card-over-boundary",
+          consentId: "consent-over-boundary",
+          lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
+          lastTransactionUpdate: new Date("2026-04-16T00:00:00Z"),
+          userId: "user-over-boundary",
+          billIds: [],
+        },
+      ]);
+
+      expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getCurrentTransactions).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("fresh card with recent lastTransactionUpdate hits getCurrentTransactions only", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-04-29T12:00:00Z"));
+
+    try {
+      // lastTransactionUpdate = yesterday, fresh = true, no gap.
+      // Return a transaction so the incremental path completes without falling back to full.
+      creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+        data: [minimalCreditCardTx("tx-fresh-recent-1")],
+      });
+
+      await syncCreditCardTransactions([
+        {
+          creditCardAccountId: "card-fresh-recent",
+          consentId: "consent-fresh-recent",
+          lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
+          lastTransactionUpdate: new Date("2026-04-28T00:00:00Z"),
+          userId: "user-fresh-recent",
+          billIds: [],
+        },
+      ]);
+
+      expect(creditCardsApi.getCurrentTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getAllTransactions).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("advances lastTransactionUpdate after gap-triggered full sync that returned no transactions", async () => {
+    jest.useFakeTimers();
+    const now = new Date("2026-04-29T12:00:00Z");
+    jest.setSystemTime(now);
+
+    try {
+      creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+
+      await syncCreditCardTransactions([
+        {
+          creditCardAccountId: "card-gap-empty",
+          consentId: "consent-gap-empty",
+          lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
+          lastTransactionUpdate: new Date("2026-04-09T00:00:00Z"),
+          userId: "user-gap-empty",
+          billIds: [],
+        },
+      ]);
+
+      // lastTransactionUpdate must have been advanced to today - freshnessDays (Apr 23)
+      // so the gap doesn't re-trigger on the next run.
+      expect(prisma.creditCard.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            lastTransactionUpdate: expect.any(Date),
+          }),
+        })
+      );
+      const updateCall = prisma.creditCard.update.mock.calls[0][0];
+      const advancedDate: Date = updateCall.data.lastTransactionUpdate;
+      // Should be approximately Apr 23 (today - 6 days)
+      expect(advancedDate.toISOString().slice(0, 10)).toBe("2026-04-23");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("records full mode in the returned modes map when gap detection triggers full sync", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-04-29T12:00:00Z"));
+
+    try {
+      creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+
+      const result = await syncCreditCardTransactions([
+        {
+          creditCardAccountId: "card-mode-check",
+          consentId: "consent-mode-check",
+          lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
+          lastTransactionUpdate: new Date("2026-04-09T00:00:00Z"),
+          userId: "user-mode-check",
+          billIds: [],
+        },
+      ]);
+
+      expect(result.modes["card-mode-check"]).toBe("full");
     } finally {
       jest.useRealTimers();
     }

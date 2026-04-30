@@ -2196,6 +2196,10 @@ export async function syncCreditCardTransactions(
       // Force a full sync when there is a gap between the last known transaction
       // and the incremental window, so transactions that were missed (e.g. due to
       // a previous full-sync with wrong API params) get re-fetched automatically.
+      // The threshold is intentionally 2× freshnessDays (≈12 days default): a gap of
+      // 1–freshnessDays days is expected for low-activity cards and does not warrant a
+      // costly historical call. We only trigger when the gap clearly exceeds what the
+      // incremental window can bridge.
       const hasGap =
         fresh &&
         card.lastTransactionUpdate !== null &&
@@ -2414,14 +2418,28 @@ export async function syncCreditCardTransactions(
         card.lastTransactionUpdate
       );
 
+      // When gap detection triggered a full sync but the API returned no
+      // transactions, advance lastTransactionUpdate to the start of the
+      // incremental window so hasGap won't re-fire indefinitely and exhaust
+      // the 8/month historical quota for inactive cards.
+      const gapRecoveryCursorMs =
+        hasGap && latestTransactionDateTimeMs === 0
+          ? subDays(nowUtcDay, freshnessDays).getTime()
+          : 0;
+
       await prisma.creditCard.update({
         where: { creditCardAccountId: card.creditCardAccountId },
         data: {
           lastTransactionSync: new Date(),
-          ...(newTransactionsCount > 0 &&
-          shouldAdvanceLastTransactionUpdate &&
-          latestTransactionDateTimeMs
-            ? { lastTransactionUpdate: new Date(latestTransactionDateTimeMs) }
+          ...((newTransactionsCount > 0 &&
+            shouldAdvanceLastTransactionUpdate &&
+            latestTransactionDateTimeMs) ||
+          gapRecoveryCursorMs > 0
+            ? {
+                lastTransactionUpdate: new Date(
+                  latestTransactionDateTimeMs || gapRecoveryCursorMs
+                ),
+              }
             : {}),
         },
       });
