@@ -136,6 +136,13 @@ describe("WhatsAppNotificationSettings", () => {
       screen.getByText("Análise das movimentações do mês")
     ).toBeInTheDocument();
     expect(screen.getAllByText("WhatsApp")).toHaveLength(2);
+    expect(screen.getByText("Em breve")).toBeInTheDocument();
+    expect(screen.getByText("Resumo semanal").parentElement).toContainElement(
+      screen.getAllByText("WhatsApp")[0]
+    );
+    expect(
+      screen.getByText("Resumo mensal").parentElement?.parentElement
+    ).toContainElement(screen.getByText("Em breve"));
 
     const monthlyToggle = screen.getByLabelText("Ativar resumo mensal");
     expect(monthlyToggle).toBeDisabled();
@@ -392,7 +399,7 @@ describe("WhatsAppNotificationSettings", () => {
     const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
     expect(input).not.toBeDisabled();
     fireEvent.change(input, { target: { value: "+5511988887777" } });
-    expect(input.value).toBe("+55 (11) 98888-7777");
+    expect(input.value).toBe("+5511988887777");
 
     // Drawer footer shows "Salvar" in edit mode; main page "Salvar" is behind the drawer
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
@@ -448,7 +455,7 @@ describe("WhatsAppNotificationSettings", () => {
 
     const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
     fireEvent.change(input, { target: { value: "12345" } });
-    expect(input.value).toBe("+55 (12) 345");
+    expect(input.value).toBe("12345");
 
     // In edit mode, drawer footer shows "Salvar"
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
@@ -493,7 +500,7 @@ describe("WhatsAppNotificationSettings", () => {
     });
   });
 
-  it("renders phone drawer in view mode by default with Editar button and disabled input", async () => {
+  it("renders phone drawer in view mode with plain text for phone and email", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
 
     renderWithProviders();
@@ -502,9 +509,11 @@ describe("WhatsAppNotificationSettings", () => {
       await screen.findByRole("button", { name: "Canais de Notificação" })
     );
 
-    // Input is disabled in view mode
-    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
-    expect(input).toBeDisabled();
+    expect(await screen.findByText("—")).toBeInTheDocument();
+    expect(screen.getByText("test@example.com")).toBeInTheDocument();
+    expect(
+      screen.queryByDisplayValue("test@example.com")
+    ).not.toBeInTheDocument();
 
     // Drawer footer shows Editar; legacy buttons are gone
     expect(
@@ -528,15 +537,37 @@ describe("WhatsAppNotificationSettings", () => {
       await screen.findByRole("button", { name: "Canais de Notificação" })
     );
 
-    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
-    expect(input).toBeDisabled();
-
     fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
 
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
     expect(input).not.toBeDisabled();
     expect(
       screen.getAllByRole("button", { name: "Salvar" }).length
     ).toBeGreaterThan(0);
+  });
+
+  it("seeds formatted fallback phone value when opening edit mode", async () => {
+    mockedGetNotificationSettings.mockResolvedValue({
+      ...baseSettings,
+      fallbackPhone: {
+        e164: "+5511999991111",
+        display: "+55 (11) 99999-1111",
+      },
+      effectivePhone: {
+        e164: "+5511999991111",
+        display: "+55 (11) 99999-1111",
+        source: "USER_INPUT",
+      },
+    });
+
+    renderWithProviders();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Canais de Notificação" })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    expect(input.value).toBe("+55 (11) 99999-1111");
   });
 
   it("opens drawer directly in edit mode when triggered from blocked save alert", async () => {
@@ -600,16 +631,14 @@ describe("WhatsAppNotificationSettings", () => {
     fireEvent.change(input, { target: { value: "+5511988887777" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
-    // After success: drawer stays open, returns to view mode (Editar), updated label shown
+    // After success: drawer stays open and returns to view mode.
     expect(
       await screen.findByRole("button", { name: "Editar" })
     ).toBeInTheDocument();
-    expect(
-      await screen.findByText("Celular ativo (configurado por você)")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("+55 (11) 98888-7777")).toBeInTheDocument();
   });
 
-  it("shows clerk phone inside drawer as active source when valid", async () => {
+  it("does not show active phone source labels inside drawer", async () => {
     mockedGetNotificationSettings.mockResolvedValue(baseSettings);
 
     renderWithProviders();
@@ -625,16 +654,16 @@ describe("WhatsAppNotificationSettings", () => {
       screen.getByRole("button", { name: "Canais de Notificação" })
     );
 
-    // Phone info is inside the drawer
+    await screen.findByText("Celular");
     expect(
-      await screen.findByText("Celular ativo (importado do Clerk)")
-    ).toBeInTheDocument();
-    expect(screen.getByText("+55 (11) 99999-1111")).toBeInTheDocument();
-    expect(screen.queryByText("celular manual ativo")).not.toBeInTheDocument();
-    expect(screen.queryByText("pronto para ativar")).not.toBeInTheDocument();
+      screen.queryByText("Celular ativo (importado do Clerk)")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Celular ativo (configurado por você)")
+    ).not.toBeInTheDocument();
   });
 
-  it("shows neutral phone title inside drawer when no effective phone exists", async () => {
+  it("shows fallback phone placeholder when no manual phone exists", async () => {
     mockedGetNotificationSettings.mockResolvedValue({
       ...baseSettings,
       detectedPhone: { e164: null, display: null },
@@ -649,11 +678,7 @@ describe("WhatsAppNotificationSettings", () => {
       await screen.findByRole("button", { name: "Canais de Notificação" })
     );
 
-    expect(
-      await screen.findByText("Nenhum celular configurado")
-    ).toBeInTheDocument();
-    // effectivePhone.display is null → rendered as "—"
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(await screen.findByText("—")).toBeInTheDocument();
   });
 
   it("displays clerk email in drawer email section", async () => {
@@ -665,12 +690,64 @@ describe("WhatsAppNotificationSettings", () => {
       await screen.findByRole("button", { name: "Canais de Notificação" })
     );
 
+    expect(await screen.findByText("test@example.com")).toBeInTheDocument();
     expect(
-      await screen.findByDisplayValue("test@example.com")
-    ).toBeInTheDocument();
+      screen.queryByText("Notificações por email em breve.")
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Celular")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+  });
+
+  it("keeps typed value untouched while editing phone input", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Canais de Notificação" })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "5511999991111" } });
+    expect(input.value).toBe("5511999991111");
+    fireEvent.change(input, { target: { value: "551199999111" } });
+    expect(input.value).toBe("551199999111");
+  });
+
+  it("resets edit mode and field error after closing and reopening drawer", async () => {
+    mockedGetNotificationSettings.mockResolvedValue(baseSettings);
+
+    renderWithProviders();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Canais de Notificação" })
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+
+    const input = (await screen.findByLabelText("Celular")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "12345" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Digite um celular válido."
+    );
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Canais de Notificação",
+        hidden: true,
+      })
+    );
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
-      screen.getByText("Notificações por email em breve.")
+      await screen.findByRole("button", { name: "Editar" })
     ).toBeInTheDocument();
+    expect(screen.getByLabelText("Celular")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Celular" })
+    ).not.toBeInTheDocument();
   });
 
   it("shows backend validation error in Portuguese", async () => {

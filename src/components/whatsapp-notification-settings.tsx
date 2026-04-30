@@ -14,10 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import { toast } from "@/hooks/use-toast";
-import {
-  formatBrPhoneInput,
-  normalizePhoneInputToE164,
-} from "@/lib/phone-format";
+import { normalizePhoneInputToE164 } from "@/lib/phone-format";
 import { PHONE_REQUIRED_BLOCKING_MESSAGE } from "@/lib/notifications/settings/notification-preferences";
 import { useUser } from "@clerk/nextjs";
 import { Badge } from "@/components/ui/badge";
@@ -26,14 +23,6 @@ function getWeeklyDigestEnabled(
   settings: SerializedNotificationSettings
 ): boolean {
   return settings.notificationPreferences.weekly_digest.enabled;
-}
-
-function getEffectivePhoneTitle(
-  source: SerializedNotificationSettings["effectivePhone"]["source"]
-) {
-  if (source === "CLERK") return "Celular ativo (importado do Clerk)";
-  if (source === "USER_INPUT") return "Celular ativo (configurado por você)";
-  return "Nenhum celular configurado";
 }
 
 function getWeeklyAnalysisRuntimeOutcomeLabel(
@@ -192,6 +181,7 @@ export function WhatsAppNotificationSettings() {
   const phoneActionLabel = hasManualPhone
     ? "Alterar celular"
     : "Adicionar celular";
+  const fallbackPhoneDisplay = settingsQuery.data?.fallbackPhone.display ?? "—";
 
   const handleOpenPhoneDrawer = (openInEditMode = false) => {
     setManualPhoneInput(settingsQuery.data?.fallbackPhone.display ?? "");
@@ -289,18 +279,16 @@ export function WhatsAppNotificationSettings() {
         <div className="space-y-3 rounded-2xl border bg-background p-4 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Label
-                  htmlFor="weekly-digest-toggle"
-                  className="text-sm font-medium"
-                >
-                  Resumo semanal
-                </Label>
-                <Badge variant="secondary">WhatsApp</Badge>
-              </div>
+              <Label
+                htmlFor="weekly-digest-toggle"
+                className="text-sm font-medium"
+              >
+                Resumo semanal
+              </Label>
               <p className="text-sm text-muted-foreground">
                 Receber o resumo semanal das suas finanças.
               </p>
+              <Badge variant="secondary">WhatsApp</Badge>
             </div>
             <Checkbox
               id="weekly-digest-toggle"
@@ -439,24 +427,30 @@ export function WhatsAppNotificationSettings() {
           {showPhoneDrawer ? (
             <div className="overflow-auto max-h-[calc(90vh-80px)] px-6 md:px-[10%] lg:px-[30%] space-y-6">
               <div className="space-y-2">
-                <p className="text-sm font-medium">
-                  {getEffectivePhoneTitle(
-                    settingsQuery.data.effectivePhone.source
-                  )}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {settingsQuery.data.effectivePhone.display ?? "—"}
-                </p>
-                <Label htmlFor="notification-manual-phone">Celular</Label>
-                <Input
-                  id="notification-manual-phone"
-                  value={manualPhoneInput}
-                  onChange={event =>
-                    setManualPhoneInput(formatBrPhoneInput(event.target.value))
+                <Label
+                  id="notification-manual-phone-label"
+                  htmlFor={
+                    isEditingPhone ? "notification-manual-phone" : undefined
                   }
-                  placeholder="+55 (11) 99999-9999"
-                  disabled={isPhoneSaving || !isEditingPhone}
-                />
+                >
+                  Celular
+                </Label>
+                {isEditingPhone ? (
+                  <Input
+                    id="notification-manual-phone"
+                    value={manualPhoneInput}
+                    onChange={event => setManualPhoneInput(event.target.value)}
+                    placeholder="+55 (11) 99999-9999"
+                    disabled={isPhoneSaving}
+                  />
+                ) : (
+                  <p
+                    aria-labelledby="notification-manual-phone-label"
+                    className="min-h-9 py-2 text-sm text-foreground"
+                  >
+                    {fallbackPhoneDisplay}
+                  </p>
+                )}
                 {settingsQuery.data.detectedPhone.e164 ? (
                   <p className="text-xs text-muted-foreground">
                     Substitui o celular importado do Clerk como prioridade de
@@ -472,18 +466,16 @@ export function WhatsAppNotificationSettings() {
 
               <div className="space-y-2">
                 <Label
-                  htmlFor="notification-email"
+                  id="notification-email-label"
                   className="text-sm font-medium"
                 >
                   Email
                 </Label>
-                <Input
-                  id="notification-email"
-                  value={clerkEmail ?? "—"}
-                  disabled
-                />
-                <p className="text-xs text-muted-foreground">
-                  Notificações por email em breve.
+                <p
+                  aria-labelledby="notification-email-label"
+                  className="min-h-9 py-2 text-sm text-foreground"
+                >
+                  {clerkEmail ?? "—"}
                 </p>
               </div>
             </div>
