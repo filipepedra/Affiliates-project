@@ -6,7 +6,7 @@ import {
   CREDIT_CARD_SUMMARY_SENTRY_TAGS,
   getCreditCardSummary,
 } from "@/lib/serializers/credit-card-summary";
-import { ITAU_COMPE_CODE } from "@/lib/bank-helper";
+import { computeAccountTotalBalance } from "@/lib/bank-helper";
 
 export interface HomeFinancialSummary {
   totalBalance: number;
@@ -220,18 +220,16 @@ export async function getHomeFinancialSummary({
       getHomeCreditCardTotals(userId),
     ]);
 
-  const totalBalance = accountAccesses.reduce((sum, access) => {
-    const accountTotal =
-      access.account.compeCode === ITAU_COMPE_CODE
-        ? Number(
-            (
-              access.account.availableAmount +
-              access.account.automaticallyInvestedAmount
-            ).toFixed(2)
-          )
-        : access.account.availableAmount;
-    return sum + accountTotal;
-  }, 0);
+  const totalBalance = accountAccesses.reduce(
+    (sum, access) =>
+      sum +
+      computeAccountTotalBalance({
+        compeCode: access.account.compeCode,
+        availableAmount: access.account.availableAmount,
+        automaticallyInvestedAmount: access.account.automaticallyInvestedAmount,
+      }),
+    0
+  );
   const currentPeriodTotals = getCurrentPeriodTotals(currentPeriodTransactions);
 
   return {

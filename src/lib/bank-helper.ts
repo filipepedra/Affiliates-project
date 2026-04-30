@@ -64,6 +64,38 @@ const normalizeBankName = (name: string): string => {
     .toUpperCase();
 };
 
+type AccountBalanceInput = {
+  compeCode: string;
+  availableAmount: number;
+  automaticallyInvestedAmount: number;
+};
+
+/**
+ * Returns the bank-aware total balance for an account.
+ *
+ * Itaú (341) reports Fundo Automático as an exclusive amount separate from
+ * availableAmount, so both fields are summed. The guard skips the sum when
+ * both amounts round to the same value at 2 decimal places — that signals the
+ * invested amount is a subset of availableAmount (inclusive reporting, e.g.
+ * Itaú Personalité), not a separate swept fund. All other banks use only
+ * availableAmount to avoid double-counting overlapping fields.
+ */
+export const computeAccountTotalBalance = ({
+  compeCode,
+  availableAmount,
+  automaticallyInvestedAmount,
+}: AccountBalanceInput): number => {
+  const isItau = compeCode === ITAU_COMPE_CODE;
+  const availableRounded = Number(availableAmount.toFixed(2));
+  const investedRounded = Number(automaticallyInvestedAmount.toFixed(2));
+  const isExclusiveFund = isItau && investedRounded !== availableRounded;
+
+  if (isExclusiveFund) {
+    return Number((availableAmount + automaticallyInvestedAmount).toFixed(2));
+  }
+  return availableAmount;
+};
+
 export const getBankNameDetails = (
   bankName: string,
   compeCode: string,

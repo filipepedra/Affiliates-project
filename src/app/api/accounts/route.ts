@@ -3,6 +3,7 @@ import { accountsApi } from "@/open-finance/api";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { serializeAccount } from "@/lib/serializers/account";
+import { computeAccountTotalBalance } from "@/lib/bank-helper";
 import { logOpenFinanceError } from "@/open-finance/helper";
 import { getAvailableResourceIdsForConsent } from "@/open-finance/resources-inventory";
 import { ConsentStatus, ResourceType } from "@prisma/client";
@@ -276,10 +277,7 @@ export async function GET(request: Request) {
         },
       }))
       .sort(
-        (a, b) =>
-          b.availableAmount +
-          b.automaticallyInvestedAmount -
-          (a.availableAmount + a.automaticallyInvestedAmount)
+        (a, b) => computeAccountTotalBalance(b) - computeAccountTotalBalance(a)
       );
   } catch (error) {
     console.error("Error fetching accounts from database:", error);
