@@ -392,7 +392,9 @@ Inbound transition:
 - `GET /api/webhooks/whatsapp/meta` is the Meta challenge endpoint
 - `POST /api/webhooks/whatsapp/meta` verifies `X-Hub-Signature-256` and enqueues the follow-up worker
   - extraction accepts both `interactive.button_reply.id` and `button.payload`
-  - provider context lookup normalizes the stored first-message destination before comparing it with inbound `phoneE164`
+  - provider context lookup is preferred; when notification integrity checks pass (`notificationType=weekly_digest` + compatible period key), the interaction is accepted even if the normalized destination differs from inbound `phoneE164`
+  - phone mismatch is emitted as non-blocking diagnostics (`providerContextPhoneMismatch=true` in receipt meta and warning telemetry), not as a routing gate
+  - provider context integrity rejections are classified as `missing_notification_run`, `notification_type_mismatch`, or `period_key_mismatch`, then fallback resolution continues by phone/runtime context
   - enqueue event includes normalized `phoneE164` and optional `extractedMessageType` (`interactive` | `button`)
   - `phoneE164` is treated as operational routing data in `NotificationInteractionReceipt.meta` and the Inngest event payload; do not copy it into analytics events, free-form logs, or shared debug output
   - `NotificationInteractionReceipt.periodKey` uses the resolved runtime period key. Scheduled runs use the canonical week key, while manual retry runs use `YYYY-MM-DD:manualretry:<runId>` so an older sent receipt for the same canonical week does not block a new manual test message.

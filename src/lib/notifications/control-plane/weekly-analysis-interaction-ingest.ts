@@ -475,11 +475,242 @@ async function resolveContextFromProviderMessageId(params: {
         select: {
           id: true,
           userId: true,
+          notificationType: true,
           periodKey: true,
         },
       },
     },
   });
+}
+
+function isWeeklyAnalysisPeriodCompatible(params: {
+  canonicalPeriodKey: string;
+  runtimePeriodKey: string | null | undefined;
+}): boolean {
+  return (
+    params.runtimePeriodKey === params.canonicalPeriodKey ||
+    params.runtimePeriodKey?.startsWith(
+      `${params.canonicalPeriodKey}:manualretry:`
+    ) === true
+  );
+}
+
+function logProviderContextRejectedIntegrityCheck(params: {
+  correlationId: string;
+  ingestMode: WeeklyAnalysisInteractionIngestMode;
+  canonicalPeriodKey: string;
+  actionKey: string;
+  sourceMessageId: string;
+  contextMessageId: string;
+  notificationRunId?: string | null;
+  notificationDeliveryId?: string | null;
+  runtimePeriodKey?: string | null;
+  rejectReason: string;
+}) {
+  const logContext = {
+    ...buildWebhookLogContext({
+      stage: "provider_context_integrity_check",
+      correlationId: params.correlationId,
+      ingestMode: params.ingestMode,
+      canonicalPeriodKey: params.canonicalPeriodKey,
+      runtimePeriodKey: params.runtimePeriodKey ?? null,
+      actionKey: params.actionKey,
+      sourceMessageId: params.sourceMessageId,
+      contextMessageId: params.contextMessageId,
+      notificationRunId: params.notificationRunId,
+      notificationDeliveryId: params.notificationDeliveryId,
+    }),
+    resolutionPath: "provider_context",
+    rejectReason: params.rejectReason,
+  };
+
+  console.info(
+    "weekly_analysis_provider_context_rejected_integrity_check",
+    logContext
+  );
+
+  Sentry.captureMessage(
+    "Weekly analysis provider context rejected by integrity check",
+    {
+      level: "warning",
+      tags: {
+        feature: "notifications-weekly-digest",
+        component: "control-plane",
+        stage: "provider_context_integrity_check",
+      },
+      extra: logContext,
+    }
+  );
+}
+
+function logProviderContextPhoneMismatch(params: {
+  correlationId: string;
+  ingestMode: WeeklyAnalysisInteractionIngestMode;
+  canonicalPeriodKey: string;
+  runtimePeriodKey: string;
+  actionKey: string;
+  sourceMessageId: string;
+  contextMessageId: string;
+  notificationRunId: string;
+  notificationDeliveryId: string;
+  inboundPhoneE164: string;
+  deliveryDestination: string | null;
+  accepted: boolean;
+}) {
+  const normalizedDeliveryDestination = normalizeIncomingPhone(
+    params.deliveryDestination
+  );
+  const logContext = {
+    ...buildWebhookLogContext({
+      stage: params.accepted
+        ? "provider_context_accepted"
+        : "provider_context_phone_mismatch",
+      correlationId: params.correlationId,
+      ingestMode: params.ingestMode,
+      canonicalPeriodKey: params.canonicalPeriodKey,
+      runtimePeriodKey: params.runtimePeriodKey,
+      actionKey: params.actionKey,
+      sourceMessageId: params.sourceMessageId,
+      contextMessageId: params.contextMessageId,
+      notificationRunId: params.notificationRunId,
+      notificationDeliveryId: params.notificationDeliveryId,
+    }),
+    resolutionPath: "provider_context",
+    phoneMismatch: true,
+    inboundPhoneRef: hashNotificationRef(params.inboundPhoneE164),
+    deliveryDestinationRef: params.deliveryDestination
+      ? hashNotificationRef(
+          normalizedDeliveryDestination ?? params.deliveryDestination
+        )
+      : null,
+  };
+
+  console.info(
+    params.accepted
+      ? "weekly_analysis_provider_context_accepted_with_phone_mismatch"
+      : "weekly_analysis_provider_context_phone_mismatch_observed",
+    logContext
+  );
+
+  if (params.accepted) {
+    Sentry.captureMessage(
+      "Weekly analysis provider context accepted with phone mismatch",
+      {
+        level: "warning",
+        tags: {
+          feature: "notifications-weekly-digest",
+          component: "control-plane",
+          stage: "provider_context_accepted",
+        },
+        extra: logContext,
+      }
+    );
+  }
+}
+
+async function resolveByContextMessageId(params: {
+  event: QuickReplyWebhookEvent;
+  correlationId: string;
+  ingestMode: WeeklyAnalysisInteractionIngestMode;
+}): Promise<{
+  userId: string;
+  notificationRunId: string;
+  notificationDeliveryId: string;
+  runtimePeriodKey: string;
+  providerMessageId: string;
+  phoneMismatch: boolean;
+} | null> {
+  if (!params.event.contextMessageId) {
+    return null;
+  }
+
+  const contextDelivery = await resolveContextFromProviderMessageId({
+    providerMessageId: params.event.contextMessageId,
+  });
+
+  if (!contextDelivery?.notificationRun) {
+    logProviderContextRejectedIntegrityCheck({
+      correlationId: params.correlationId,
+      ingestMode: params.ingestMode,
+      canonicalPeriodKey: params.event.canonicalPeriodKey,
+      actionKey: params.event.actionKey,
+      sourceMessageId: params.event.sourceMessageId,
+      contextMessageId: params.event.contextMessageId,
+      notificationDeliveryId: contextDelivery?.id ?? null,
+      runtimePeriodKey: contextDelivery?.periodKey ?? null,
+      rejectReason: "missing_notification_run",
+    });
+    return null;
+  }
+
+  const runtimePeriodKey = contextDelivery.notificationRun.periodKey;
+  if (contextDelivery.notificationRun.notificationType !== "weekly_digest") {
+    logProviderContextRejectedIntegrityCheck({
+      correlationId: params.correlationId,
+      ingestMode: params.ingestMode,
+      canonicalPeriodKey: params.event.canonicalPeriodKey,
+      actionKey: params.event.actionKey,
+      sourceMessageId: params.event.sourceMessageId,
+      contextMessageId: params.event.contextMessageId,
+      notificationRunId: contextDelivery.notificationRun.id,
+      notificationDeliveryId: contextDelivery.id,
+      runtimePeriodKey,
+      rejectReason: "notification_type_mismatch",
+    });
+    return null;
+  }
+
+  if (
+    !isWeeklyAnalysisPeriodCompatible({
+      canonicalPeriodKey: params.event.canonicalPeriodKey,
+      runtimePeriodKey,
+    })
+  ) {
+    logProviderContextRejectedIntegrityCheck({
+      correlationId: params.correlationId,
+      ingestMode: params.ingestMode,
+      canonicalPeriodKey: params.event.canonicalPeriodKey,
+      actionKey: params.event.actionKey,
+      sourceMessageId: params.event.sourceMessageId,
+      contextMessageId: params.event.contextMessageId,
+      notificationRunId: contextDelivery.notificationRun.id,
+      notificationDeliveryId: contextDelivery.id,
+      runtimePeriodKey,
+      rejectReason: "period_key_mismatch",
+    });
+    return null;
+  }
+
+  const normalizedDeliveryDestination = normalizeIncomingPhone(
+    contextDelivery.destination
+  );
+  const phoneMismatch =
+    normalizedDeliveryDestination !== params.event.phoneE164;
+  if (phoneMismatch) {
+    logProviderContextPhoneMismatch({
+      correlationId: params.correlationId,
+      ingestMode: params.ingestMode,
+      canonicalPeriodKey: params.event.canonicalPeriodKey,
+      runtimePeriodKey,
+      actionKey: params.event.actionKey,
+      sourceMessageId: params.event.sourceMessageId,
+      contextMessageId: params.event.contextMessageId,
+      notificationRunId: contextDelivery.notificationRun.id,
+      notificationDeliveryId: contextDelivery.id,
+      inboundPhoneE164: params.event.phoneE164,
+      deliveryDestination: contextDelivery.destination,
+      accepted: true,
+    });
+  }
+
+  return {
+    userId: contextDelivery.notificationRun.userId,
+    notificationRunId: contextDelivery.notificationRun.id,
+    notificationDeliveryId: contextDelivery.id,
+    runtimePeriodKey,
+    providerMessageId: params.event.contextMessageId,
+    phoneMismatch,
+  };
 }
 
 function buildWebhookLogContext(params: {
@@ -750,22 +981,23 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
     | "period_runtime"
     | "phone_fallback"
     | null = null;
+  let providerContextPhoneMismatch = false;
 
   if (event.contextMessageId) {
-    const contextDelivery = await resolveContextFromProviderMessageId({
-      providerMessageId: event.contextMessageId,
+    const providerContext = await resolveByContextMessageId({
+      event,
+      correlationId,
+      ingestMode: params.ingestMode,
     });
 
-    if (
-      contextDelivery?.notificationRun &&
-      normalizeIncomingPhone(contextDelivery.destination) === event.phoneE164
-    ) {
-      resolvedUserId = contextDelivery.notificationRun.userId;
-      resolvedRunId = contextDelivery.notificationRun.id;
-      resolvedDeliveryId = contextDelivery.id;
-      resolvedRuntimePeriodKey = contextDelivery.notificationRun.periodKey;
-      resolvedProviderMessageId = event.contextMessageId;
+    if (providerContext) {
+      resolvedUserId = providerContext.userId;
+      resolvedRunId = providerContext.notificationRunId;
+      resolvedDeliveryId = providerContext.notificationDeliveryId;
+      resolvedRuntimePeriodKey = providerContext.runtimePeriodKey;
+      resolvedProviderMessageId = providerContext.providerMessageId;
       contextResolutionPath = "provider_context";
+      providerContextPhoneMismatch = providerContext.phoneMismatch;
     }
   }
 
@@ -980,6 +1212,9 @@ export async function ingestWeeklyAnalysisInteractionPayload(params: {
         canonicalPeriodKey: event.canonicalPeriodKey,
         runtimePeriodKey: resolvedRuntimePeriodKey,
         phoneE164: event.phoneE164,
+        ...(providerContextPhoneMismatch
+          ? { providerContextPhoneMismatch: true }
+          : {}),
         ...(recoveredFromStaleProcessing
           ? { recoveredFromStaleProcessing: true }
           : {}),
