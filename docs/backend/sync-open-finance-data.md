@@ -280,6 +280,8 @@ This process is idempotent and only updates bill-identification fields, without 
 ### Stage 10: unified
 
 - Generates unified transactions without categories (`syncNewUnifiedTransactionsWithoutCategories`).
+- Incremental projection selects account and credit-card candidates in the database with `NOT EXISTS` against `UnifiedTransactions` instead of sending large `notIn` exclusion lists from the app.
+- Insert remains protected by the unique key on `(userId, sourceType, transactionId)` plus `createMany({ skipDuplicates: true })`, so concurrent sync attempts stay idempotent.
 
 ### Stage 11: categorization-enqueued
 
