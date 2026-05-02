@@ -139,18 +139,18 @@ async function findNewCreditCardTransactions(userId: string) {
 export async function syncNewUnifiedTransactionsWithoutCategories(
   userId: string
 ) {
-  console.log(
-    `🔄 Iniciando sincronização (sem categorização) para usuário ${userId}...`
-  );
+  console.log(`🔄 Starting sync without categorization for user ${userId}...`);
 
   try {
     // 1. Buscar novas transações de conta/cartão por candidatos DB-side.
-    const newAccountTransactions = await findNewAccountTransactions(userId);
-    const newCreditCardTransactions =
-      await findNewCreditCardTransactions(userId);
+    const [newAccountTransactions, newCreditCardTransactions] =
+      await Promise.all([
+        findNewAccountTransactions(userId),
+        findNewCreditCardTransactions(userId),
+      ]);
 
     console.log(
-      `📊 ${newAccountTransactions.length} de conta, ${newCreditCardTransactions.length} de cartão`
+      `📊 Found ${newAccountTransactions.length} account transactions and ${newCreditCardTransactions.length} credit card transactions`
     );
 
     // Se não há novas transações, finalizar
@@ -208,7 +208,7 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
     });
 
     console.log(
-      `✅ ${result.count} transações inseridas (sem categoria) para usuário ${userId}`
+      `✅ Inserted ${result.count} transactions without categories for user ${userId}`
     );
 
     // Contar quantas precisam de categorização
@@ -237,12 +237,14 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
 
   try {
     // 1. Buscar novas transações de conta/cartão por candidatos DB-side.
-    const newAccountTransactions = await findNewAccountTransactions(userId);
-    const newCreditCardTransactions =
-      await findNewCreditCardTransactions(userId);
+    const [newAccountTransactions, newCreditCardTransactions] =
+      await Promise.all([
+        findNewAccountTransactions(userId),
+        findNewCreditCardTransactions(userId),
+      ]);
 
     console.log(
-      `📊 Novas transações para usuário ${userId}: ${newAccountTransactions.length} de conta, ${newCreditCardTransactions.length} de cartão`
+      `📊 Found ${newAccountTransactions.length} account transactions and ${newCreditCardTransactions.length} credit card transactions for user ${userId}`
     );
 
     // Se não há novas transações, finalizar
@@ -250,9 +252,7 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
       newAccountTransactions.length === 0 &&
       newCreditCardTransactions.length === 0
     ) {
-      console.log(
-        `✅ Nenhuma nova transação para sincronizar para usuário ${userId}!`
-      );
+      console.log(`✅ No new transactions to sync for user ${userId}!`);
       return {
         accountTransactions: 0,
         creditCardTransactions: 0,
@@ -315,7 +315,7 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
     });
 
     console.log(
-      `✅ Sincronização concluída para usuário ${userId}! ${result.count} novas transações inseridas`
+      `✅ Sync complete for user ${userId}! Inserted ${result.count} new transactions`
     );
 
     return {
