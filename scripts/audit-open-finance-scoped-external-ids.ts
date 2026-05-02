@@ -170,6 +170,11 @@ async function main() {
     duplicatePaymentMethodIds: paymentMethodCollisions.length,
     duplicateLimitIds: limitCollisions.length,
     affectedCards: grouped.size,
+    collisionDetectionScope: "global",
+    affectedCardsScope:
+      userId || cardFilter
+        ? { userId: userId ?? undefined, cardFilter }
+        : "all",
     mode: apply ? "apply" : "dry-run",
   });
 

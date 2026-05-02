@@ -3336,6 +3336,100 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
       })
     );
   });
+
+  it("stores null bill links when the provider billId is unresolved", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [
+        makeTransaction({
+          transactionId: "tx-unresolved-bill",
+          billId: "missing-bill",
+        }),
+      ],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-unresolved",
+          consentId: "consent-unresolved",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-unresolved",
+          billIds: ["missing-bill"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { transactionId: "tx-unresolved-bill" },
+        create: expect.objectContaining({
+          billId: null,
+          creditCardBillId: null,
+          billIdPlaceholder: "missing-bill",
+        }),
+        update: expect.objectContaining({
+          billId: null,
+          creditCardBillId: null,
+          billIdPlaceholder: "missing-bill",
+        }),
+      })
+    );
+  });
+
+  it("stores the internal bill link when the provider billId is resolved", async () => {
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      {
+        creditCardAccountId: "card-resolved",
+        id: "internal-bill-resolved",
+        billId: "resolved-bill",
+        dueDate: new Date("2026-03-10T00:00:00Z"),
+      },
+    ]);
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [
+        makeTransaction({
+          transactionId: "tx-resolved-bill",
+          billId: "resolved-bill",
+        }),
+      ],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-resolved",
+          consentId: "consent-resolved",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-resolved",
+          billIds: ["resolved-bill"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { transactionId: "tx-resolved-bill" },
+        create: expect.objectContaining({
+          billId: "resolved-bill",
+          creditCardBillId: "internal-bill-resolved",
+          billIdPlaceholder: "resolved-bill",
+        }),
+        update: expect.objectContaining({
+          billId: "resolved-bill",
+          creditCardBillId: "internal-bill-resolved",
+          billIdPlaceholder: "resolved-bill",
+        }),
+      })
+    );
+  });
 });
 
 describe("sync-steps credit card bill reconciliation", () => {
@@ -3394,6 +3488,60 @@ describe("sync-steps credit card bill reconciliation", () => {
           billId: null,
         }),
         data: { billId: "bill-1", creditCardBillId: "internal-bill-1" },
+      })
+    );
+  });
+
+  it("merges persisted billIds with partial in-memory billIds", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      {
+        creditCardAccountId: "card-merge",
+        id: "internal-bill-memory",
+        billId: "bill-memory",
+        dueDate: new Date("2026-04-10T00:00:00Z"),
+      },
+      {
+        creditCardAccountId: "card-merge",
+        id: "internal-bill-db",
+        billId: "bill-db",
+        dueDate: new Date("2026-04-20T00:00:00Z"),
+      },
+    ]);
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-merge",
+          consentId: "consent-merge",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date(),
+          userId: "user-merge",
+          billIds: ["bill-memory"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+      "consent-merge",
+      "card-merge",
+      "bill-memory"
+    );
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+      "consent-merge",
+      "card-merge",
+      "bill-db"
+    );
+    expect(prisma.creditCardTransaction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          billIdPlaceholder: { in: ["bill-memory", "bill-db"] },
+        }),
       })
     );
   });

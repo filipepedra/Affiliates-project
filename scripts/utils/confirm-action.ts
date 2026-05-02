@@ -9,6 +9,7 @@ export async function requireConfirmation(
   { assumeYes }: ConfirmationOptions
 ): Promise<void> {
   if (process.env.NODE_ENV !== "production") {
+    console.log("Non-production environment; skipping confirmation prompt.");
     return;
   }
 

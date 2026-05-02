@@ -59,7 +59,7 @@ export async function POST(
     }
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Verify credit card and bill exist and belong to user
@@ -77,7 +77,9 @@ export async function POST(
       console.log(
         `[${uniqueId}] ❌ Credit card not found or doesn't belong to user`
       );
-      return new NextResponse("Credit card not found", { status: 404 });
+      return new NextResponse("Cartão de crédito não encontrado", {
+        status: 404,
+      });
     }
 
     bill = await prisma.creditCardBill.findFirst({
@@ -92,14 +94,14 @@ export async function POST(
 
     if (!bill) {
       console.log(`[${uniqueId}] ❌ Bill not found or doesn't belong to user`);
-      return new NextResponse("Bill not found", { status: 404 });
+      return new NextResponse("Fatura não encontrada", { status: 404 });
     }
   } catch (error) {
     console.error(
       `[${uniqueId}] Error fetching credit card or bill from database:`,
       error
     );
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Fetch bill transactions from API
@@ -120,10 +122,8 @@ export async function POST(
       error
     );
     return new NextResponse(
-      "[Open Finance Error] Error fetching bill transactions",
-      {
-        status: 500,
-      }
+      "[Erro Open Finance] Erro ao buscar transações da fatura",
+      { status: 500 }
     );
   }
 
@@ -132,18 +132,23 @@ export async function POST(
 
   const transactionBillIds = Array.from(
     new Set(
-      apiTransactions.map(
-        apiTransaction => apiTransaction.billId || bill.billId
-      )
+      apiTransactions
+        .map(apiTransaction => apiTransaction.billId)
+        .filter((apiTransactionBillId): apiTransactionBillId is string =>
+          Boolean(apiTransactionBillId)
+        )
     )
   );
-  const persistedBills = await prisma.creditCardBill.findMany({
-    where: {
-      creditCardAccountId: creditCard.creditCardAccountId,
-      billId: { in: transactionBillIds },
-    },
-    select: { id: true, billId: true },
-  });
+  const persistedBills =
+    transactionBillIds.length > 0
+      ? await prisma.creditCardBill.findMany({
+          where: {
+            creditCardAccountId: creditCard.creditCardAccountId,
+            billId: { in: transactionBillIds },
+          },
+          select: { id: true, billId: true },
+        })
+      : [];
   const creditCardBillIdByExternalBillId = new Map(
     persistedBills.map(persistedBill => [
       persistedBill.billId,
@@ -161,9 +166,10 @@ export async function POST(
             `[${uniqueId}] 📝 Processing bill transaction: ${apiTransaction.transactionId}`
           );
 
-          const transactionBillId = apiTransaction.billId || bill.billId;
-          const creditCardBillId =
-            creditCardBillIdByExternalBillId.get(transactionBillId);
+          const transactionBillId = apiTransaction.billId ?? null;
+          const creditCardBillId = transactionBillId
+            ? creditCardBillIdByExternalBillId.get(transactionBillId)
+            : undefined;
           const billIdExists = !!creditCardBillId;
 
           const data = {
@@ -238,7 +244,7 @@ export async function POST(
     );
   } catch (error) {
     console.error(`[${uniqueId}] Error processing bill transactions:`, error);
-    return new NextResponse("Error processing bill transactions", {
+    return new NextResponse("Erro ao processar transações da fatura", {
       status: 500,
     });
   }
@@ -270,7 +276,7 @@ export async function POST(
       `[${uniqueId}] ❌ Error updating credit card's lastTransactionSync/Update:`,
       error
     );
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Filter results and prepare response
@@ -328,17 +334,38 @@ export async function GET(
     }
   } catch (error) {
     console.error("Error fetching user from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   const { accountId, billId } = params;
+
+  let bill;
+  try {
+    bill = await prisma.creditCardBill.findFirst({
+      where: {
+        billId,
+        creditCard: {
+          creditCardAccountId: accountId,
+          userId: dbUser.id,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!bill) {
+      return new NextResponse("Fatura não encontrada", { status: 404 });
+    }
+  } catch (error) {
+    console.error("Error fetching credit card bill from database:", error);
+    return new NextResponse("Erro no banco de dados", { status: 500 });
+  }
 
   // Fetch bill transactions from database
   let transactions;
   try {
     transactions = await prisma.creditCardTransaction.findMany({
       where: {
-        billId: billId,
+        creditCardBillId: bill.id,
         creditCard: {
           creditCardAccountId: accountId,
           userId: dbUser.id,
@@ -360,7 +387,7 @@ export async function GET(
     });
   } catch (error) {
     console.error("Error fetching bill transactions from database:", error);
-    return new NextResponse("Database error", { status: 500 });
+    return new NextResponse("Erro no banco de dados", { status: 500 });
   }
 
   // Serialize and return transactions
@@ -371,7 +398,7 @@ export async function GET(
     return NextResponse.json(serializedTransactions);
   } catch (error) {
     console.error("Error serializing bill transactions:", error);
-    return new NextResponse("Error serializing bill transactions", {
+    return new NextResponse("Erro ao serializar transações da fatura", {
       status: 500,
     });
   }

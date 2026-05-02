@@ -2338,9 +2338,12 @@ export async function syncCreditCardTransactions(
       persistedBillsByCard.set(bill.creditCardAccountId, existingBills);
     }
     for (const card of creditCards) {
-      if (card.billIds.length === 0) {
-        card.billIds = billIdsByCard.get(card.creditCardAccountId) ?? [];
-      }
+      card.billIds = Array.from(
+        new Set([
+          ...card.billIds,
+          ...(billIdsByCard.get(card.creditCardAccountId) ?? []),
+        ])
+      );
     }
   }
 
@@ -2451,15 +2454,9 @@ export async function syncCreditCardTransactions(
           };
           const updateData = {
             ...baseData,
-            ...(billIdExists
-              ? {
-                  billId: apiTransaction.billId,
-                  creditCardBillId,
-                }
-              : {}),
-            ...(apiTransaction.billId
-              ? { billIdPlaceholder: apiTransaction.billId }
-              : {}),
+            billId: billIdExists ? apiTransaction.billId : null,
+            creditCardBillId: creditCardBillId ?? null,
+            billIdPlaceholder: apiTransaction.billId ?? null,
           };
 
           await prisma.creditCardTransaction.upsert({

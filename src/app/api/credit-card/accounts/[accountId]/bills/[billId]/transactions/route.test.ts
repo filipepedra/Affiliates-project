@@ -1,4 +1,4 @@
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 jest.mock("@clerk/nextjs/server", () => ({
   auth: jest.fn(),
@@ -19,6 +19,7 @@ jest.mock("@/lib/prisma", () => ({
       findMany: jest.fn(),
     },
     creditCardTransaction: {
+      findMany: jest.fn(),
       upsert: jest.fn(),
     },
   },
@@ -121,5 +122,115 @@ describe("POST /api/credit-card/accounts/[accountId]/bills/[billId]/transactions
         }),
       })
     );
+  });
+
+  it("keeps transactions without provider billId unlinked", async () => {
+    creditCardsApi.getBillTransactions.mockResolvedValue([
+      {
+        transactionId: "tx-no-bill",
+        identificationNumber: "pm-1",
+        transactionName: "Compra",
+        billId: null,
+        creditDebitType: "DEBITO",
+        transactionType: "PAGAMENTO",
+        transactionalAdditionalInfo: null,
+        paymentType: null,
+        feeType: null,
+        feeTypeAdditionalInfo: null,
+        otherCreditsType: null,
+        otherCreditsAdditionalInfo: null,
+        chargeIdentificator: null,
+        chargeNumber: null,
+        brazilianAmount: { amount: "10.00", currency: "BRL" },
+        amount: { amount: "10.00", currency: "BRL" },
+        transactionDateTime: "2026-04-15T12:00:00Z",
+        billPostDate: "2026-04-15",
+        payeeMCC: null,
+      },
+    ]);
+    prisma.creditCardTransaction.upsert.mockImplementation(
+      async ({ create }: { create: Record<string, unknown> }) => ({
+        ...create,
+        creditCard: {
+          consent: {
+            organizationLogo: null,
+            organizationName: "Banco Teste",
+          },
+        },
+      })
+    );
+
+    const response = await POST(new Request("http://localhost"), {
+      params: { accountId: "card-1", billId: "bill-A" },
+    });
+
+    expect(response.status).toBe(200);
+    expect(prisma.creditCardBill.findMany).not.toHaveBeenCalled();
+    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          billId: null,
+          billIdPlaceholder: null,
+          creditCardBillId: null,
+        }),
+        update: expect.objectContaining({
+          billId: null,
+          billIdPlaceholder: null,
+          creditCardBillId: null,
+        }),
+      })
+    );
+  });
+});
+
+describe("GET /api/credit-card/accounts/[accountId]/bills/[billId]/transactions", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    auth.mockResolvedValue({ userId: "clerk-1" });
+    prisma.user.findUnique.mockResolvedValue({ id: "user-1" });
+    prisma.creditCardBill.findFirst.mockResolvedValue({
+      id: "internal-bill-A",
+    });
+    prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+  });
+
+  it("verifies bill ownership and queries transactions by internal bill id", async () => {
+    const response = await GET(new Request("http://localhost"), {
+      params: { accountId: "card-1", billId: "bill-A" },
+    });
+
+    expect(response.status).toBe(200);
+    expect(prisma.creditCardBill.findFirst).toHaveBeenCalledWith({
+      where: {
+        billId: "bill-A",
+        creditCard: {
+          creditCardAccountId: "card-1",
+          userId: "user-1",
+        },
+      },
+      select: { id: true },
+    });
+    expect(prisma.creditCardTransaction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          creditCardBillId: "internal-bill-A",
+          creditCard: {
+            creditCardAccountId: "card-1",
+            userId: "user-1",
+          },
+        }),
+      })
+    );
+  });
+
+  it("returns 404 when the bill is not owned by the user/card", async () => {
+    prisma.creditCardBill.findFirst.mockResolvedValueOnce(null);
+
+    const response = await GET(new Request("http://localhost"), {
+      params: { accountId: "card-1", billId: "bill-A" },
+    });
+
+    expect(response.status).toBe(404);
+    expect(prisma.creditCardTransaction.findMany).not.toHaveBeenCalled();
   });
 });

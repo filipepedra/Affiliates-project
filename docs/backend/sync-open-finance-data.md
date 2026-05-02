@@ -282,7 +282,7 @@ This process is idempotent and only updates bill-identification fields, without 
 
 Operational repair helper:
 
-- `npm run open-finance:audit-scoped-external-ids -- [--user <user-id-or-email>] [--card <creditCardAccountId>]` runs a dry-run audit for external bill/payment-method/limit ID collisions across cards.
+- `npm run open-finance:audit-scoped-external-ids -- [--user <user-id-or-email>] [--card <creditCardAccountId>]` runs a dry-run audit for external bill/payment-method/limit ID collisions across cards. Collision detection is global; `--user` and `--card` only restrict which affected cards are printed and reset in `--apply` mode.
 - Add `--apply --yes` only after the scoped-ID migration is deployed; apply mode resets affected card freshness/cursors (`detailsSyncedAt`, `lastTransactionUpdate`, `lastTransactionSync`) so a following `npm run sync:user <id|email>` can rebuild the corrupted card data from Open Finance.
 
 ### Stage 10: unified
