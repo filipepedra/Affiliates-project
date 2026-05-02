@@ -87,10 +87,15 @@ full retention window when no target list is provided. Rebuilds are idempotent
 upserts and also clean rows outside the active retention window.
 
 `daily-snapshot-rebuild` runs on its own daily cron (`30 7 * * *`) and is
-registered unconditionally — it enqueues rebuilds for users with at least one
-`AUTHORISED` consent regardless of whether the daily Open Finance sync is
-enabled. It batches Inngest events in chunks of up to 100 per `inngest.send`
+registered by default only when `VERCEL_ENV=production`. Preview and local
+deployments skip the cron unless `INNGEST_ENABLE_DAILY_SNAPSHOT=true` is set to
+force registration. When registered, it enqueues rebuilds for users with at
+least one `AUTHORISED` consent regardless of whether the daily Open Finance sync
+is enabled. It batches Inngest events in chunks of up to 100 per `inngest.send`
 call to avoid per-user round-trips at scale.
+
+`build-user-financial-snapshot` remains event-driven and registered in all
+environments.
 
 Successful categorization finalization enqueues `sync_completed` rebuilds
 non-fatally. If snapshot enqueue fails, the sync flow still completes and Sentry
