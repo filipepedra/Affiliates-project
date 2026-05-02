@@ -2,8 +2,10 @@ const mockServe = jest.fn();
 
 const mockCategorizeFanout = { id: "categorize-fanout" };
 const mockCategorizeWorker = { id: "categorize-worker" };
+const mockBuildUserFinancialSnapshot = { id: "build-user-financial-snapshot" };
 const mockSyncUser = { id: "sync-user" };
 const mockDailySync = { id: "daily-sync" };
+const mockDailySnapshotRebuild = { id: "daily-snapshot-rebuild" };
 const mockPosthogErrorTrackingTest = { id: "posthog-error-tracking-test" };
 const mockWeeklyDigestScheduler = { id: "weekly-digest-scheduler" };
 
@@ -16,8 +18,10 @@ jest.mock("@/inngest/client", () => ({
 }));
 
 jest.mock("@/inngest/functions", () => ({
+  buildUserFinancialSnapshot: mockBuildUserFinancialSnapshot,
   categorizeUncategorizedTransactionsFanout: mockCategorizeFanout,
   categorizeUncategorizedTransactions: mockCategorizeWorker,
+  dailySnapshotRebuild: mockDailySnapshotRebuild,
   dailyOpenFinanceSync: mockDailySync,
   posthogErrorTrackingTest: mockPosthogErrorTrackingTest,
   syncUser: mockSyncUser,
@@ -67,7 +71,9 @@ describe("Inngest route registration gate", () => {
       id: string;
     }>;
     expect(functions).not.toContain(mockPosthogErrorTrackingTest);
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
     expect(functions).toContain(mockDailySync);
+    expect(functions).toContain(mockDailySnapshotRebuild);
     expect(functions).toContain(mockWeeklyDigestScheduler);
     expect(console.warn).not.toHaveBeenCalled();
   });
@@ -100,6 +106,7 @@ describe("Inngest route registration gate", () => {
     const functions = mockServe.mock.calls[0][0].functions as Array<{
       id: string;
     }>;
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
     expect(functions).toContain(mockWeeklyDigestScheduler);
   });
 
@@ -117,13 +124,23 @@ describe("Inngest route registration gate", () => {
       id: string;
     }>;
     expect(functions).not.toContain(mockPosthogErrorTrackingTest);
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
     expect(functions).not.toContain(mockDailySync);
+    expect(functions).not.toContain(mockDailySnapshotRebuild);
     expect(functions).toContain(mockWeeklyDigestScheduler);
     expect(console.warn).toHaveBeenCalledWith(
       "[inngest] daily-open-finance-sync schedule not registered for this deployment",
       expect.objectContaining({
         vercelEnv: "undefined",
         nodeEnv: "production",
+      })
+    );
+    expect(console.warn).toHaveBeenCalledWith(
+      "[inngest] daily-snapshot-rebuild schedule not registered for this deployment",
+      expect.objectContaining({
+        vercelEnv: "undefined",
+        nodeEnv: "production",
+        forcedDailySnapshot: "undefined",
       })
     );
   });
@@ -142,13 +159,23 @@ describe("Inngest route registration gate", () => {
       id: string;
     }>;
     expect(functions).not.toContain(mockPosthogErrorTrackingTest);
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
     expect(functions).not.toContain(mockDailySync);
+    expect(functions).not.toContain(mockDailySnapshotRebuild);
     expect(functions).toContain(mockWeeklyDigestScheduler);
     expect(console.warn).toHaveBeenCalledWith(
       "[inngest] daily-open-finance-sync schedule not registered for this deployment",
       expect.objectContaining({
         vercelEnv: "preview",
         nodeEnv: "production",
+      })
+    );
+    expect(console.warn).toHaveBeenCalledWith(
+      "[inngest] daily-snapshot-rebuild schedule not registered for this deployment",
+      expect.objectContaining({
+        vercelEnv: "preview",
+        nodeEnv: "production",
+        forcedDailySnapshot: "undefined",
       })
     );
   });
@@ -166,9 +193,47 @@ describe("Inngest route registration gate", () => {
     const functions = mockServe.mock.calls[0][0].functions as Array<{
       id: string;
     }>;
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
     expect(functions).toContain(mockDailySync);
+    expect(functions).not.toContain(mockDailySnapshotRebuild);
     expect(functions).toContain(mockWeeklyDigestScheduler);
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledWith(
+      "[inngest] daily-snapshot-rebuild schedule not registered for this deployment",
+      expect.objectContaining({
+        vercelEnv: "preview",
+        forcedDailySnapshot: "undefined",
+      })
+    );
+  });
+
+  it("registers daily snapshot rebuild when explicitly forced", async () => {
+    process.env = {
+      ...process.env,
+      VERCEL_ENV: "preview",
+      INNGEST_ENABLE_DAILY_SNAPSHOT: "true",
+    };
+
+    await importRouteInIsolation();
+
+    expect(mockServe).toHaveBeenCalledTimes(1);
+    const functions = mockServe.mock.calls[0][0].functions as Array<{
+      id: string;
+    }>;
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
+    expect(functions).not.toContain(mockDailySync);
+    expect(functions).toContain(mockDailySnapshotRebuild);
+    expect(functions).toContain(mockWeeklyDigestScheduler);
+    expect(console.warn).toHaveBeenCalledWith(
+      "[inngest] daily-open-finance-sync schedule not registered for this deployment",
+      expect.objectContaining({
+        vercelEnv: "preview",
+        forcedDailySync: "undefined",
+      })
+    );
+    expect(console.warn).not.toHaveBeenCalledWith(
+      "[inngest] daily-snapshot-rebuild schedule not registered for this deployment",
+      expect.anything()
+    );
   });
 
   it("registers PostHog verification function only with explicit opt-in outside production", async () => {
@@ -184,6 +249,7 @@ describe("Inngest route registration gate", () => {
     const functions = mockServe.mock.calls[0][0].functions as Array<{
       id: string;
     }>;
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
     expect(functions).toContain(mockPosthogErrorTrackingTest);
   });
 
@@ -202,8 +268,10 @@ describe("Inngest route registration gate", () => {
     const functions = mockServe.mock.calls[0][0].functions as Array<{
       id: string;
     }>;
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
     expect(functions).toContain(mockWeeklyDigestScheduler);
     expect(functions).not.toContain(mockDailySync);
+    expect(functions).not.toContain(mockDailySnapshotRebuild);
   });
 
   it("registers weekly scheduler by default in local builds", async () => {
@@ -220,6 +288,7 @@ describe("Inngest route registration gate", () => {
     const functions = mockServe.mock.calls[0][0].functions as Array<{
       id: string;
     }>;
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
     expect(functions).toContain(mockWeeklyDigestScheduler);
   });
 
@@ -237,6 +306,7 @@ describe("Inngest route registration gate", () => {
     const functions = mockServe.mock.calls[0][0].functions as Array<{
       id: string;
     }>;
+    expect(functions).toContain(mockBuildUserFinancialSnapshot);
     expect(functions).not.toContain(mockWeeklyDigestScheduler);
     expect(console.warn).toHaveBeenCalledWith(
       "[inngest] weekly-digest-scheduler not registered",

@@ -444,11 +444,10 @@ export type CreditCard = {
   networkAdditionalInfo?: string;
 };
 
-export interface CreditCardAccountDetails
-  extends Omit<
-    CreditCard,
-    "creditCardAccountId" | "brandName" | "companyCnpj"
-  > {
+export interface CreditCardAccountDetails extends Omit<
+  CreditCard,
+  "creditCardAccountId" | "brandName" | "companyCnpj"
+> {
   paymentMethod: {
     identificationNumber: string;
     isMultipleCreditCard: boolean;
@@ -747,7 +746,9 @@ export const creditCardsApi = {
       );
       return data.data;
     } catch (error) {
-      logOpenFinanceError("creditCardsApi.getBillTransactions", error);
+      logOpenFinanceError("creditCardsApi.getBillTransactions", error, {
+        expectedError: "bill_transactions_query_limit",
+      });
       throw error;
     }
   },

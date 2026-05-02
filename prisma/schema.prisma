@@ -247,6 +247,8 @@ model Transaction {
   partieCheckDigit               String?
   accountId                      String
   account                        Account                    @relation(fields: [accountId], references: [accountId])
+
+  @@index([accountId, transactionId])
 }
 
 model ManualTransaction {

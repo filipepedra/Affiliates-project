@@ -86,6 +86,7 @@ jest.mock("@/open-finance/api", () => ({
 }));
 
 jest.mock("@/open-finance/helper", () => ({
+  ...jest.requireActual("@/open-finance/helper"),
   logOpenFinanceError: jest.fn(),
 }));
 jest.mock("@/lib/serializers", () => ({
@@ -3400,9 +3401,16 @@ describe("sync-steps credit card bill reconciliation", () => {
 
 describe("sync-steps bill-transactions reconciliation", () => {
   beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
     jest.clearAllMocks();
+    creditCardsApi.getBillTransactions.mockReset();
     prisma.creditCardBill.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
+    creditCardsApi.getBillTransactions.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it("reconciles billId from bill transactions even when placeholder is null", async () => {
@@ -3448,7 +3456,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
     );
   });
 
-  it("ignores queued bill IDs that are not persisted", async () => {
+  it("keeps queued bill IDs that do not have persisted due dates", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       {
         id: "internal-bill-10",
@@ -3459,6 +3467,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
     ]);
+    creditCardsApi.getBillTransactions.mockResolvedValueOnce([]);
     prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
       count: 1,
     });
@@ -3477,11 +3486,16 @@ describe("sync-steps bill-transactions reconciliation", () => {
       new Map([["card-10", ["bill-10", "bill-missing"]]])
     );
 
-    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(1);
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(2);
     expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
       "consent-10",
       "card-10",
       "bill-10"
+    );
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+      "consent-10",
+      "card-10",
+      "bill-missing"
     );
   });
 
@@ -3726,6 +3740,50 @@ describe("sync-steps bill-transactions reconciliation", () => {
       jest.useRealTimers();
     }
   });
+
+  it("does not capture expected old-bill query-limit errors in Sentry", async () => {
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      { billId: "bill-query-limit", dueDate: new Date("2026-04-20T00:00:00Z") },
+    ]);
+    creditCardsApi.getBillTransactions.mockRejectedValueOnce(
+      makeExpectedBillTransactionsQueryLimitError()
+    );
+
+    const result = await reconcileCreditCardBillTransactions(
+      [
+        {
+          creditCardAccountId: "card-query-limit",
+          consentId: "consent-query-limit",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-query-limit",
+          billIds: [],
+        },
+      ],
+      new Map([["card-query-limit", ["bill-query-limit"]]])
+    );
+
+    expect(result).toEqual({
+      reconciledBillIds: 0,
+      reconciledBillPlaceholders: 0,
+    });
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+});
+
+const makeExpectedBillTransactionsQueryLimitError = () => ({
+  response: {
+    status: 422,
+    data: {
+      errors: [
+        {
+          code: "UNPROCESSABLE_ENTITY",
+          detail: "Request is outside the transaction query limit",
+        },
+      ],
+    },
+  },
+  message: "Unprocessable entity",
 });
 
 const minimalCreditCardTx = (id: string) => ({
@@ -3750,11 +3808,15 @@ const minimalCreditCardTx = (id: string) => ({
 describe("syncCreditCardTransactions full-sync parameter names", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    creditCardsApi.getCurrentTransactions.mockReset();
+    creditCardsApi.getBillTransactions.mockReset();
+    creditCardsApi.getAllTransactions.mockReset();
     prisma.creditCardBill.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.upsert.mockResolvedValue({});
     prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
     prisma.creditCard.update.mockResolvedValue({});
+    creditCardsApi.getBillTransactions.mockResolvedValue([]);
   });
 
   it("sends fromTransactionDate and toTransactionDate (not fromBookingDate/toBookingDate) to the credit card transactions endpoint", async () => {
@@ -3781,6 +3843,146 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
     expect(searchParams.has("toTransactionDate")).toBe(true);
     expect(searchParams.has("fromBookingDate")).toBe(false);
     expect(searchParams.has("toBookingDate")).toBe(false);
+  });
+
+  it("uses Brazil-local today for credit-card full-sync toTransactionDate", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-05-01T01:08:23.348Z"));
+
+    try {
+      creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+
+      await syncCreditCardTransactions([
+        {
+          creditCardAccountId: "card-brazil-today",
+          consentId: "consent-brazil-today",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-brazil-today",
+          billIds: [],
+        },
+      ]);
+
+      expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
+      const searchParams: URLSearchParams =
+        creditCardsApi.getAllTransactions.mock.calls[0][2];
+      expect(searchParams.get("toTransactionDate")).toBe("2026-04-30");
+      expect(searchParams.has("fromTransactionDate")).toBe(true);
+      expect(searchParams.has("fromBookingDate")).toBe(false);
+      expect(searchParams.has("toBookingDate")).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("sends fromTransactionDate and toTransactionDate for credit-card full fallback", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+    creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+
+    await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-fallback-params",
+          consentId: "consent-fallback-params",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-29T00:00:00Z"),
+          userId: "user-fallback-params",
+          billIds: [],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(creditCardsApi.getCurrentTransactions).toHaveBeenCalledTimes(1);
+    expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
+    const searchParams: URLSearchParams =
+      creditCardsApi.getAllTransactions.mock.calls[0][2];
+    expect(searchParams.has("fromTransactionDate")).toBe(true);
+    expect(searchParams.has("toTransactionDate")).toBe(true);
+    expect(searchParams.has("fromBookingDate")).toBe(false);
+    expect(searchParams.has("toBookingDate")).toBe(false);
+  });
+
+  it("does not capture expected old-bill query-limit errors in Sentry", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+    creditCardsApi.getBillTransactions.mockRejectedValue(
+      makeExpectedBillTransactionsQueryLimitError()
+    );
+    creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+      data: [],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-query-limit",
+          consentId: "consent-query-limit",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-29T00:00:00Z"),
+          userId: "user-query-limit",
+          billIds: ["bill-query-limit"],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalled();
+    expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  it("skips known out-of-window bill transaction calls when dueDate is available", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-04-03T12:00:00Z"));
+
+    try {
+      prisma.creditCardBill.findMany.mockResolvedValue([
+        {
+          creditCardAccountId: "card-old",
+          billId: "bill-old",
+          dueDate: new Date("2026-02-15T00:00:00Z"),
+        },
+      ]);
+      creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+      creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+
+      await syncCreditCardTransactions(
+        [
+          {
+            creditCardAccountId: "card-old",
+            consentId: "consent-old",
+            lastTransactionUpdate: null,
+            lastTransactionSync: new Date("2026-04-02T00:00:00Z"),
+            userId: "user-old",
+            billIds: ["bill-old"],
+          },
+        ],
+        { freshnessDays: 365 }
+      );
+
+      expect(creditCardsApi.getBillTransactions).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("triggers a full sync when there is a gap between lastTransactionUpdate and the incremental window", async () => {

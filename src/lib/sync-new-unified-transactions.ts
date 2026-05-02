@@ -1,7 +1,4 @@
-import {
-  processBillPayments,
-  type UnifiedTransaction as BillPaymentTransaction,
-} from "./bill-payment-identifier";
+import { processBillPayments } from "./bill-payment-identifier";
 import { processInvestments } from "./investment-identifier";
 import { prisma } from "./prisma";
 import { categorizeTransactionsBatch } from "./transactions/categorization/transaction-categorization-with-cache";
@@ -11,6 +8,207 @@ import {
   transformCreditCardTransaction,
 } from "./transactions/unified-transactions/unified-transactions";
 
+type AccountTransactionRow = {
+  transactionId: string;
+  transactionName: string;
+  transactionDateTime: Date;
+  amount: number;
+  currency: string;
+  creditDebitType: "CREDITO" | "DEBITO";
+  accountId: string;
+  partieCnpjCpf: string | null;
+  partiePersonType: string | null;
+  accessUserId: string;
+  userCpf: string | null;
+  userName: string | null;
+  organizationName: string | null;
+};
+
+type CreditCardTransactionRow = {
+  transactionId: string;
+  transactionName: string;
+  transactionDateTime: Date;
+  billPostDate: Date | null;
+  paymentType: string | null;
+  otherCreditsType: string | null;
+  chargeNumber: number | null;
+  amount: number;
+  brazilianAmount: number | null;
+  currency: string;
+  creditDebitType: "CREDITO" | "DEBITO";
+  transactionType: string | null;
+  payeeMCC: number | null;
+  chargeIdentificator: number | null;
+  feeType: string | null;
+  userId: string;
+  creditCardAccountId: string;
+  organizationName: string | null;
+};
+
+async function findNewAccountTransactions(userId: string) {
+  const rows = await prisma.$queryRaw<AccountTransactionRow[]>`
+    SELECT
+      t."transactionId",
+      t."transactionName",
+      t."transactionDateTime",
+      t.amount,
+      t.currency,
+      t."creditDebitType",
+      t."accountId",
+      t."partieCnpjCpf",
+      t."partiePersonType",
+      uaa."userId" AS "accessUserId",
+      u.cpf AS "userCpf",
+      u.name AS "userName",
+      c."organizationName"
+    FROM "Transaction" t
+    INNER JOIN "UserAccountAccess" uaa
+      ON uaa."accountId" = t."accountId"
+      AND uaa."userId" = ${userId}
+    INNER JOIN "User" u
+      ON u.id = uaa."userId"
+    INNER JOIN "Consent" c
+      ON c."consentId" = uaa."consentId"
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM "UnifiedTransactions" ut
+        WHERE ut."userId" = ${userId}
+          AND ut."sourceType" = 'account'
+          AND ut."transactionId" = t."transactionId"
+      )
+  `;
+
+  return rows.map(row => ({
+    transactionId: row.transactionId,
+    transactionName: row.transactionName,
+    transactionDateTime: row.transactionDateTime,
+    amount: row.amount,
+    currency: row.currency,
+    creditDebitType: row.creditDebitType,
+    accountId: row.accountId,
+    partieCnpjCpf: row.partieCnpjCpf,
+    partiePersonType: row.partiePersonType,
+    account: {
+      userAccesses: [
+        {
+          userId: row.accessUserId,
+          user: {
+            cpf: row.userCpf,
+            name: row.userName,
+          },
+          consent: {
+            organizationName: row.organizationName,
+          },
+        },
+      ],
+    },
+  }));
+}
+
+async function findNewCreditCardTransactions(userId: string) {
+  const rows = await prisma.$queryRaw<CreditCardTransactionRow[]>`
+    SELECT
+      cct."transactionId",
+      cct."transactionName",
+      cct."transactionDateTime",
+      cct."billPostDate",
+      cct."paymentType",
+      cct."otherCreditsType",
+      cct."chargeNumber",
+      cct.amount,
+      cct."brazilianAmount",
+      cct.currency,
+      cct."creditDebitType",
+      cct."transactionType",
+      cct."payeeMCC",
+      cct."chargeIdentificator",
+      cct."feeType",
+      cct."userId",
+      cct."creditCardAccountId",
+      c."organizationName"
+    FROM "CreditCardTransaction" cct
+    INNER JOIN "CreditCard" cc
+      ON cc."creditCardAccountId" = cct."creditCardAccountId"
+      AND cc."userId" = cct."userId"
+    INNER JOIN "Consent" c
+      ON c."consentId" = cc."consentId"
+    WHERE cct."userId" = ${userId}
+      AND NOT EXISTS (
+        SELECT 1
+        FROM "UnifiedTransactions" ut
+        WHERE ut."userId" = ${userId}
+          AND ut."sourceType" = 'credit_card'
+          AND ut."transactionId" = cct."transactionId"
+      )
+  `;
+
+  return rows.map(row => ({
+    transactionId: row.transactionId,
+    transactionName: row.transactionName,
+    transactionDateTime: row.transactionDateTime,
+    billPostDate: row.billPostDate,
+    paymentType: row.paymentType,
+    otherCreditsType: row.otherCreditsType,
+    chargeNumber: row.chargeNumber,
+    amount: row.amount,
+    brazilianAmount: row.brazilianAmount,
+    currency: row.currency,
+    creditDebitType: row.creditDebitType,
+    transactionType: row.transactionType,
+    payeeMCC: row.payeeMCC,
+    chargeIdentificator: row.chargeIdentificator,
+    feeType: row.feeType,
+    userId: row.userId,
+    creditCardAccountId: row.creditCardAccountId,
+    creditCard: {
+      consent: {
+        organizationName: row.organizationName,
+      },
+    },
+  }));
+}
+
+async function prepareNewUnifiedTransactionsForUser(userId: string) {
+  const [newAccountTransactions, newCreditCardTransactions] = await Promise.all(
+    [findNewAccountTransactions(userId), findNewCreditCardTransactions(userId)]
+  );
+
+  const accountTransactionsCount = newAccountTransactions.length;
+  const creditCardTransactionsCount = newCreditCardTransactions.length;
+
+  const newUnifiedTransactions = [
+    ...newAccountTransactions.map(tx => {
+      const accountAccess = tx.account.userAccesses[0];
+
+      return transformAccountTransaction({
+        ...tx,
+        userId: accountAccess.userId,
+        user: accountAccess.user,
+        account: {
+          organizationName: accountAccess.consent.organizationName ?? null,
+        },
+      });
+    }),
+    ...newCreditCardTransactions
+      .filter(tx => tx.userId)
+      .map(transformCreditCardTransaction),
+  ];
+
+  const transactionsWithBillPayments = processBillPayments(
+    newUnifiedTransactions
+  );
+
+  const processedTransactions = processInvestments(
+    transactionsWithBillPayments
+  );
+
+  return {
+    accountTransactionsCount,
+    creditCardTransactionsCount,
+    processedTransactions,
+  };
+}
+
 /**
  * Função para sincronizar transações SEM categorização (rápido)
  * Insere transações em UnifiedTransactions com category = null
@@ -19,149 +217,23 @@ import {
 export async function syncNewUnifiedTransactionsWithoutCategories(
   userId: string
 ) {
-  console.log(
-    `🔄 Iniciando sincronização (sem categorização) para usuário ${userId}...`
-  );
+  console.log(`🔄 Starting sync without categorization for user ${userId}...`);
 
   try {
-    // 1. Buscar IDs das transações já sincronizadas para este usuário
-    console.log("📋 Checking already synced transactions for user...");
-    const existingTransactionIds = await prisma.unifiedTransactions.findMany({
-      where: {
-        userId: userId,
-      },
-      select: {
-        transactionId: true,
-        sourceType: true,
-      },
-    });
-
-    // Criar sets para busca rápida
-    const existingAccountTxIds = new Set(
-      existingTransactionIds
-        .filter(tx => tx.sourceType === "account")
-        .map(tx => tx.transactionId)
-    );
-
-    const existingCreditCardTxIds = new Set(
-      existingTransactionIds
-        .filter(tx => tx.sourceType === "credit_card")
-        .map(tx => tx.transactionId)
-    );
-
-    // 2. Buscar novas transações de conta para este usuário
-    const newAccountTransactions = await prisma.transaction.findMany({
-      where: {
-        account: {
-          userAccesses: {
-            some: {
-              userId,
-            },
-          },
-        },
-        transactionId: {
-          notIn: Array.from(existingAccountTxIds),
-        },
-      },
-      include: {
-        account: {
-          include: {
-            userAccesses: {
-              where: {
-                userId,
-              },
-              take: 1,
-              include: {
-                consent: {
-                  select: {
-                    organizationName: true,
-                  },
-                },
-                user: {
-                  select: {
-                    cpf: true,
-                    name: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-
-    // 3. Buscar novas transações de cartão para este usuário
-    const newCreditCardTransactions =
-      await prisma.creditCardTransaction.findMany({
-        where: {
-          userId: userId,
-          transactionId: {
-            notIn: Array.from(existingCreditCardTxIds),
-          },
-        },
-        include: {
-          creditCard: {
-            include: {
-              consent: {
-                select: {
-                  organizationName: true,
-                },
-              },
-            },
-          },
-          user: {
-            select: {
-              cpf: true,
-            },
-          },
-        },
-      });
+    const {
+      accountTransactionsCount,
+      creditCardTransactionsCount,
+      processedTransactions,
+    } = await prepareNewUnifiedTransactionsForUser(userId);
 
     console.log(
-      `📊 ${newAccountTransactions.length} de conta, ${newCreditCardTransactions.length} de cartão`
+      `📊 Found ${accountTransactionsCount} account transactions and ${creditCardTransactionsCount} credit card transactions`
     );
 
     // Se não há novas transações, finalizar
-    if (
-      newAccountTransactions.length === 0 &&
-      newCreditCardTransactions.length === 0
-    ) {
+    if (accountTransactionsCount === 0 && creditCardTransactionsCount === 0) {
       return { totalProcessed: 0, needsCategorization: false };
     }
-
-    // 4. Transformar e processar (bill payments, investments)
-    const newUnifiedTransactions = [
-      ...newAccountTransactions
-        .map(tx => {
-          const accountAccess = tx.account.userAccesses[0];
-          if (!accountAccess) {
-            return null;
-          }
-
-          return transformAccountTransaction({
-            ...tx,
-            userId: accountAccess.userId,
-            user: accountAccess.user,
-            account: {
-              organizationName: accountAccess.consent.organizationName ?? null,
-            },
-          });
-        })
-        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
-          Boolean(tx)
-        ),
-      ...newCreditCardTransactions
-        .filter(tx => tx.userId)
-        .map(transformCreditCardTransaction),
-    ];
-
-    const transactionsWithBillPayments = processBillPayments(
-      newUnifiedTransactions as BillPaymentTransaction[]
-    );
-
-    const processedTransactions = processInvestments(
-      transactionsWithBillPayments
-    );
 
     // PULAR categorização - inserir com category = null
     const transactionsToInsert = processedTransactions.map(tx => ({
@@ -169,14 +241,14 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
       category: null, // Será categorizado em background
     }));
 
-    // 5. Inserir
+    // Inserir
     const result = await prisma.unifiedTransactions.createMany({
       data: transactionsToInsert,
       skipDuplicates: true,
     });
 
     console.log(
-      `✅ ${result.count} transações inseridas (sem categoria) para usuário ${userId}`
+      `✅ Inserted ${result.count} transactions without categories for user ${userId}`
     );
 
     // Contar quantas precisam de categorização
@@ -204,152 +276,25 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
   console.log(`🔄 Starting sync for user ${userId}...`);
 
   try {
-    // 1. Buscar IDs das transações já sincronizadas para este usuário
-    console.log("📋 Checking already synced transactions for user...");
-    const existingTransactionIds = await prisma.unifiedTransactions.findMany({
-      where: {
-        userId: userId,
-      },
-      select: {
-        transactionId: true,
-        sourceType: true,
-      },
-    });
-
-    // Criar sets para busca rápida
-    const existingAccountTxIds = new Set(
-      existingTransactionIds
-        .filter(tx => tx.sourceType === "account")
-        .map(tx => tx.transactionId)
-    );
-
-    const existingCreditCardTxIds = new Set(
-      existingTransactionIds
-        .filter(tx => tx.sourceType === "credit_card")
-        .map(tx => tx.transactionId)
-    );
-
-    // 2. Buscar novas transações de conta para este usuário
-    const newAccountTransactions = await prisma.transaction.findMany({
-      where: {
-        account: {
-          userAccesses: {
-            some: {
-              userId,
-            },
-          },
-        },
-        transactionId: {
-          notIn: Array.from(existingAccountTxIds),
-        },
-      },
-      include: {
-        account: {
-          include: {
-            userAccesses: {
-              where: {
-                userId,
-              },
-              take: 1,
-              include: {
-                consent: {
-                  select: {
-                    organizationName: true,
-                  },
-                },
-                user: {
-                  select: {
-                    cpf: true,
-                    name: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-
-    // 3. Buscar novas transações de cartão para este usuário
-    const newCreditCardTransactions =
-      await prisma.creditCardTransaction.findMany({
-        where: {
-          userId: userId,
-          transactionId: {
-            notIn: Array.from(existingCreditCardTxIds),
-          },
-        },
-        include: {
-          creditCard: {
-            include: {
-              consent: {
-                select: {
-                  organizationName: true,
-                },
-              },
-            },
-          },
-          user: {
-            select: {
-              cpf: true,
-            },
-          },
-        },
-      });
+    const {
+      accountTransactionsCount,
+      creditCardTransactionsCount,
+      processedTransactions,
+    } = await prepareNewUnifiedTransactionsForUser(userId);
 
     console.log(
-      `📊 Novas transações para usuário ${userId}: ${newAccountTransactions.length} de conta, ${newCreditCardTransactions.length} de cartão`
+      `📊 Found ${accountTransactionsCount} account transactions and ${creditCardTransactionsCount} credit card transactions for user ${userId}`
     );
 
     // Se não há novas transações, finalizar
-    if (
-      newAccountTransactions.length === 0 &&
-      newCreditCardTransactions.length === 0
-    ) {
-      console.log(
-        `✅ Nenhuma nova transação para sincronizar para usuário ${userId}!`
-      );
+    if (accountTransactionsCount === 0 && creditCardTransactionsCount === 0) {
+      console.log(`✅ No new transactions to sync for user ${userId}!`);
       return {
         accountTransactions: 0,
         creditCardTransactions: 0,
         totalProcessed: 0,
       };
     }
-
-    // 4. Processar as transações (mesmo processo da função principal)
-    const newUnifiedTransactions = [
-      ...newAccountTransactions
-        .map(tx => {
-          const accountAccess = tx.account.userAccesses[0];
-          if (!accountAccess) {
-            return null;
-          }
-
-          return transformAccountTransaction({
-            ...tx,
-            userId: accountAccess.userId,
-            user: accountAccess.user,
-            account: {
-              organizationName: accountAccess.consent.organizationName ?? null,
-            },
-          });
-        })
-        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
-          Boolean(tx)
-        ),
-      ...newCreditCardTransactions
-        .filter(tx => tx.userId)
-        .map(transformCreditCardTransaction),
-    ];
-
-    // Aplicar processamentos
-    const transactionsWithBillPayments = processBillPayments(
-      newUnifiedTransactions as BillPaymentTransaction[]
-    );
-
-    const processedTransactions = processInvestments(
-      transactionsWithBillPayments
-    );
 
     const categorizationResult = await categorizeTransactionsBatch(
       processedTransactions,
@@ -364,19 +309,19 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
         ) ?? null,
     }));
 
-    // 5. Inserir as novas transações
+    // Inserir as novas transações
     const result = await prisma.unifiedTransactions.createMany({
       data: transactionsWithCategory,
       skipDuplicates: true,
     });
 
     console.log(
-      `✅ Sincronização concluída para usuário ${userId}! ${result.count} novas transações inseridas`
+      `✅ Sync complete for user ${userId}! Inserted ${result.count} new transactions`
     );
 
     return {
-      accountTransactions: newAccountTransactions.length,
-      creditCardTransactions: newCreditCardTransactions.length,
+      accountTransactions: accountTransactionsCount,
+      creditCardTransactions: creditCardTransactionsCount,
       totalProcessed: result.count,
     };
   } catch (error) {
