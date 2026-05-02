@@ -246,7 +246,7 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
           creditCardAccountId: "card-1",
           organizationName: "Banco C",
         },
-      ],
+      ]
     );
 
     await syncNewUnifiedTransactionsWithoutCategories("user-1");
@@ -422,28 +422,31 @@ describe("syncNewUnifiedTransactionsForUser", () => {
   });
 
   it("processes credit-card candidates when account candidates are empty", async () => {
-    mockCandidateQueries([], [
-      {
-        transactionId: "tx-card",
-        transactionName: "Cartão",
-        transactionDateTime: new Date("2026-01-01T00:00:00Z"),
-        billPostDate: null,
-        paymentType: null,
-        otherCreditsType: null,
-        chargeNumber: null,
-        amount: 50,
-        brazilianAmount: 50,
-        currency: "BRL",
-        creditDebitType: "DEBITO",
-        transactionType: "PAGAMENTO",
-        payeeMCC: null,
-        chargeIdentificator: null,
-        feeType: null,
-        userId: "user-1",
-        creditCardAccountId: "card-1",
-        organizationName: "Banco C",
-      },
-    ]);
+    mockCandidateQueries(
+      [],
+      [
+        {
+          transactionId: "tx-card",
+          transactionName: "Cartão",
+          transactionDateTime: new Date("2026-01-01T00:00:00Z"),
+          billPostDate: null,
+          paymentType: null,
+          otherCreditsType: null,
+          chargeNumber: null,
+          amount: 50,
+          brazilianAmount: 50,
+          currency: "BRL",
+          creditDebitType: "DEBITO",
+          transactionType: "PAGAMENTO",
+          payeeMCC: null,
+          chargeIdentificator: null,
+          feeType: null,
+          userId: "user-1",
+          creditCardAccountId: "card-1",
+          organizationName: "Banco C",
+        },
+      ]
+    );
     categorizeTransactionsBatch.mockResolvedValue({
       categoryMap: new Map([["tx-card", "Transporte"]]),
     });
