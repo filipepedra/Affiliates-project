@@ -1,3 +1,8 @@
+import {
+  evaluateProductionCronGate,
+  type ProductionCronGateResult,
+} from "./production-cron-gate";
+
 interface DailySyncGateOptions {
   vercelEnv?: string;
   forceEnableDailySync?: string;
@@ -5,26 +10,14 @@ interface DailySyncGateOptions {
 
 export function evaluateDailyOpenFinanceSyncGate(
   options: DailySyncGateOptions
-) {
+): ProductionCronGateResult {
   const { vercelEnv, forceEnableDailySync } = options;
 
-  if (forceEnableDailySync === "true") {
-    return {
-      enabled: true,
-      reason: "forced via INNGEST_ENABLE_DAILY_SYNC=true",
-    };
-  }
-
-  if (vercelEnv === "production") {
-    return {
-      enabled: true,
-      reason: "VERCEL_ENV=production",
-    };
-  }
-
-  return {
-    enabled: false,
-    reason:
+  return evaluateProductionCronGate({
+    vercelEnv,
+    forceFlag: forceEnableDailySync,
+    forceEnvVarName: "INNGEST_ENABLE_DAILY_SYNC",
+    disabledReason:
       "daily scheduler is enabled only when VERCEL_ENV=production (or explicitly forced via INNGEST_ENABLE_DAILY_SYNC=true)",
-  };
+  });
 }

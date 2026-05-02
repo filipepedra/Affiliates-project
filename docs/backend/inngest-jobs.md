@@ -30,7 +30,10 @@ Functions are registered in `src/app/api/inngest/route.ts`:
   User sync function (not detailed here) that triggers the initial event in some flows.
 
 - **Daily Open Finance Sync**  
-  Scheduled function with `cron: "0 7 * * *"` (UTC), enabled only in production registration. It runs `markStaleSyncJobs()` and `enqueueDailyOpenFinanceSync()` to enqueue one `SyncJob` per user with authorized consent (`trigger=CRON`).
+  Scheduled function with `cron: "0 7 * * *"` (UTC), enabled only in production registration or when `INNGEST_ENABLE_DAILY_SYNC=true` explicitly forces registration in a non-production deploy. It runs `markStaleSyncJobs()` and `enqueueDailyOpenFinanceSync()` to enqueue one `SyncJob` per user with authorized consent (`trigger=CRON`).
+
+- **Daily Snapshot Rebuild**  
+  Scheduled function with `cron: "30 7 * * *"` (UTC), enabled only in production registration or when `INNGEST_ENABLE_DAILY_SNAPSHOT=true` explicitly forces registration in a non-production deploy. It rebuilds persisted per-user financial snapshots; see `docs/backend/financial-snapshots.md` for the snapshot data contract and operational notes.
 
 - **Weekly Digest Scheduler**  
   Scheduled function with `cron: "0 4 * * 1"` (UTC), enabled by default in all environments. It is disabled only when `INNGEST_DISABLE_WEEKLY_DIGEST=true`. The function computes the last closed Monday-Sunday period in `America/Sao_Paulo`, prefilters users from persisted notification signals, materializes a valid Clerk phone into `User.phone` when needed, checks the newest `Account.lastTransactionSync` / `CreditCard.lastTransactionSync` per user, and invokes `runWeeklyDigestForUser(...)` once per eligible user.

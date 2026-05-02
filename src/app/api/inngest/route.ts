@@ -12,6 +12,7 @@ import {
   weeklyDigestScheduler,
   whatsappWeeklyAnalysisInteraction,
 } from "@/inngest/functions";
+import { evaluateDailySnapshotRebuildGate } from "./daily-snapshot-gate";
 import { evaluateDailyOpenFinanceSyncGate } from "./daily-sync-gate";
 import { evaluateWeeklyDigestSchedulerGate } from "./weekly-digest-scheduler-gate";
 
@@ -21,6 +22,10 @@ export const maxDuration = 800;
 const dailySyncGate = evaluateDailyOpenFinanceSyncGate({
   vercelEnv: process.env.VERCEL_ENV,
   forceEnableDailySync: process.env.INNGEST_ENABLE_DAILY_SYNC,
+});
+const dailySnapshotGate = evaluateDailySnapshotRebuildGate({
+  vercelEnv: process.env.VERCEL_ENV,
+  forceEnableDailySnapshot: process.env.INNGEST_ENABLE_DAILY_SNAPSHOT,
 });
 const weeklyDigestSchedulerGate = evaluateWeeklyDigestSchedulerGate({
   disableWeeklyDigest: process.env.INNGEST_DISABLE_WEEKLY_DIGEST,
@@ -37,6 +42,19 @@ if (!dailySyncGate.enabled) {
       nodeEnv: process.env.NODE_ENV ?? "undefined",
       forcedDailySync: process.env.INNGEST_ENABLE_DAILY_SYNC ?? "undefined",
       reason: dailySyncGate.reason,
+    }
+  );
+}
+
+if (!dailySnapshotGate.enabled) {
+  console.warn(
+    "[inngest] daily-snapshot-rebuild schedule not registered for this deployment",
+    {
+      vercelEnv: process.env.VERCEL_ENV ?? "undefined",
+      nodeEnv: process.env.NODE_ENV ?? "undefined",
+      forcedDailySnapshot:
+        process.env.INNGEST_ENABLE_DAILY_SNAPSHOT ?? "undefined",
+      reason: dailySnapshotGate.reason,
     }
   );
 }
@@ -62,7 +80,7 @@ const handlers = serve({
     whatsappWeeklyAnalysisInteraction,
     ...(weeklyDigestSchedulerGate.enabled ? [weeklyDigestScheduler] : []),
     ...(dailySyncGate.enabled ? [dailyOpenFinanceSync] : []),
-    dailySnapshotRebuild,
+    ...(dailySnapshotGate.enabled ? [dailySnapshotRebuild] : []),
   ],
 });
 
