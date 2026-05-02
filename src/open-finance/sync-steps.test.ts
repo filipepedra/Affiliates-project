@@ -3219,9 +3219,14 @@ describe("sync-steps credit card bill reconciliation", () => {
 
 describe("sync-steps bill-transactions reconciliation", () => {
   beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
     jest.clearAllMocks();
     prisma.creditCardBill.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it("reconciles billId from bill transactions even when placeholder is null", async () => {
