@@ -1,6 +1,5 @@
 import axios from "axios";
 import queryString from "query-string";
-import { AxiosError } from "axios";
 
 const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
 // Server-only credentials for Open Finance token requests
@@ -47,6 +46,72 @@ export async function requestOpenFinanceToken(
   return resp.data;
 }
 
+type AxiosLikeError = {
+  response?: {
+    status?: number;
+    data?: unknown;
+  };
+  message?: string;
+  isAxiosError?: boolean;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function getAxiosLikeError(error: unknown): AxiosLikeError | null {
+  if (!isRecord(error)) {
+    return null;
+  }
+
+  if (axios.isAxiosError?.(error) || "response" in error) {
+    return error as AxiosLikeError;
+  }
+
+  return null;
+}
+
+function getFirstOpenFinanceError(data: unknown) {
+  if (!isRecord(data)) {
+    return null;
+  }
+
+  const errors = data.errors;
+  if (Array.isArray(errors) && isRecord(errors[0])) {
+    return errors[0];
+  }
+
+  return data;
+}
+
+function getExpectedBillTransactionsQueryLimitErrorMetadata(error: unknown) {
+  const axiosError = getAxiosLikeError(error);
+  const status = axiosError?.response?.status;
+  const firstError = getFirstOpenFinanceError(axiosError?.response?.data);
+  const code =
+    typeof firstError?.code === "string" ? firstError.code : undefined;
+  const detail =
+    typeof firstError?.detail === "string" ? firstError.detail : undefined;
+
+  if (
+    status === 422 &&
+    code === "UNPROCESSABLE_ENTITY" &&
+    detail?.toLowerCase().includes("outside the transaction query limit")
+  ) {
+    return {
+      status,
+      code,
+      reason: "outside_transaction_query_limit",
+    };
+  }
+
+  return null;
+}
+
+export function isExpectedBillTransactionsQueryLimitError(error: unknown) {
+  return Boolean(getExpectedBillTransactionsQueryLimitErrorMetadata(error));
+}
+
 /**
  * Logs Open Finance API errors in a consistent format.
  * @param context - Contextual message or operation being performed
@@ -58,16 +123,31 @@ export function logOpenFinanceError(
   error: unknown,
   extra?: Record<string, unknown>
 ) {
-  if (error instanceof AxiosError) {
+  const expectedQueryLimitError =
+    getExpectedBillTransactionsQueryLimitErrorMetadata(error);
+  if (expectedQueryLimitError) {
+    console.warn(
+      `[Open Finance Expected Error] ${context}:`,
+      JSON.stringify({
+        ...expectedQueryLimitError,
+        ...extra,
+      })
+    );
+    return;
+  }
+
+  const axiosError = getAxiosLikeError(error);
+  if (axiosError) {
     console.error(
       `[Open Finance Error] ${context}:`,
       JSON.stringify({
-        status: error.response?.status,
+        status: axiosError.response?.status,
         message:
-          error.response?.data?.message ||
-          error.response?.data ||
-          error.message,
-        data: error.response?.data,
+          (isRecord(axiosError.response?.data) &&
+            axiosError.response.data.message) ||
+          axiosError.response?.data ||
+          axiosError.message,
+        data: axiosError.response?.data,
         ...extra,
       })
     );

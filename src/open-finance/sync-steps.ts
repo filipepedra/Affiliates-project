@@ -9,7 +9,10 @@ import {
   CreditCardTransaction as ApiCreditCardTransaction,
   type Resources,
 } from "@/open-finance/api";
-import { logOpenFinanceError } from "@/open-finance/helper";
+import {
+  isExpectedBillTransactionsQueryLimitError,
+  logOpenFinanceError,
+} from "@/open-finance/helper";
 import { markConsentResourcesUnavailable } from "@/open-finance/consent-resource-lifecycle";
 import { serializeConsent } from "@/lib/serializers";
 import type { SerializedConsent } from "@/lib/serializers";
@@ -174,6 +177,21 @@ function isBillDueDateWithinReconciliationWindow(
   cutoffUtcDay: Date
 ) {
   return startOfUtcDay(dueDate) >= cutoffUtcDay;
+}
+
+function logExpectedBillTransactionsQueryLimit(
+  operation: string,
+  creditCardAccountId: string,
+  billId: string
+) {
+  console.warn("Ignoring expected bill-transactions query-limit error", {
+    operation,
+    status: 422,
+    code: "UNPROCESSABLE_ENTITY",
+    reason: "outside_transaction_query_limit",
+    creditCardAccountId,
+    billId,
+  });
 }
 
 type ExistingResourceDetails = {
@@ -1980,6 +1998,15 @@ export async function reconcileCreditCardBillTransactions(
           });
         }
       } catch (error) {
+        if (isExpectedBillTransactionsQueryLimitError(error)) {
+          logExpectedBillTransactionsQueryLimit(
+            "reconcileCreditCardBillTransactions.fetchBillTransactions",
+            card.creditCardAccountId,
+            billId
+          );
+          continue;
+        }
+
         captureSyncStepError(
           error,
           "reconcileCreditCardBillTransactions.fetchBillTransactions",
@@ -2133,9 +2160,62 @@ export async function syncCreditCardLimits(
   return { synced, failed };
 }
 
+async function getBillIdsWithinTransactionQueryWindow(card: SyncedCreditCard) {
+  if (card.billIds.length === 0) {
+    return [];
+  }
+
+  const uniqueBillIds = Array.from(new Set(card.billIds));
+  const persistedBills = await prisma.creditCardBill.findMany({
+    where: {
+      creditCardAccountId: card.creditCardAccountId,
+      billId: { in: uniqueBillIds },
+    },
+    select: { billId: true, dueDate: true },
+  });
+  const persistedBillsById = new Map(
+    persistedBills.map(bill => [bill.billId, bill])
+  );
+  const dueDateCutoffUtcDay = subDays(
+    startOfUtcDay(new Date()),
+    BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS
+  );
+  const billIdsWithinWindow: string[] = [];
+  let skippedOutOfWindowBills = 0;
+
+  for (const billId of uniqueBillIds) {
+    const persistedBill = persistedBillsById.get(billId);
+    if (
+      persistedBill &&
+      !isBillDueDateWithinReconciliationWindow(
+        persistedBill.dueDate,
+        dueDateCutoffUtcDay
+      )
+    ) {
+      skippedOutOfWindowBills++;
+      continue;
+    }
+
+    billIdsWithinWindow.push(billId);
+  }
+
+  if (skippedOutOfWindowBills > 0) {
+    console.warn("Skipping bill-transactions fetch for out-of-window bills", {
+      reason: "due_date_outside_transaction_query_window",
+      skippedBillsCount: skippedOutOfWindowBills,
+      cutoffDate: dueDateCutoffUtcDay.toISOString().slice(0, 10),
+      windowDays: BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS,
+      creditCardAccountId: card.creditCardAccountId,
+    });
+  }
+
+  return billIdsWithinWindow;
+}
+
 async function fetchBillTransactions(card: SyncedCreditCard) {
   const billTransactions: ApiCreditCardTransaction[] = [];
-  for (const billId of card.billIds) {
+  const billIds = await getBillIdsWithinTransactionQueryWindow(card);
+  for (const billId of billIds) {
     try {
       const txs = await creditCardsApi.getBillTransactions(
         card.consentId,
@@ -2144,6 +2224,15 @@ async function fetchBillTransactions(card: SyncedCreditCard) {
       );
       billTransactions.push(...txs);
     } catch (error) {
+      if (isExpectedBillTransactionsQueryLimitError(error)) {
+        logExpectedBillTransactionsQueryLimit(
+          "fetchBillTransactions.fetch",
+          card.creditCardAccountId,
+          billId
+        );
+        continue;
+      }
+
       captureSyncStepError(error, "fetchBillTransactions.fetch", {
         creditCardAccountId: card.creditCardAccountId,
         userId: card.userId,

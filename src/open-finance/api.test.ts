@@ -480,6 +480,88 @@ describe("Open Finance API", () => {
     });
   });
 
+  describe("creditCardsApi.getBillTransactions", () => {
+    let warnSpy: jest.SpyInstance;
+    let errorSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      mockedAxios.get.mockReset();
+      warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+    });
+
+    it("logs expected query-limit 422 as warn only", async () => {
+      const queryLimitError = {
+        response: {
+          status: 422,
+          data: {
+            errors: [
+              {
+                code: "UNPROCESSABLE_ENTITY",
+                detail: "Request is outside the transaction query limit",
+              },
+            ],
+          },
+        },
+        message: "Unprocessable entity",
+      };
+      mockedAxios.get.mockRejectedValueOnce(queryLimitError);
+
+      await expect(
+        creditCardsApi.getBillTransactions(
+          mockConsentId,
+          "card-query-limit",
+          "bill-query-limit"
+        )
+      ).rejects.toBe(queryLimitError);
+
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenCalledWith(
+        "[Open Finance Expected Error] creditCardsApi.getBillTransactions:",
+        expect.stringContaining("outside_transaction_query_limit")
+      );
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it("keeps unexpected 422 as error", async () => {
+      const validationError = {
+        response: {
+          status: 422,
+          data: {
+            errors: [
+              {
+                code: "VALIDATION_ERROR",
+                detail: "Invalid bill id",
+              },
+            ],
+          },
+        },
+        message: "Validation error",
+      };
+      mockedAxios.get.mockRejectedValueOnce(validationError);
+
+      await expect(
+        creditCardsApi.getBillTransactions(
+          mockConsentId,
+          "card-unexpected-422",
+          "bill-unexpected-422"
+        )
+      ).rejects.toBe(validationError);
+
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(errorSpy).toHaveBeenCalledWith(
+        "[Open Finance Error] creditCardsApi.getBillTransactions:",
+        expect.stringContaining('"status":422')
+      );
+    });
+  });
+
   describe("OpenFinanceApiClient", () => {
     let client: OpenFinanceApiClient;
 
