@@ -8,13 +8,18 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_APP_PROFILE": "development"
+        "EXPO_PUBLIC_APP_PROFILE": "development",
+        "EXPO_PUBLIC_APP_SCHEME": "teller",
+        "EXPO_PUBLIC_BUNDLE_IDENTIFIER": "com.useteller.app"
       }
     },
     "preview": {
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_APP_PROFILE": "preview",
+        "EXPO_PUBLIC_APP_SCHEME": "teller",
+        "EXPO_PUBLIC_BUNDLE_IDENTIFIER": "com.useteller.app",
+        "EXPO_PUBLIC_NATIVE_REDIRECT_MODE": "variants",
         "EXPO_PUBLIC_WEBAPP_URL_PREVIEW": "https://staging.useteller.com.br"
       }
     },
@@ -26,6 +31,9 @@
       },
       "env": {
         "EXPO_PUBLIC_APP_PROFILE": "production",
+        "EXPO_PUBLIC_APP_SCHEME": "teller",
+        "EXPO_PUBLIC_BUNDLE_IDENTIFIER": "com.useteller.app",
+        "EXPO_PUBLIC_NATIVE_REDIRECT_MODE": "strict",
         "EXPO_PUBLIC_WEBAPP_URL_PREVIEW": "https://staging.useteller.com.br",
         "EXPO_PUBLIC_WEBAPP_URL_PRODUCTION": "https://app.useteller.com.br"
       }
