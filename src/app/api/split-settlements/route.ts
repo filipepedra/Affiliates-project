@@ -694,26 +694,6 @@ export async function POST(request: NextRequest) {
           });
         }
 
-        if (transactionAmountCents > currentUserPayableTransfer.amountCents) {
-          console.warn(
-            "[split-settlements] settlement transaction exceeds outstanding transfer amount",
-            {
-              groupId,
-              unifiedTransactionId,
-              userId: user.id,
-              recipientUserId,
-              routeAction: "post",
-              transactionAmountCents,
-            }
-          );
-          throw new SettlementResponseError(422, {
-            success: false,
-            error:
-              "O valor da transação excede o saldo pendente para esse membro",
-            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-          });
-        }
-
         const createdSettlement = await tx.splitSettlement.create({
           data: {
             groupId,

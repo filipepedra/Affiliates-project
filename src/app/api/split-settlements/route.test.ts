@@ -4,6 +4,10 @@ import { NextRequest } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import * as splitBalanceCheckpoints from "@/lib/expense-splitting/split-balance-checkpoints";
+import {
+  buildTransferPlanEdges,
+  computeMemberNetPositions,
+} from "@/lib/expense-splitting/split-balances";
 import { GET, POST } from "./route";
 import { describeIfDb } from "@/test/db-test-helpers";
 
@@ -1691,7 +1695,7 @@ describeIfDb("split settlements route", () => {
     }
   });
 
-  it("rejects settlement creation when transaction amount exceeds outstanding balance", async () => {
+  it("accepts settlement creation when transaction amount exceeds outstanding balance", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
     const { debtSplitId, debtTransactionId } =
       await createOwnerDebtToMember(3000);
@@ -1724,14 +1728,65 @@ describeIfDb("split settlements route", () => {
       if (!response) throw new Error("No response from POST");
       const payload = await response.json();
 
-      expect(response.status).toBe(422);
-      expect(payload.success).toBe(false);
-      expect(payload.code).toBe("INVALID_SETTLEMENT");
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+      expect(payload.data.amount).toBe(500);
+      expect(payload.data.amountCents).toBe(50000);
+      expect(payload.data.direction).toBe("OUTGOING");
 
       const persistedSettlement = await prisma.splitSettlement.findUnique({
         where: { unifiedTransactionId: overpayTx.id },
       });
-      expect(persistedSettlement).toBeNull();
+      expect(persistedSettlement?.amountCents).toBe(50000);
+
+      const [splits, settlements] = await Promise.all([
+        prisma.transactionSplit.findMany({
+          where: { groupId: seed.groupId, voidedAt: null },
+          select: {
+            unifiedTransaction: {
+              select: {
+                userId: true,
+                creditDebitType: true,
+              },
+            },
+            participants: {
+              select: {
+                userId: true,
+                shareAmountCents: true,
+              },
+            },
+          },
+        }),
+        prisma.splitSettlement.findMany({
+          where: { groupId: seed.groupId },
+          select: {
+            payerUserId: true,
+            recipientUserId: true,
+            amountCents: true,
+          },
+        }),
+      ]);
+      const transfers = buildTransferPlanEdges({
+        netPositions: computeMemberNetPositions({
+          splits,
+          settlements,
+        }),
+      });
+
+      expect(transfers).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            payerUserId: seed.memberUserId,
+            recipientUserId: seed.ownerUserId,
+            amountCents: 42000,
+          }),
+        ])
+      );
+
+      const checkpointCount = await prisma.splitBalanceCheckpoint.count({
+        where: { groupId: seed.groupId },
+      });
+      expect(checkpointCount).toBe(0);
     } finally {
       await prisma.splitSettlement.deleteMany({
         where: { unifiedTransactionId: overpayTx.id },
