@@ -1932,8 +1932,11 @@ export async function reconcileCreditCardBillTransactions(
         creditCardAccountId: card.creditCardAccountId,
         billId: { in: queuedBillIds },
       },
-      select: { billId: true, dueDate: true },
+      select: { id: true, billId: true, dueDate: true },
     });
+    const creditCardBillIdByExternalBillId = new Map(
+      persistedBills.map(bill => [bill.billId, bill.id])
+    );
     const billIdsWithinWindow: string[] = [];
     let skippedOutOfWindowBills = 0;
 
@@ -2011,7 +2014,8 @@ export async function reconcileCreditCardBillTransactions(
         userId: card.userId,
         billIds,
       },
-      candidates
+      candidates,
+      { creditCardBillIdByExternalBillId }
     );
     reconciledBillIds += result.billIdUpdated;
     reconciledBillPlaceholders += result.billIdPlaceholderUpdated;
@@ -2181,40 +2185,29 @@ export async function syncCreditCardTransactions(
   const fallbacks: Record<string, string> = {};
   let observedMode: SyncMode | null = null;
 
-  const cardsMissingBills = creditCards.filter(
-    card => card.billIds.length === 0
-  );
-  if (cardsMissingBills.length > 0) {
-    const billRows = await prisma.creditCardBill.findMany({
-      where: {
-        creditCardAccountId: {
-          in: cardsMissingBills.map(card => card.creditCardAccountId),
-        },
+  const persistedBillRows = await prisma.creditCardBill.findMany({
+    where: {
+      creditCardAccountId: {
+        in: creditCards.map(card => card.creditCardAccountId),
       },
-      select: { creditCardAccountId: true, billId: true },
-    });
-    const billIdsByCard = new Map<string, string[]>();
-    for (const bill of billRows) {
-      const existing = billIdsByCard.get(bill.creditCardAccountId) ?? [];
-      existing.push(bill.billId);
-      billIdsByCard.set(bill.creditCardAccountId, existing);
-    }
-    for (const card of cardsMissingBills) {
-      card.billIds = billIdsByCard.get(card.creditCardAccountId) ?? [];
-    }
+    },
+    select: { creditCardAccountId: true, id: true, billId: true },
+  });
+  const persistedBillRowsByCard = new Map<string, typeof persistedBillRows>();
+  for (const bill of persistedBillRows) {
+    const existing =
+      persistedBillRowsByCard.get(bill.creditCardAccountId) ?? [];
+    existing.push(bill);
+    persistedBillRowsByCard.set(bill.creditCardAccountId, existing);
   }
 
   for (const card of creditCards) {
-    const persistedBillRows = await prisma.creditCardBill.findMany({
-      where: { creditCardAccountId: card.creditCardAccountId },
-      select: { id: true, billId: true },
-    });
+    const persistedBillRowsForCard =
+      persistedBillRowsByCard.get(card.creditCardAccountId) ?? [];
     const creditCardBillIdByExternalBillId = new Map(
-      persistedBillRows.map(bill => [bill.billId, bill.id])
+      persistedBillRowsForCard.map(bill => [bill.billId, bill.id])
     );
-    if (card.billIds.length === 0) {
-      card.billIds = persistedBillRows.map(bill => bill.billId);
-    }
+    card.billIds = persistedBillRowsForCard.map(bill => bill.billId);
 
     let pageCountUsed = 0;
     let repeatedNextLinkUsed: string | null = null;
@@ -2496,7 +2489,8 @@ export async function syncCreditCardTransactions(
           placeholderCandidates.map(candidate => ({
             transactionId: candidate.transactionId,
             billId: candidate.billIdPlaceholder,
-          }))
+          })),
+          { creditCardBillIdByExternalBillId }
         );
         reconciledBillIds += placeholderResult.billIdUpdated;
         reconciledBillPlaceholders +=

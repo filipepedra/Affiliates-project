@@ -16,11 +16,18 @@ export type BillIdReconciliationResult = {
   billIdPlaceholderUpdated: number;
 };
 
+export type CreditCardBillIdMap = Map<string, string>;
+
+export type ReconcileCreditCardBillIdsOptions = {
+  creditCardBillIdByExternalBillId?: CreditCardBillIdMap;
+};
+
 const RECONCILIATION_TRANSACTION_BATCH_SIZE = 500;
 
 export async function reconcileCreditCardBillIds(
   card: CreditCardBillReconciliationCard,
-  candidates: BillIdCandidate[]
+  candidates: BillIdCandidate[],
+  options: ReconcileCreditCardBillIdsOptions = {}
 ): Promise<BillIdReconciliationResult> {
   if (candidates.length === 0) {
     return { billIdUpdated: 0, billIdPlaceholderUpdated: 0 };
@@ -38,16 +45,19 @@ export async function reconcileCreditCardBillIds(
     return { billIdUpdated: 0, billIdPlaceholderUpdated: 0 };
   }
 
-  const billRows = await prisma.creditCardBill.findMany({
-    where: {
-      creditCardAccountId: card.creditCardAccountId,
-      billId: { in: Array.from(new Set(card.billIds)) },
-    },
-    select: { id: true, billId: true },
-  });
-  const creditCardBillIdByExternalBillId = new Map(
-    billRows.map(bill => [bill.billId, bill.id])
-  );
+  const creditCardBillIdByExternalBillId =
+    options.creditCardBillIdByExternalBillId ??
+    new Map(
+      (
+        await prisma.creditCardBill.findMany({
+          where: {
+            creditCardAccountId: card.creditCardAccountId,
+            billId: { in: Array.from(new Set(card.billIds)) },
+          },
+          select: { id: true, billId: true },
+        })
+      ).map(bill => [bill.billId, bill.id])
+    );
   const existingBillIds = new Set(creditCardBillIdByExternalBillId.keys());
   let billIdUpdated = 0;
   let billIdPlaceholderUpdated = 0;

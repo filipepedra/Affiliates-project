@@ -130,6 +130,27 @@ export async function POST(
   const latestTransactionDateTimeMs =
     getLatestTransactionTimestampMs(apiTransactions);
 
+  const transactionBillIds = Array.from(
+    new Set(
+      apiTransactions.map(
+        apiTransaction => apiTransaction.billId || bill.billId
+      )
+    )
+  );
+  const persistedBills = await prisma.creditCardBill.findMany({
+    where: {
+      creditCardAccountId: creditCard.creditCardAccountId,
+      billId: { in: transactionBillIds },
+    },
+    select: { id: true, billId: true },
+  });
+  const creditCardBillIdByExternalBillId = new Map(
+    persistedBills.map(persistedBill => [
+      persistedBill.billId,
+      persistedBill.id,
+    ])
+  );
+
   // Process each transaction
   let results;
   try {
@@ -140,13 +161,18 @@ export async function POST(
             `[${uniqueId}] 📝 Processing bill transaction: ${apiTransaction.transactionId}`
           );
 
+          const transactionBillId = apiTransaction.billId || bill.billId;
+          const creditCardBillId =
+            creditCardBillIdByExternalBillId.get(transactionBillId);
+          const billIdExists = !!creditCardBillId;
+
           const data = {
             transactionId: apiTransaction.transactionId,
             identificationNumber: apiTransaction.identificationNumber,
             transactionName: apiTransaction.transactionName,
-            billId: apiTransaction.billId || bill.billId,
-            creditCardBillId: bill.id,
-            billIdPlaceholder: apiTransaction.billId || bill.billId,
+            billId: billIdExists ? transactionBillId : null,
+            creditCardBillId: creditCardBillId ?? null,
+            billIdPlaceholder: transactionBillId,
             creditDebitType:
               apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
             transactionType:

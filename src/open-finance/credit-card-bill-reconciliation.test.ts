@@ -180,6 +180,50 @@ describe("credit-card-bill-reconciliation transactions", () => {
     });
   });
 
+  it("uses a pre-fetched bill map without querying bills again", async () => {
+    prisma.$transaction.mockImplementation(
+      async (callback: TransactionCallback) => {
+        const tx = {
+          creditCardTransaction: {
+            updateMany: jest.fn(async ({ where, data }: UpdateManyArgs) => {
+              let count = 0;
+              rows = rows.map(row => {
+                if (!matchesWhere(row, where)) {
+                  return row;
+                }
+                count += 1;
+                return { ...row, ...data };
+              });
+              return { count };
+            }),
+          },
+        };
+        return callback(tx);
+      }
+    );
+
+    const result = await reconcileCreditCardBillIds(
+      {
+        creditCardAccountId: "card-1",
+        userId: "user-1",
+        billIds: ["bill-1"],
+      },
+      [{ transactionId: "tx-1", billId: "bill-1" }],
+      {
+        creditCardBillIdByExternalBillId: new Map([
+          ["bill-1", "prefetched-bill-1"],
+        ]),
+      }
+    );
+
+    expect(result.billIdUpdated).toBe(1);
+    expect(prisma.creditCardBill.findMany).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({
+      billId: "bill-1",
+      creditCardBillId: "prefetched-bill-1",
+    });
+  });
+
   it("rolls back in-memory updates when transaction callback throws", async () => {
     prisma.$transaction.mockImplementation(
       async (callback: TransactionCallback) => {

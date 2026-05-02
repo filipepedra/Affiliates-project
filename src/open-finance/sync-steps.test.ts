@@ -3165,6 +3165,13 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
 
   it("persists normalized billPostDate from bills fallback", async () => {
     const expectedBillPostDate = new Date("2026-03-11T00:00:00Z");
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      {
+        creditCardAccountId: "card-2",
+        id: "internal-bill-2",
+        billId: "bill-2",
+      },
+    ]);
     creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
       data: [],
       links: {},
@@ -3348,9 +3355,13 @@ describe("sync-steps credit card bill reconciliation", () => {
       data: [],
       links: {},
     });
-    prisma.creditCardBill.findMany
-      .mockResolvedValueOnce([{ id: "internal-bill-1", billId: "bill-1" }])
-      .mockResolvedValueOnce([{ id: "internal-bill-1", billId: "bill-1" }]);
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      {
+        creditCardAccountId: "card-1",
+        id: "internal-bill-1",
+        billId: "bill-1",
+      },
+    ]);
     prisma.creditCardTransaction.findMany.mockResolvedValueOnce([
       { transactionId: "tx-1", billIdPlaceholder: "bill-1" },
     ]);
@@ -3402,9 +3413,6 @@ describe("sync-steps bill-transactions reconciliation", () => {
         dueDate: new Date("2026-04-10T00:00:00Z"),
       },
     ]);
-    prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { id: "internal-bill-10", billId: "bill-10" },
-    ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
     ]);
@@ -3448,9 +3456,6 @@ describe("sync-steps bill-transactions reconciliation", () => {
         dueDate: new Date("2026-04-10T00:00:00Z"),
       },
     ]);
-    prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { id: "internal-bill-10", billId: "bill-10" },
-    ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
     ]);
@@ -3487,9 +3492,6 @@ describe("sync-steps bill-transactions reconciliation", () => {
         billId: "bill-B",
         dueDate: new Date("2026-04-10T00:00:00Z"),
       },
-    ]);
-    prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { id: "internal-bill-B", billId: "bill-B" },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-20", billId: "bill-B" },
@@ -3541,7 +3543,11 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
     try {
       prisma.creditCardBill.findMany.mockResolvedValueOnce([
-        { billId: "bill-old", dueDate: new Date("2026-02-15T00:00:00Z") },
+        {
+          id: "internal-bill-old",
+          billId: "bill-old",
+          dueDate: new Date("2026-02-15T00:00:00Z"),
+        },
       ]);
 
       const result = await reconcileCreditCardBillTransactions(
@@ -3582,7 +3588,11 @@ describe("sync-steps bill-transactions reconciliation", () => {
     jest.useFakeTimers().setSystemTime(new Date("2026-04-03T12:00:00Z"));
     try {
       prisma.creditCardBill.findMany.mockResolvedValueOnce([
-        { billId: "bill-boundary", dueDate: new Date("2026-02-22T00:00:00Z") },
+        {
+          id: "internal-bill-boundary",
+          billId: "bill-boundary",
+          dueDate: new Date("2026-02-22T00:00:00Z"),
+        },
       ]);
       creditCardsApi.getBillTransactions.mockResolvedValueOnce([
         { transactionId: "tx-boundary", billId: "bill-boundary" },
@@ -3622,8 +3632,16 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
     try {
       prisma.creditCardBill.findMany.mockResolvedValueOnce([
-        { billId: "bill-eligible", dueDate: new Date("2026-03-10T00:00:00Z") },
-        { billId: "bill-old", dueDate: new Date("2026-02-20T00:00:00Z") },
+        {
+          id: "internal-bill-eligible",
+          billId: "bill-eligible",
+          dueDate: new Date("2026-03-10T00:00:00Z"),
+        },
+        {
+          id: "internal-bill-old",
+          billId: "bill-old",
+          dueDate: new Date("2026-02-20T00:00:00Z"),
+        },
       ]);
       creditCardsApi.getBillTransactions.mockResolvedValueOnce([
         { transactionId: "tx-eligible", billId: "bill-eligible" },
