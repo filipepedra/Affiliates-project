@@ -146,7 +146,10 @@ export async function POST(
 
           const result = await prisma.creditCardLimits.upsert({
             where: {
-              identificationNumber: apiLimit.identificationNumber,
+              creditCardAccountId_identificationNumber: {
+                creditCardAccountId: accountId,
+                identificationNumber: apiLimit.identificationNumber,
+              },
             },
             create: {
               creditCardAccountId: accountId,
