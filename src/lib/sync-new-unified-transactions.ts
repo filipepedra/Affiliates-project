@@ -11,17 +11,68 @@ import {
   transformCreditCardTransaction,
 } from "./transactions/unified-transactions/unified-transactions";
 
-async function findUnsyncedAccountTransactionIds(userId: string) {
-  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
-    SELECT t.id
+type AccountTransactionRow = {
+  transactionId: string;
+  transactionName: string;
+  transactionDateTime: Date;
+  amount: number;
+  currency: string;
+  creditDebitType: "CREDITO" | "DEBITO";
+  accountId: string;
+  partieCnpjCpf: string | null;
+  partiePersonType: string | null;
+  accessUserId: string;
+  userCpf: string | null;
+  userName: string | null;
+  organizationName: string | null;
+};
+
+type CreditCardTransactionRow = {
+  transactionId: string;
+  transactionName: string;
+  transactionDateTime: Date;
+  billPostDate: Date | null;
+  paymentType: string | null;
+  otherCreditsType: string | null;
+  chargeNumber: number | null;
+  amount: number;
+  brazilianAmount: number | null;
+  currency: string;
+  creditDebitType: "CREDITO" | "DEBITO";
+  transactionType: string | null;
+  payeeMCC: number | null;
+  chargeIdentificator: number | null;
+  feeType: string | null;
+  userId: string;
+  creditCardAccountId: string;
+  organizationName: string | null;
+};
+
+async function findNewAccountTransactions(userId: string) {
+  const rows = await prisma.$queryRaw<AccountTransactionRow[]>`
+    SELECT
+      t."transactionId",
+      t."transactionName",
+      t."transactionDateTime",
+      t.amount,
+      t.currency,
+      t."creditDebitType",
+      t."accountId",
+      t."partieCnpjCpf",
+      t."partiePersonType",
+      uaa."userId" AS "accessUserId",
+      u.cpf AS "userCpf",
+      u.name AS "userName",
+      c."organizationName"
     FROM "Transaction" t
-    WHERE EXISTS (
-      SELECT 1
-      FROM "UserAccountAccess" uaa
-      WHERE uaa."accountId" = t."accountId"
-        AND uaa."userId" = ${userId}
-    )
-      AND NOT EXISTS (
+    INNER JOIN "UserAccountAccess" uaa
+      ON uaa."accountId" = t."accountId"
+      AND uaa."userId" = ${userId}
+    INNER JOIN "User" u
+      ON u.id = uaa."userId"
+    INNER JOIN "Consent" c
+      ON c."consentId" = uaa."consentId"
+    WHERE NOT EXISTS (
         SELECT 1
         FROM "UnifiedTransactions" ut
         WHERE ut."userId" = ${userId}
@@ -30,13 +81,60 @@ async function findUnsyncedAccountTransactionIds(userId: string) {
       )
   `;
 
-  return rows.map(row => row.id);
+  return rows.map(row => ({
+    transactionId: row.transactionId,
+    transactionName: row.transactionName,
+    transactionDateTime: row.transactionDateTime,
+    amount: row.amount,
+    currency: row.currency,
+    creditDebitType: row.creditDebitType,
+    accountId: row.accountId,
+    partieCnpjCpf: row.partieCnpjCpf,
+    partiePersonType: row.partiePersonType,
+    account: {
+      userAccesses: [
+        {
+          userId: row.accessUserId,
+          user: {
+            cpf: row.userCpf,
+            name: row.userName,
+          },
+          consent: {
+            organizationName: row.organizationName,
+          },
+        },
+      ],
+    },
+  }));
 }
 
-async function findUnsyncedCreditCardTransactionIds(userId: string) {
-  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
-    SELECT cct.id
+async function findNewCreditCardTransactions(userId: string) {
+  const rows = await prisma.$queryRaw<CreditCardTransactionRow[]>`
+    SELECT
+      cct."transactionId",
+      cct."transactionName",
+      cct."transactionDateTime",
+      cct."billPostDate",
+      cct."paymentType",
+      cct."otherCreditsType",
+      cct."chargeNumber",
+      cct.amount,
+      cct."brazilianAmount",
+      cct.currency,
+      cct."creditDebitType",
+      cct."transactionType",
+      cct."payeeMCC",
+      cct."chargeIdentificator",
+      cct."feeType",
+      cct."userId",
+      cct."creditCardAccountId",
+      c."organizationName"
     FROM "CreditCardTransaction" cct
+    INNER JOIN "CreditCard" cc
+      ON cc."creditCardAccountId" = cct."creditCardAccountId"
+      AND cc."userId" = cct."userId"
+    INNER JOIN "Consent" c
+      ON c."consentId" = cc."consentId"
     WHERE cct."userId" = ${userId}
       AND NOT EXISTS (
         SELECT 1
@@ -47,88 +145,30 @@ async function findUnsyncedCreditCardTransactionIds(userId: string) {
       )
   `;
 
-  return rows.map(row => row.id);
-}
-
-async function findNewAccountTransactions(userId: string) {
-  const candidateIds = await findUnsyncedAccountTransactionIds(userId);
-
-  if (candidateIds.length === 0) {
-    return [];
-  }
-
-  return prisma.transaction.findMany({
-    where: {
-      id: {
-        in: candidateIds,
-      },
-      account: {
-        userAccesses: {
-          some: {
-            userId,
-          },
-        },
-      },
-    },
-    include: {
-      account: {
-        include: {
-          userAccesses: {
-            where: {
-              userId,
-            },
-            take: 1,
-            include: {
-              consent: {
-                select: {
-                  organizationName: true,
-                },
-              },
-              user: {
-                select: {
-                  cpf: true,
-                  name: true,
-                },
-              },
-            },
-          },
-        },
+  return rows.map(row => ({
+    transactionId: row.transactionId,
+    transactionName: row.transactionName,
+    transactionDateTime: row.transactionDateTime,
+    billPostDate: row.billPostDate,
+    paymentType: row.paymentType,
+    otherCreditsType: row.otherCreditsType,
+    chargeNumber: row.chargeNumber,
+    amount: row.amount,
+    brazilianAmount: row.brazilianAmount,
+    currency: row.currency,
+    creditDebitType: row.creditDebitType,
+    transactionType: row.transactionType,
+    payeeMCC: row.payeeMCC,
+    chargeIdentificator: row.chargeIdentificator,
+    feeType: row.feeType,
+    userId: row.userId,
+    creditCardAccountId: row.creditCardAccountId,
+    creditCard: {
+      consent: {
+        organizationName: row.organizationName,
       },
     },
-  });
-}
-
-async function findNewCreditCardTransactions(userId: string) {
-  const candidateIds = await findUnsyncedCreditCardTransactionIds(userId);
-
-  if (candidateIds.length === 0) {
-    return [];
-  }
-
-  return prisma.creditCardTransaction.findMany({
-    where: {
-      id: {
-        in: candidateIds,
-      },
-      userId: userId,
-    },
-    include: {
-      creditCard: {
-        include: {
-          consent: {
-            select: {
-              organizationName: true,
-            },
-          },
-        },
-      },
-      user: {
-        select: {
-          cpf: true,
-        },
-      },
-    },
-  });
+  }));
 }
 
 /**

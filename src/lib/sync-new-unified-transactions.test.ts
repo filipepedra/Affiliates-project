@@ -9,12 +9,6 @@ jest.mock("./prisma", () => ({
       findMany: jest.fn(),
       createMany: jest.fn(),
     },
-    transaction: {
-      findMany: jest.fn(),
-    },
-    creditCardTransaction: {
-      findMany: jest.fn(),
-    },
     $queryRaw: jest.fn(),
   },
 }));
@@ -72,12 +66,12 @@ jest.mock("./transactions/unified-transactions/unified-transactions", () => ({
 }));
 
 function mockCandidateQueries(
-  accountIds: string[] = [],
-  creditCardIds: string[] = []
+  accountRows: Array<Record<string, unknown>> = [],
+  creditCardRows: Array<Record<string, unknown>> = []
 ) {
   prisma.$queryRaw
-    .mockResolvedValueOnce(accountIds.map(id => ({ id })))
-    .mockResolvedValueOnce(creditCardIds.map(id => ({ id })));
+    .mockResolvedValueOnce(accountRows)
+    .mockResolvedValueOnce(creditCardRows);
 }
 
 function expectCandidateSql(
@@ -104,8 +98,6 @@ function expectCandidateSql(
 describe("syncNewUnifiedTransactionsWithoutCategories", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    prisma.transaction.findMany.mockResolvedValue([]);
-    prisma.creditCardTransaction.findMany.mockResolvedValue([]);
     prisma.unifiedTransactions.createMany.mockResolvedValue({ count: 1 });
     categorizeTransactionsBatch.mockResolvedValue({ categoryMap: new Map() });
     transformCreditCardTransaction.mockImplementation(
@@ -142,42 +134,31 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
   });
 
   it("projects account transactions through UserAccountAccess joins", async () => {
-    mockCandidateQueries(["row-1"]);
-    prisma.transaction.findMany.mockResolvedValue([
+    mockCandidateQueries([
       {
-        id: "row-1",
         transactionId: "tx-1",
         transactionName: "PIX",
         transactionDateTime: new Date("2026-01-01T00:00:00Z"),
         amount: 100,
+        currency: "BRL",
+        creditDebitType: "DEBITO",
         accountId: "acc-1",
-        account: {
-          userAccesses: [
-            {
-              userId: "user-1",
-              user: { cpf: "12345678900", name: "User" },
-              consent: { organizationName: "Banco A" },
-            },
-          ],
-        },
+        partieCnpjCpf: null,
+        partiePersonType: null,
+        accessUserId: "user-1",
+        userCpf: "12345678900",
+        userName: "User",
+        organizationName: "Banco A",
       },
     ]);
 
     await syncNewUnifiedTransactionsWithoutCategories("user-1");
 
-    expect(prisma.transaction.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          account: {
-            userAccesses: {
-              some: {
-                userId: "user-1",
-              },
-            },
-          },
-        }),
-      })
-    );
+    expectCandidateSql(0, {
+      sourceTable: 'FROM "Transaction" t',
+      sourceType: "account",
+      userId: "user-1",
+    });
     expect(prisma.unifiedTransactions.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.arrayContaining([
@@ -192,24 +173,21 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
   });
 
   it("keeps projecting persisted account history even without authorised consent", async () => {
-    mockCandidateQueries(["row-revoked"]);
-    prisma.transaction.findMany.mockResolvedValue([
+    mockCandidateQueries([
       {
-        id: "row-revoked",
         transactionId: "tx-revoked",
         transactionName: "TED",
         transactionDateTime: new Date("2026-01-02T00:00:00Z"),
         amount: 80,
+        currency: "BRL",
+        creditDebitType: "DEBITO",
         accountId: "acc-1",
-        account: {
-          userAccesses: [
-            {
-              userId: "user-1",
-              user: { cpf: "12345678900", name: "User" },
-              consent: { organizationName: "Banco A", status: "REJECTED" },
-            },
-          ],
-        },
+        partieCnpjCpf: null,
+        partiePersonType: null,
+        accessUserId: "user-1",
+        userCpf: "12345678900",
+        userName: "User",
+        organizationName: "Banco A",
       },
     ]);
 
@@ -228,28 +206,48 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
     );
   });
 
-  it("syncNewUnifiedTransactionsWithoutCategories excludes already projected rows through NOT EXISTS candidates", async () => {
-    mockCandidateQueries(["candidate-account"], ["candidate-card"]);
-    prisma.transaction.findMany.mockResolvedValue([
-      {
-        id: "candidate-account",
-        transactionId: "tx-candidate-account",
-        transactionName: "PIX",
-        transactionDateTime: new Date("2026-01-01T00:00:00Z"),
-        amount: 100,
-        accountId: "acc-1",
-        account: {
-          userAccesses: [
-            {
-              userId: "user-1",
-              user: { cpf: "12345678900", name: "User" },
-              consent: { organizationName: "Banco A" },
-            },
-          ],
+  it("syncNewUnifiedTransactionsWithoutCategories fetches new rows directly through NOT EXISTS", async () => {
+    mockCandidateQueries(
+      [
+        {
+          transactionId: "tx-candidate-account",
+          transactionName: "PIX",
+          transactionDateTime: new Date("2026-01-01T00:00:00Z"),
+          amount: 100,
+          currency: "BRL",
+          creditDebitType: "DEBITO",
+          accountId: "acc-1",
+          partieCnpjCpf: null,
+          partiePersonType: null,
+          accessUserId: "user-1",
+          userCpf: "12345678900",
+          userName: "User",
+          organizationName: "Banco A",
         },
-      },
-    ]);
-    prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+      ],
+      [
+        {
+          transactionId: "tx-candidate-card",
+          transactionName: "Cartão",
+          transactionDateTime: new Date("2026-01-01T00:00:00Z"),
+          billPostDate: null,
+          paymentType: null,
+          otherCreditsType: null,
+          chargeNumber: null,
+          amount: 50,
+          brazilianAmount: 50,
+          currency: "BRL",
+          creditDebitType: "DEBITO",
+          transactionType: "PAGAMENTO",
+          payeeMCC: null,
+          chargeIdentificator: null,
+          feeType: null,
+          userId: "user-1",
+          creditCardAccountId: "card-1",
+          organizationName: "Banco C",
+        },
+      ],
+    );
 
     await syncNewUnifiedTransactionsWithoutCategories("user-1");
 
@@ -265,24 +263,46 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
       userId: "user-1",
     });
     expect(prisma.unifiedTransactions.findMany).not.toHaveBeenCalled();
-    expect(prisma.transaction.findMany).toHaveBeenCalledWith(
+    expect(prisma.unifiedTransactions.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({
-          id: {
-            in: ["candidate-account"],
-          },
-        }),
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            sourceType: "account",
+            transactionId: "tx-candidate-account",
+          }),
+          expect.objectContaining({
+            sourceType: "credit_card",
+            transactionId: "tx-candidate-card",
+          }),
+        ]),
       })
     );
-    expect(prisma.creditCardTransaction.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          id: {
-            in: ["candidate-card"],
-          },
-        }),
-      })
-    );
+  });
+
+  it("does not issue unbounded id IN fetches after candidate selection", async () => {
+    mockCandidateQueries([
+      {
+        transactionId: "tx-candidate-account",
+        transactionName: "PIX",
+        transactionDateTime: new Date("2026-01-01T00:00:00Z"),
+        amount: 100,
+        currency: "BRL",
+        creditDebitType: "DEBITO",
+        accountId: "acc-1",
+        partieCnpjCpf: null,
+        partiePersonType: null,
+        accessUserId: "user-1",
+        userCpf: "12345678900",
+        userName: "User",
+        organizationName: "Banco A",
+      },
+    ]);
+
+    await syncNewUnifiedTransactionsWithoutCategories("user-1");
+
+    for (const [strings] of prisma.$queryRaw.mock.calls) {
+      expect(strings.join("?")).not.toContain(" IN ");
+    }
   });
 
   it("returns without writes when both candidate queries are empty", async () => {
@@ -294,8 +314,6 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
       totalProcessed: 0,
       needsCategorization: false,
     });
-    expect(prisma.transaction.findMany).not.toHaveBeenCalled();
-    expect(prisma.creditCardTransaction.findMany).not.toHaveBeenCalled();
     expect(prisma.unifiedTransactions.createMany).not.toHaveBeenCalled();
   });
 });
@@ -303,8 +321,6 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
 describe("syncNewUnifiedTransactionsForUser", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    prisma.transaction.findMany.mockResolvedValue([]);
-    prisma.creditCardTransaction.findMany.mockResolvedValue([]);
     prisma.unifiedTransactions.createMany.mockResolvedValue({ count: 1 });
     categorizeTransactionsBatch.mockResolvedValue({ categoryMap: new Map() });
     transformCreditCardTransaction.mockImplementation(
@@ -340,25 +356,22 @@ describe("syncNewUnifiedTransactionsForUser", () => {
     );
   });
 
-  it("syncNewUnifiedTransactionsForUser uses the same NOT EXISTS candidate selection", async () => {
-    mockCandidateQueries(["candidate-account"], []);
-    prisma.transaction.findMany.mockResolvedValue([
+  it("syncNewUnifiedTransactionsForUser uses direct NOT EXISTS row selection", async () => {
+    mockCandidateQueries([
       {
-        id: "candidate-account",
         transactionId: "tx-categorized",
         transactionName: "Mercado",
         transactionDateTime: new Date("2026-01-01T00:00:00Z"),
         amount: 120,
+        currency: "BRL",
+        creditDebitType: "DEBITO",
         accountId: "acc-1",
-        account: {
-          userAccesses: [
-            {
-              userId: "user-1",
-              user: { cpf: "12345678900", name: "User" },
-              consent: { organizationName: "Banco A" },
-            },
-          ],
-        },
+        partieCnpjCpf: null,
+        partiePersonType: null,
+        accessUserId: "user-1",
+        userCpf: "12345678900",
+        userName: "User",
+        organizationName: "Banco A",
       },
     ]);
     categorizeTransactionsBatch.mockResolvedValue({
@@ -369,16 +382,11 @@ describe("syncNewUnifiedTransactionsForUser", () => {
 
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     expect(prisma.unifiedTransactions.findMany).not.toHaveBeenCalled();
-    expect(prisma.transaction.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          id: {
-            in: ["candidate-account"],
-          },
-        }),
-      })
-    );
-    expect(prisma.creditCardTransaction.findMany).not.toHaveBeenCalled();
+    expectCandidateSql(0, {
+      sourceTable: 'FROM "Transaction" t',
+      sourceType: "account",
+      userId: "user-1",
+    });
     expect(categorizeTransactionsBatch).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
@@ -409,27 +417,31 @@ describe("syncNewUnifiedTransactionsForUser", () => {
       creditCardTransactions: 0,
       totalProcessed: 0,
     });
-    expect(prisma.transaction.findMany).not.toHaveBeenCalled();
-    expect(prisma.creditCardTransaction.findMany).not.toHaveBeenCalled();
     expect(categorizeTransactionsBatch).not.toHaveBeenCalled();
     expect(prisma.unifiedTransactions.createMany).not.toHaveBeenCalled();
   });
 
   it("processes credit-card candidates when account candidates are empty", async () => {
-    mockCandidateQueries([], ["candidate-card"]);
-    prisma.creditCardTransaction.findMany.mockResolvedValue([
+    mockCandidateQueries([], [
       {
-        id: "candidate-card",
         transactionId: "tx-card",
         transactionName: "Cartão",
         transactionDateTime: new Date("2026-01-01T00:00:00Z"),
+        billPostDate: null,
+        paymentType: null,
+        otherCreditsType: null,
+        chargeNumber: null,
         amount: 50,
-        creditCardAccountId: "card-1",
+        brazilianAmount: 50,
+        currency: "BRL",
+        creditDebitType: "DEBITO",
+        transactionType: "PAGAMENTO",
+        payeeMCC: null,
+        chargeIdentificator: null,
+        feeType: null,
         userId: "user-1",
-        creditCard: {
-          consent: { organizationName: "Banco C" },
-        },
-        user: { cpf: "12345678900" },
+        creditCardAccountId: "card-1",
+        organizationName: "Banco C",
       },
     ]);
     categorizeTransactionsBatch.mockResolvedValue({
@@ -443,17 +455,11 @@ describe("syncNewUnifiedTransactionsForUser", () => {
       creditCardTransactions: 1,
       totalProcessed: 1,
     });
-    expect(prisma.transaction.findMany).not.toHaveBeenCalled();
-    expect(prisma.creditCardTransaction.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          id: {
-            in: ["candidate-card"],
-          },
-          userId: "user-1",
-        }),
-      })
-    );
+    expectCandidateSql(1, {
+      sourceTable: 'FROM "CreditCardTransaction" cct',
+      sourceType: "credit_card",
+      userId: "user-1",
+    });
     expect(prisma.unifiedTransactions.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.arrayContaining([
