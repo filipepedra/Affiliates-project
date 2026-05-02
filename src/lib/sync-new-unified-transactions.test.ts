@@ -16,6 +16,8 @@ const { prisma } = jest.requireMock("./prisma");
 const { categorizeTransactionsBatch } = jest.requireMock(
   "./transactions/categorization/transaction-categorization-with-cache"
 );
+const { processBillPayments } = jest.requireMock("./bill-payment-identifier");
+const { processInvestments } = jest.requireMock("./investment-identifier");
 const { transformCreditCardTransaction } = jest.requireMock(
   "./transactions/unified-transactions/unified-transactions"
 );
@@ -249,7 +251,16 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
       ]
     );
 
-    await syncNewUnifiedTransactionsWithoutCategories("user-1");
+    prisma.unifiedTransactions.createMany.mockResolvedValue({ count: 2 });
+    processBillPayments.mockImplementationOnce(
+      (transactions: Array<Record<string, unknown>>) =>
+        transactions.map(tx => ({
+          ...tx,
+          isBillPayment: tx.transactionId === "tx-candidate-account",
+        }))
+    );
+
+    const result = await syncNewUnifiedTransactionsWithoutCategories("user-1");
 
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     expectCandidateSql(0, {
@@ -263,6 +274,31 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
       userId: "user-1",
     });
     expect(prisma.unifiedTransactions.findMany).not.toHaveBeenCalled();
+    expect(processBillPayments).toHaveBeenCalledWith([
+      expect.objectContaining({
+        sourceType: "account",
+        transactionId: "tx-candidate-account",
+      }),
+      expect.objectContaining({
+        sourceType: "credit_card",
+        transactionId: "tx-candidate-card",
+      }),
+    ]);
+    expect(processInvestments).toHaveBeenCalledWith([
+      expect.objectContaining({
+        sourceType: "account",
+        transactionId: "tx-candidate-account",
+        isBillPayment: true,
+      }),
+      expect.objectContaining({
+        sourceType: "credit_card",
+        transactionId: "tx-candidate-card",
+        isBillPayment: false,
+      }),
+    ]);
+    expect(processBillPayments.mock.invocationCallOrder[0]).toBeLessThan(
+      processInvestments.mock.invocationCallOrder[0]
+    );
     expect(prisma.unifiedTransactions.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.arrayContaining([
@@ -277,6 +313,11 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
         ]),
       })
     );
+    expect(result).toEqual({
+      totalProcessed: 2,
+      needsCategorization: true,
+      uncategorizedCount: 1,
+    });
   });
 
   it("does not issue unbounded id IN fetches after candidate selection", async () => {
