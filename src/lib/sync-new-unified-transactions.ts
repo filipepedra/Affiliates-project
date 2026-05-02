@@ -171,6 +171,62 @@ async function findNewCreditCardTransactions(userId: string) {
   }));
 }
 
+async function prepareNewUnifiedTransactionsForUser(userId: string) {
+  const [newAccountTransactions, newCreditCardTransactions] =
+    await Promise.all([
+      findNewAccountTransactions(userId),
+      findNewCreditCardTransactions(userId),
+    ]);
+
+  const accountTransactionsCount = newAccountTransactions.length;
+  const creditCardTransactionsCount = newCreditCardTransactions.length;
+
+  if (accountTransactionsCount === 0 && creditCardTransactionsCount === 0) {
+    return {
+      accountTransactionsCount,
+      creditCardTransactionsCount,
+      processedTransactions: [],
+    };
+  }
+
+  const newUnifiedTransactions = [
+    ...newAccountTransactions
+      .map(tx => {
+        const accountAccess = tx.account.userAccesses[0];
+        if (!accountAccess) {
+          return null;
+        }
+
+        return transformAccountTransaction({
+          ...tx,
+          userId: accountAccess.userId,
+          user: accountAccess.user,
+          account: {
+            organizationName: accountAccess.consent.organizationName ?? null,
+          },
+        });
+      })
+      .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
+        Boolean(tx)
+      ),
+    ...newCreditCardTransactions
+      .filter(tx => tx.userId)
+      .map(transformCreditCardTransaction),
+  ];
+
+  const transactionsWithBillPayments = processBillPayments(
+    newUnifiedTransactions as BillPaymentTransaction[]
+  );
+
+  const processedTransactions = processInvestments(transactionsWithBillPayments);
+
+  return {
+    accountTransactionsCount,
+    creditCardTransactionsCount,
+    processedTransactions,
+  };
+}
+
 /**
  * Função para sincronizar transações SEM categorização (rápido)
  * Insere transações em UnifiedTransactions com category = null
@@ -182,58 +238,20 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
   console.log(`🔄 Starting sync without categorization for user ${userId}...`);
 
   try {
-    // 1. Buscar novas transações de conta/cartão por candidatos DB-side.
-    const [newAccountTransactions, newCreditCardTransactions] =
-      await Promise.all([
-        findNewAccountTransactions(userId),
-        findNewCreditCardTransactions(userId),
-      ]);
+    const {
+      accountTransactionsCount,
+      creditCardTransactionsCount,
+      processedTransactions,
+    } = await prepareNewUnifiedTransactionsForUser(userId);
 
     console.log(
-      `📊 Found ${newAccountTransactions.length} account transactions and ${newCreditCardTransactions.length} credit card transactions`
+      `📊 Found ${accountTransactionsCount} account transactions and ${creditCardTransactionsCount} credit card transactions`
     );
 
     // Se não há novas transações, finalizar
-    if (
-      newAccountTransactions.length === 0 &&
-      newCreditCardTransactions.length === 0
-    ) {
+    if (accountTransactionsCount === 0 && creditCardTransactionsCount === 0) {
       return { totalProcessed: 0, needsCategorization: false };
     }
-
-    // 4. Transformar e processar (bill payments, investments)
-    const newUnifiedTransactions = [
-      ...newAccountTransactions
-        .map(tx => {
-          const accountAccess = tx.account.userAccesses[0];
-          if (!accountAccess) {
-            return null;
-          }
-
-          return transformAccountTransaction({
-            ...tx,
-            userId: accountAccess.userId,
-            user: accountAccess.user,
-            account: {
-              organizationName: accountAccess.consent.organizationName ?? null,
-            },
-          });
-        })
-        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
-          Boolean(tx)
-        ),
-      ...newCreditCardTransactions
-        .filter(tx => tx.userId)
-        .map(transformCreditCardTransaction),
-    ];
-
-    const transactionsWithBillPayments = processBillPayments(
-      newUnifiedTransactions as BillPaymentTransaction[]
-    );
-
-    const processedTransactions = processInvestments(
-      transactionsWithBillPayments
-    );
 
     // PULAR categorização - inserir com category = null
     const transactionsToInsert = processedTransactions.map(tx => ({
@@ -276,22 +294,18 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
   console.log(`🔄 Starting sync for user ${userId}...`);
 
   try {
-    // 1. Buscar novas transações de conta/cartão por candidatos DB-side.
-    const [newAccountTransactions, newCreditCardTransactions] =
-      await Promise.all([
-        findNewAccountTransactions(userId),
-        findNewCreditCardTransactions(userId),
-      ]);
+    const {
+      accountTransactionsCount,
+      creditCardTransactionsCount,
+      processedTransactions,
+    } = await prepareNewUnifiedTransactionsForUser(userId);
 
     console.log(
-      `📊 Found ${newAccountTransactions.length} account transactions and ${newCreditCardTransactions.length} credit card transactions for user ${userId}`
+      `📊 Found ${accountTransactionsCount} account transactions and ${creditCardTransactionsCount} credit card transactions for user ${userId}`
     );
 
     // Se não há novas transações, finalizar
-    if (
-      newAccountTransactions.length === 0 &&
-      newCreditCardTransactions.length === 0
-    ) {
+    if (accountTransactionsCount === 0 && creditCardTransactionsCount === 0) {
       console.log(`✅ No new transactions to sync for user ${userId}!`);
       return {
         accountTransactions: 0,
@@ -299,41 +313,6 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
         totalProcessed: 0,
       };
     }
-
-    // 4. Processar as transações (mesmo processo da função principal)
-    const newUnifiedTransactions = [
-      ...newAccountTransactions
-        .map(tx => {
-          const accountAccess = tx.account.userAccesses[0];
-          if (!accountAccess) {
-            return null;
-          }
-
-          return transformAccountTransaction({
-            ...tx,
-            userId: accountAccess.userId,
-            user: accountAccess.user,
-            account: {
-              organizationName: accountAccess.consent.organizationName ?? null,
-            },
-          });
-        })
-        .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
-          Boolean(tx)
-        ),
-      ...newCreditCardTransactions
-        .filter(tx => tx.userId)
-        .map(transformCreditCardTransaction),
-    ];
-
-    // Aplicar processamentos
-    const transactionsWithBillPayments = processBillPayments(
-      newUnifiedTransactions as BillPaymentTransaction[]
-    );
-
-    const processedTransactions = processInvestments(
-      transactionsWithBillPayments
-    );
 
     const categorizationResult = await categorizeTransactionsBatch(
       processedTransactions,
@@ -359,8 +338,8 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
     );
 
     return {
-      accountTransactions: newAccountTransactions.length,
-      creditCardTransactions: newCreditCardTransactions.length,
+      accountTransactions: accountTransactionsCount,
+      creditCardTransactions: creditCardTransactionsCount,
       totalProcessed: result.count,
     };
   } catch (error) {
