@@ -1,7 +1,4 @@
-import {
-  processBillPayments,
-  type UnifiedTransaction as BillPaymentTransaction,
-} from "./bill-payment-identifier";
+import { processBillPayments } from "./bill-payment-identifier";
 import { processInvestments } from "./investment-identifier";
 import { prisma } from "./prisma";
 import { categorizeTransactionsBatch } from "./transactions/categorization/transaction-categorization-with-cache";
@@ -172,53 +169,38 @@ async function findNewCreditCardTransactions(userId: string) {
 }
 
 async function prepareNewUnifiedTransactionsForUser(userId: string) {
-  const [newAccountTransactions, newCreditCardTransactions] =
-    await Promise.all([
-      findNewAccountTransactions(userId),
-      findNewCreditCardTransactions(userId),
-    ]);
+  const [newAccountTransactions, newCreditCardTransactions] = await Promise.all(
+    [findNewAccountTransactions(userId), findNewCreditCardTransactions(userId)]
+  );
 
   const accountTransactionsCount = newAccountTransactions.length;
   const creditCardTransactionsCount = newCreditCardTransactions.length;
 
-  if (accountTransactionsCount === 0 && creditCardTransactionsCount === 0) {
-    return {
-      accountTransactionsCount,
-      creditCardTransactionsCount,
-      processedTransactions: [],
-    };
-  }
-
   const newUnifiedTransactions = [
-    ...newAccountTransactions
-      .map(tx => {
-        const accountAccess = tx.account.userAccesses[0];
-        if (!accountAccess) {
-          return null;
-        }
+    ...newAccountTransactions.map(tx => {
+      const accountAccess = tx.account.userAccesses[0];
 
-        return transformAccountTransaction({
-          ...tx,
-          userId: accountAccess.userId,
-          user: accountAccess.user,
-          account: {
-            organizationName: accountAccess.consent.organizationName ?? null,
-          },
-        });
-      })
-      .filter((tx): tx is ReturnType<typeof transformAccountTransaction> =>
-        Boolean(tx)
-      ),
+      return transformAccountTransaction({
+        ...tx,
+        userId: accountAccess.userId,
+        user: accountAccess.user,
+        account: {
+          organizationName: accountAccess.consent.organizationName ?? null,
+        },
+      });
+    }),
     ...newCreditCardTransactions
       .filter(tx => tx.userId)
       .map(transformCreditCardTransaction),
   ];
 
   const transactionsWithBillPayments = processBillPayments(
-    newUnifiedTransactions as BillPaymentTransaction[]
+    newUnifiedTransactions
   );
 
-  const processedTransactions = processInvestments(transactionsWithBillPayments);
+  const processedTransactions = processInvestments(
+    transactionsWithBillPayments
+  );
 
   return {
     accountTransactionsCount,
@@ -259,7 +241,7 @@ export async function syncNewUnifiedTransactionsWithoutCategories(
       category: null, // Será categorizado em background
     }));
 
-    // 5. Inserir
+    // Inserir
     const result = await prisma.unifiedTransactions.createMany({
       data: transactionsToInsert,
       skipDuplicates: true,
@@ -327,7 +309,7 @@ export async function syncNewUnifiedTransactionsForUser(userId: string) {
         ) ?? null,
     }));
 
-    // 5. Inserir as novas transações
+    // Inserir as novas transações
     const result = await prisma.unifiedTransactions.createMany({
       data: transactionsWithCategory,
       skipDuplicates: true,
