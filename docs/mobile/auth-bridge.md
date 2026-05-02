@@ -37,10 +37,11 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Fluxo principal (PR1)
 
 1. Se nao existir sessao nativa, o app exibe login nativo com Google e Apple via `useSSO` (browser seguro do sistema, sem OAuth dentro do WebView).
-   - Em `production`, o app usa apenas `teller://oauth-native-callback` como redirect nativo canonico.
+   - Em `production`, o app usa modo `strict`: nao usa o redirect default do Clerk e tenta somente callbacks nativos explicitamente allowlistados.
+   - A ordem de `strict` e: `teller://oauth-native-callback`, `teller:///oauth-native-callback`, `teller://sso-callback`, `teller:///sso-callback`, `teller://callback`, `teller:///callback`.
    - Em `development/preview`, o app pode usar a estrategia de variantes para diagnostico com `EXPO_PUBLIC_NATIVE_REDIRECT_MODE=variants`.
    - O modo pode ser forçado por `EXPO_PUBLIC_NATIVE_REDIRECT_MODE=strict|variants`; o default e `strict` em `production` e `variants` fora de producao.
-   - O modo `variants` tenta a lista ordenada de callbacks nativos (`oauth-native-callback` e `sso-callback`, com variacoes `://` e `:///`) para casar com a allowlist configurada na instância Clerk.
+   - O modo `variants` tenta o redirect default do Clerk e depois a lista ordenada de callbacks nativos (`oauth-native-callback`, `sso-callback` e `callback`, com variacoes `://` e `:///`) para casar com a allowlist configurada na instância Clerk.
 2. Com sessao nativa valida, o app solicita JWT assinado do Clerk (`teller_bridge`, com fallback para token padrao de sessao).
 3. Nativo chama `POST /api/mobile/session/bridge` com `Authorization: Bearer <jwt>` e `x-handshake-id`.
 4. API retorna apenas `bridgeUrl` para `/mobile-bridge?ticket=...&handshakeId=...` (sem devolver `ticket` separado no body).
@@ -160,7 +161,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
   - `refresh_rebridge_failed`
   - `refresh_rebridge_exhausted`
 - Sem logs de token/ticket/sessao em texto claro.
-- Modo diagnostico temporario de login nativo: em falha de `Entrar com Google/Apple`, a tela exibe `debugId` + `errorClass` + contexto sanitizado (`profile`, `nativeRedirectMode`, `redirectCandidateIndex`, `selectedRedirectUrl`, `clerkInstanceHost`, `publishableKeyPrefix`, `bundleId`, `scheme`, `redirectUrl`, `redirectUrlCandidates`, `clerkErrorCode`, `authSessionType`, `message`) para coleta manual no TestFlight.
+- Modo diagnostico temporario de login nativo: em falha de `Entrar com Google/Apple`, a tela exibe `debugId` em producao e, fora de producao, tambem exibe `errorClass` + contexto sanitizado (`profile`, `nativeRedirectMode`, `redirectCandidateIndex`, `selectedRedirectUrl`, `clerkInstanceHost`, `publishableKeyPrefix`, `bundleId`, `scheme`, `redirectUrl`, `redirectUrlCandidates`, `clerkErrorCode`, `authSessionType`, `message`).
 - Guardrail de startup: em `production`, se o modo efetivo nao for `strict`, o app registra falha de bootstrap visivel e deixa o diagnostico da tela explicito para evitar builds "quase certos".
 
 ## Checklist operacional TestFlight (native sign-in)
@@ -170,5 +171,5 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - Redirect strategy: `EXPO_PUBLIC_NATIVE_REDIRECT_MODE=strict|variants` deve estar alinhado ao perfil e, em `production`, permanecer `strict`.
 - Clerk Native API: Native Application iOS cadastrada com Team ID + Bundle ID corretos.
 - Clerk Social Connections: Google + Apple com credenciais nativas publicadas para o app iOS.
-- Redirect/callback allowlist no provider e Clerk cobrindo callback nativo (`teller://oauth-native-callback`, `teller:///oauth-native-callback`, `teller://sso-callback` e `teller:///sso-callback`).
+- Redirect/callback allowlist no provider e Clerk cobrindo callback nativo (`teller://oauth-native-callback`, `teller:///oauth-native-callback`, `teller://sso-callback`, `teller:///sso-callback`, `teller://callback` e `teller:///callback`).
 - Evidencia Sentry: um erro reproduzido de login nativo deve trazer `errorClass` + `redirectCandidateIndex` para decidir se o bloqueio é de callback/redirect ou configuração de provider.

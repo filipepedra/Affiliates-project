@@ -54,6 +54,8 @@ const CANONICAL_NATIVE_REDIRECT_URL = "teller://oauth-native-callback";
 const CANONICAL_NATIVE_REDIRECT_URL_VARIANT = "teller:///oauth-native-callback";
 const CANONICAL_SSO_REDIRECT_URL = "teller://sso-callback";
 const CANONICAL_SSO_REDIRECT_URL_VARIANT = "teller:///sso-callback";
+const CANONICAL_CALLBACK_REDIRECT_URL = "teller://callback";
+const CANONICAL_CALLBACK_REDIRECT_URL_VARIANT = "teller:///callback";
 
 function resolveNativeRedirectMode(
   profile: string | undefined
@@ -121,7 +123,14 @@ function resolveRedirectUrlCandidates(
   }
 
   if (resolveNativeRedirectMode(profile) === "strict") {
-    return [CANONICAL_NATIVE_REDIRECT_URL];
+    return [
+      CANONICAL_NATIVE_REDIRECT_URL,
+      CANONICAL_NATIVE_REDIRECT_URL_VARIANT,
+      CANONICAL_SSO_REDIRECT_URL,
+      CANONICAL_SSO_REDIRECT_URL_VARIANT,
+      CANONICAL_CALLBACK_REDIRECT_URL,
+      CANONICAL_CALLBACK_REDIRECT_URL_VARIANT,
+    ];
   }
 
   const values: string[] = [
@@ -129,6 +138,8 @@ function resolveRedirectUrlCandidates(
     CANONICAL_NATIVE_REDIRECT_URL_VARIANT,
     CANONICAL_SSO_REDIRECT_URL,
     CANONICAL_SSO_REDIRECT_URL_VARIANT,
+    CANONICAL_CALLBACK_REDIRECT_URL,
+    CANONICAL_CALLBACK_REDIRECT_URL_VARIANT,
     normalizeNativeRedirectUrl(
       AuthSession.makeRedirectUri({ path: "oauth-native-callback" })
     ),
@@ -169,7 +180,7 @@ function buildNativeSignInDiagnostic(params: {
     nativeRedirectMode: resolveNativeRedirectMode(params.profile),
     errorClass: params.errorClass,
     redirectCandidateIndex: params.redirectCandidateIndex,
-    selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+    selectedRedirectUrl: toDiagnosticRedirectUrl(params.redirectUrl),
     clerkInstanceHost: getClerkInstanceHost(),
     publishableKeyPrefix: getPublishableKeyPrefix(),
     bundleId: getBundleId(),
@@ -400,7 +411,7 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
               nativeRedirectMode: resolveNativeRedirectMode(profile),
               hasCreatedSessionId: false,
               hasSetActive: false,
-              selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+              selectedRedirectUrl: toDiagnosticRedirectUrl(redirectUrl),
               clerkInstanceHost: getClerkInstanceHost(),
               publishableKeyPrefix: getPublishableKeyPrefix(),
               bundleId: getBundleId(),
@@ -412,7 +423,7 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
               profile: profile ?? "development",
               nativeRedirectMode: resolveNativeRedirectMode(profile),
               hasRedirectUrl: Boolean(redirectUrl),
-              selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+              selectedRedirectUrl: toDiagnosticRedirectUrl(redirectUrl),
               redirectUrl: toDiagnosticRedirectUrl(redirectUrl),
               redirectUrlCandidates: diagnosticRedirectUrlCandidates.join(","),
               redirectUrlPath: (() => {
@@ -529,7 +540,7 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
                     hasCreatedSessionId: Boolean(auth.createdSessionId),
                     hasSetActive,
                     errorClass,
-                    selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+                    selectedRedirectUrl: toDiagnosticRedirectUrl(redirectUrl),
                     clerkInstanceHost: getClerkInstanceHost(),
                     publishableKeyPrefix: getPublishableKeyPrefix(),
                     bundleId: getBundleId(),
@@ -584,7 +595,7 @@ export function useNativeAuthBridgeClient(): NativeAuthBridgeClient {
                 hasCreatedSessionId: false,
                 hasSetActive: false,
                 errorClass,
-                selectedRedirectUrl: CANONICAL_NATIVE_REDIRECT_URL,
+                selectedRedirectUrl: toDiagnosticRedirectUrl(redirectUrl),
                 clerkInstanceHost: getClerkInstanceHost(),
                 publishableKeyPrefix: getPublishableKeyPrefix(),
                 bundleId: getBundleId(),
