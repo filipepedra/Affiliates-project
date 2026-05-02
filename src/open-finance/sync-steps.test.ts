@@ -7,6 +7,7 @@ import {
   syncResourcesInventoryForConsents,
   syncCreditCardBills,
   reconcileCreditCardBillTransactions,
+  syncCreditCardLimits,
   syncCreditCardTransactions,
 } from "./sync-steps";
 import { ConsentStatus, ResourceStatus, ResourceType } from "@prisma/client";
@@ -55,6 +56,9 @@ jest.mock("@/lib/prisma", () => ({
       findMany: jest.fn(),
       upsert: jest.fn(),
     },
+    creditCardLimits: {
+      upsert: jest.fn(),
+    },
     consent: {
       findUnique: jest.fn(),
       upsert: jest.fn(),
@@ -74,6 +78,7 @@ jest.mock("@/open-finance/api", () => ({
   creditCardsApi: {
     getCreditCardById: jest.fn(),
     getBills: jest.fn(),
+    getLimits: jest.fn(),
     getCurrentTransactions: jest.fn(),
     getBillTransactions: jest.fn(),
     getAllTransactions: jest.fn(),
@@ -143,6 +148,7 @@ beforeEach(() => {
   prisma.userAccountAccess.updateMany.mockResolvedValue({ count: 1 });
   prisma.paymentMethod.upsert.mockResolvedValue({});
   prisma.paymentMethod.deleteMany.mockResolvedValue({ count: 0 });
+  prisma.creditCardLimits.upsert.mockResolvedValue({});
   prisma.consent.update.mockResolvedValue({});
   prisma.creditCard.findMany.mockResolvedValue([]);
 });
@@ -2022,7 +2028,15 @@ describe("sync-steps consent updates", () => {
     );
     expect(prisma.paymentMethod.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { identificationNumber: "pm-1" },
+        where: {
+          creditCardId_identificationNumber: {
+            creditCardId: "card-1",
+            identificationNumber: "pm-1",
+          },
+        },
+        update: {
+          isMultipleCreditCard: false,
+        },
       })
     );
     expect(prisma.paymentMethod.deleteMany).toHaveBeenCalledWith(
@@ -2040,6 +2054,66 @@ describe("sync-steps consent updates", () => {
           consentId: "consent-new",
         }),
       ])
+    );
+  });
+
+  it("scopes payment method identificationNumber by creditCardId without moving ownership", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-new",
+        resourceId: "card-2",
+        type: "CREDIT_CARD_ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    creditCardsApi.getCreditCardById.mockResolvedValueOnce({
+      name: "Card 2",
+      productType: "CREDITO",
+      productAdditionalInfo: "Gold",
+      creditCardNetwork: "VISA",
+      networkAdditionalInfo: "Info",
+      paymentMethod: [
+        {
+          identificationNumber: "1234",
+          isMultipleCreditCard: true,
+        },
+      ],
+    });
+    prisma.creditCard.upsert.mockResolvedValueOnce({
+      creditCardAccountId: "card-2",
+      consentId: "consent-new",
+      lastTransactionUpdate: null,
+      lastTransactionSync: null,
+      userId: "user-1",
+    });
+
+    await syncCreditCardDetailsForUser(
+      [
+        {
+          consentId: "consent-new",
+          permissions: [
+            "CREDIT_CARDS_ACCOUNTS_READ",
+            "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1"
+    );
+
+    expect(prisma.paymentMethod.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          creditCardId_identificationNumber: {
+            creditCardId: "card-2",
+            identificationNumber: "1234",
+          },
+        },
+        update: {
+          isMultipleCreditCard: true,
+        },
+      })
     );
   });
 
@@ -2924,6 +2998,99 @@ describe("sync-steps credit card bills", () => {
       { retryTransientFailures: true }
     );
   });
+
+  it("scopes bill upserts by creditCardAccountId and billId", async () => {
+    creditCardsApi.getBills.mockResolvedValueOnce([
+      {
+        billId: "shared-bill",
+        dueDate: "2024-01-10",
+        billTotalAmount: { amount: "100.00", currency: "BRL" },
+        billMinimumAmount: { amount: "20.00", currency: "BRL" },
+        isInstalment: false,
+      },
+    ]);
+    prisma.creditCardBill.upsert.mockResolvedValueOnce({
+      billId: "shared-bill",
+    });
+
+    await syncCreditCardBills([
+      {
+        creditCardAccountId: "card-owner-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: null,
+        lastTransactionSync: null,
+        userId: "user-1",
+        billIds: [],
+      },
+    ]);
+
+    expect(prisma.creditCardBill.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          creditCardAccountId_billId: {
+            creditCardAccountId: "card-owner-1",
+            billId: "shared-bill",
+          },
+        },
+      })
+    );
+  });
+});
+
+describe("sync-steps credit card limits", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("scopes identificationNumber by creditCardAccountId", async () => {
+    creditCardsApi.getLimits.mockResolvedValueOnce([
+      {
+        creditLineLimitType: "LIMITE_CREDITO_TOTAL",
+        consolidationType: "CONSOLIDADO",
+        identificationNumber: "1234",
+        lineName: "CREDITO_A_VISTA",
+        lineNameAdditionalInfo: null,
+        isLimitFlexible: false,
+        limitAmount: { amount: "1000.00", currency: "BRL" },
+        usedAmount: { amount: "100.00", currency: "BRL" },
+        availableAmount: { amount: "900.00", currency: "BRL" },
+      },
+    ]);
+
+    const result = await syncCreditCardLimits(
+      [
+        {
+          creditCardAccountId: "card-owner-1",
+          consentId: "consent-1",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-1",
+          billIds: [],
+        },
+      ],
+      [
+        {
+          consentId: "consent-1",
+          permissions: [
+            "CREDIT_CARDS_ACCOUNTS_READ",
+            "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
+          ],
+        },
+      ]
+    );
+
+    expect(result.synced).toBe(1);
+    expect(prisma.creditCardLimits.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          creditCardAccountId_identificationNumber: {
+            creditCardAccountId: "card-owner-1",
+            identificationNumber: "1234",
+          },
+        },
+      })
+    );
+  });
 });
 
 describe("sync-steps credit card transaction billPostDate persistence", () => {
@@ -3181,6 +3348,9 @@ describe("sync-steps credit card bill reconciliation", () => {
       data: [],
       links: {},
     });
+    prisma.creditCardBill.findMany
+      .mockResolvedValueOnce([{ id: "internal-bill-1", billId: "bill-1" }])
+      .mockResolvedValueOnce([{ id: "internal-bill-1", billId: "bill-1" }]);
     prisma.creditCardTransaction.findMany.mockResolvedValueOnce([
       { transactionId: "tx-1", billIdPlaceholder: "bill-1" },
     ]);
@@ -3211,7 +3381,7 @@ describe("sync-steps credit card bill reconciliation", () => {
           userId: "user-1",
           billId: null,
         }),
-        data: { billId: "bill-1" },
+        data: { billId: "bill-1", creditCardBillId: "internal-bill-1" },
       })
     );
   });
@@ -3226,7 +3396,14 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
   it("reconciles billId from bill transactions even when placeholder is null", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-10", dueDate: new Date("2026-03-20T00:00:00Z") },
+      {
+        id: "internal-bill-10",
+        billId: "bill-10",
+        dueDate: new Date("2026-04-10T00:00:00Z"),
+      },
+    ]);
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      { id: "internal-bill-10", billId: "bill-10" },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
@@ -3258,14 +3435,21 @@ describe("sync-steps bill-transactions reconciliation", () => {
           userId: "user-10",
           billId: null,
         }),
-        data: { billId: "bill-10" },
+        data: { billId: "bill-10", creditCardBillId: "internal-bill-10" },
       })
     );
   });
 
   it("ignores queued bill IDs that are not persisted", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-10", dueDate: new Date("2026-03-20T00:00:00Z") },
+      {
+        id: "internal-bill-10",
+        billId: "bill-10",
+        dueDate: new Date("2026-04-10T00:00:00Z"),
+      },
+    ]);
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      { id: "internal-bill-10", billId: "bill-10" },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
@@ -3298,7 +3482,14 @@ describe("sync-steps bill-transactions reconciliation", () => {
 
   it("keeps existing placeholder when bill-transactions returns a different billId", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { billId: "bill-B", dueDate: new Date("2026-03-20T00:00:00Z") },
+      {
+        id: "internal-bill-B",
+        billId: "bill-B",
+        dueDate: new Date("2026-04-10T00:00:00Z"),
+      },
+    ]);
+    prisma.creditCardBill.findMany.mockResolvedValueOnce([
+      { id: "internal-bill-B", billId: "bill-B" },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-20", billId: "bill-B" },
@@ -3330,7 +3521,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
         where: expect.objectContaining({
           billId: null,
         }),
-        data: { billId: "bill-B" },
+        data: { billId: "bill-B", creditCardBillId: "internal-bill-B" },
       })
     );
     expect(prisma.creditCardTransaction.updateMany).toHaveBeenCalledWith(

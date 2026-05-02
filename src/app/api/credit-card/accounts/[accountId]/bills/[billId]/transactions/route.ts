@@ -144,7 +144,9 @@ export async function POST(
             transactionId: apiTransaction.transactionId,
             identificationNumber: apiTransaction.identificationNumber,
             transactionName: apiTransaction.transactionName,
-            billId: apiTransaction.billId || null,
+            billId: apiTransaction.billId || bill.billId,
+            creditCardBillId: bill.id,
+            billIdPlaceholder: apiTransaction.billId || bill.billId,
             creditDebitType:
               apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
             transactionType:

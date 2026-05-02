@@ -1846,7 +1846,12 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
       for (const bill of billsResp) {
         try {
           await prisma.creditCardBill.upsert({
-            where: { billId: bill.billId },
+            where: {
+              creditCardAccountId_billId: {
+                creditCardAccountId: card.creditCardAccountId,
+                billId: bill.billId,
+              },
+            },
             create: {
               billId: bill.billId,
               creditCardAccountId: card.creditCardAccountId,
@@ -2081,7 +2086,12 @@ export async function syncCreditCardLimits(
               };
 
               return prisma.creditCardLimits.upsert({
-                where: { identificationNumber: apiLimit.identificationNumber },
+                where: {
+                  creditCardAccountId_identificationNumber: {
+                    creditCardAccountId: card.creditCardAccountId,
+                    identificationNumber: apiLimit.identificationNumber,
+                  },
+                },
                 create: {
                   creditCardAccountId: card.creditCardAccountId,
                   ...data,
@@ -2195,6 +2205,17 @@ export async function syncCreditCardTransactions(
   }
 
   for (const card of creditCards) {
+    const persistedBillRows = await prisma.creditCardBill.findMany({
+      where: { creditCardAccountId: card.creditCardAccountId },
+      select: { id: true, billId: true },
+    });
+    const creditCardBillIdByExternalBillId = new Map(
+      persistedBillRows.map(bill => [bill.billId, bill.id])
+    );
+    if (card.billIds.length === 0) {
+      card.billIds = persistedBillRows.map(bill => bill.billId);
+    }
+
     let pageCountUsed = 0;
     let repeatedNextLinkUsed: string | null = null;
     try {
@@ -2254,9 +2275,10 @@ export async function syncCreditCardTransactions(
             continue;
           }
 
-          const billIdExists =
-            !!apiTransaction.billId &&
-            card.billIds.includes(apiTransaction.billId);
+          const creditCardBillId = apiTransaction.billId
+            ? creditCardBillIdByExternalBillId.get(apiTransaction.billId)
+            : undefined;
+          const billIdExists = !!creditCardBillId;
           const baseData = {
             creditCardAccountId: card.creditCardAccountId,
             identificationNumber: apiTransaction.identificationNumber,
@@ -2289,11 +2311,17 @@ export async function syncCreditCardTransactions(
           const createData = {
             ...baseData,
             billId: billIdExists ? apiTransaction.billId : null,
+            creditCardBillId: creditCardBillId ?? null,
             billIdPlaceholder: apiTransaction.billId ?? null,
           };
           const updateData = {
             ...baseData,
-            ...(billIdExists ? { billId: apiTransaction.billId } : {}),
+            ...(billIdExists
+              ? {
+                  billId: apiTransaction.billId,
+                  creditCardBillId,
+                }
+              : {}),
             ...(apiTransaction.billId
               ? { billIdPlaceholder: apiTransaction.billId }
               : {}),

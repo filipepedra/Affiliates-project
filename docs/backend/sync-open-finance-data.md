@@ -218,13 +218,15 @@ Cursor updates:
 - Credit card detail sync consumes the resources snapshot from Stage 2:
   1. Workset comes from `Resource.type=CREDIT_CARD_ACCOUNT` and `status=AVAILABLE`.
   2. Each card is hydrated through `/credit-cards-accounts/{id}` only when refresh is required by the same 7-day global details policy used for accounts.
-  3. Payment methods are upserted/deleted from the per-ID response.
+  3. Payment methods are upserted/deleted from the per-ID response and are keyed by `(creditCardId, identificationNumber)`, because Open Finance `identificationNumber` values are only unique inside the owning card.
 - Bills sync (`/credit-cards-accounts/{id}/bills`) uses bounded transient retry only in the sync path (`syncCreditCardBills`):
   1. Opt-in retry is enabled per call in stage 7 (not globally in `creditCardsApi` consumers).
   2. Retryable failures: HTTP `429`, HTTP `5xx`, and timeout/network transport errors.
   3. Non-retryable failures: other `4xx`/validation-like failures.
   4. Retry profile: up to 3 total attempts (initial + 2 retries) with exponential backoff + jitter (base 300 ms, cap 1,500 ms per inter-attempt delay).
   5. Exhausted retries remain non-fatal at pipeline level: the card increments stage failure and sync continues with the next card.
+- Bills are keyed by `(creditCardAccountId, billId)`, and limits are keyed by `(creditCardAccountId, identificationNumber)`. These Open Finance identifiers are external/provider-scoped values, so duplicate strings can exist for different cards without sharing rows.
+- Bill children (`CreditCardBillFinanceCharge`, `CreditCardBillPayment`) and transaction-to-bill links use the internal `CreditCardBill.id` foreign key. Public API serializers still expose the external `billId` string for compatibility.
 - Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
 
 ### Stage 9: card-transactions (incremental vs full)
@@ -255,13 +257,14 @@ Cursor updates:
 In Open Finance, the bills endpoint (`/bills`) only returns a bill after it is closed.
 This creates a timing gap: in some institutions, the credit card transactions endpoint (`/credit-cards-accounts/.../transactions`) already returns a `billId` before that bill exists in our local `CreditCardBill` table.
 
-The `billId` column in `CreditCardTransaction` references `CreditCardBill.billId` (database relation).
-Because of that, we cannot persist every `billId` received from the API while the corresponding bill does not yet exist locally.
+The `billId` column in `CreditCardTransaction` stores the external Open Finance bill identifier. The database relation uses `creditCardBillId -> CreditCardBill.id`, so relation updates are scoped to the matching `creditCardAccountId`.
+Because of that, we keep every provider `billId` signal separately from the internal relation and only set `creditCardBillId` when the bill exists for the same card.
 
 To avoid losing this early signal, we use `billIdPlaceholder`:
 
 - `billIdPlaceholder` stores the API `billId` even when the bill does not yet exist in the bills table.
-- `billId` is only set when that `billId` already exists in `CreditCardBill`.
+- `billId` is set only for a bill that exists for the same `creditCardAccountId`.
+- `creditCardBillId` is the internal nullable relation to the matched `CreditCardBill.id`.
 
 Reconciliation happens through two complementary paths:
 
@@ -269,13 +272,18 @@ Reconciliation happens through two complementary paths:
    - When new bills are created during `/bills` sync, we fetch `/bills/{billId}/transactions` for those new bills.
    - Before calling the provider, we apply an internal due-date guard: only bills with `dueDate` within the last 40 UTC days (inclusive cutoff) are eligible for reconciliation fetch.
    - Out-of-window bills are skipped in best-effort mode with an internal `console.info` event (reason + card + bill + dueDate + cutoff) and without Sentry capture, to avoid expected `422 outside the transaction query limit` noise.
-   - Using that response, we reconcile by `transactionId` and fill `billId` even when `billIdPlaceholder` was null (common in some institutions).
+   - Using that response, we reconcile by `transactionId` and fill both external `billId` and internal `creditCardBillId` even when `billIdPlaceholder` was null (common in some institutions).
 
 2. Placeholder-based reconciliation (after transaction sync, stage 9):
    - After syncing transactions, we look for rows with `billId = null` and a known `billIdPlaceholder`.
-   - When the matching bill already exists in `CreditCardBill`, we promote `billIdPlaceholder` into `billId`.
+   - When the matching bill already exists in `CreditCardBill` for the same card, we promote `billIdPlaceholder` into `billId` and set `creditCardBillId`.
 
 This process is idempotent and only updates bill-identification fields, without overwriting other transaction data.
+
+Operational repair helper:
+
+- `npm run open-finance:audit-scoped-external-ids -- [--user <user-id-or-email>] [--card <creditCardAccountId>]` runs a dry-run audit for external bill/payment-method/limit ID collisions across cards.
+- Add `--apply --yes` only after the scoped-ID migration is deployed; apply mode resets affected card freshness/cursors (`detailsSyncedAt`, `lastTransactionUpdate`, `lastTransactionSync`) so a following `npm run sync:user <id|email>` can rebuild the corrupted card data from Open Finance.
 
 ### Stage 10: unified
 

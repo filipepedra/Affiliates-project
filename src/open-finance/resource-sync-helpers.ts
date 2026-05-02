@@ -94,7 +94,12 @@ export async function syncPaymentMethodsForCard(
   const syncedPaymentMethods = await Promise.all(
     paymentMethods.map(method =>
       prisma.paymentMethod.upsert({
-        where: { identificationNumber: method.identificationNumber },
+        where: {
+          creditCardId_identificationNumber: {
+            creditCardId,
+            identificationNumber: method.identificationNumber,
+          },
+        },
         create: {
           identificationNumber: method.identificationNumber,
           isMultipleCreditCard: method.isMultipleCreditCard,
@@ -102,7 +107,6 @@ export async function syncPaymentMethodsForCard(
         },
         update: {
           isMultipleCreditCard: method.isMultipleCreditCard,
-          creditCardId,
         },
       })
     )

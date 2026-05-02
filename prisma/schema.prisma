@@ -95,7 +95,7 @@ model CreditCard {
 
 model CreditCardBill {
   id                        String                        @id @default(cuid())
-  billId                    String                        @unique
+  billId                    String
   createdAt                 DateTime                      @default(now())
   updatedAt                 DateTime                      @updatedAt
   dueDate                   DateTime
@@ -109,32 +109,40 @@ model CreditCardBill {
   financeCharges            CreditCardBillFinanceCharge[]
   payments                  CreditCardBillPayment[]
   transactions              CreditCardTransaction[]
+
+  @@unique([creditCardAccountId, billId])
 }
 
 model CreditCardBillFinanceCharge {
-  id             String         @id @default(cuid())
-  type           String
-  additionalInfo String?
-  amount         Float
-  currency       String         @default("BRL")
-  billId         String
-  creditCardBill CreditCardBill @relation(fields: [billId], references: [billId])
+  id               String         @id @default(cuid())
+  type             String
+  additionalInfo   String?
+  amount           Float
+  currency         String         @default("BRL")
+  billId           String
+  creditCardBillId String
+  creditCardBill   CreditCardBill @relation(fields: [creditCardBillId], references: [id])
+
+  @@index([creditCardBillId])
 }
 
 model CreditCardBillPayment {
-  id             String         @id @default(cuid())
-  valueType      String
-  paymentDate    DateTime
-  paymentMode    String
-  amount         Float
-  currency       String         @default("BRL")
-  billId         String
-  creditCardBill CreditCardBill @relation(fields: [billId], references: [billId])
+  id               String         @id @default(cuid())
+  valueType        String
+  paymentDate      DateTime
+  paymentMode      String
+  amount           Float
+  currency         String         @default("BRL")
+  billId           String
+  creditCardBillId String
+  creditCardBill   CreditCardBill @relation(fields: [creditCardBillId], references: [id])
+
+  @@index([creditCardBillId])
 }
 
 model CreditCardLimits {
   id                            String     @id @default(cuid())
-  identificationNumber          String     @unique
+  identificationNumber          String
   createdAt                     DateTime   @default(now())
   updatedAt                     DateTime   @updatedAt
   creditLineLimitType           String
@@ -153,6 +161,8 @@ model CreditCardLimits {
   customizedLimitAmountCurrency String     @default("BRL")
   creditCardAccountId           String
   creditCard                    CreditCard @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+
+  @@unique([creditCardAccountId, identificationNumber])
 }
 
 model CreditCardTransaction {
@@ -183,20 +193,24 @@ model CreditCardTransaction {
   feeType                     CreditCardTransactionFeeType?
   otherCreditsType            CreditCardTransactionOtherCreditsType?
   billIdPlaceholder           String?
-  creditCardBill              CreditCardBill?                        @relation(fields: [billId], references: [billId])
+  creditCardBillId            String?
+  creditCardBill              CreditCardBill?                        @relation(fields: [creditCardBillId], references: [id])
   creditCard                  CreditCard                             @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
   user                        User                                   @relation(fields: [userId], references: [id])
 
   @@index([userId, transactionDateTime])
   @@index([creditCardAccountId, userId, billId, billIdPlaceholder])
+  @@index([creditCardBillId])
 }
 
 model PaymentMethod {
   id                   String     @id @default(cuid())
-  identificationNumber String     @unique
+  identificationNumber String
   isMultipleCreditCard Boolean
   creditCardId         String
   creditCard           CreditCard @relation(fields: [creditCardId], references: [creditCardAccountId])
+
+  @@unique([creditCardId, identificationNumber])
 }
 
 model Resource {

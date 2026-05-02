@@ -38,7 +38,17 @@ export async function reconcileCreditCardBillIds(
     return { billIdUpdated: 0, billIdPlaceholderUpdated: 0 };
   }
 
-  const existingBillIds = new Set(card.billIds);
+  const billRows = await prisma.creditCardBill.findMany({
+    where: {
+      creditCardAccountId: card.creditCardAccountId,
+      billId: { in: Array.from(new Set(card.billIds)) },
+    },
+    select: { id: true, billId: true },
+  });
+  const creditCardBillIdByExternalBillId = new Map(
+    billRows.map(bill => [bill.billId, bill.id])
+  );
+  const existingBillIds = new Set(creditCardBillIdByExternalBillId.keys());
   let billIdUpdated = 0;
   let billIdPlaceholderUpdated = 0;
 
@@ -64,6 +74,11 @@ export async function reconcileCreditCardBillIds(
           );
 
           if (existingBillIds.has(billId)) {
+            const creditCardBillId =
+              creditCardBillIdByExternalBillId.get(billId);
+            if (!creditCardBillId) {
+              continue;
+            }
             const result = await tx.creditCardTransaction.updateMany({
               where: {
                 transactionId: { in: transactionBatch },
@@ -73,6 +88,7 @@ export async function reconcileCreditCardBillIds(
               },
               data: {
                 billId,
+                creditCardBillId,
               },
             });
             billIdUpdated += result.count;
