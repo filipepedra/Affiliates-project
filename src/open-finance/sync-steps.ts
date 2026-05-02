@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { formatBrazilDate } from "@/lib/date-utils";
 import {
   getConsentList,
   Consent as ApiConsent,
@@ -2463,7 +2464,7 @@ export async function syncCreditCardTransactions(
             card.lastTransactionUpdate || subMonths(new Date(), 12);
           const toDate = new Date();
           const fromTransactionDate = format(fromDate, "yyyy-MM-dd");
-          const toTransactionDate = format(toDate, "yyyy-MM-dd");
+          const toTransactionDate = formatBrazilDate(toDate, "yyyy-MM-dd");
 
           let nextLink: string | undefined = undefined;
           let hasMore = true;

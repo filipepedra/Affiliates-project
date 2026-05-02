@@ -3647,6 +3647,39 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
     expect(searchParams.has("toBookingDate")).toBe(false);
   });
 
+  it("uses Brazil-local today for credit-card full-sync toTransactionDate", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-05-01T01:08:23.348Z"));
+
+    try {
+      creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+        data: [],
+        links: {},
+      });
+
+      await syncCreditCardTransactions([
+        {
+          creditCardAccountId: "card-brazil-today",
+          consentId: "consent-brazil-today",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-brazil-today",
+          billIds: [],
+        },
+      ]);
+
+      expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
+      const searchParams: URLSearchParams =
+        creditCardsApi.getAllTransactions.mock.calls[0][2];
+      expect(searchParams.get("toTransactionDate")).toBe("2026-04-30");
+      expect(searchParams.has("fromTransactionDate")).toBe(true);
+      expect(searchParams.has("fromBookingDate")).toBe(false);
+      expect(searchParams.has("toBookingDate")).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("sends fromTransactionDate and toTransactionDate for credit-card full fallback", async () => {
     creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
       data: [],
