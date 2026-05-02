@@ -275,7 +275,7 @@ Additional group-aware rules:
   - Rejects transactions already linked to a non-voided `TransactionSplit` to avoid double-counting the same bank movement.
   - Installment transactions are accepted for both eligibility and creation.
   - The recipient must still appear in the authenticated user's `currentUserPayableTransfers[]` subset for the active checkpoint window at registration time.
-  - When the PIX amount exceeds the current-window debt, the full transaction amount is persisted and the excess flips the active-window balance direction instead of being discarded.
+  - When the debit transaction amount exceeds the current-window debt, the full transaction amount is persisted and the excess flips the active-window balance direction instead of being discarded.
   - This behavior applies only to new settlements created after the rule change; previously persisted settlements remain as recorded.
   - Uniqueness is enforced on `SplitSettlement.unifiedTransactionId`, so one financial transaction can back at most one settlement.
   - If a provided `unifiedTransactionId` does not belong to the authenticated user, API returns `404` (`TRANSACTION_NOT_FOUND`) to avoid resource enumeration.

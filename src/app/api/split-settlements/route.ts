@@ -684,32 +684,11 @@ export async function POST(request: NextRequest) {
               userId: user.id,
               recipientUserId,
               routeAction: "post",
-              transferCount: currentUserPayableTransfer ? 1 : 0,
             }
           );
           throw new SettlementResponseError(422, {
             success: false,
             error: "Não há saldo pendente nesta janela para esse pagamento",
-            code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
-          });
-        }
-
-        if (transactionAmountCents > currentUserPayableTransfer.amountCents) {
-          console.warn(
-            "[split-settlements] settlement transaction exceeds outstanding transfer amount",
-            {
-              groupId,
-              unifiedTransactionId,
-              userId: user.id,
-              recipientUserId,
-              routeAction: "post",
-              transactionAmountCents,
-            }
-          );
-          throw new SettlementResponseError(422, {
-            success: false,
-            error:
-              "O valor da transação excede o saldo pendente para esse membro",
             code: EXPENSE_SPLIT_ERROR_CODES.settlementInvalid,
           });
         }
