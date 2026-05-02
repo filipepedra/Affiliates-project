@@ -47,4 +47,29 @@ describe("evaluateDailySnapshotRebuildGate", () => {
       reason: "forced via INNGEST_ENABLE_DAILY_SNAPSHOT=true",
     });
   });
+
+  it("prefers the force reason when explicitly forced in production", () => {
+    expect(
+      evaluateDailySnapshotRebuildGate({
+        vercelEnv: "production",
+        forceEnableDailySnapshot: "true",
+      })
+    ).toEqual({
+      enabled: true,
+      reason: "forced via INNGEST_ENABLE_DAILY_SNAPSHOT=true",
+    });
+  });
+
+  it("does not force daily snapshot rebuild for uppercase true", () => {
+    expect(
+      evaluateDailySnapshotRebuildGate({
+        vercelEnv: "preview",
+        forceEnableDailySnapshot: "TRUE",
+      })
+    ).toEqual({
+      enabled: false,
+      reason:
+        "daily snapshot rebuild is enabled only when VERCEL_ENV=production (or explicitly forced via INNGEST_ENABLE_DAILY_SNAPSHOT=true)",
+    });
+  });
 });

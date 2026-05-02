@@ -1,3 +1,8 @@
+import {
+  evaluateProductionCronGate,
+  type ProductionCronGateResult,
+} from "./production-cron-gate";
+
 interface DailySnapshotGateOptions {
   vercelEnv?: string;
   forceEnableDailySnapshot?: string;
@@ -5,26 +10,14 @@ interface DailySnapshotGateOptions {
 
 export function evaluateDailySnapshotRebuildGate(
   options: DailySnapshotGateOptions
-) {
+): ProductionCronGateResult {
   const { vercelEnv, forceEnableDailySnapshot } = options;
 
-  if (forceEnableDailySnapshot === "true") {
-    return {
-      enabled: true,
-      reason: "forced via INNGEST_ENABLE_DAILY_SNAPSHOT=true",
-    };
-  }
-
-  if (vercelEnv === "production") {
-    return {
-      enabled: true,
-      reason: "VERCEL_ENV=production",
-    };
-  }
-
-  return {
-    enabled: false,
-    reason:
+  return evaluateProductionCronGate({
+    vercelEnv,
+    forceFlag: forceEnableDailySnapshot,
+    forceEnvVarName: "INNGEST_ENABLE_DAILY_SNAPSHOT",
+    disabledReason:
       "daily snapshot rebuild is enabled only when VERCEL_ENV=production (or explicitly forced via INNGEST_ENABLE_DAILY_SNAPSHOT=true)",
-  };
+  });
 }
