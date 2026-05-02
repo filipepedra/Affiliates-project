@@ -123,14 +123,18 @@ export function logOpenFinanceError(
   error: unknown,
   extra?: Record<string, unknown>
 ) {
+  const hasExtra = extra !== undefined;
+  const { expectedError, ...loggedExtra } = extra ?? {};
   const expectedQueryLimitError =
-    getExpectedBillTransactionsQueryLimitErrorMetadata(error);
+    expectedError === "bill_transactions_query_limit"
+      ? getExpectedBillTransactionsQueryLimitErrorMetadata(error)
+      : null;
   if (expectedQueryLimitError) {
     console.warn(
       `[Open Finance Expected Error] ${context}:`,
       JSON.stringify({
         ...expectedQueryLimitError,
-        ...extra,
+        ...loggedExtra,
       })
     );
     return;
@@ -148,10 +152,14 @@ export function logOpenFinanceError(
           axiosError.response?.data ||
           axiosError.message,
         data: axiosError.response?.data,
-        ...extra,
+        ...loggedExtra,
       })
     );
   } else {
-    console.error(`[Open Finance Error] ${context}:`, error, extra || "");
+    console.error(
+      `[Open Finance Error] ${context}:`,
+      error,
+      hasExtra ? loggedExtra : ""
+    );
   }
 }

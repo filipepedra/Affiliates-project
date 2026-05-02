@@ -8,6 +8,10 @@ import {
 } from "./api";
 import { tokenManager } from "./tokenManager";
 import { openFinanceTokenManager } from "./openFinanceTokenManager";
+import {
+  isExpectedBillTransactionsQueryLimitError,
+  logOpenFinanceError,
+} from "./helper";
 
 // Mock axios
 jest.mock("axios");
@@ -559,6 +563,106 @@ describe("Open Finance API", () => {
         "[Open Finance Error] creditCardsApi.getBillTransactions:",
         expect.stringContaining('"status":422')
       );
+    });
+  });
+
+  describe("Open Finance expected bill-transactions query-limit helper", () => {
+    let warnSpy: jest.SpyInstance;
+    let errorSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+    });
+
+    it("detects expected query-limit errors across supported API shapes", () => {
+      expect(isExpectedBillTransactionsQueryLimitError(null)).toBe(false);
+      expect(
+        isExpectedBillTransactionsQueryLimitError({
+          response: {
+            status: 422,
+            data: {
+              code: "UNPROCESSABLE_ENTITY",
+              detail: "Outside THE transaction QUERY limit",
+            },
+          },
+        })
+      ).toBe(true);
+      expect(
+        isExpectedBillTransactionsQueryLimitError({
+          response: {
+            status: 422,
+            data: { errors: [] },
+          },
+        })
+      ).toBe(false);
+      expect(
+        isExpectedBillTransactionsQueryLimitError({
+          response: {
+            status: 400,
+            data: {
+              errors: [
+                {
+                  code: "UNPROCESSABLE_ENTITY",
+                  detail: "Request is outside the transaction query limit",
+                },
+              ],
+            },
+          },
+        })
+      ).toBe(false);
+      expect(
+        isExpectedBillTransactionsQueryLimitError({
+          response: {
+            status: 422,
+            data: {
+              errors: [
+                {
+                  code: "UNPROCESSABLE_ENTITY",
+                  detail: 123,
+                },
+              ],
+            },
+          },
+        })
+      ).toBe(false);
+    });
+
+    it("only downgrades expected query-limit errors when the caller marks the bill-transactions context", () => {
+      const queryLimitError = {
+        response: {
+          status: 422,
+          data: {
+            errors: [
+              {
+                code: "UNPROCESSABLE_ENTITY",
+                detail: "Request is outside the transaction query limit",
+              },
+            ],
+          },
+        },
+      };
+
+      logOpenFinanceError("accountsApi.getAllTransactions", queryLimitError);
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+
+      errorSpy.mockClear();
+
+      logOpenFinanceError(
+        "creditCardsApi.getBillTransactions",
+        queryLimitError,
+        {
+          expectedError: "bill_transactions_query_limit",
+        }
+      );
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(errorSpy).not.toHaveBeenCalled();
     });
   });
 

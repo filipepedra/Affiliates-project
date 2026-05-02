@@ -81,29 +81,7 @@ jest.mock("@/open-finance/api", () => ({
 }));
 
 jest.mock("@/open-finance/helper", () => ({
-  isExpectedBillTransactionsQueryLimitError: jest.fn((error: unknown) => {
-    const response = (
-      error as { response?: { status?: number; data?: unknown } }
-    )?.response;
-    const data = response?.data as
-      | { errors?: Array<{ code?: string; detail?: string }> }
-      | { code?: string; detail?: string }
-      | undefined;
-    const dataWithErrors = data as
-      | { errors?: Array<{ code?: string; detail?: string }> }
-      | undefined;
-    const firstError = Array.isArray(dataWithErrors?.errors)
-      ? dataWithErrors.errors[0]
-      : (data as { code?: string; detail?: string } | undefined);
-    return (
-      response?.status === 422 &&
-      firstError?.code === "UNPROCESSABLE_ENTITY" &&
-      typeof firstError?.detail === "string" &&
-      firstError.detail
-        .toLowerCase()
-        .includes("outside the transaction query limit")
-    );
-  }),
+  ...jest.requireActual("@/open-finance/helper"),
   logOpenFinanceError: jest.fn(),
 }));
 jest.mock("@/lib/serializers", () => ({
@@ -3288,13 +3266,14 @@ describe("sync-steps bill-transactions reconciliation", () => {
     );
   });
 
-  it("ignores queued bill IDs that are not persisted", async () => {
+  it("keeps queued bill IDs that do not have persisted due dates", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       { billId: "bill-10", dueDate: new Date("2026-04-20T00:00:00Z") },
     ]);
     creditCardsApi.getBillTransactions.mockResolvedValueOnce([
       { transactionId: "tx-10", billId: "bill-10" },
     ]);
+    creditCardsApi.getBillTransactions.mockResolvedValueOnce([]);
     prisma.creditCardTransaction.updateMany.mockResolvedValueOnce({
       count: 1,
     });
@@ -3313,11 +3292,16 @@ describe("sync-steps bill-transactions reconciliation", () => {
       new Map([["card-10", ["bill-10", "bill-missing"]]])
     );
 
-    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(1);
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledTimes(2);
     expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
       "consent-10",
       "card-10",
       "bill-10"
+    );
+    expect(creditCardsApi.getBillTransactions).toHaveBeenCalledWith(
+      "consent-10",
+      "card-10",
+      "bill-missing"
     );
   });
 
@@ -3752,7 +3736,11 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
 
     try {
       prisma.creditCardBill.findMany.mockResolvedValue([
-        { billId: "bill-old", dueDate: new Date("2026-02-15T00:00:00Z") },
+        {
+          creditCardAccountId: "card-old",
+          billId: "bill-old",
+          dueDate: new Date("2026-02-15T00:00:00Z"),
+        },
       ]);
       creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
         data: [],

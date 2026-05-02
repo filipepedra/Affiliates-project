@@ -146,6 +146,10 @@ function startOfUtcDay(date: Date) {
   );
 }
 
+function startOfBrazilDayAsUtcDay(date: Date = new Date()) {
+  return new Date(`${formatBrazilDate(date, "yyyy-MM-dd")}T00:00:00Z`);
+}
+
 function parseBillPostDate(value?: string | null) {
   if (!value) {
     return null;
@@ -180,16 +184,65 @@ function isBillDueDateWithinReconciliationWindow(
   return startOfUtcDay(dueDate) >= cutoffUtcDay;
 }
 
+type PersistedBillDueDate = {
+  billId: string;
+  dueDate: Date;
+};
+
+function getBillDueDateWindowCutoffUtcDay(now: Date = new Date()) {
+  return subDays(
+    startOfBrazilDayAsUtcDay(now),
+    BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS
+  );
+}
+
+function filterBillIdsWithinDueDateWindow(
+  billIds: string[],
+  persistedBills: PersistedBillDueDate[],
+  cutoffUtcDay: Date,
+  opts: { includeMissingDueDate?: boolean } = {}
+) {
+  const includeMissingDueDate = opts.includeMissingDueDate ?? true;
+  const uniqueBillIds = Array.from(new Set(billIds));
+  const persistedBillsById = new Map(
+    persistedBills.map(bill => [bill.billId, bill])
+  );
+  const billIdsWithinWindow: string[] = [];
+  let skippedOutOfWindowBills = 0;
+
+  for (const billId of uniqueBillIds) {
+    const persistedBill = persistedBillsById.get(billId);
+    if (!persistedBill) {
+      if (includeMissingDueDate) {
+        billIdsWithinWindow.push(billId);
+      }
+      continue;
+    }
+
+    if (
+      !isBillDueDateWithinReconciliationWindow(
+        persistedBill.dueDate,
+        cutoffUtcDay
+      )
+    ) {
+      skippedOutOfWindowBills++;
+      continue;
+    }
+
+    billIdsWithinWindow.push(billId);
+  }
+
+  return { billIdsWithinWindow, skippedOutOfWindowBills };
+}
+
 function logExpectedBillTransactionsQueryLimit(
   operation: string,
   creditCardAccountId: string,
-  billId: string
+  billId: string,
+  error: unknown
 ) {
-  console.warn("Ignoring expected bill-transactions query-limit error", {
-    operation,
-    status: 422,
-    code: "UNPROCESSABLE_ENTITY",
-    reason: "outside_transaction_query_limit",
+  logOpenFinanceError(operation, error, {
+    expectedError: "bill_transactions_query_limit",
     creditCardAccountId,
     billId,
   });
@@ -1929,11 +1982,7 @@ export async function reconcileCreditCardBillTransactions(
 ) {
   let reconciledBillIds = 0;
   let reconciledBillPlaceholders = 0;
-  const todayUtcDay = startOfUtcDay(new Date());
-  const dueDateCutoffUtcDay = subDays(
-    todayUtcDay,
-    BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS
-  );
+  const dueDateCutoffUtcDay = getBillDueDateWindowCutoffUtcDay();
 
   for (const card of creditCards) {
     const queuedBillIds = newBillIdsByCard.get(card.creditCardAccountId) ?? [];
@@ -1948,20 +1997,12 @@ export async function reconcileCreditCardBillTransactions(
       },
       select: { billId: true, dueDate: true },
     });
-    const billIdsWithinWindow: string[] = [];
-    let skippedOutOfWindowBills = 0;
-
-    for (const bill of persistedBills) {
-      const isWithinWindow = isBillDueDateWithinReconciliationWindow(
-        bill.dueDate,
+    const { billIdsWithinWindow, skippedOutOfWindowBills } =
+      filterBillIdsWithinDueDateWindow(
+        queuedBillIds,
+        persistedBills,
         dueDateCutoffUtcDay
       );
-      if (!isWithinWindow) {
-        skippedOutOfWindowBills++;
-        continue;
-      }
-      billIdsWithinWindow.push(bill.billId);
-    }
 
     if (skippedOutOfWindowBills > 0) {
       console.info(
@@ -2003,7 +2044,8 @@ export async function reconcileCreditCardBillTransactions(
           logExpectedBillTransactionsQueryLimit(
             "reconcileCreditCardBillTransactions.fetchBillTransactions",
             card.creditCardAccountId,
-            billId
+            billId,
+            error
           );
           continue;
         }
@@ -2161,47 +2203,24 @@ export async function syncCreditCardLimits(
   return { synced, failed };
 }
 
-async function getBillIdsWithinTransactionQueryWindow(card: SyncedCreditCard) {
+function getBillIdsWithinTransactionQueryWindow(
+  card: SyncedCreditCard,
+  persistedBills: PersistedBillDueDate[]
+) {
   if (card.billIds.length === 0) {
     return [];
   }
 
-  const uniqueBillIds = Array.from(new Set(card.billIds));
-  const persistedBills = await prisma.creditCardBill.findMany({
-    where: {
-      creditCardAccountId: card.creditCardAccountId,
-      billId: { in: uniqueBillIds },
-    },
-    select: { billId: true, dueDate: true },
-  });
-  const persistedBillsById = new Map(
-    persistedBills.map(bill => [bill.billId, bill])
-  );
-  const dueDateCutoffUtcDay = subDays(
-    startOfUtcDay(new Date()),
-    BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS
-  );
-  const billIdsWithinWindow: string[] = [];
-  let skippedOutOfWindowBills = 0;
-
-  for (const billId of uniqueBillIds) {
-    const persistedBill = persistedBillsById.get(billId);
-    if (
-      persistedBill &&
-      !isBillDueDateWithinReconciliationWindow(
-        persistedBill.dueDate,
-        dueDateCutoffUtcDay
-      )
-    ) {
-      skippedOutOfWindowBills++;
-      continue;
-    }
-
-    billIdsWithinWindow.push(billId);
-  }
+  const dueDateCutoffUtcDay = getBillDueDateWindowCutoffUtcDay();
+  const { billIdsWithinWindow, skippedOutOfWindowBills } =
+    filterBillIdsWithinDueDateWindow(
+      card.billIds,
+      persistedBills,
+      dueDateCutoffUtcDay
+    );
 
   if (skippedOutOfWindowBills > 0) {
-    console.warn("Skipping bill-transactions fetch for out-of-window bills", {
+    console.info("Skipping bill-transactions fetch for out-of-window bills", {
       reason: "due_date_outside_transaction_query_window",
       skippedBillsCount: skippedOutOfWindowBills,
       cutoffDate: dueDateCutoffUtcDay.toISOString().slice(0, 10),
@@ -2213,9 +2232,12 @@ async function getBillIdsWithinTransactionQueryWindow(card: SyncedCreditCard) {
   return billIdsWithinWindow;
 }
 
-async function fetchBillTransactions(card: SyncedCreditCard) {
+async function fetchBillTransactions(
+  card: SyncedCreditCard,
+  persistedBills: PersistedBillDueDate[]
+) {
   const billTransactions: ApiCreditCardTransaction[] = [];
-  const billIds = await getBillIdsWithinTransactionQueryWindow(card);
+  const billIds = getBillIdsWithinTransactionQueryWindow(card, persistedBills);
   for (const billId of billIds) {
     try {
       const txs = await creditCardsApi.getBillTransactions(
@@ -2229,7 +2251,8 @@ async function fetchBillTransactions(card: SyncedCreditCard) {
         logExpectedBillTransactionsQueryLimit(
           "fetchBillTransactions.fetch",
           card.creditCardAccountId,
-          billId
+          billId,
+          error
         );
         continue;
       }
@@ -2261,26 +2284,31 @@ export async function syncCreditCardTransactions(
   const fallbacks: Record<string, string> = {};
   let observedMode: SyncMode | null = null;
 
-  const cardsMissingBills = creditCards.filter(
-    card => card.billIds.length === 0
-  );
-  if (cardsMissingBills.length > 0) {
+  const persistedBillsByCard = new Map<string, PersistedBillDueDate[]>();
+  if (creditCards.length > 0) {
     const billRows = await prisma.creditCardBill.findMany({
       where: {
         creditCardAccountId: {
-          in: cardsMissingBills.map(card => card.creditCardAccountId),
+          in: creditCards.map(card => card.creditCardAccountId),
         },
       },
-      select: { creditCardAccountId: true, billId: true },
+      select: { creditCardAccountId: true, billId: true, dueDate: true },
     });
     const billIdsByCard = new Map<string, string[]>();
     for (const bill of billRows) {
       const existing = billIdsByCard.get(bill.creditCardAccountId) ?? [];
       existing.push(bill.billId);
       billIdsByCard.set(bill.creditCardAccountId, existing);
+
+      const existingBills =
+        persistedBillsByCard.get(bill.creditCardAccountId) ?? [];
+      existingBills.push({ billId: bill.billId, dueDate: bill.dueDate });
+      persistedBillsByCard.set(bill.creditCardAccountId, existingBills);
     }
-    for (const card of cardsMissingBills) {
-      card.billIds = billIdsByCard.get(card.creditCardAccountId) ?? [];
+    for (const card of creditCards) {
+      if (card.billIds.length === 0) {
+        card.billIds = billIdsByCard.get(card.creditCardAccountId) ?? [];
+      }
     }
   }
 
@@ -2410,7 +2438,10 @@ export async function syncCreditCardTransactions(
           );
           const currentTransactions = response.data ?? [];
           if (currentTransactions.length === 0 && card.billIds.length > 0) {
-            const billTransactions = await fetchBillTransactions(card);
+            const billTransactions = await fetchBillTransactions(
+              card,
+              persistedBillsByCard.get(card.creditCardAccountId) ?? []
+            );
             if (billTransactions.length > 0) {
               await processTransactions(billTransactions);
               modeUsed = "incremental_bills";
@@ -2449,7 +2480,10 @@ export async function syncCreditCardTransactions(
           latestTransactionDateTimeMs === 0 &&
           card.billIds.length > 0
         ) {
-          const billTransactions = await fetchBillTransactions(card);
+          const billTransactions = await fetchBillTransactions(
+            card,
+            persistedBillsByCard.get(card.creditCardAccountId) ?? []
+          );
           if (billTransactions.length > 0) {
             await processTransactions(billTransactions);
             modeUsed = "incremental_bills";
