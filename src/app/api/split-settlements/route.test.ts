@@ -152,6 +152,43 @@ async function createOwnerDebtToMember(amountCents: number) {
   };
 }
 
+async function getTransferPlanEdgesForGroup(groupId: string) {
+  const [splits, settlements] = await Promise.all([
+    prisma.transactionSplit.findMany({
+      where: { groupId, voidedAt: null },
+      select: {
+        unifiedTransaction: {
+          select: {
+            userId: true,
+            creditDebitType: true,
+          },
+        },
+        participants: {
+          select: {
+            userId: true,
+            shareAmountCents: true,
+          },
+        },
+      },
+    }),
+    prisma.splitSettlement.findMany({
+      where: { groupId },
+      select: {
+        payerUserId: true,
+        recipientUserId: true,
+        amountCents: true,
+      },
+    }),
+  ]);
+
+  return buildTransferPlanEdges({
+    netPositions: computeMemberNetPositions({
+      splits,
+      settlements,
+    }),
+  });
+}
+
 describeIfDb("split settlements route", () => {
   beforeAll(async () => {
     const uniqueBase = Date.now() % 100000000;
@@ -1695,10 +1732,99 @@ describeIfDb("split settlements route", () => {
     }
   });
 
+  it("creates a checkpoint when settlement amount exactly matches outstanding balance", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+    const { debtSplitId, debtTransactionId } =
+      await createOwnerDebtToMember(3000);
+    const transfersBeforePost = await getTransferPlanEdgesForGroup(
+      seed.groupId
+    );
+    const ownerPayableTransfer = transfersBeforePost.find(
+      transfer =>
+        transfer.payerUserId === seed.ownerUserId &&
+        transfer.recipientUserId === seed.memberUserId
+    );
+    expect(ownerPayableTransfer?.amountCents).toBeGreaterThan(0);
+    const exactAmountCents = ownerPayableTransfer?.amountCents ?? 0;
+    const exactAmount = exactAmountCents / 100;
+    const exactSettlementTx = await prisma.unifiedTransactions.create({
+      data: {
+        ...baseTxData({
+          transactionName: "PIX exatamente igual ao saldo",
+          transactionType: "PIX",
+          partieCnpjCpf: seed.memberCpf,
+        }),
+        amount: exactAmount,
+        brazilianAmount: exactAmount,
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/split-settlements",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: seed.groupId,
+            unifiedTransactionId: exactSettlementTx.id,
+            recipientUserId: seed.memberUserId,
+          }),
+        }
+      );
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+      expect(payload.data.amountCents).toBe(exactAmountCents);
+      expect(payload.data.direction).toBe("OUTGOING");
+
+      const transfersAfterPost = await getTransferPlanEdgesForGroup(
+        seed.groupId
+      );
+      expect(transfersAfterPost).toEqual([]);
+
+      const checkpointCount = await prisma.splitBalanceCheckpoint.count({
+        where: { groupId: seed.groupId },
+      });
+      expect(checkpointCount).toBe(1);
+    } finally {
+      await prisma.splitSettlement.deleteMany({
+        where: { unifiedTransactionId: exactSettlementTx.id },
+      });
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: { transactionSplitId: debtSplitId },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { id: debtSplitId },
+      });
+      await prisma.splitBalanceCheckpoint.deleteMany({
+        where: { groupId: seed.groupId },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: { id: { in: [exactSettlementTx.id, debtTransactionId] } },
+      });
+    }
+  });
+
   it("accepts settlement creation when transaction amount exceeds outstanding balance", async () => {
     (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
     const { debtSplitId, debtTransactionId } =
       await createOwnerDebtToMember(3000);
+    const transfersBeforePost = await getTransferPlanEdgesForGroup(
+      seed.groupId
+    );
+    const ownerPayableTransfer = transfersBeforePost.find(
+      transfer =>
+        transfer.payerUserId === seed.ownerUserId &&
+        transfer.recipientUserId === seed.memberUserId
+    );
+    expect(ownerPayableTransfer?.amountCents).toBeGreaterThan(0);
+    const overpayAmountCents = 50000;
+    const expectedResidualCents =
+      overpayAmountCents - (ownerPayableTransfer?.amountCents ?? 0);
     const overpayTx = await prisma.unifiedTransactions.create({
       data: {
         ...baseTxData({
@@ -1706,8 +1832,8 @@ describeIfDb("split settlements route", () => {
           transactionType: "PIX",
           partieCnpjCpf: seed.memberCpf,
         }),
-        amount: 500,
-        brazilianAmount: 500,
+        amount: overpayAmountCents / 100,
+        brazilianAmount: overpayAmountCents / 100,
       },
     });
 
@@ -1731,54 +1857,22 @@ describeIfDb("split settlements route", () => {
       expect(response.status).toBe(201);
       expect(payload.success).toBe(true);
       expect(payload.data.amount).toBe(500);
-      expect(payload.data.amountCents).toBe(50000);
+      expect(payload.data.amountCents).toBe(overpayAmountCents);
       expect(payload.data.direction).toBe("OUTGOING");
 
       const persistedSettlement = await prisma.splitSettlement.findUnique({
         where: { unifiedTransactionId: overpayTx.id },
       });
-      expect(persistedSettlement?.amountCents).toBe(50000);
+      expect(persistedSettlement?.amountCents).toBe(overpayAmountCents);
 
-      const [splits, settlements] = await Promise.all([
-        prisma.transactionSplit.findMany({
-          where: { groupId: seed.groupId, voidedAt: null },
-          select: {
-            unifiedTransaction: {
-              select: {
-                userId: true,
-                creditDebitType: true,
-              },
-            },
-            participants: {
-              select: {
-                userId: true,
-                shareAmountCents: true,
-              },
-            },
-          },
-        }),
-        prisma.splitSettlement.findMany({
-          where: { groupId: seed.groupId },
-          select: {
-            payerUserId: true,
-            recipientUserId: true,
-            amountCents: true,
-          },
-        }),
-      ]);
-      const transfers = buildTransferPlanEdges({
-        netPositions: computeMemberNetPositions({
-          splits,
-          settlements,
-        }),
-      });
+      const transfers = await getTransferPlanEdgesForGroup(seed.groupId);
 
       expect(transfers).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             payerUserId: seed.memberUserId,
             recipientUserId: seed.ownerUserId,
-            amountCents: 42000,
+            amountCents: expectedResidualCents,
           }),
         ])
       );
@@ -1800,6 +1894,147 @@ describeIfDb("split settlements route", () => {
       await prisma.unifiedTransactions.deleteMany({
         where: { id: { in: [overpayTx.id, debtTransactionId] } },
       });
+    }
+  });
+
+  it("reroutes overpayment balances across active groups with more than two members", async () => {
+    (auth as jest.Mock).mockResolvedValue({ userId: seed.ownerClerkId });
+    const thirdMember = await prisma.user.create({
+      data: {
+        clerkId: `clerk_settlement_third_${Date.now()}`,
+        email: `third-${Date.now()}@example.com`,
+        cpf: buildUniqueCpf((Date.now() % 100000000) + 555),
+        name: "Bia",
+      },
+    });
+    const thirdMembership = await prisma.splitGroupMember.create({
+      data: {
+        groupId: seed.groupId,
+        userId: thirdMember.id,
+        role: "MEMBER",
+        status: "ACTIVE",
+        defaultWeight: 1,
+      },
+    });
+    const ownerPaidForThirdTx = await prisma.unifiedTransactions.create({
+      data: {
+        ...baseTxData({
+          transactionName: "Despesa para terceiro membro",
+          transactionType: "PIX",
+          partieCnpjCpf: thirdMember.cpf ?? seed.outsiderCpf,
+        }),
+        amount: 10,
+        brazilianAmount: 10,
+      },
+    });
+    const ownerPaidForThirdSplit = await prisma.transactionSplit.create({
+      data: {
+        unifiedTransactionId: ownerPaidForThirdTx.id,
+        groupId: seed.groupId,
+        createdByUserId: seed.ownerUserId,
+        participants: {
+          create: [
+            {
+              userId: seed.ownerUserId,
+              shareBps: 0,
+              shareAmountCents: 0,
+            },
+            {
+              userId: thirdMember.id,
+              shareBps: 10000,
+              shareAmountCents: 1000,
+            },
+          ],
+        },
+      },
+    });
+    const transfersBeforePost = await getTransferPlanEdgesForGroup(
+      seed.groupId
+    );
+    const ownerPayableTransfer = transfersBeforePost.find(
+      transfer =>
+        transfer.payerUserId === seed.ownerUserId &&
+        transfer.recipientUserId === seed.memberUserId
+    );
+    expect(ownerPayableTransfer?.amountCents).toBeGreaterThan(0);
+    expect(transfersBeforePost).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          payerUserId: thirdMember.id,
+          recipientUserId: seed.memberUserId,
+          amountCents: 1000,
+        }),
+      ])
+    );
+    const overpayAmountCents = (ownerPayableTransfer?.amountCents ?? 0) + 10000;
+    const multiMemberOverpayTx = await prisma.unifiedTransactions.create({
+      data: {
+        ...baseTxData({
+          transactionName: "PIX acima do saldo multi membro",
+          transactionType: "PIX",
+          partieCnpjCpf: seed.memberCpf,
+        }),
+        amount: overpayAmountCents / 100,
+        brazilianAmount: overpayAmountCents / 100,
+      },
+    });
+
+    try {
+      const request = new NextRequest(
+        "http://localhost/api/split-settlements",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            groupId: seed.groupId,
+            unifiedTransactionId: multiMemberOverpayTx.id,
+            recipientUserId: seed.memberUserId,
+          }),
+        }
+      );
+      const response = await POST(request);
+      if (!response) throw new Error("No response from POST");
+      const payload = await response.json();
+
+      expect(response.status).toBe(201);
+      expect(payload.success).toBe(true);
+
+      const transfersAfterPost = await getTransferPlanEdgesForGroup(
+        seed.groupId
+      );
+      expect(transfersAfterPost).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            payerUserId: seed.memberUserId,
+            recipientUserId: seed.ownerUserId,
+            amountCents: 9000,
+          }),
+          expect.objectContaining({
+            payerUserId: thirdMember.id,
+            recipientUserId: seed.ownerUserId,
+            amountCents: 1000,
+          }),
+        ])
+      );
+    } finally {
+      await prisma.splitSettlement.deleteMany({
+        where: { unifiedTransactionId: multiMemberOverpayTx.id },
+      });
+      await prisma.transactionSplitParticipant.deleteMany({
+        where: { transactionSplitId: ownerPaidForThirdSplit.id },
+      });
+      await prisma.transactionSplit.deleteMany({
+        where: { id: ownerPaidForThirdSplit.id },
+      });
+      await prisma.unifiedTransactions.deleteMany({
+        where: {
+          id: { in: [multiMemberOverpayTx.id, ownerPaidForThirdTx.id] },
+        },
+      });
+      await prisma.splitGroupMember.deleteMany({
+        where: { id: thirdMembership.id },
+      });
+      await prisma.user.deleteMany({ where: { id: thirdMember.id } });
     }
   });
 

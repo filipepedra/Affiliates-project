@@ -684,7 +684,6 @@ export async function POST(request: NextRequest) {
               userId: user.id,
               recipientUserId,
               routeAction: "post",
-              transferCount: currentUserPayableTransfer ? 1 : 0,
             }
           );
           throw new SettlementResponseError(422, {
