@@ -237,6 +237,75 @@ describe("useNativeAuthBridgeClient", () => {
     expect(mockSetActive).toHaveBeenCalledWith({
       session: "sess_google",
     });
+    expect(mockCaptureNativeLoginError).not.toHaveBeenCalled();
+  });
+
+  it("continues through the strict redirect list after repeated redirect mismatches", async () => {
+    const mockSetActive = jest.fn().mockResolvedValue(undefined);
+    process.env.EXPO_PUBLIC_APP_PROFILE = "production";
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE = "strict";
+    mockStartSSOFlow
+      .mockRejectedValueOnce(
+        new Error("oauth_callback_url does not match redirect URL")
+      )
+      .mockRejectedValueOnce(new Error("OAuth redirect URL is not on the list"))
+      .mockRejectedValueOnce(
+        new Error("oauth_callback_url does not match redirect URL")
+      )
+      .mockRejectedValueOnce(new Error("OAuth redirect URL is not on the list"))
+      .mockResolvedValueOnce({
+        createdSessionId: "sess_google",
+        setActive: mockSetActive,
+        authSessionResult: { type: "success" },
+      });
+    clerkExpoMock.useAuth.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: false,
+      getToken: mockGetToken,
+    });
+
+    const result = useNativeAuthBridgeClient();
+
+    await expect(result.signInWithProvider("google")).resolves.toBe("success");
+    expect(mockStartSSOFlow).toHaveBeenNthCalledWith(5, {
+      strategy: "oauth_google",
+      redirectUrl: "teller://callback",
+    });
+    expect(mockCaptureNativeLoginError).not.toHaveBeenCalled();
+  });
+
+  it("captures only the terminal redirect failure after strict candidates are exhausted", async () => {
+    process.env.EXPO_PUBLIC_APP_PROFILE = "production";
+    process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE = "strict";
+    mockStartSSOFlow.mockRejectedValue(
+      new Error("OAuth redirect URL is not on the list")
+    );
+    clerkExpoMock.useAuth.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: false,
+      getToken: mockGetToken,
+    });
+
+    const result = useNativeAuthBridgeClient();
+
+    await expect(result.signInWithProvider("google")).rejects.toThrow(
+      "OAuth redirect URL is not on the list"
+    );
+    expect(mockStartSSOFlow).toHaveBeenCalledTimes(6);
+    expect(result.getLastNativeSignInDiagnostic()).toMatchObject({
+      errorClass: "redirect_configuration",
+      redirectCandidateIndex: 6,
+      selectedRedirectUrl: "teller:///callback",
+    });
+    expect(mockCaptureNativeLoginError).toHaveBeenCalledTimes(1);
+    expect(mockCaptureNativeLoginError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        errorClass: "redirect_configuration",
+        redirectCandidateIndex: 6,
+        selectedRedirectUrl: "teller:///callback",
+      })
+    );
   });
 
   it("returns failed sign-in outcome when auth response is incomplete", async () => {
@@ -334,7 +403,7 @@ describe("useNativeAuthBridgeClient", () => {
       strategy: "oauth_google",
       redirectUrl: "teller://oauth-native-callback",
     });
-    expect(mockCaptureNativeLoginError).toHaveBeenCalledTimes(1);
+    expect(mockCaptureNativeLoginError).not.toHaveBeenCalled();
   });
 
   it("stores a diagnostic when ready retries are exhausted", async () => {

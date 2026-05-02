@@ -161,7 +161,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
   - `refresh_rebridge_failed`
   - `refresh_rebridge_exhausted`
 - Sem logs de token/ticket/sessao em texto claro.
-- Modo diagnostico temporario de login nativo: em falha de `Entrar com Google/Apple`, a tela exibe `debugId` em producao e, fora de producao, tambem exibe `errorClass` + contexto sanitizado (`profile`, `nativeRedirectMode`, `redirectCandidateIndex`, `selectedRedirectUrl`, `clerkInstanceHost`, `publishableKeyPrefix`, `bundleId`, `scheme`, `redirectUrl`, `redirectUrlCandidates`, `clerkErrorCode`, `authSessionType`, `message`).
+- Comportamento atual do diagnostico visual: em falha de `Entrar com Google/Apple`, a tela exibe `debugId` em producao e, fora de producao, tambem exibe `errorClass` + contexto sanitizado (`profile`, `nativeRedirectMode`, `redirectCandidateIndex`, `selectedRedirectUrl`, `clerkInstanceHost`, `publishableKeyPrefix`, `bundleId`, `scheme`, `redirectUrl`, `redirectUrlCandidates`, `clerkErrorCode`, `authSessionType`, `message`).
 - Guardrail de startup: em `production`, se o modo efetivo nao for `strict`, o app registra falha de bootstrap visivel e deixa o diagnostico da tela explicito para evitar builds "quase certos".
 
 ## Checklist operacional TestFlight (native sign-in)
