@@ -165,6 +165,7 @@ import { SyncProgressBar } from "@/components/sync-progress-bar";
 **Canais de Notificação drawer**
 
 Opened via the "Canais de Notificação" button or the blocked-save alert. Contains two sections:
+
 - **Celular**: shows the effective phone source label (Clerk / user-configured / none), current display value, and an editable input pre-filled with `fallbackPhone.display`. Input is disabled by default (view mode); clicking "Editar" enables it and changes the footer button to "Salvar". After a successful save the drawer returns to view mode without closing.
 - **Email**: read-only Clerk email with hint "Notificações por email em breve."
 
@@ -205,6 +206,7 @@ toast({
 
 - Use only the custom toast system above.
 - Do not import `sonner` in new code.
+- Toasts render as top-positioned pills: titles stay single-line and truncated, while descriptions wrap normally, break long words, and are clamped to 3 lines to avoid mobile overflow.
 
 ## AdminUserCombobox
 

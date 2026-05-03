@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
 import type React from "react";
+import { ToastAction } from "@/components/ui/toast";
 import { Toaster } from "@/components/ui/toaster";
 
 type MockToast = {
@@ -8,6 +9,7 @@ type MockToast = {
   open?: boolean;
   title?: React.ReactNode;
   description?: React.ReactNode;
+  action?: React.ReactNode;
   variant?: "default" | "destructive" | "success";
 };
 
@@ -75,8 +77,7 @@ describe("Toaster", () => {
     expect(screen.getByText("Somente título")).toBeInTheDocument();
     expect(screen.queryByText("Descrição ausente")).not.toBeInTheDocument();
 
-    const titleContainer = screen.getByText("Somente título").closest("div");
-    const layoutContainer = titleContainer?.parentElement?.parentElement;
+    const layoutContainer = screen.getByTestId("toast-layout-toast-compact");
     expect(layoutContainer).toHaveClass("items-center");
   });
 
@@ -125,5 +126,73 @@ describe("Toaster", () => {
 
     expect(toastRoot).toBeInTheDocument();
     expect(toastRoot).not.toHaveClass("max-w-[360px]");
+  });
+
+  it("keeps long mobile descriptions wrapped and clamped inside the pill", () => {
+    mockToasts = [
+      {
+        id: "toast-long-description",
+        open: true,
+        title: "Não foi possível registrar",
+        description:
+          "O pagamento não pôde ser registrado. O valor da transação excede o saldo pendente para esse membro",
+        variant: "destructive",
+      },
+    ];
+
+    render(<Toaster />);
+
+    const title = screen.getByText("Não foi possível registrar");
+    const description = screen.getByText(
+      "O pagamento não pôde ser registrado. O valor da transação excede o saldo pendente para esse membro"
+    );
+    const textColumn = screen.getByTestId("toast-text-toast-long-description");
+    const layoutContainer = screen.getByTestId(
+      "toast-layout-toast-long-description"
+    );
+    const iconContainer = screen.getByTestId(
+      "toast-icon-destructive"
+    ).parentElement;
+    const toastRoot = title.closest("[data-state='open']");
+
+    // JSDOM does not perform layout; this guards the browser-facing class contract.
+    expect(toastRoot).toHaveClass("min-w-0", "overflow-hidden");
+    expect(layoutContainer).toHaveClass("min-w-0");
+    expect(iconContainer).toHaveClass("shrink-0");
+    expect(textColumn).toHaveClass("min-w-0", "overflow-hidden");
+    expect(title).toHaveClass("truncate");
+    expect(description).toHaveClass("line-clamp-3", "[overflow-wrap:anywhere]");
+  });
+
+  it("keeps the wrapping contract with default toasts and an action slot", () => {
+    mockToasts = [
+      {
+        id: "toast-default-action",
+        open: true,
+        title: "Atualização disponível",
+        description:
+          "Uma descrição longa com identificador-super-comprido-sem-espaços-para-validar-quebra-no-mobile",
+        action: <ToastAction altText="Abrir">Abrir</ToastAction>,
+        variant: "default",
+      },
+    ];
+
+    render(<Toaster />);
+
+    const description = screen.getByText(
+      "Uma descrição longa com identificador-super-comprido-sem-espaços-para-validar-quebra-no-mobile"
+    );
+    const textColumn = screen.getByTestId("toast-text-toast-default-action");
+    const layoutContainer = screen.getByTestId(
+      "toast-layout-toast-default-action"
+    );
+
+    expect(screen.getByRole("button", { name: "Abrir" })).toBeInTheDocument();
+    expect(screen.getByTestId("toast-icon-default").parentElement).toHaveClass(
+      "shrink-0"
+    );
+    expect(layoutContainer).toHaveClass("min-w-0");
+    expect(textColumn).toHaveClass("min-w-0", "overflow-hidden");
+    expect(description).toHaveClass("line-clamp-3", "[overflow-wrap:anywhere]");
   });
 });
