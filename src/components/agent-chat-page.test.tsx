@@ -1,8 +1,15 @@
 import React, { type ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 const mockSetMessages = jest.fn();
 const mockSendMessage = jest.fn();
+const mockStop = jest.fn();
 const mockPosthogCapture = jest.fn();
 const mockClearError = jest.fn();
 const mockScrollToBottom = jest.fn(() => Promise.resolve(true));
@@ -14,6 +21,7 @@ const mockUseChatOptions: Array<{
 }> = [];
 let mockSendMessageImpl: ((message: { text: string }) => unknown) | null = null;
 let mockChatError: Error | undefined;
+let mockChatStatus: "ready" | "submitted" | "streaming" | "error" = "ready";
 let mockInitialMessages: Array<{
   id: string;
   role: "user" | "assistant" | "system";
@@ -100,7 +108,8 @@ jest.mock("@ai-sdk/react", () => {
         messages,
         setMessages,
         sendMessage,
-        status: "ready",
+        status: mockChatStatus,
+        stop: mockStop,
         error: mockChatError,
         clearError: mockClearError,
       };
@@ -347,11 +356,13 @@ describe("AgentChatPage", () => {
     mockUseChatOptions.length = 0;
     mockSendMessageImpl = null;
     mockChatError = undefined;
+    mockChatStatus = "ready";
     mockInitialMessages = [];
     mockResolvedThreadFetch();
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -465,21 +476,18 @@ describe("AgentChatPage", () => {
       "tool-firecrawl_agent_status",
     ];
 
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: async () => [
-        {
-          id: "persisted-assistant",
-          role: "assistant",
-          parts: firecrawlToolTypes.map(type => ({
-            type,
-            state: "output-available",
-            input: {},
-            output: { ok: true },
-          })),
-        },
-      ],
-    });
+    mockResolvedThreadFetch([
+      {
+        id: "persisted-assistant",
+        role: "assistant",
+        parts: firecrawlToolTypes.map(type => ({
+          type,
+          state: "output-available",
+          input: {},
+          output: { ok: true },
+        })),
+      },
+    ]);
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
@@ -489,6 +497,162 @@ describe("AgentChatPage", () => {
     for (const type of firecrawlToolTypes) {
       expect(screen.queryByText(type)).not.toBeInTheDocument();
     }
+  });
+
+  it("polls persisted thread history while a long stream remains active", async () => {
+    jest.useFakeTimers();
+    mockChatStatus = "streaming";
+    mockInitialMessages = [
+      {
+        id: "local-user",
+        role: "user",
+        parts: [{ type: "text", text: "Faça uma busca profunda" }],
+      },
+      {
+        id: "local-assistant",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-firecrawl_agent",
+            state: "input-available",
+            input: {},
+          },
+        ],
+      },
+    ];
+
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ thread: mockThread, created: false }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockInitialMessages,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: "persisted-user",
+            role: "user",
+            parts: [{ type: "text", text: "Faça uma busca profunda" }],
+          },
+          {
+            id: "persisted-assistant",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-firecrawl_agent",
+                state: "output-available",
+                input: {},
+                output: { ok: true },
+              },
+              {
+                type: "text",
+                text: "Resultado recuperado sem refresh manual",
+              },
+            ],
+          },
+        ],
+      }) as jest.Mock;
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByText("Faça uma busca profunda")
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(
+      await screen.findByText("Resultado recuperado sem refresh manual")
+    ).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      "/api/teller-agent?threadId=thread-1",
+      expect.objectContaining({ cache: "no-store" })
+    );
+    expect(mockStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("unlocks the composer after persisted history recovers a stuck stream", async () => {
+    jest.useFakeTimers();
+    mockChatStatus = "streaming";
+    mockInitialMessages = [
+      {
+        id: "local-user",
+        role: "user",
+        parts: [{ type: "text", text: "Faça uma busca profunda" }],
+      },
+    ];
+
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ thread: mockThread, created: false }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockInitialMessages,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: "persisted-user",
+            role: "user",
+            parts: [{ type: "text", text: "Faça uma busca profunda" }],
+          },
+          {
+            id: "persisted-assistant",
+            role: "assistant",
+            parts: [{ type: "text", text: "Resposta final persistida" }],
+          },
+        ],
+      }) as jest.Mock;
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    expect(textarea).toBeDisabled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(
+      await screen.findByText("Resposta final persistida")
+    ).toBeInTheDocument();
+
+    const recoveredTextarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    expect(recoveredTextarea).not.toBeDisabled();
+
+    fireEvent.change(recoveredTextarea, {
+      target: { value: "Agora compare com CDB" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Enviar mensagem",
+      })
+    );
+
+    expect(mockSendMessage).toHaveBeenCalledWith({
+      text: "Agora compare com CDB",
+    });
   });
 
   it("retries hydration after an aborted first mount", async () => {

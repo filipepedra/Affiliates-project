@@ -14,7 +14,7 @@ export const FIRECRAWL_TOOL_NAMES = [
 const FIRECRAWL_SERVER_NAME = "firecrawl";
 const DEFAULT_MCP_URL = "https://mcp.firecrawl.dev/v2/mcp";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-const DEFAULT_DEEP_RESEARCH_TIMEOUT_MS = 90_000;
+const DEFAULT_DEEP_RESEARCH_TIMEOUT_MS = 270_000;
 const DEFAULT_DEEP_RESEARCH_POLL_INTERVAL_MS = 15_000;
 
 const looseInputSchema = z.record(z.unknown()).default({});

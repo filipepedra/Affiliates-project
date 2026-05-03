@@ -17,9 +17,9 @@ import {
 } from "@/lib/teller-agent/runtime";
 import { mastra } from "@/mastra";
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
-const TELLER_AGENT_MAX_STEPS = 3;
+const TELLER_AGENT_MAX_STEPS = 10;
 const DEFAULT_ACTIVE_TOOLS = [
   "get_user_data",
   "firecrawl_search",
@@ -35,7 +35,7 @@ const DEEP_RESEARCH_ACTIVE_TOOLS = [
   "firecrawl_agent_status",
 ] as const;
 const DEEP_RESEARCH_TRIGGER_PATTERN =
-  /\b(pesquisa\s+(profunda|ampla|complexa)|pesquise\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|multiplas\s+fontes|múltiplas\s+fontes|investigue|investigacao|investigação|levantamento)\b/i;
+  /\b((pesquisa|busca)\s+(profunda|ampla|complexa)|pesquise\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|busque\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|multiplas\s+fontes|múltiplas\s+fontes|investigue|investigacao|investigação|levantamento)\b/i;
 const STRUCTURED_EXTRACTION_TRIGGER_PATTERN =
   /\b(extraia|extrair|estruturad[ao]s?|schema|json|tabela|campo especifico|campo específico)\b/i;
 

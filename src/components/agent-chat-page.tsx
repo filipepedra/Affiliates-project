@@ -24,7 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
-import { DefaultChatTransport, type ToolUIPart } from "ai";
+import { DefaultChatTransport, type ToolUIPart, type UIMessage } from "ai";
 import {
   useCallback,
   useEffect,
@@ -164,6 +164,82 @@ const THREAD_VIEW_TRANSITION = {
   duration: 0.4,
   ease: [0.16, 1, 0.3, 1],
 } as const;
+const ACTIVE_STREAM_REHYDRATION_INTERVAL_MS = 5_000;
+
+function getMessageText(message: UIMessage) {
+  const maybeMessage = message as UIMessage & {
+    content?: unknown;
+    parts?: Array<{ type?: string; text?: unknown }>;
+  };
+
+  if (typeof maybeMessage.content === "string") {
+    return maybeMessage.content;
+  }
+
+  return (
+    maybeMessage.parts
+      ?.flatMap(part =>
+        part.type === "text" && typeof part.text === "string" ? [part.text] : []
+      )
+      .join(" ") ?? ""
+  );
+}
+
+function getLatestUserMessageText(messages: UIMessage[]) {
+  const latestUserMessage = [...messages]
+    .reverse()
+    .find(message => message.role === "user");
+
+  return latestUserMessage ? getMessageText(latestUserMessage).trim() : "";
+}
+
+function canApplyPersistedStreamMessages(
+  currentMessages: UIMessage[],
+  persistedMessages: UIMessage[]
+) {
+  const latestUserText = getLatestUserMessageText(currentMessages);
+
+  if (!latestUserText) {
+    return false;
+  }
+
+  const persistedUserMessageIndex = persistedMessages.findLastIndex(
+    message =>
+      message.role === "user" &&
+      getMessageText(message).trim() === latestUserText
+  );
+
+  if (persistedUserMessageIndex === -1) {
+    return false;
+  }
+
+  return persistedMessages
+    .slice(persistedUserMessageIndex + 1)
+    .some(message => {
+      if (message.role !== "assistant") {
+        return false;
+      }
+
+      return message.parts?.some(part => {
+        if (part.type === "text") {
+          return typeof part.text === "string" && part.text.trim().length > 0;
+        }
+
+        if (part.type?.startsWith("tool-")) {
+          const toolPart = part as ToolUIPart;
+
+          return (
+            toolPart.state === "output-available" ||
+            toolPart.state === "output-error" ||
+            toolPart.output !== undefined ||
+            Boolean(toolPart.errorText)
+          );
+        }
+
+        return false;
+      });
+    });
+}
 
 export function AgentChatPage({
   api,
@@ -180,6 +256,8 @@ export function AgentChatPage({
   const [showTopFade, setShowTopFade] = useState(false);
   const [showBottomFade, setShowBottomFade] = useState(false);
   const [isComposerMultiline, setIsComposerMultiline] = useState(false);
+  const [isComposerRecoveredAfterStream, setIsComposerRecoveredAfterStream] =
+    useState(false);
   const [composerTextareaStyle, setComposerTextareaStyle] =
     useState<CSSProperties>({
       height: `${SINGLE_LINE_COMPOSER_HEIGHT}px`,
@@ -226,6 +304,7 @@ export function AgentChatPage({
     setMessages,
     sendMessage,
     status,
+    stop,
     error: chatError,
     clearError,
   } = useChat({
@@ -233,6 +312,7 @@ export function AgentChatPage({
     onError: handleChatSendError,
   });
   const messagesRef = useRef(messages);
+  const previousStatusRef = useRef(status);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -260,7 +340,7 @@ export function AgentChatPage({
     async (threadId: string, signal?: AbortSignal) => {
       const response = await fetch(
         `${baseApi}?threadId=${encodeURIComponent(threadId)}`,
-        { signal }
+        { cache: "no-store", signal }
       );
 
       if (!response.ok) {
@@ -401,7 +481,9 @@ export function AgentChatPage({
 
   const hasInput = input.length > 0;
   const isReady =
-    status === "ready" && !!activeThreadId && readyThreadId === activeThreadId;
+    (status === "ready" || isComposerRecoveredAfterStream) &&
+    !!activeThreadId &&
+    readyThreadId === activeThreadId;
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -437,6 +519,108 @@ export function AgentChatPage({
 
     return () => window.cancelAnimationFrame(frame);
   }, [messages, scrollConversationToBottom, status]);
+
+  useEffect(() => {
+    const previousStatus = previousStatusRef.current;
+
+    previousStatusRef.current = status;
+
+    if (previousStatus === "ready" || status !== "ready") {
+      return;
+    }
+
+    const threadId = activeThreadIdRef.current;
+
+    if (!threadId) {
+      return;
+    }
+
+    const abortController = new AbortController();
+
+    const rehydrateAfterStream = async () => {
+      try {
+        const persistedMessages = await hydrateThreadMessages(
+          threadId,
+          abortController.signal
+        );
+
+        if (activeThreadIdRef.current === threadId) {
+          messagesRef.current = persistedMessages;
+          setMessages(persistedMessages);
+          setIsComposerRecoveredAfterStream(false);
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+      }
+    };
+
+    void rehydrateAfterStream();
+
+    return () => {
+      abortController.abort();
+    };
+  }, [activeThreadId, hydrateThreadMessages, setMessages, status]);
+
+  useEffect(() => {
+    if (status === "ready") {
+      setIsComposerRecoveredAfterStream(false);
+      return;
+    }
+
+    const threadId = activeThreadIdRef.current;
+
+    if (!threadId) {
+      return;
+    }
+
+    const abortController = new AbortController();
+    let hasAppliedPersistedMessages = false;
+
+    const reconcileActiveStream = async () => {
+      if (hasAppliedPersistedMessages) {
+        return;
+      }
+
+      try {
+        const persistedMessages = await hydrateThreadMessages(
+          threadId,
+          abortController.signal
+        );
+
+        if (
+          activeThreadIdRef.current === threadId &&
+          canApplyPersistedStreamMessages(
+            messagesRef.current,
+            persistedMessages
+          )
+        ) {
+          hasAppliedPersistedMessages = true;
+          messagesRef.current = persistedMessages;
+          setMessages(persistedMessages);
+          setIsComposerRecoveredAfterStream(true);
+          void stop();
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+      }
+    };
+
+    const intervalId = window.setInterval(
+      () => void reconcileActiveStream(),
+      ACTIVE_STREAM_REHYDRATION_INTERVAL_MS
+    );
+
+    void reconcileActiveStream();
+
+    return () => {
+      window.clearInterval(intervalId);
+      abortController.abort();
+    };
+  }, [activeThreadId, hydrateThreadMessages, setMessages, status, stop]);
 
   useEffect(() => {
     if (hasInput) {
@@ -566,6 +750,7 @@ export function AgentChatPage({
 
     setSendError(null);
     clearError();
+    setIsComposerRecoveredAfterStream(false);
     shouldStickToBottomAfterSendRef.current = true;
 
     try {

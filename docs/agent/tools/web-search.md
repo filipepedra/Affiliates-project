@@ -40,7 +40,7 @@ Required server-only variables:
 FIRECRAWL_API_KEY=
 FIRECRAWL_MCP_URL=https://mcp.firecrawl.dev/v2/mcp
 FIRECRAWL_REQUEST_TIMEOUT_MS=30000
-FIRECRAWL_DEEP_RESEARCH_TIMEOUT_MS=90000
+FIRECRAWL_DEEP_RESEARCH_TIMEOUT_MS=270000
 ```
 
 Do not expose Firecrawl credentials with `NEXT_PUBLIC_`.
