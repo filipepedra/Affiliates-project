@@ -46,7 +46,9 @@ describe("tellerAgent", () => {
     expect(prompt).toContain(
       "como taxa Selic, cambio, noticias pontuais ou uma fonte oficial especifica, use firecrawl_search primeiro"
     );
-    expect(prompt).toContain("Nao use firecrawl_agent nesses casos");
+    expect(prompt).toContain(
+      "Para pesquisas amplas, complexas ou de multiplas fontes, combine firecrawl_search, firecrawl_scrape e firecrawl_extract"
+    );
     expect(prompt).toContain(
       "Uma falha anterior de Firecrawl no historico nao prova"
     );

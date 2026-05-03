@@ -2,8 +2,6 @@ const FIRECRAWL_TOOL_TYPES = new Set([
   "tool-firecrawl_search",
   "tool-firecrawl_scrape",
   "tool-firecrawl_extract",
-  "tool-firecrawl_agent",
-  "tool-firecrawl_agent_status",
 ]);
 
 export function getTellerAgentToolLabel(type: string) {

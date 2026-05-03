@@ -472,8 +472,6 @@ describe("AgentChatPage", () => {
       "tool-firecrawl_search",
       "tool-firecrawl_scrape",
       "tool-firecrawl_extract",
-      "tool-firecrawl_agent",
-      "tool-firecrawl_agent_status",
     ];
 
     mockResolvedThreadFetch([
@@ -513,7 +511,7 @@ describe("AgentChatPage", () => {
         role: "assistant",
         parts: [
           {
-            type: "tool-firecrawl_agent",
+            type: "tool-firecrawl_extract",
             state: "input-available",
             input: {},
           },
@@ -544,7 +542,7 @@ describe("AgentChatPage", () => {
             role: "assistant",
             parts: [
               {
-                type: "tool-firecrawl_agent",
+                type: "tool-firecrawl_extract",
                 state: "output-available",
                 input: {},
                 output: { ok: true },
@@ -578,6 +576,93 @@ describe("AgentChatPage", () => {
       expect.objectContaining({ cache: "no-store" })
     );
     expect(mockStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a deep Firecrawl stream alive while web_search is still running", async () => {
+    jest.useFakeTimers();
+    mockChatStatus = "streaming";
+    mockInitialMessages = [
+      {
+        id: "local-user",
+        role: "user",
+        parts: [{ type: "text", text: "Faça uma busca profunda" }],
+      },
+      {
+        id: "local-assistant",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-get_user_data",
+            state: "output-available",
+            input: {},
+            output: { ok: true },
+          },
+          {
+            type: "tool-firecrawl_extract",
+            state: "input-available",
+            input: {},
+          },
+        ],
+      },
+    ];
+
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ thread: mockThread, created: false }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockInitialMessages,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: "persisted-user",
+            role: "user",
+            parts: [{ type: "text", text: "Faça uma busca profunda" }],
+          },
+          {
+            id: "persisted-assistant",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                input: {},
+                output: { ok: true },
+              },
+              {
+                type: "tool-firecrawl_extract",
+                state: "input-available",
+                input: {},
+              },
+            ],
+          },
+        ],
+      }) as jest.Mock;
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    const textarea = screen.getByPlaceholderText(
+      "Fale com a Teller"
+    ) as HTMLTextAreaElement;
+
+    expect(textarea).toBeDisabled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mockStop).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("Não consegui enviar sua mensagem. Tente novamente.")
+    ).not.toBeInTheDocument();
+    expect(textarea).toBeDisabled();
   });
 
   it("unlocks the composer after persisted history recovers a stuck stream", async () => {

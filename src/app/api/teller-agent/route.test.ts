@@ -184,7 +184,7 @@ describe("/api/teller-agent", () => {
     );
   });
 
-  it("enables Firecrawl agent tools only for explicit deep research requests", async () => {
+  it("keeps explicit deep research requests on stream-safe Firecrawl tools", async () => {
     mockAuthenticatedUser();
     mockThreadMemory();
     (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
@@ -216,8 +216,6 @@ describe("/api/teller-agent", () => {
       "firecrawl_search",
       "firecrawl_scrape",
       "firecrawl_extract",
-      "firecrawl_agent",
-      "firecrawl_agent_status",
     ]);
   });
 
@@ -254,8 +252,6 @@ describe("/api/teller-agent", () => {
       "firecrawl_search",
       "firecrawl_scrape",
       "firecrawl_extract",
-      "firecrawl_agent",
-      "firecrawl_agent_status",
     ]);
   });
 

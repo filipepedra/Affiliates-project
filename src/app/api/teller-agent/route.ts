@@ -31,8 +31,6 @@ const STRUCTURED_EXTRACTION_ACTIVE_TOOLS = [
 ] as const;
 const DEEP_RESEARCH_ACTIVE_TOOLS = [
   ...STRUCTURED_EXTRACTION_ACTIVE_TOOLS,
-  "firecrawl_agent",
-  "firecrawl_agent_status",
 ] as const;
 const DEEP_RESEARCH_TRIGGER_PATTERN =
   /\b((pesquisa|busca)\s+(profunda|ampla|complexa)|pesquise\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|busque\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|multiplas\s+fontes|múltiplas\s+fontes|investigue|investigacao|investigação|levantamento)\b/i;

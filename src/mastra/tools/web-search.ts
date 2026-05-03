@@ -7,15 +7,11 @@ export const FIRECRAWL_TOOL_NAMES = [
   "firecrawl_search",
   "firecrawl_scrape",
   "firecrawl_extract",
-  "firecrawl_agent",
-  "firecrawl_agent_status",
 ] as const;
 
 const FIRECRAWL_SERVER_NAME = "firecrawl";
 const DEFAULT_MCP_URL = "https://mcp.firecrawl.dev/v2/mcp";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-const DEFAULT_DEEP_RESEARCH_TIMEOUT_MS = 270_000;
-const DEFAULT_DEEP_RESEARCH_POLL_INTERVAL_MS = 15_000;
 
 const looseInputSchema = z.record(z.unknown()).default({});
 const firecrawlSearchInputSchema = z
@@ -37,18 +33,6 @@ const firecrawlExtractInputSchema = z
     schema: z.unknown().optional(),
   })
   .passthrough();
-const firecrawlAgentInputSchema = z
-  .object({
-    prompt: z.string().min(1).optional(),
-    query: z.string().min(1).optional(),
-  })
-  .passthrough();
-const firecrawlAgentStatusInputSchema = z
-  .object({
-    id: z.string().min(1),
-  })
-  .passthrough();
-
 const firecrawlToolOutputSchema = z.object({
   ok: z.boolean(),
   toolName: z.enum(FIRECRAWL_TOOL_NAMES),
@@ -74,17 +58,11 @@ const FIRECRAWL_TOOL_DESCRIPTIONS: Record<FirecrawlToolName, string> = {
     "Le o conteudo de uma URL publica conhecida via Firecrawl MCP. Use depois de firecrawl_search quando uma fonte especifica precisa ser confirmada.",
   firecrawl_extract:
     "Extrai dados estruturados de URLs publicas conhecidas via Firecrawl MCP. Use quando a pergunta exigir um campo especifico em paginas ja escolhidas.",
-  firecrawl_agent:
-    "Executa uma pesquisa publica ampla e assincrona via Firecrawl MCP. Use apenas para investigacoes de varias fontes ou perguntas complexas; nao use para consultas simples como taxa Selic.",
-  firecrawl_agent_status:
-    "Consulta o status de uma pesquisa assincrona iniciada por firecrawl_agent. Use apenas para acompanhar jobs existentes.",
 };
 const FIRECRAWL_TOOL_INPUT_SCHEMAS: Record<FirecrawlToolName, z.ZodTypeAny> = {
   firecrawl_search: firecrawlSearchInputSchema,
   firecrawl_scrape: firecrawlScrapeInputSchema,
   firecrawl_extract: firecrawlExtractInputSchema,
-  firecrawl_agent: firecrawlAgentInputSchema,
-  firecrawl_agent_status: firecrawlAgentStatusInputSchema,
 };
 
 type FirecrawlClientFactory = (config: {
@@ -98,9 +76,6 @@ type FirecrawlClientFactory = (config: {
 type FirecrawlRuntimeOptions = {
   clientFactory?: FirecrawlClientFactory;
   env?: NodeJS.ProcessEnv;
-  sleep?: (ms: number) => Promise<void>;
-  now?: () => number;
-  pollIntervalMs?: number;
 };
 
 export type FirecrawlToolErrorCode =
@@ -110,10 +85,7 @@ export type FirecrawlToolErrorCode =
   | "mcp_tool_unavailable"
   | "mcp_execution_failed"
   | "mcp_rate_limited"
-  | "mcp_timeout"
-  | "firecrawl_agent_failed"
-  | "firecrawl_agent_timeout"
-  | "firecrawl_agent_missing_job_id";
+  | "mcp_timeout";
 
 export class FirecrawlToolError extends Error {
   readonly code: FirecrawlToolErrorCode;
@@ -174,10 +146,6 @@ function resolveFirecrawlConfig(env: NodeJS.ProcessEnv = process.env) {
       requestTimeoutMs: parsePositiveInteger(
         env.FIRECRAWL_REQUEST_TIMEOUT_MS,
         DEFAULT_REQUEST_TIMEOUT_MS
-      ),
-      deepResearchTimeoutMs: parsePositiveInteger(
-        env.FIRECRAWL_DEEP_RESEARCH_TIMEOUT_MS,
-        DEFAULT_DEEP_RESEARCH_TIMEOUT_MS
       ),
     };
   } catch (error) {
@@ -377,30 +345,6 @@ function normalizeFirecrawlInput(
     };
   }
 
-  if (
-    toolName === "firecrawl_agent" &&
-    typeof input.query === "string" &&
-    input.query.trim() &&
-    typeof input.prompt !== "string"
-  ) {
-    return {
-      ...input,
-      prompt: input.query,
-    };
-  }
-
-  if (
-    toolName === "firecrawl_agent_status" &&
-    typeof input.jobId === "string" &&
-    input.jobId.trim() &&
-    typeof input.id !== "string"
-  ) {
-    return {
-      ...input,
-      id: input.jobId,
-    };
-  }
-
   return input;
 }
 
@@ -471,129 +415,6 @@ async function executeMcpTool(
   return assertMcpToolResult(result, toolName);
 }
 
-function findFirstStringByKey(
-  value: unknown,
-  keys: Set<string>
-): string | null {
-  if (typeof value === "string") {
-    const trimmedValue = value.trim();
-
-    if (
-      (trimmedValue.startsWith("{") && trimmedValue.endsWith("}")) ||
-      (trimmedValue.startsWith("[") && trimmedValue.endsWith("]"))
-    ) {
-      try {
-        return findFirstStringByKey(JSON.parse(trimmedValue), keys);
-      } catch {
-        return null;
-      }
-    }
-
-    return null;
-  }
-
-  if (!value || typeof value !== "object") {
-    return null;
-  }
-
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const nested = findFirstStringByKey(item, keys);
-      if (nested) {
-        return nested;
-      }
-    }
-
-    return null;
-  }
-
-  for (const [key, nestedValue] of Object.entries(value)) {
-    if (keys.has(key) && typeof nestedValue === "string" && nestedValue) {
-      return nestedValue;
-    }
-
-    const nested = findFirstStringByKey(nestedValue, keys);
-    if (nested) {
-      return nested;
-    }
-  }
-
-  return null;
-}
-
-function extractAgentJobId(value: unknown) {
-  return findFirstStringByKey(
-    value,
-    new Set(["id", "jobId", "job_id", "agentId", "agent_id"])
-  );
-}
-
-function extractAgentStatus(value: unknown) {
-  return findFirstStringByKey(value, new Set(["status"]));
-}
-
-async function executeFirecrawlAgentWithPolling(
-  input: Record<string, unknown>,
-  context: ToolExecutionContext,
-  options: FirecrawlRuntimeOptions
-) {
-  const config = resolveFirecrawlConfig(options.env ?? process.env);
-  const now = options.now ?? Date.now;
-  const sleep =
-    options.sleep ??
-    ((ms: number) => new Promise(resolve => setTimeout(resolve, ms)));
-  const pollIntervalMs =
-    options.pollIntervalMs ?? DEFAULT_DEEP_RESEARCH_POLL_INTERVAL_MS;
-  const startedAt = now();
-  const agentStart = await executeMcpTool(
-    "firecrawl_agent",
-    input,
-    context,
-    options
-  );
-  const jobId = extractAgentJobId(agentStart);
-
-  if (!jobId) {
-    throw new FirecrawlToolError(
-      "firecrawl_agent_missing_job_id",
-      "Firecrawl agent did not return a job id.",
-      { toolName: "firecrawl_agent" }
-    );
-  }
-
-  let latestStatus: unknown = agentStart;
-
-  while (now() - startedAt <= config.deepResearchTimeoutMs) {
-    const status = extractAgentStatus(latestStatus);
-
-    if (status === "completed") {
-      return latestStatus;
-    }
-
-    if (status === "failed") {
-      throw new FirecrawlToolError(
-        "firecrawl_agent_failed",
-        "Firecrawl agent job failed.",
-        { toolName: "firecrawl_agent" }
-      );
-    }
-
-    await sleep(pollIntervalMs);
-    latestStatus = await executeMcpTool(
-      "firecrawl_agent_status",
-      { id: jobId },
-      context,
-      options
-    );
-  }
-
-  throw new FirecrawlToolError(
-    "firecrawl_agent_timeout",
-    "Firecrawl agent polling expired before completion.",
-    { toolName: "firecrawl_agent", timedOut: true }
-  );
-}
-
 function buildFirecrawlTool(
   toolName: FirecrawlToolName,
   options: FirecrawlRuntimeOptions
@@ -607,14 +428,12 @@ function buildFirecrawlTool(
       const safeInput = input ?? {};
 
       try {
-        const data =
-          toolName === "firecrawl_agent"
-            ? await executeFirecrawlAgentWithPolling(
-                safeInput,
-                context,
-                options
-              )
-            : await executeMcpTool(toolName, safeInput, context, options);
+        const data = await executeMcpTool(
+          toolName,
+          safeInput,
+          context,
+          options
+        );
 
         return {
           ok: true,
@@ -644,14 +463,10 @@ export function buildFirecrawlTools(options: FirecrawlRuntimeOptions = {}) {
 export const firecrawlTools = buildFirecrawlTools();
 
 export const __private__ = {
-  DEFAULT_DEEP_RESEARCH_POLL_INTERVAL_MS,
-  DEFAULT_DEEP_RESEARCH_TIMEOUT_MS,
   DEFAULT_MCP_URL,
   DEFAULT_REQUEST_TIMEOUT_MS,
   classifyExecutionError,
   isMcpErrorResult,
-  extractAgentJobId,
-  extractAgentStatus,
   normalizeFirecrawlInput,
   relaxMcpToolInputSchema,
   resolveFirecrawlConfig,

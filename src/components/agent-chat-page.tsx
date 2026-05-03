@@ -213,32 +213,42 @@ function canApplyPersistedStreamMessages(
     return false;
   }
 
-  return persistedMessages
-    .slice(persistedUserMessageIndex + 1)
-    .some(message => {
-      if (message.role !== "assistant") {
-        return false;
+  let hasFinalAssistantText = false;
+  let hasActiveToolPart = false;
+
+  for (const message of persistedMessages.slice(
+    persistedUserMessageIndex + 1
+  )) {
+    if (message.role !== "assistant") {
+      continue;
+    }
+
+    for (const part of message.parts ?? []) {
+      if (part.type === "text") {
+        hasFinalAssistantText =
+          hasFinalAssistantText ||
+          (typeof part.text === "string" && part.text.trim().length > 0);
+        continue;
       }
 
-      return message.parts?.some(part => {
-        if (part.type === "text") {
-          return typeof part.text === "string" && part.text.trim().length > 0;
-        }
+      if (!part.type?.startsWith("tool-")) {
+        continue;
+      }
 
-        if (part.type?.startsWith("tool-")) {
-          const toolPart = part as ToolUIPart;
+      const toolPart = part as ToolUIPart;
+      const isTerminalToolPart =
+        toolPart.state === "output-available" ||
+        toolPart.state === "output-error" ||
+        toolPart.output !== undefined ||
+        Boolean(toolPart.errorText);
 
-          return (
-            toolPart.state === "output-available" ||
-            toolPart.state === "output-error" ||
-            toolPart.output !== undefined ||
-            Boolean(toolPart.errorText)
-          );
-        }
+      if (!isTerminalToolPart) {
+        hasActiveToolPart = true;
+      }
+    }
+  }
 
-        return false;
-      });
-    });
+  return hasFinalAssistantText && !hasActiveToolPart;
 }
 
 export function AgentChatPage({
