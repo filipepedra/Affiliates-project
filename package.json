@@ -81,6 +81,7 @@
     "@mastra/core": "^1.25.0",
     "@mastra/duckdb": "^1.1.2",
     "@mastra/loggers": "^1.1.1",
+    "@mastra/mcp": "^1.5.2",
     "@mastra/memory": "^1.15.1",
     "@mastra/observability": "^1.9.1",
     "@mastra/pg": "^1.8.1",

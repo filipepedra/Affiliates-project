@@ -4,7 +4,7 @@ import { createUIMessageStreamResponse } from "ai";
 import { NextResponse } from "next/server";
 import { handleChatStream } from "@mastra/ai-sdk";
 import { toAISdkMessages } from "@mastra/ai-sdk/ui";
-import { GET, POST } from "./route";
+import { GET, POST, maxDuration } from "./route";
 import { POST as bootstrapPOST } from "./bootstrap/route";
 import { POST as resolveThreadPOST } from "./threads/resolve/route";
 import { GET as threadsGET, POST as threadsPOST } from "./threads/route";
@@ -53,12 +53,35 @@ const userThread = {
   metadata: { active: true },
 };
 
+function mockAuthenticatedUser() {
+  (requireUser as jest.Mock).mockResolvedValue({
+    channel: "web_session",
+    user: {
+      id: "user_local_123",
+      clerkId: "user_clerk_123",
+    },
+  });
+}
+
+function mockThreadMemory() {
+  mastra.getAgentById.mockReturnValue({
+    getMemory: jest.fn().mockResolvedValue({
+      getThreadById: jest.fn().mockResolvedValue(userThread),
+      updateThread: jest.fn().mockResolvedValue(userThread),
+    }),
+  });
+}
+
 describe("/api/teller-agent", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (createUIMessageStreamResponse as jest.Mock).mockReturnValue(
       new Response("stream")
     );
+  });
+
+  it("allows long enough chat streams for bounded external research", () => {
+    expect(maxDuration).toBe(300);
   });
 
   it("returns 401 for unauthenticated POST requests", async () => {
@@ -125,6 +148,8 @@ describe("/api/teller-agent", () => {
       expect.objectContaining({
         agentId: "teller-agent",
         params: expect.objectContaining({
+          maxSteps: 10,
+          activeTools: ["get_user_data"],
           memory: expect.objectContaining({
             thread: "thread-1",
             resource: "teller-agent-chat:user_local_123",
@@ -153,6 +178,146 @@ describe("/api/teller-agent", () => {
     expect(updateThread.mock.invocationCallOrder[0]).toBeLessThan(
       (handleChatStream as jest.Mock).mock.invocationCallOrder[0]
     );
+  });
+
+  it("keeps explicit public deep research requests on stream-safe Firecrawl tools", async () => {
+    mockAuthenticatedUser();
+    mockThreadMemory();
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [
+            {
+              role: "user",
+              parts: [
+                {
+                  type: "text",
+                  text: "Faça uma pesquisa profunda na web em múltiplas fontes sobre juros no Brasil",
+                },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
+
+    expect(params.activeTools).toEqual([
+      "firecrawl_search",
+      "firecrawl_scrape",
+      "firecrawl_extract",
+    ]);
+  });
+
+  it("keeps private profile research prompts on private-data tools only", async () => {
+    mockAuthenticatedUser();
+    mockThreadMemory();
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [
+            {
+              role: "user",
+              parts: [
+                {
+                  type: "text",
+                  text: "Faça uma busca profunda para ver qual seria o melhor cartão de crédito para o meu perfil",
+                },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
+
+    expect(params.maxSteps).toBe(10);
+    expect(params.activeTools).toEqual(["get_user_data"]);
+  });
+
+  it("enables Firecrawl extract only for explicit structured extraction requests", async () => {
+    mockAuthenticatedUser();
+    mockThreadMemory();
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [
+            {
+              role: "user",
+              parts: [
+                {
+                  type: "text",
+                  text: "Extraia em JSON a taxa Selic da fonte oficial",
+                },
+              ],
+            },
+          ],
+        }),
+      })
+    );
+
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
+
+    expect(params.activeTools).toEqual([
+      "firecrawl_search",
+      "firecrawl_scrape",
+      "firecrawl_extract",
+    ]);
+  });
+
+  it("keeps Firecrawl enabled for short public follow-ups after recent research intent", async () => {
+    mockAuthenticatedUser();
+    mockThreadMemory();
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [
+            {
+              role: "user",
+              parts: [
+                {
+                  type: "text",
+                  text: "Pesquise na web a Selic hoje",
+                },
+              ],
+            },
+            {
+              role: "assistant",
+              parts: [{ type: "text", text: "Posso comparar com CDI." }],
+            },
+            {
+              role: "user",
+              parts: [{ type: "text", text: "Sim, compare" }],
+            },
+          ],
+        }),
+      })
+    );
+
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
+
+    expect(params.activeTools).toEqual([
+      "firecrawl_search",
+      "firecrawl_scrape",
+    ]);
   });
 
   it("allowlists only message params in POST chat streaming", async () => {
@@ -196,6 +361,48 @@ describe("/api/teller-agent", () => {
     });
     expect(params.model).toBeUndefined();
     expect(params.systemPrompt).toBeUndefined();
+  });
+
+  it("sends only the latest user message to Mastra and relies on scoped memory for history", async () => {
+    mockAuthenticatedUser();
+    mockThreadMemory();
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [
+            {
+              role: "user",
+              parts: [{ type: "text", text: "historico antigo" }],
+            },
+            {
+              role: "assistant",
+              parts: [{ type: "text", text: "resposta antiga longa" }],
+            },
+            {
+              role: "user",
+              parts: [{ type: "text", text: "pergunta atual" }],
+            },
+          ],
+        }),
+      })
+    );
+
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
+
+    expect(params.messages).toEqual([
+      {
+        role: "user",
+        parts: [{ type: "text", text: "pergunta atual" }],
+      },
+    ]);
+    expect(params.memory).toEqual({
+      thread: "thread-1",
+      resource: "teller-agent-chat:user_local_123",
+    });
   });
 
   it("recalls prior authenticated messages on GET with user-scoped memory ids", async () => {

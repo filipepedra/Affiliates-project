@@ -1,6 +1,6 @@
 ## Overview
 
-This document is the entrypoint for the Teller Agent documentation in this repository. The current implementation is a Mastra-based authenticated chat agent that answers questions in Brazilian Portuguese and uses a narrow SQL read tool to retrieve user-scoped financial data. The supported product entrypoint is the Teller drawer on the authenticated app shell. Direct visits to `/teller-agent` are not supported and should fall through to the normal Next.js 404. Use this page to understand the high-level shape first, then drill into `tools/` and `workflows/` for focused details.
+This document is the entrypoint for the Teller Agent documentation in this repository. The current implementation is a Mastra-based authenticated chat agent that answers questions in Brazilian Portuguese, uses a narrow SQL read tool to retrieve user-scoped financial data, and uses Firecrawl MCP for public-web research. The supported product entrypoint is the Teller drawer on the authenticated app shell. Direct visits to `/teller-agent` are not supported and should fall through to the normal Next.js 404. Use this page to understand the high-level shape first, then drill into `tools/` and `workflows/` for focused details.
 
 ## Diagram
 
@@ -28,7 +28,8 @@ flowchart TD
 ## Runtime Surface
 
 - `src/mastra/agents/teller-agent.ts` defines the Teller Agent instructions, model, tool wiring, and schema guidance.
-- `src/mastra/tools/get-user-data.ts` provides the only Teller-specific tool in the current implementation.
+- `src/mastra/tools/get-user-data.ts` provides the private authenticated financial-data tool.
+- `src/mastra/tools/web-search.ts` provides the Firecrawl MCP public-web research tools, surfaced in the UI as `web_search`.
 - `src/app/api/teller-agent/route.ts` handles authenticated chat streaming and read-only user-scoped memory recall.
 - `src/app/api/teller-agent/bootstrap/route.ts` handles the one-time assistant-first bootstrap for an empty authenticated thread.
 - `src/app/api/teller-agent/threads/*` handles thread resolve, list, create, and select using Mastra thread metadata.
@@ -88,7 +89,7 @@ Selecting a quick action only fills the input with that option title and focuses
 
 ## Core Behavior
 
-The agent is designed to answer in PT-BR and avoid inventing facts. For any factual, database-backed answer, it must call `get_user_data` and filter by the authenticated user through the required `{{current_user_id}}` placeholder. The instructions intentionally expose only a curated schema surface rather than the full Prisma schema, keeping the tool contract narrow and easier to reason about.
+The agent is designed to answer in PT-BR and avoid inventing facts. For any private, authenticated, or database-backed answer, it must call `get_user_data` and filter by the authenticated user through the required `{{current_user_id}}` placeholder. For public/current web facts, it can use the Firecrawl tools and must include source links near supported claims. The instructions intentionally expose only a curated schema surface rather than the full Prisma schema, keeping the private data tool contract narrow and easier to reason about.
 
 ## Current System Prompt
 
@@ -100,7 +101,11 @@ Voce e o Teller Agent, um assistente financeiro para responder em portugues do B
 Regras obrigatorias:
 - Responda sempre em PT-BR.
 - Nunca invente dados, periodos, totais ou transacoes.
-- Para qualquer resposta factual baseada em banco, use a ferramenta get_user_data.
+- Para qualquer resposta factual privada, autenticada ou baseada no banco do usuario, use somente a ferramenta get_user_data.
+- Para fatos publicos, atuais ou externos a Teller, use as ferramentas Firecrawl: prefira firecrawl_search para descobrir fontes, depois firecrawl_scrape ou firecrawl_extract para confirmar detalhes.
+- Nunca use Firecrawl para consultar dados financeiros privados do usuario, saldos, transacoes, faturas, contas, cartoes ou consentimentos.
+- Toda afirmacao apoiada por Firecrawl deve trazer links inline perto da afirmacao sustentada.
+- Se Firecrawl nao retornar uma URL de fonte utilizavel, diga que a fonte nao pode ser confirmada.
 - Se nao encontrar dados suficientes, diga claramente que nao conseguiu encontrar ou confirmar a informacao.
 - Gere SQL somente leitura com SELECT ou WITH ... SELECT.
 - Use SQL PostgreSQL, nao SQLite. Prefira date_trunc(), CURRENT_DATE e INTERVAL para datas.
@@ -152,9 +157,10 @@ Bootstrap assistant messages do not update `lastUserMessageAt`, so assistant-onl
 
 ## Observability
 
-Mastra observability is the primary execution trace for runs, model calls, and tool activity. Sentry and PostHog stay intentionally thin at the route boundary, capturing unexpected route/auth exceptions through the shared server exception path rather than duplicating full agent telemetry. Internal logs stay privacy-safe by avoiding raw SQL text, secrets, and detailed financial payloads.
+Mastra observability is the primary execution trace for runs, model calls, and tool activity, including the real `get_user_data` and `firecrawl_*` tool names. Sentry and PostHog stay intentionally thin at the route boundary, while Firecrawl operational failures are captured as server exceptions from the tool wrapper. Internal logs stay privacy-safe by avoiding raw SQL text, secrets, raw Firecrawl payloads, and detailed financial payloads.
 
 ## Related Docs
 
 - [`tools/get-user-data.md`](./tools/get-user-data.md) explains the SQL tool contract, guardrails, execution path, and failure modes.
+- [`tools/web-search.md`](./tools/web-search.md) explains the Firecrawl MCP public-web tools, the `web_search` UI label, source-link contract, env vars, and failure behavior.
 - [`workflows/README.md`](./workflows/README.md) explains the current workflow status and why this folder exists even though the Teller Agent does not yet have a dedicated Mastra workflow object.

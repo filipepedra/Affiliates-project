@@ -24,7 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
-import { DefaultChatTransport, type ToolUIPart } from "ai";
+import { DefaultChatTransport, type ToolUIPart, type UIMessage } from "ai";
 import {
   useCallback,
   useEffect,
@@ -61,6 +61,7 @@ import {
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
+import { getTellerAgentToolLabel } from "@/lib/teller-agent/tool-labels";
 import { cn } from "@/lib/utils";
 
 type AgentChatPageProps = {
@@ -163,6 +164,96 @@ const THREAD_VIEW_TRANSITION = {
   duration: 0.4,
   ease: [0.16, 1, 0.3, 1],
 } as const;
+const ACTIVE_STREAM_REHYDRATION_INTERVAL_MS = 5_000;
+
+function getMessageText(message: UIMessage) {
+  const maybeMessage = message as UIMessage & {
+    content?: unknown;
+    parts?: Array<{ type?: string; text?: unknown }>;
+  };
+
+  if (typeof maybeMessage.content === "string") {
+    return maybeMessage.content;
+  }
+
+  return (
+    maybeMessage.parts
+      ?.flatMap(part =>
+        part.type === "text" && typeof part.text === "string" ? [part.text] : []
+      )
+      .join(" ") ?? ""
+  );
+}
+
+function getLatestUserMessage(messages: UIMessage[]) {
+  return [...messages].reverse().find(message => message.role === "user");
+}
+
+function canApplyPersistedStreamMessages(
+  currentMessages: UIMessage[],
+  persistedMessages: UIMessage[]
+) {
+  const latestUserMessage = getLatestUserMessage(currentMessages);
+  const latestUserId = latestUserMessage?.id;
+  const latestUserText = latestUserMessage
+    ? getMessageText(latestUserMessage).trim()
+    : "";
+
+  if (!latestUserText) {
+    return false;
+  }
+
+  const persistedUserMessageIndex = latestUserId
+    ? persistedMessages.findIndex(
+        message => message.role === "user" && message.id === latestUserId
+      )
+    : persistedMessages.findLastIndex(
+        message =>
+          message.role === "user" &&
+          getMessageText(message).trim() === latestUserText
+      );
+
+  if (persistedUserMessageIndex === -1) {
+    return false;
+  }
+
+  let hasFinalAssistantText = false;
+  let hasActiveToolPart = false;
+
+  for (const message of persistedMessages.slice(
+    persistedUserMessageIndex + 1
+  )) {
+    if (message.role !== "assistant") {
+      continue;
+    }
+
+    for (const part of message.parts ?? []) {
+      if (part.type === "text") {
+        hasFinalAssistantText =
+          hasFinalAssistantText ||
+          (typeof part.text === "string" && part.text.trim().length > 0);
+        continue;
+      }
+
+      if (!part.type?.startsWith("tool-")) {
+        continue;
+      }
+
+      const toolPart = part as ToolUIPart;
+      const isTerminalToolPart =
+        toolPart.state === "output-available" ||
+        toolPart.state === "output-error" ||
+        toolPart.output !== undefined ||
+        Boolean(toolPart.errorText);
+
+      if (!isTerminalToolPart) {
+        hasActiveToolPart = true;
+      }
+    }
+  }
+
+  return hasFinalAssistantText && !hasActiveToolPart;
+}
 
 export function AgentChatPage({
   api,
@@ -179,6 +270,8 @@ export function AgentChatPage({
   const [showTopFade, setShowTopFade] = useState(false);
   const [showBottomFade, setShowBottomFade] = useState(false);
   const [isComposerMultiline, setIsComposerMultiline] = useState(false);
+  const [isComposerRecoveredAfterStream, setIsComposerRecoveredAfterStream] =
+    useState(false);
   const [composerTextareaStyle, setComposerTextareaStyle] =
     useState<CSSProperties>({
       height: `${SINGLE_LINE_COMPOSER_HEIGHT}px`,
@@ -225,6 +318,7 @@ export function AgentChatPage({
     setMessages,
     sendMessage,
     status,
+    stop,
     error: chatError,
     clearError,
   } = useChat({
@@ -232,6 +326,7 @@ export function AgentChatPage({
     onError: handleChatSendError,
   });
   const messagesRef = useRef(messages);
+  const previousStatusRef = useRef(status);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -259,7 +354,7 @@ export function AgentChatPage({
     async (threadId: string, signal?: AbortSignal) => {
       const response = await fetch(
         `${baseApi}?threadId=${encodeURIComponent(threadId)}`,
-        { signal }
+        { cache: "no-store", signal }
       );
 
       if (!response.ok) {
@@ -400,7 +495,9 @@ export function AgentChatPage({
 
   const hasInput = input.length > 0;
   const isReady =
-    status === "ready" && !!activeThreadId && readyThreadId === activeThreadId;
+    (status === "ready" || isComposerRecoveredAfterStream) &&
+    !!activeThreadId &&
+    readyThreadId === activeThreadId;
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -436,6 +533,113 @@ export function AgentChatPage({
 
     return () => window.cancelAnimationFrame(frame);
   }, [messages, scrollConversationToBottom, status]);
+
+  useEffect(() => {
+    const previousStatus = previousStatusRef.current;
+
+    previousStatusRef.current = status;
+
+    if (previousStatus === "ready" || status !== "ready") {
+      return;
+    }
+
+    const threadId = activeThreadIdRef.current;
+
+    if (!threadId) {
+      return;
+    }
+
+    const abortController = new AbortController();
+
+    const rehydrateAfterStream = async () => {
+      try {
+        const persistedMessages = await hydrateThreadMessages(
+          threadId,
+          abortController.signal
+        );
+
+        if (activeThreadIdRef.current === threadId) {
+          messagesRef.current = persistedMessages;
+          setMessages(persistedMessages);
+          setIsComposerRecoveredAfterStream(false);
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+      }
+    };
+
+    void rehydrateAfterStream();
+
+    return () => {
+      abortController.abort();
+    };
+  }, [activeThreadId, hydrateThreadMessages, setMessages, status]);
+
+  useEffect(() => {
+    if (status === "ready") {
+      setIsComposerRecoveredAfterStream(false);
+      return;
+    }
+
+    const threadId = activeThreadIdRef.current;
+
+    if (!threadId) {
+      return;
+    }
+
+    const abortController = new AbortController();
+    let hasAppliedPersistedMessages = false;
+    let isRehydratingActiveStream = false;
+
+    const reconcileActiveStream = async () => {
+      if (hasAppliedPersistedMessages || isRehydratingActiveStream) {
+        return;
+      }
+
+      isRehydratingActiveStream = true;
+
+      try {
+        const persistedMessages = await hydrateThreadMessages(
+          threadId,
+          abortController.signal
+        );
+
+        if (
+          activeThreadIdRef.current === threadId &&
+          canApplyPersistedStreamMessages(
+            messagesRef.current,
+            persistedMessages
+          )
+        ) {
+          hasAppliedPersistedMessages = true;
+          messagesRef.current = persistedMessages;
+          setMessages(persistedMessages);
+          setIsComposerRecoveredAfterStream(true);
+          void stop();
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+      } finally {
+        isRehydratingActiveStream = false;
+      }
+    };
+
+    const intervalId = window.setInterval(
+      () => void reconcileActiveStream(),
+      ACTIVE_STREAM_REHYDRATION_INTERVAL_MS
+    );
+
+    void reconcileActiveStream();
+
+    return () => {
+      window.clearInterval(intervalId);
+      abortController.abort();
+    };
+  }, [activeThreadId, hydrateThreadMessages, setMessages, status, stop]);
 
   useEffect(() => {
     if (hasInput) {
@@ -565,6 +769,7 @@ export function AgentChatPage({
 
     setSendError(null);
     clearError();
+    setIsComposerRecoveredAfterStream(false);
     shouldStickToBottomAfterSendRef.current = true;
 
     try {
@@ -843,6 +1048,7 @@ export function AgentChatPage({
                                   (part as ToolUIPart).state ||
                                   "output-available"
                                 }
+                                title={getTellerAgentToolLabel(part.type)}
                                 className="cursor-pointer"
                               />
                               <ToolContent>
