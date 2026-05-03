@@ -126,4 +126,42 @@ describe("Toaster", () => {
     expect(toastRoot).toBeInTheDocument();
     expect(toastRoot).not.toHaveClass("max-w-[360px]");
   });
+
+  it("keeps long mobile descriptions wrapped and clamped inside the pill", () => {
+    mockToasts = [
+      {
+        id: "toast-long-description",
+        open: true,
+        title: "Não foi possível registrar",
+        description:
+          "O pagamento não pôde ser registrado. O valor da transação excede o saldo pendente para esse membro",
+        variant: "destructive",
+      },
+    ];
+
+    render(<Toaster />);
+
+    const title = screen.getByText("Não foi possível registrar");
+    const description = screen.getByText(
+      "O pagamento não pôde ser registrado. O valor da transação excede o saldo pendente para esse membro"
+    );
+    const textColumn = title.parentElement;
+    const layoutContainer = textColumn?.parentElement;
+    const toastRoot = title.closest("[data-state='open']");
+
+    expect(toastRoot).toHaveClass("min-w-0", "max-w-full", "overflow-hidden");
+    expect(layoutContainer).toHaveClass(
+      "min-w-0",
+      "max-w-full",
+      "overflow-hidden"
+    );
+    expect(textColumn).toHaveClass("min-w-0", "overflow-hidden");
+    expect(title).toHaveClass("truncate");
+    expect(description).toHaveClass(
+      "line-clamp-3",
+      "whitespace-normal",
+      "break-words",
+      "[overflow-wrap:anywhere]"
+    );
+  });
 });

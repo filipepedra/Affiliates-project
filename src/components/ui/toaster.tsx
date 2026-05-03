@@ -39,21 +39,21 @@ export function Toaster() {
 
         return (
           <Toast key={id} {...props}>
-            <div className="flex w-full min-w-0 items-center gap-3 px-4 py-3">
+            <div className="flex w-full min-w-0 max-w-full items-center gap-3 overflow-hidden px-4 py-3">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted">
                 <Icon
                   data-testid={`toast-icon-${variant}`}
                   className={cn("h-6 w-6", iconClassName)}
                 />
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 overflow-hidden">
                 {title && (
                   <ToastTitle className="truncate text-base font-medium leading-tight">
                     {title}
                   </ToastTitle>
                 )}
                 {description && (
-                  <ToastDescription className="mt-0.5 text-sm font-normal text-muted-foreground">
+                  <ToastDescription className="mt-0.5 line-clamp-3 whitespace-normal break-words text-sm font-normal leading-snug text-muted-foreground [overflow-wrap:anywhere]">
                     {description}
                   </ToastDescription>
                 )}
