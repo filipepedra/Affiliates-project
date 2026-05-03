@@ -1,4 +1,8 @@
 {
   "enableSkillCommands": false,
-  "packages": ["npm:@tintinweb/pi-subagents", "npm:pi-markdown-preview"]
+  "packages": [
+    "npm:@tintinweb/pi-subagents",
+    "npm:pi-markdown-preview",
+    "npm:@siddr/pi-cmux-status"
+  ]
 }
