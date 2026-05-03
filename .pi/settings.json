@@ -1,4 +1,4 @@
 {
   "enableSkillCommands": false,
-  "packages": ["npm:@tintinweb/pi-subagents"]
+  "packages": ["npm:@tintinweb/pi-subagents", "npm:pi-markdown-preview"]
 }
