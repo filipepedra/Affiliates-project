@@ -533,7 +533,7 @@ describe("AgentChatPage", () => {
         ok: true,
         json: async () => [
           {
-            id: "persisted-user",
+            id: "local-user",
             role: "user",
             parts: [{ type: "text", text: "Faça uma busca profunda" }],
           },
@@ -578,6 +578,70 @@ describe("AgentChatPage", () => {
     expect(mockStop).toHaveBeenCalledTimes(1);
   });
 
+  it("does not recover a live stream from an older repeated prompt with a different message id", async () => {
+    jest.useFakeTimers();
+    mockChatStatus = "streaming";
+    mockInitialMessages = [
+      {
+        id: "local-user-2",
+        role: "user",
+        parts: [{ type: "text", text: "Qual a Selic hoje?" }],
+      },
+      {
+        id: "local-assistant-2",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-firecrawl_search",
+            state: "input-available",
+            input: {},
+          },
+        ],
+      },
+    ];
+
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ thread: mockThread, created: false }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockInitialMessages,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            id: "local-user-1",
+            role: "user",
+            parts: [{ type: "text", text: "Qual a Selic hoje?" }],
+          },
+          {
+            id: "persisted-assistant-1",
+            role: "assistant",
+            parts: [{ type: "text", text: "Resposta antiga da Selic" }],
+          },
+        ],
+      }) as jest.Mock;
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(await screen.findByText("Qual a Selic hoje?")).toBeInTheDocument();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mockStop).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("Resposta antiga da Selic")
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps a deep Firecrawl stream alive while web_search is still running", async () => {
     jest.useFakeTimers();
     mockChatStatus = "streaming";
@@ -620,7 +684,7 @@ describe("AgentChatPage", () => {
         ok: true,
         json: async () => [
           {
-            id: "persisted-user",
+            id: "local-user",
             role: "user",
             parts: [{ type: "text", text: "Faça uma busca profunda" }],
           },
@@ -690,7 +754,7 @@ describe("AgentChatPage", () => {
         ok: true,
         json: async () => [
           {
-            id: "persisted-user",
+            id: "local-user",
             role: "user",
             parts: [{ type: "text", text: "Faça uma busca profunda" }],
           },

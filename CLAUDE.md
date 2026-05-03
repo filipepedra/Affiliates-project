@@ -133,6 +133,13 @@
 ```
 docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
+├── agent/
+│   ├── README.md                              # Teller Agent basics, runtime surface, auth/thread metadata model, and observability boundaries
+│   ├── tools/
+│   │   ├── get-user-data.md                   # `get_user_data` tool contract, SQL guardrails, execution model, and failure codes
+│   │   └── web-search.md                      # Firecrawl MCP public-web tools, `web_search` UI label, source-link contract, env vars, and failure behavior
+│   └── workflows/
+│       └── README.md                          # Current Teller Agent workflow status and future workflow-doc boundary
 ├── backend/
 │   ├── categorization-architecture.md         # Categorization architecture (modules, LLM caller, data flow)
 │   ├── expense-splitting.md                   # Expense splitting backend (groups, splits, eligibility)

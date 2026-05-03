@@ -20,22 +20,23 @@ import { mastra } from "@/mastra";
 export const maxDuration = 300;
 
 const TELLER_AGENT_MAX_STEPS = 10;
-const DEFAULT_ACTIVE_TOOLS = [
-  "get_user_data",
+const PRIVATE_DATA_ACTIVE_TOOLS = ["get_user_data"] as const;
+const PUBLIC_WEB_ACTIVE_TOOLS = [
   "firecrawl_search",
   "firecrawl_scrape",
 ] as const;
 const STRUCTURED_EXTRACTION_ACTIVE_TOOLS = [
-  ...DEFAULT_ACTIVE_TOOLS,
+  ...PUBLIC_WEB_ACTIVE_TOOLS,
   "firecrawl_extract",
-] as const;
-const DEEP_RESEARCH_ACTIVE_TOOLS = [
-  ...STRUCTURED_EXTRACTION_ACTIVE_TOOLS,
 ] as const;
 const DEEP_RESEARCH_TRIGGER_PATTERN =
   /\b((pesquisa|busca)\s+(profunda|ampla|complexa)|pesquise\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|busque\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|multiplas\s+fontes|múltiplas\s+fontes|investigue|investigacao|investigação|levantamento)\b/i;
 const STRUCTURED_EXTRACTION_TRIGGER_PATTERN =
   /\b(extraia|extrair|estruturad[ao]s?|schema|json|tabela|campo especifico|campo específico)\b/i;
+const PUBLIC_WEB_TRIGGER_PATTERN =
+  /\b(web|internet|site|fonte|fontes|not[ií]cia|noticias|notícias|atual|hoje|agora|selic|c[aâ]mbio|d[oó]lar|pesquise|busque|busca|pesquisa|compare|comparar)\b/i;
+const PRIVATE_DATA_TRIGGER_PATTERN =
+  /\b(meu|minha|meus|minhas|perfil|saldo|saldos|transa[cç][aã]o|transa[cç][oõ]es|gasto|gastos|conta|contas|cart[aã]o|cart[oõ]es|fatura|faturas|limite|limites|pix|consentimento|open finance)\b/i;
 
 const emptyChatParamsSchema = z.object({
   messages: z.array(z.custom<UIMessage>()).default([]),
@@ -80,22 +81,31 @@ function getLatestUserMessages(messages: UIMessage[]) {
 }
 
 function resolveActiveTools(messages: UIMessage[]) {
-  const latestUserMessage = [...messages]
-    .reverse()
-    .find(message => message.role === "user");
-  const latestUserText = latestUserMessage
-    ? getMessageText(latestUserMessage)
-    : "";
+  const recentUserText = messages
+    .filter(message => message.role === "user")
+    .slice(-3)
+    .map(getMessageText)
+    .join(" ");
+  const hasPrivateDataIntent =
+    PRIVATE_DATA_TRIGGER_PATTERN.test(recentUserText);
+  const hasPublicWebIntent = PUBLIC_WEB_TRIGGER_PATTERN.test(recentUserText);
 
-  if (DEEP_RESEARCH_TRIGGER_PATTERN.test(latestUserText)) {
-    return [...DEEP_RESEARCH_ACTIVE_TOOLS];
+  if (hasPrivateDataIntent) {
+    return [...PRIVATE_DATA_ACTIVE_TOOLS];
   }
 
-  if (STRUCTURED_EXTRACTION_TRIGGER_PATTERN.test(latestUserText)) {
+  if (
+    DEEP_RESEARCH_TRIGGER_PATTERN.test(recentUserText) ||
+    STRUCTURED_EXTRACTION_TRIGGER_PATTERN.test(recentUserText)
+  ) {
     return [...STRUCTURED_EXTRACTION_ACTIVE_TOOLS];
   }
 
-  return [...DEFAULT_ACTIVE_TOOLS];
+  if (hasPublicWebIntent) {
+    return [...PUBLIC_WEB_ACTIVE_TOOLS];
+  }
+
+  return [...PRIVATE_DATA_ACTIVE_TOOLS];
 }
 
 export async function POST(request: Request) {

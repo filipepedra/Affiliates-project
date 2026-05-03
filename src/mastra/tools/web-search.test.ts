@@ -3,10 +3,12 @@
 import {
   buildFirecrawlTools,
   discoverFirecrawlTools,
+  FirecrawlToolError,
   FIRECRAWL_TOOL_NAMES,
   __private__,
   type FirecrawlToolErrorCode,
 } from "./web-search";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 jest.mock("@/lib/telemetry/server-exception", () => ({
   captureServerException: jest.fn(),
@@ -103,6 +105,16 @@ describe("Firecrawl web search tools", () => {
       urls: ["https://www.bcb.gov.br/"],
       prompt: "Extraia a Selic",
     });
+    expect(
+      __private__.normalizeFirecrawlInput("firecrawl_search", {
+        q: "taxa selic",
+        limit: 3,
+      })
+    ).toEqual({
+      q: "taxa selic",
+      query: "taxa selic",
+      limit: 3,
+    });
   });
 
   it("filters out extra MCP tools during discovery", async () => {
@@ -132,9 +144,15 @@ describe("Firecrawl web search tools", () => {
       env,
     });
 
-    expect(discoveredTools.firecrawl_search).toBe(
+    expect(discoveredTools.firecrawl_search).not.toBe(
       allowedTools.firecrawl_search
     );
+    expect(allowedTools.firecrawl_search.inputSchema).toEqual({
+      "~standard": {
+        vendor: "json-schema",
+        version: 1,
+      },
+    });
     expect(discoveredTools.firecrawl_search?.inputSchema).not.toEqual({
       "~standard": {
         vendor: "json-schema",
@@ -144,6 +162,21 @@ describe("Firecrawl web search tools", () => {
     expect(discoveredTools.firecrawl_search?.inputSchema).toHaveProperty(
       "~standard"
     );
+  });
+
+  it("classifies rate limit and timeout execution failures", () => {
+    expect(
+      __private__.classifyExecutionError(
+        new Error("429 rate limit"),
+        "firecrawl_search"
+      ).code
+    ).toBe("mcp_rate_limited");
+    expect(
+      __private__.classifyExecutionError(
+        new Error("request timed out"),
+        "firecrawl_scrape"
+      ).code
+    ).toBe("mcp_timeout");
   });
 
   it("returns safe failure when discovery returns no tools", async () => {
@@ -200,5 +233,18 @@ describe("Firecrawl web search tools", () => {
         code: "mcp_execution_failed" satisfies FirecrawlToolErrorCode,
       },
     });
+    expect(captureServerException).toHaveBeenCalledWith(
+      expect.any(FirecrawlToolError),
+      expect.objectContaining({
+        feature: "teller-agent",
+        source: "mastra-tool",
+        sentry: expect.objectContaining({
+          tags: expect.objectContaining({
+            "api.failure_code": "mcp_execution_failed",
+            "mastra.tool_id": "firecrawl_search",
+          }),
+        }),
+      })
+    );
   });
 });

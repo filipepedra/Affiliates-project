@@ -16,15 +16,19 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const looseInputSchema = z.record(z.unknown()).default({});
 const firecrawlSearchInputSchema = z
   .object({
-    query: z.string().min(1),
+    query: z.string().min(1).optional(),
+    q: z.string().min(1).optional(),
     limit: z.number().int().positive().optional(),
   })
-  .passthrough();
+  .strict()
+  .refine(input => Boolean(input.query || input.q), {
+    message: "query is required",
+  });
 const firecrawlScrapeInputSchema = z
   .object({
     url: z.string().min(1),
   })
-  .passthrough();
+  .strict();
 const firecrawlExtractInputSchema = z
   .object({
     urls: z.array(z.string().min(1)).optional(),
@@ -32,7 +36,7 @@ const firecrawlExtractInputSchema = z
     prompt: z.string().optional(),
     schema: z.unknown().optional(),
   })
-  .passthrough();
+  .strict();
 const firecrawlToolOutputSchema = z.object({
   ok: z.boolean(),
   toolName: z.enum(FIRECRAWL_TOOL_NAMES),
@@ -64,6 +68,7 @@ const FIRECRAWL_TOOL_INPUT_SCHEMAS: Record<FirecrawlToolName, z.ZodTypeAny> = {
   firecrawl_scrape: firecrawlScrapeInputSchema,
   firecrawl_extract: firecrawlExtractInputSchema,
 };
+let discoveryCache: Promise<FirecrawlToolMap> | null = null;
 
 type FirecrawlClientFactory = (config: {
   url: URL;
@@ -101,7 +106,8 @@ export class FirecrawlToolError extends Error {
       timedOut?: boolean;
     }
   ) {
-    super(message, { cause: options?.cause });
+    void options?.cause;
+    super(message);
     this.name = "FirecrawlToolError";
     this.code = code;
     this.toolName = options?.toolName;
@@ -193,67 +199,87 @@ function relaxMcpToolInputSchema(tool: Tool | undefined) {
     return tool;
   }
 
-  tool.inputSchema = looseInputSchema as unknown as Tool["inputSchema"];
-
-  return tool;
+  return {
+    ...tool,
+    inputSchema: looseInputSchema as unknown as Tool["inputSchema"],
+  };
 }
 
 export async function discoverFirecrawlTools(
   options: FirecrawlRuntimeOptions = {}
 ): Promise<FirecrawlToolMap> {
-  const env = options.env ?? process.env;
-  const config = resolveFirecrawlConfig(env);
-  const clientFactory = options.clientFactory ?? createFirecrawlMcpClient;
-  const client = await clientFactory({
-    url: config.url,
-    apiKey: config.apiKey,
-    timeoutMs: config.requestTimeoutMs,
-  });
+  const shouldUseCache = !options.env && !options.clientFactory;
 
-  try {
-    const toolsets = await client.listToolsets();
-    const firecrawlTools = toolsets[FIRECRAWL_SERVER_NAME] ?? {};
-    const allowedTools = Object.fromEntries(
-      Object.entries(firecrawlTools).filter(([toolName]) =>
-        isAllowedFirecrawlToolName(toolName)
-      )
-    ) as FirecrawlToolMap;
-
-    if (Object.keys(allowedTools).length === 0) {
-      throw new FirecrawlToolError(
-        "mcp_tool_unavailable",
-        "Firecrawl MCP discovery returned no allowed tools."
-      );
-    }
-
-    const missingTools = FIRECRAWL_TOOL_NAMES.filter(
-      toolName => !allowedTools[toolName]
-    );
-
-    if (missingTools.length > 0) {
-      throw new FirecrawlToolError(
-        "mcp_tool_unavailable",
-        "Firecrawl MCP discovery did not return every required tool."
-      );
-    }
-
-    return Object.fromEntries(
-      FIRECRAWL_TOOL_NAMES.map(toolName => [
-        toolName,
-        relaxMcpToolInputSchema(allowedTools[toolName]),
-      ])
-    ) as FirecrawlToolMap;
-  } catch (error) {
-    if (error instanceof FirecrawlToolError) {
-      throw error;
-    }
-
-    throw new FirecrawlToolError(
-      "mcp_discovery_failed",
-      "Could not discover Firecrawl MCP tools.",
-      { cause: error }
-    );
+  if (shouldUseCache && discoveryCache) {
+    return discoveryCache;
   }
+
+  const discoveryPromise = (async () => {
+    const env = options.env ?? process.env;
+    const config = resolveFirecrawlConfig(env);
+    const clientFactory = options.clientFactory ?? createFirecrawlMcpClient;
+    const client = await clientFactory({
+      url: config.url,
+      apiKey: config.apiKey,
+      timeoutMs: config.requestTimeoutMs,
+    });
+
+    try {
+      const toolsets = await client.listToolsets();
+      const firecrawlTools = toolsets[FIRECRAWL_SERVER_NAME] ?? {};
+      const allowedTools = Object.fromEntries(
+        Object.entries(firecrawlTools).filter(([toolName]) =>
+          isAllowedFirecrawlToolName(toolName)
+        )
+      ) as FirecrawlToolMap;
+
+      if (Object.keys(allowedTools).length === 0) {
+        throw new FirecrawlToolError(
+          "mcp_tool_unavailable",
+          "Firecrawl MCP discovery returned no allowed tools."
+        );
+      }
+
+      const missingTools = FIRECRAWL_TOOL_NAMES.filter(
+        toolName => !allowedTools[toolName]
+      );
+
+      if (missingTools.length > 0) {
+        throw new FirecrawlToolError(
+          "mcp_tool_unavailable",
+          "Firecrawl MCP discovery did not return every required tool."
+        );
+      }
+
+      return Object.fromEntries(
+        FIRECRAWL_TOOL_NAMES.map(toolName => [
+          toolName,
+          relaxMcpToolInputSchema(allowedTools[toolName]),
+        ])
+      ) as FirecrawlToolMap;
+    } catch (error) {
+      if (error instanceof FirecrawlToolError) {
+        throw error;
+      }
+
+      throw new FirecrawlToolError(
+        "mcp_discovery_failed",
+        "Could not discover Firecrawl MCP tools.",
+        { cause: error }
+      );
+    }
+  })();
+
+  if (shouldUseCache) {
+    discoveryCache = discoveryPromise.catch(error => {
+      discoveryCache = null;
+      throw error;
+    });
+
+    return discoveryCache;
+  }
+
+  return discoveryPromise;
 }
 
 function classifyExecutionError(

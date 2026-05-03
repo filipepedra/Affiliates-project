@@ -12,9 +12,9 @@ The agent exposes exactly three Firecrawl-backed tools:
 - `firecrawl_scrape`: read a specific public URL.
 - `firecrawl_extract`: extract structured facts from one or more public URLs.
 
-The Firecrawl MCP client is configured server-side only. It connects to `FIRECRAWL_MCP_URL` with `Authorization: Bearer ${FIRECRAWL_API_KEY}` and filters discovery to the three tool names above.
+The Firecrawl MCP client is configured server-side only. It connects to the resolved MCP URL with `Authorization: Bearer ${FIRECRAWL_API_KEY}` and filters discovery to the three tool names above. Discovery is cached for the default runtime path so multi-step turns do not repeat the MCP `tools/list` handshake for each tool call.
 
-In the Teller Agent chat route, public-web questions keep to stream-safe tools: `firecrawl_search`, `firecrawl_scrape`, and, for explicit deep-research or structured requests, `firecrawl_extract`. Normal public/current questions, including simple facts like Selic or exchange rates, keep only `firecrawl_search` and `firecrawl_scrape` active so the chat does not enter slower extraction paths unnecessarily.
+In the Teller Agent chat route, private-data turns keep only `get_user_data` active. Public-web questions keep to stream-safe tools: `firecrawl_search`, `firecrawl_scrape`, and, for explicit deep-research or structured requests, `firecrawl_extract`. Normal public/current questions, including simple facts like Selic or exchange rates, keep only `firecrawl_search` and `firecrawl_scrape` active so the chat does not enter slower extraction paths unnecessarily.
 
 The wrapper exposes per-tool Zod input schemas to the model and normalizes common aliases before calling MCP, such as `firecrawl_extract.url` to `firecrawl_extract.urls[]`.
 
@@ -32,18 +32,29 @@ Deep research in chat is model-led over repeated search/scrape/extract calls so 
 
 ## Environment
 
-Required server-only variables:
+Server-only variables:
 
 ```env
 FIRECRAWL_API_KEY=
 FIRECRAWL_MCP_URL=https://mcp.firecrawl.dev/v2/mcp
+FIRECRAWL_API_URL=https://api.firecrawl.dev
 FIRECRAWL_REQUEST_TIMEOUT_MS=30000
 ```
+
+`FIRECRAWL_API_KEY` is required. `FIRECRAWL_MCP_URL` is optional; when it is absent, the runtime uses `FIRECRAWL_API_URL + /v2/mcp`, then the default `https://mcp.firecrawl.dev/v2/mcp`. `FIRECRAWL_REQUEST_TIMEOUT_MS` defaults to 30000 ms. The chat route allows streams up to 300 seconds so bounded multi-step public research can finish.
 
 Do not expose Firecrawl credentials with `NEXT_PUBLIC_`.
 
 ## Failure Behavior
 
-The wrappers return structured safe failures instead of exposing secrets or hanging the chat. Failure codes cover missing or invalid config, MCP discovery failure, missing expected tools, execution failures, rate limits, and request timeouts.
+The wrappers return structured safe failures instead of exposing secrets or hanging the chat. Failure codes:
+
+- `mcp_config_missing`
+- `mcp_config_invalid`
+- `mcp_discovery_failed`
+- `mcp_tool_unavailable`
+- `mcp_execution_failed`
+- `mcp_rate_limited`
+- `mcp_timeout`
 
 Mastra observability remains the source of truth for the real `firecrawl_*` tool names, durations, statuses, and execution chain. Sentry captures operational failures that block Firecrawl runtime behavior. Logs may include the failure code, tool name, duration/timeout flag, and discovered names, but must not include API keys, raw Firecrawl payloads, private user data, or detailed financial data.

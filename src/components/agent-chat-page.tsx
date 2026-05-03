@@ -185,29 +185,33 @@ function getMessageText(message: UIMessage) {
   );
 }
 
-function getLatestUserMessageText(messages: UIMessage[]) {
-  const latestUserMessage = [...messages]
-    .reverse()
-    .find(message => message.role === "user");
-
-  return latestUserMessage ? getMessageText(latestUserMessage).trim() : "";
+function getLatestUserMessage(messages: UIMessage[]) {
+  return [...messages].reverse().find(message => message.role === "user");
 }
 
 function canApplyPersistedStreamMessages(
   currentMessages: UIMessage[],
   persistedMessages: UIMessage[]
 ) {
-  const latestUserText = getLatestUserMessageText(currentMessages);
+  const latestUserMessage = getLatestUserMessage(currentMessages);
+  const latestUserId = latestUserMessage?.id;
+  const latestUserText = latestUserMessage
+    ? getMessageText(latestUserMessage).trim()
+    : "";
 
   if (!latestUserText) {
     return false;
   }
 
-  const persistedUserMessageIndex = persistedMessages.findLastIndex(
-    message =>
-      message.role === "user" &&
-      getMessageText(message).trim() === latestUserText
-  );
+  const persistedUserMessageIndex = latestUserId
+    ? persistedMessages.findIndex(
+        message => message.role === "user" && message.id === latestUserId
+      )
+    : persistedMessages.findLastIndex(
+        message =>
+          message.role === "user" &&
+          getMessageText(message).trim() === latestUserText
+      );
 
   if (persistedUserMessageIndex === -1) {
     return false;
@@ -587,11 +591,14 @@ export function AgentChatPage({
 
     const abortController = new AbortController();
     let hasAppliedPersistedMessages = false;
+    let isRehydratingActiveStream = false;
 
     const reconcileActiveStream = async () => {
-      if (hasAppliedPersistedMessages) {
+      if (hasAppliedPersistedMessages || isRehydratingActiveStream) {
         return;
       }
+
+      isRehydratingActiveStream = true;
 
       try {
         const persistedMessages = await hydrateThreadMessages(
@@ -616,6 +623,8 @@ export function AgentChatPage({
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
+      } finally {
+        isRehydratingActiveStream = false;
       }
     };
 

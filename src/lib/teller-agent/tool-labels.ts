@@ -11,7 +11,3 @@ export function getTellerAgentToolLabel(type: string) {
 
   return undefined;
 }
-
-export const __private__ = {
-  FIRECRAWL_TOOL_TYPES,
-};

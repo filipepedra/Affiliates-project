@@ -149,11 +149,7 @@ describe("/api/teller-agent", () => {
         agentId: "teller-agent",
         params: expect.objectContaining({
           maxSteps: 10,
-          activeTools: [
-            "get_user_data",
-            "firecrawl_search",
-            "firecrawl_scrape",
-          ],
+          activeTools: ["get_user_data"],
           memory: expect.objectContaining({
             thread: "thread-1",
             resource: "teller-agent-chat:user_local_123",
@@ -184,7 +180,7 @@ describe("/api/teller-agent", () => {
     );
   });
 
-  it("keeps explicit deep research requests on stream-safe Firecrawl tools", async () => {
+  it("keeps explicit public deep research requests on stream-safe Firecrawl tools", async () => {
     mockAuthenticatedUser();
     mockThreadMemory();
     (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
@@ -200,7 +196,7 @@ describe("/api/teller-agent", () => {
               parts: [
                 {
                   type: "text",
-                  text: "Faça uma pesquisa profunda em múltiplas fontes sobre juros no Brasil",
+                  text: "Faça uma pesquisa profunda na web em múltiplas fontes sobre juros no Brasil",
                 },
               ],
             },
@@ -212,14 +208,13 @@ describe("/api/teller-agent", () => {
     const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
 
     expect(params.activeTools).toEqual([
-      "get_user_data",
       "firecrawl_search",
       "firecrawl_scrape",
       "firecrawl_extract",
     ]);
   });
 
-  it("keeps enough tool steps for mixed private profile and deep research prompts", async () => {
+  it("keeps private profile research prompts on private-data tools only", async () => {
     mockAuthenticatedUser();
     mockThreadMemory();
     (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
@@ -247,12 +242,7 @@ describe("/api/teller-agent", () => {
     const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
 
     expect(params.maxSteps).toBe(10);
-    expect(params.activeTools).toEqual([
-      "get_user_data",
-      "firecrawl_search",
-      "firecrawl_scrape",
-      "firecrawl_extract",
-    ]);
+    expect(params.activeTools).toEqual(["get_user_data"]);
   });
 
   it("enables Firecrawl extract only for explicit structured extraction requests", async () => {
@@ -283,10 +273,50 @@ describe("/api/teller-agent", () => {
     const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
 
     expect(params.activeTools).toEqual([
-      "get_user_data",
       "firecrawl_search",
       "firecrawl_scrape",
       "firecrawl_extract",
+    ]);
+  });
+
+  it("keeps Firecrawl enabled for short public follow-ups after recent research intent", async () => {
+    mockAuthenticatedUser();
+    mockThreadMemory();
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [
+            {
+              role: "user",
+              parts: [
+                {
+                  type: "text",
+                  text: "Pesquise na web a Selic hoje",
+                },
+              ],
+            },
+            {
+              role: "assistant",
+              parts: [{ type: "text", text: "Posso comparar com CDI." }],
+            },
+            {
+              role: "user",
+              parts: [{ type: "text", text: "Sim, compare" }],
+            },
+          ],
+        }),
+      })
+    );
+
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
+
+    expect(params.activeTools).toEqual([
+      "firecrawl_search",
+      "firecrawl_scrape",
     ]);
   });
 
