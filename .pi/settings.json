@@ -3,6 +3,7 @@
   "packages": [
     "npm:@tintinweb/pi-subagents",
     "npm:pi-markdown-preview",
-    "npm:@siddr/pi-cmux-status"
+    "npm:@siddr/pi-cmux-status",
+    "npm:@aliou/pi-processes"
   ]
 }

@@ -6,7 +6,7 @@
  * sidebar notifications are intentionally left to @siddr/pi-cmux-status.
  */
 
-import { basename } from "node:path";
+import { createConnection } from "node:net";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import { CmuxClient } from "./client.ts";
 import { createLogger } from "./logger.ts";
@@ -16,6 +16,7 @@ export default function cmuxToolsExtension(pi: ExtensionAPI) {
   const log = createLogger(pi);
   const workspaceId = process.env.CMUX_WORKSPACE_ID;
   const surfaceId = process.env.CMUX_SURFACE_ID;
+  const panelId = process.env.CMUX_PANEL_ID;
   const client = new CmuxClient({ log });
 
   if (!workspaceId || !surfaceId || !client.isAvailable()) {
@@ -34,24 +35,127 @@ export default function cmuxToolsExtension(pi: ExtensionAPI) {
 
   const { resetBrowserState } = registerTools(pi, client, log);
 
-  function safe(fn: () => Promise<void>): void {
-    fn().catch(error => {
+  function getCurrentPiStatusKey(): string {
+    if (surfaceId && panelId) {
+      return `pi-cmux-status:surface:${surfaceId}:panel:${panelId}`;
+    }
+    return `pi-cmux-status:surface:${surfaceId}`;
+  }
+
+  function parseStatusKeys(rawStatusList: string): string[] {
+    return rawStatusList
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean)
+      .map(line => line.split("=")[0]?.trim())
+      .filter((key): key is string => Boolean(key));
+  }
+
+  async function clearStalePiStatusEntries(): Promise<void> {
+    const currentStatusKey = getCurrentPiStatusKey();
+    const rawStatusList = await client.textCmd(
+      `list_status --tab=${workspaceId}`
+    );
+    const staleStatusKeys = parseStatusKeys(rawStatusList).filter(
+      key => key.startsWith("pi-cmux-status:") && key !== currentStatusKey
+    );
+
+    await Promise.all(staleStatusKeys.map(key => client.clearStatus(key)));
+
+    if (staleStatusKeys.length > 0) {
       log(
-        "tools_hook_error",
-        { error: error instanceof Error ? error.message : String(error) },
-        "WARN"
+        "stale_pi_status_entries_cleared",
+        { count: staleStatusKeys.length },
+        "DEBUG"
       );
+    }
+  }
+
+  function parseReportedPorts(sidebarState: string): number[] {
+    const portsLine = sidebarState
+      .split(/\r?\n/)
+      .find(line => line.startsWith("ports="));
+    const rawPorts = portsLine?.slice("ports=".length).trim();
+    if (!rawPorts || rawPorts === "none") {
+      return [];
+    }
+
+    return Array.from(rawPorts.matchAll(/\b\d{1,5}\b/g))
+      .map(match => Number(match[0]))
+      .filter(port => Number.isInteger(port) && port > 0 && port <= 65535);
+  }
+
+  function canConnectToPort(port: number, host: string): Promise<boolean> {
+    return new Promise(resolve => {
+      const socket = createConnection({ host, port });
+      const finish = (listening: boolean) => {
+        socket.removeAllListeners();
+        socket.destroy();
+        resolve(listening);
+      };
+
+      socket.setTimeout(300);
+      socket.on("connect", () => finish(true));
+      socket.on("timeout", () => finish(false));
+      socket.on("error", () => finish(false));
     });
   }
 
-  function updateWorkspaceName() {
-    const name = pi.getSessionName() ?? basename(process.cwd());
-    safe(() => client.renameWorkspace(`π - ${name}`));
+  async function isLocalPortListening(port: number): Promise<boolean> {
+    return (
+      (await canConnectToPort(port, "127.0.0.1")) ||
+      (await canConnectToPort(port, "::1"))
+    );
   }
+
+  async function clearStalePortMetadata(): Promise<void> {
+    const sidebarState = await client.textCmd(
+      `sidebar_state --tab=${workspaceId}`
+    );
+    const reportedPorts = parseReportedPorts(sidebarState);
+    if (reportedPorts.length === 0) {
+      return;
+    }
+
+    const listeningChecks = await Promise.all(
+      reportedPorts.map(port => isLocalPortListening(port))
+    );
+    const hasListeningPort = listeningChecks.some(Boolean);
+    if (hasListeningPort) {
+      return;
+    }
+
+    await client.textCmd(`clear_ports --tab=${workspaceId}`);
+    log("stale_port_metadata_cleared", { ports: reportedPorts }, "DEBUG");
+  }
+
+  async function runStartupCleanup(): Promise<void> {
+    try {
+      await clearStalePiStatusEntries();
+    } catch (error) {
+      log(
+        "stale_pi_status_cleanup_failed",
+        { error: error instanceof Error ? error.message : String(error) },
+        "WARN"
+      );
+    }
+
+    try {
+      await clearStalePortMetadata();
+    } catch (error) {
+      log(
+        "stale_port_metadata_cleanup_failed",
+        { error: error instanceof Error ? error.message : String(error) },
+        "WARN"
+      );
+    }
+  }
+
+  void runStartupCleanup();
 
   pi.on("session_start", async () => {
     resetBrowserState();
-    updateWorkspaceName();
+    await runStartupCleanup();
   });
 
   pi.registerCommand("cmux-status", {
