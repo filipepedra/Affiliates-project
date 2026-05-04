@@ -14,13 +14,21 @@ flowchart TD
   J -- "yes" --> K["Render recalled messages"]
   J -- "no" --> L["POST /api/teller-agent/bootstrap { threadId }"]
   L --> M["requireUser() + RequestContext"]
-  M --> N["tellerAgent.generate(..., toolChoice: none)"]
-  N --> O["Persist deterministic assistant greeting in Mastra storage"]
-  O --> P["Recall persisted thread state"]
+  M --> M1["Recall #1 before generate"]
+  M1 --> M2{"History exists?"}
+  M2 -- "yes" --> M3["Return existing history"]
+  M2 -- "no" --> N["tellerAgent.generate(..., toolChoice: none)"]
+  N --> N1["Recall #2 before persist"]
+  N1 --> N2{"History exists?"}
+  N2 -- "yes" --> N3["Return reconciled race winner"]
+  N2 -- "no" --> O["Persist deterministic assistant greeting in Mastra storage"]
+  O --> P["Recall #3 persisted thread state"]
   P --> U{"Bootstrap message exists?"}
   U -- "yes" --> V["Return recalled thread as UI messages"]
   U -- "no" --> W["Report unresolved persistence failure"]
   K --> Q["Shared AgentChatPage state"]
+  M3 --> Q
+  N3 --> Q
   V --> Q
   N --> R["No get_user_data tool calls during bootstrap"]
   O --> S[("PostgreSQL")]
@@ -157,6 +165,14 @@ Bootstrap assistant messages do not update `lastUserMessageAt`, so assistant-onl
 ## Observability
 
 Mastra observability is the primary execution trace for runs, model calls, and tool activity. Sentry and PostHog stay intentionally thin at the route boundary, capturing unexpected route/auth exceptions through the shared server exception path rather than duplicating full agent telemetry. Internal logs stay privacy-safe by avoiding raw SQL text, secrets, and detailed financial payloads.
+
+Bootstrap route logs use these event names:
+
+- `bootstrap_skipped_existing_history`: bootstrap found existing thread history before generation.
+- `bootstrap_race_reconciled`: bootstrap reconciled to an existing or changed persisted greeting during a race.
+- `bootstrap_created`: bootstrap persisted and recalled the deterministic greeting.
+- `bootstrap_duplicate_unresolved`: bootstrap saved but could not recall the deterministic message and returns a safe 500.
+- `bootstrap_failed`: unexpected bootstrap route failure captured through the server exception path.
 
 ## Related Docs
 

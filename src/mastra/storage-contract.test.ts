@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, type ExecFileSyncOptions } from "node:child_process";
 import path from "node:path";
 
 const shouldRunStorageContract =
@@ -14,13 +14,34 @@ describeStorageContract("Mastra Postgres storage contract", () => {
   jest.setTimeout(30_000);
 
   it("upserts duplicate deterministic message ids as a single persisted message", () => {
-    execFileSync(
-      process.execPath,
-      [path.join(process.cwd(), "scripts/mastra-storage-contract.mjs")],
-      {
-        env: process.env,
-        stdio: "pipe",
-      }
-    );
+    const options: ExecFileSyncOptions = {
+      env: process.env,
+      stdio: "pipe",
+    };
+
+    try {
+      execFileSync(
+        process.execPath,
+        [path.join(process.cwd(), "scripts/mastra-storage-contract.mjs")],
+        options
+      );
+    } catch (error) {
+      const output = error as {
+        stdout?: Buffer | string;
+        stderr?: Buffer | string;
+      };
+      const stdout = output.stdout?.toString().trim();
+      const stderr = output.stderr?.toString().trim();
+
+      throw new Error(
+        [
+          "Mastra storage contract script failed.",
+          stdout ? `stdout:\n${stdout}` : null,
+          stderr ? `stderr:\n${stderr}` : null,
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      );
+    }
   });
 });

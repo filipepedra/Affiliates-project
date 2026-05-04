@@ -64,6 +64,38 @@ function getBootstrapFirstName(userName: string | null | undefined) {
   return normalizedName.split(" ")[0] || null;
 }
 
+function getBootstrapContentText(content: unknown) {
+  const parsedContent =
+    typeof content === "string" ? parseBootstrapContent(content) : content;
+
+  if (!parsedContent || typeof parsedContent !== "object") {
+    return null;
+  }
+
+  const messageContent = parsedContent as {
+    content?: unknown;
+    parts?: Array<{ type?: unknown; text?: unknown }>;
+  };
+
+  if (typeof messageContent.content === "string") {
+    return messageContent.content;
+  }
+
+  const firstTextPart = messageContent.parts?.find(
+    part => part.type === "text" && typeof part.text === "string"
+  );
+
+  return firstTextPart?.text ?? null;
+}
+
+function parseBootstrapContent(content: string) {
+  try {
+    return JSON.parse(content) as unknown;
+  } catch {
+    return content;
+  }
+}
+
 function buildBootstrapPrompt(userName: string | null | undefined) {
   const firstName = getBootstrapFirstName(userName);
 
@@ -146,6 +178,7 @@ export async function POST(request: Request) {
       );
     }
 
+    // Recall #1 keeps bootstrap side-effect free when hydration already found history.
     const recalledMessages = await recallThreadMessages({
       memory,
       threadId: params.data.threadId,
@@ -184,6 +217,7 @@ export async function POST(request: Request) {
       throw new Error("Bootstrap greeting returned empty text");
     }
 
+    // Recall #2 reconciles another bootstrap request that won while this one generated.
     const latestMessages = await recallThreadMessages({
       memory,
       threadId: params.data.threadId,
@@ -212,6 +246,7 @@ export async function POST(request: Request) {
       messages: [bootstrapMessage],
     });
 
+    // Recall #3 returns the durable storage result after deterministic-id upsert.
     const persistedMessages = await recallThreadMessages({
       memory,
       threadId: params.data.threadId,
@@ -234,8 +269,8 @@ export async function POST(request: Request) {
     }
 
     const bootstrapTextChanged =
-      JSON.stringify(persistedBootstrapMessage.content) !==
-      JSON.stringify(bootstrapMessage.content);
+      getBootstrapContentText(persistedBootstrapMessage.content) !==
+      getBootstrapContentText(bootstrapMessage.content);
 
     logBootstrapEvent(
       bootstrapTextChanged ? "bootstrap_race_reconciled" : "bootstrap_created",
@@ -244,6 +279,9 @@ export async function POST(request: Request) {
         userId: user.id,
         threadId: params.data.threadId,
         messageCount: persistedMessages.length,
+        reason: bootstrapTextChanged
+          ? "recall_after_persist_content_changed"
+          : "recall_after_persist_created",
       }
     );
 

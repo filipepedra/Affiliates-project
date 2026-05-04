@@ -13,10 +13,18 @@ flowchart TD
   G -- "yes" --> H["Render recalled thread"]
   G -- "no" --> I["POST /api/teller-agent/bootstrap { threadId }"]
   I --> J["requireUser() + buildRequestContext()"]
-  J --> K["tellerAgent.generate(toolChoice: none)"]
-  K --> L["Persist one assistant greeting in Mastra storage"]
-  L --> M["Return updated thread"]
+  J --> J1["Recall #1 before generate"]
+  J1 --> J2{"History exists?"}
+  J2 -- "yes" --> J3["Return existing history"]
+  J2 -- "no" --> K["tellerAgent.generate(toolChoice: none)"]
+  K --> K1["Recall #2 before persist"]
+  K1 --> K2{"History exists?"}
+  K2 -- "yes" --> K3["Return reconciled race winner"]
+  K2 -- "no" --> L["Persist one assistant greeting in Mastra storage"]
+  L --> M["Recall #3 and return persisted thread"]
   H --> N["Normal user chat continues"]
+  J3 --> N
+  K3 --> N
   M --> N
   N --> O["POST /api/teller-agent { threadId, messages }"]
   O --> P["handleChatStream(... tellerAgent ...)"]

@@ -54,12 +54,28 @@ const userThread = {
 };
 const threadOneBootstrapMessageId = "bootstrap:4b0a5fefc328e6b9257bc535";
 
+async function waitForMockCallCount(mock: jest.Mock, count: number) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    if (mock.mock.calls.length >= count) {
+      return;
+    }
+
+    await new Promise(resolve => setImmediate(resolve));
+  }
+
+  throw new Error(`Expected mock to be called ${count} times`);
+}
+
 describe("/api/teller-agent", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (createUIMessageStreamResponse as jest.Mock).mockReturnValue(
       new Response("stream")
     );
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it("returns 401 for unauthenticated POST requests", async () => {
@@ -628,21 +644,24 @@ describe("/api/teller-agent", () => {
       role: "assistant",
       content: {
         format: 2,
-        content: "Oi! Sou a saudação persistida.",
+        content: "Oi! Sou a saudação local A.",
       },
       threadId: "thread-1",
       resourceId: "teller-agent-chat:user_local_123",
       createdAt: new Date("2026-04-24T12:00:00.000Z"),
       type: "v2",
     };
-    let recallCount = 0;
-    const recall = jest.fn().mockImplementation(() => {
-      recallCount += 1;
-
-      return Promise.resolve({
-        messages: recallCount <= 4 ? [] : [persistedBootstrapMessage],
-      });
-    });
+    const recallResolvers: Array<
+      (value: { messages: (typeof persistedBootstrapMessage)[] }) => void
+    > = [];
+    const recall = jest.fn(
+      () =>
+        new Promise<{ messages: (typeof persistedBootstrapMessage)[] }>(
+          resolve => {
+            recallResolvers.push(resolve);
+          }
+        )
+    );
     const generate = jest
       .fn()
       .mockResolvedValueOnce({
@@ -654,6 +673,7 @@ describe("/api/teller-agent", () => {
     const saveMessages = jest.fn().mockResolvedValue({
       messages: [],
     });
+    const infoSpy = jest.spyOn(console, "info").mockImplementation();
 
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",
@@ -672,37 +692,153 @@ describe("/api/teller-agent", () => {
       }),
     });
     (toAISdkMessages as jest.Mock).mockImplementation(messages =>
-      messages.map((message: { id: string; role: string }) => ({
-        id: message.id,
-        role: message.role,
-      }))
+      messages.map(
+        (message: { id: string; role: string; content?: unknown }) => ({
+          id: message.id,
+          role: message.role,
+          content: message.content,
+        })
+      )
     );
 
+    const firstResponsePromise = bootstrapPOST(
+      new Request("http://localhost/api/teller-agent/bootstrap", {
+        method: "POST",
+        body: JSON.stringify({ threadId: "thread-1" }),
+      })
+    );
+    const secondResponsePromise = bootstrapPOST(
+      new Request("http://localhost/api/teller-agent/bootstrap", {
+        method: "POST",
+        body: JSON.stringify({ threadId: "thread-1" }),
+      })
+    );
+
+    await waitForMockCallCount(recall, 2);
+    recallResolvers[0]({ messages: [] });
+    recallResolvers[1]({ messages: [] });
+
+    await waitForMockCallCount(recall, 4);
+    recallResolvers[2]({ messages: [] });
+    recallResolvers[3]({ messages: [] });
+
+    await waitForMockCallCount(recall, 6);
+    recallResolvers[4]({ messages: [persistedBootstrapMessage] });
+    recallResolvers[5]({ messages: [persistedBootstrapMessage] });
+
     const [firstResponse, secondResponse] = await Promise.all([
-      bootstrapPOST(
-        new Request("http://localhost/api/teller-agent/bootstrap", {
-          method: "POST",
-          body: JSON.stringify({ threadId: "thread-1" }),
-        })
-      ),
-      bootstrapPOST(
-        new Request("http://localhost/api/teller-agent/bootstrap", {
-          method: "POST",
-          body: JSON.stringify({ threadId: "thread-1" }),
-        })
-      ),
+      firstResponsePromise,
+      secondResponsePromise,
     ]);
 
     await expect(firstResponse.json()).resolves.toEqual([
-      { id: threadOneBootstrapMessageId, role: "assistant" },
+      {
+        id: threadOneBootstrapMessageId,
+        role: "assistant",
+        content: persistedBootstrapMessage.content,
+      },
     ]);
     await expect(secondResponse.json()).resolves.toEqual([
-      { id: threadOneBootstrapMessageId, role: "assistant" },
+      {
+        id: threadOneBootstrapMessageId,
+        role: "assistant",
+        content: persistedBootstrapMessage.content,
+      },
     ]);
     expect(saveMessages).toHaveBeenCalledTimes(2);
+    expect(saveMessages).toHaveBeenNthCalledWith(1, {
+      messages: [
+        expect.objectContaining({
+          content: expect.objectContaining({
+            content: "Oi! Sou a saudação local A.",
+          }),
+        }),
+      ],
+    });
+    expect(saveMessages).toHaveBeenNthCalledWith(2, {
+      messages: [
+        expect.objectContaining({
+          content: expect.objectContaining({
+            content: "Oi! Sou a saudação local B.",
+          }),
+        }),
+      ],
+    });
     expect(toAISdkMessages).toHaveBeenCalledWith(
       [persistedBootstrapMessage],
       expect.any(Object)
+    );
+    expect(infoSpy).toHaveBeenCalledWith(
+      "[teller-agent][bootstrap]",
+      expect.objectContaining({
+        event: "bootstrap_race_reconciled",
+        reason: "recall_after_persist_content_changed",
+      })
+    );
+  });
+
+  it("returns 500 and reports telemetry when bootstrap save cannot be recalled", async () => {
+    const recall = jest
+      .fn()
+      .mockResolvedValueOnce({ messages: [] })
+      .mockResolvedValueOnce({ messages: [] })
+      .mockResolvedValueOnce({ messages: [] });
+    const generate = jest.fn().mockResolvedValue({
+      text: "Oi! Estou aqui para te ajudar.",
+    });
+    const saveMessages = jest.fn().mockResolvedValue({
+      messages: [],
+    });
+    const errorSpy = jest.spyOn(console, "error").mockImplementation();
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      generate,
+      getMemory: jest.fn().mockResolvedValue({
+        recall,
+        getThreadById: jest.fn().mockResolvedValue(userThread),
+        saveMessages,
+      }),
+    });
+
+    const response = await bootstrapPOST(
+      new Request("http://localhost/api/teller-agent/bootstrap", {
+        method: "POST",
+        body: JSON.stringify({ threadId: "thread-1" }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(payload).toEqual({
+      success: false,
+      error: "Não consegui iniciar a conversa com a Teller agora.",
+    });
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[teller-agent][bootstrap]",
+      expect.objectContaining({
+        event: "bootstrap_duplicate_unresolved",
+        recalledMessageCount: 0,
+      })
+    );
+    expect(captureServerException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        route: "teller-agent/bootstrap",
+        functionName: "POST",
+        userId: "user_local_123",
+        sentry: expect.objectContaining({
+          tags: expect.objectContaining({
+            "api.failure_code": "route_bootstrap_failure",
+          }),
+        }),
+      })
     );
   });
 
