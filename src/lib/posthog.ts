@@ -13,7 +13,8 @@ export type ServerExceptionSource =
   | "api-route"
   | "server-component"
   | "server-action"
-  | "inngest";
+  | "inngest"
+  | "mastra-tool";
 
 export type ServerExceptionContext = {
   distinctId?: string;

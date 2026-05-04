@@ -111,7 +111,12 @@ export async function POST(
           };
 
           const result = await prisma.creditCardBill.upsert({
-            where: { billId: apiBill.billId },
+            where: {
+              creditCardAccountId_billId: {
+                creditCardAccountId: creditCard.creditCardAccountId,
+                billId: apiBill.billId,
+              },
+            },
             create: {
               creditCard: {
                 connect: {
@@ -157,7 +162,7 @@ export async function POST(
             // Get existing finance charges for this bill
             const existingFinanceCharges =
               await prisma.creditCardBillFinanceCharge.findMany({
-                where: { billId: result.billId },
+                where: { creditCardBillId: result.id },
               });
 
             // Create a set of existing charge identifiers (type + amount + currency)
@@ -181,6 +186,7 @@ export async function POST(
                   prisma.creditCardBillFinanceCharge.create({
                     data: {
                       billId: result.billId,
+                      creditCardBillId: result.id,
                       type: charge.type,
                       additionalInfo: charge.additionalInfo,
                       amount: parseFloat(charge.amount),
@@ -197,7 +203,7 @@ export async function POST(
             // Get existing payments for this bill
             const existingPayments =
               await prisma.creditCardBillPayment.findMany({
-                where: { billId: result.billId },
+                where: { creditCardBillId: result.id },
               });
 
             // Create a set of existing payment identifiers (valueType + paymentDate + amount + currency)
@@ -226,6 +232,7 @@ export async function POST(
                   prisma.creditCardBillPayment.create({
                     data: {
                       billId: result.billId,
+                      creditCardBillId: result.id,
                       valueType: payment.valueType,
                       paymentDate: new Date(payment.paymentDate),
                       paymentMode: payment.paymentMode,

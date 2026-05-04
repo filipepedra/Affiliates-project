@@ -32,6 +32,10 @@ c() {
   command "$codex_bin" -a never -s danger-full-access "$@"
 }
 
+# Default terminal editor used by Pi/Codex and other CLIs when opening an external editor.
+export VISUAL="micro"
+export EDITOR="micro"
+
 alias y='yazi'
 alias l='lazygit'
 alias g='gemini --yolo'

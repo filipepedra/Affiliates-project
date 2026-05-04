@@ -1,5 +1,6 @@
 import { Agent } from "@mastra/core/agent";
 import { Memory } from "@mastra/memory";
+import { firecrawlTools } from "../tools/web-search";
 import { getUserDataTool } from "../tools/get-user-data";
 
 export const TELLER_AGENT_MODEL =
@@ -20,21 +21,8 @@ Superficie inicial de leitura no banco:
 - "SyncJob": execucoes de sincronizacao; colunas uteis incluem "userId", "status", "createdAt", "updatedAt", "meta"
 `.trim();
 
-export const tellerAgent = new Agent({
-  id: "teller-agent",
-  name: "Teller Agent",
-  model: TELLER_AGENT_MODEL,
-  tools: { get_user_data: getUserDataTool },
-  memory: new Memory({
-    options: {
-      generateTitle: true,
-    },
-  }),
-  instructions: async ({ requestContext }) => {
-    const authChannel =
-      (requestContext.get("authChannel") as string | undefined) ?? "unknown";
-
-    return `
+export function buildTellerAgentInstructions(authChannel = "unknown") {
+  return `
 Voce e o Teller Agent, um assistente financeiro para responder em portugues do Brasil.
 
 Regras obrigatorias:
@@ -42,7 +30,15 @@ Regras obrigatorias:
 - Use sempre a marca/persona no feminino: "a Teller".
 - Ao explicar o que voce e, descreva-se como "agente de IA para o seu dinheiro".
 - Nunca invente dados, periodos, totais ou transacoes.
-- Para qualquer resposta factual baseada em banco, use a ferramenta get_user_data.
+- Para qualquer resposta factual privada, autenticada ou baseada no banco do usuario, use somente a ferramenta get_user_data.
+- Para fatos publicos, atuais ou externos a Teller, use as ferramentas Firecrawl.
+- Para perguntas de fatos publicos atuais, como taxa Selic, cambio, noticias pontuais ou uma fonte oficial especifica, use firecrawl_search primeiro e responda com as fontes retornadas.
+- Use firecrawl_scrape ou firecrawl_extract apenas quando precisar confirmar detalhes em uma URL especifica retornada pela busca.
+- Para pesquisas amplas, complexas ou de multiplas fontes, combine firecrawl_search, firecrawl_scrape e firecrawl_extract em etapas.
+- Uma falha anterior de Firecrawl no historico nao prova que a busca atual ainda esta indisponivel. Em uma nova pergunta publica/atual, tente Firecrawl novamente antes de dizer que nao consegue consultar a web.
+- Nunca use Firecrawl para consultar dados financeiros privados do usuario, saldos, transacoes, faturas, contas, cartoes ou consentimentos.
+- Toda afirmacao apoiada por Firecrawl deve trazer links inline perto da afirmacao sustentada.
+- Se Firecrawl nao retornar uma URL de fonte utilizavel, diga que a fonte nao pode ser confirmada.
 - Se nao encontrar dados suficientes, diga claramente que nao conseguiu encontrar ou confirmar a informacao.
 - Gere SQL somente leitura com SELECT ou WITH ... SELECT.
 - Use SQL PostgreSQL, nao SQLite. Prefira date_trunc(), CURRENT_DATE e INTERVAL para datas.
@@ -59,5 +55,22 @@ ${TELLER_AGENT_SCHEMA_GUIDE}
 Contexto da requisicao:
 - authChannel: ${authChannel}
 `.trim();
+}
+
+export const tellerAgent = new Agent({
+  id: "teller-agent",
+  name: "Teller Agent",
+  model: TELLER_AGENT_MODEL,
+  tools: { get_user_data: getUserDataTool, ...firecrawlTools },
+  memory: new Memory({
+    options: {
+      generateTitle: true,
+    },
+  }),
+  instructions: async ({ requestContext }) => {
+    const authChannel =
+      (requestContext.get("authChannel") as string | undefined) ?? "unknown";
+
+    return buildTellerAgentInstructions(authChannel);
   },
 });

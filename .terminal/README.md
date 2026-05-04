@@ -56,7 +56,8 @@
 
 - Install it with `brew install micro`.
 - Verify the install by running `micro --version`.
-- There is no custom Micro config currently versioned in this folder.
+- There is no custom Micro editor UI config currently versioned in this folder.
+- The shell snippet [`zshrc/config.zsh`](zshrc/config.zsh) sets `VISUAL=micro` and `EDITOR=micro`, so Pi/Codex and other CLIs open Micro as the external editor.
 
 ### Fd
 
@@ -67,7 +68,7 @@
 ## Configs
 
 - [`starship/starship.toml`](starship/starship.toml): configures the shell prompt shown by Starship, including symbols and enabled/disabled modules.
-- [`zshrc/config.zsh`](zshrc/config.zsh): stores the reusable shell snippet for the Codex wrapper plus the `y`, `g`, and `cl` aliases.
+- [`zshrc/config.zsh`](zshrc/config.zsh): stores the reusable shell snippet for the Codex wrapper, the `VISUAL`/`EDITOR` Micro defaults, plus the `y`, `g`, and `cl` aliases.
 - [`yazi/yazi.toml`](yazi/yazi.toml): defines Yazi behavior such as layout ratio, hidden files, and the default opener.
 - [`yazi/keymap.toml`](yazi/keymap.toml): adds custom Yazi keybindings, including opening LazyGit from inside Yazi.
 - [`lazygit/config.yml`](lazygit/config.yml): customizes LazyGit editor behavior, uses Delta as the diff pager, and adds a command to open Yazi from the files view.
@@ -92,16 +93,21 @@ The [`zshrc/config.zsh`](zshrc/config.zsh) snippet defines a `c()` shell functio
 - If approval or sandbox flags are explicitly passed, the wrapper respects them and forwards the command as-is.
 - These defaults intentionally disable approval prompts and grant full filesystem access, so review the wrapper before sourcing it on a machine where that is not appropriate.
 
-### Other Shell aliases
+### Editor defaults and other shell aliases
 
-The same [`zshrc/config.zsh`](zshrc/config.zsh) snippet also defines:
+The same [`zshrc/config.zsh`](zshrc/config.zsh) snippet also defines Micro as the default external editor:
+
+- `VISUAL=micro`
+- `EDITOR=micro`
+
+It also defines:
 
 - `y` -> `yazi`
 - `l` -> `lazygit`
 - `g` -> `gemini --yolo`
 - `cl` -> `claude --dangerously-skip-permissions`
 
-These provide short shell aliases for the local terminal tools.
+These provide editor defaults and short shell aliases for the local terminal tools.
 
 ## Keybinds
 
@@ -128,5 +134,5 @@ The [`yazi/keymap.toml`](yazi/keymap.toml) file adds:
 
 ## Notes
 
-- There is currently no custom versioned config for Micro in this folder.
+- Micro is configured as the default external editor through [`zshrc/config.zsh`](zshrc/config.zsh); no custom Micro UI config is currently versioned.
 - `fd` is part of the terminal toolset used by the environment, but it does not currently have a dedicated config file tracked here.

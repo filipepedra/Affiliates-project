@@ -1,0 +1,13 @@
+const FIRECRAWL_TOOL_TYPES = new Set([
+  "tool-firecrawl_search",
+  "tool-firecrawl_scrape",
+  "tool-firecrawl_extract",
+]);
+
+export function getTellerAgentToolLabel(type: string) {
+  if (FIRECRAWL_TOOL_TYPES.has(type)) {
+    return "web_search";
+  }
+
+  return undefined;
+}
