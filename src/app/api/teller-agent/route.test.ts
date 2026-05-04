@@ -824,6 +824,12 @@ describe("/api/teller-agent", () => {
     expect(generate).toHaveBeenCalledWith(
       expect.stringContaining('"Thomas"'),
       expect.objectContaining({
+        providerOptions: {
+          anthropic: {
+            thinking: { type: "adaptive" },
+            effort: "max",
+          },
+        },
         memory: {
           thread: "thread-1",
           resource: "teller-agent-chat:user_local_123",
