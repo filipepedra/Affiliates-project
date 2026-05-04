@@ -7,6 +7,13 @@
     "npm:@aliou/pi-processes",
     "npm:@juicesharp/rpiv-todo",
     "npm:@juicesharp/rpiv-ask-user-question",
-    "npm:pi-btw"
+    "npm:pi-btw",
+    "npm:pi-schedule-prompt",
+    "npm:pi-mcp-adapter",
+    "npm:@walterra/pi-charts",
+    "npm:pi-mermaid",
+    "npm:pi-codex-image",
+    "npm:pi-imagegen",
+    "npm:pi-web-access"
   ]
 }

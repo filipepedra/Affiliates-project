@@ -236,6 +236,73 @@ export class CmuxClient {
 		});
 	}
 
+	/** Send a text command and collect multi-line output until cmux goes idle. */
+	async textCmdMultiline(command: string): Promise<string> {
+		return new Promise((resolve, reject) => {
+			let settled = false;
+			let idleTimer: ReturnType<typeof setTimeout> | undefined;
+			const settle = (fn: () => void) => {
+				if (!settled) {
+					settled = true;
+					if (idleTimer) clearTimeout(idleTimer);
+					fn();
+				}
+			};
+
+			const timeout = setTimeout(() => {
+				settle(() => {
+					conn.destroy();
+					const err = new Error(`cmux text command timeout (${RPC_TIMEOUT_MS}ms): ${command}`);
+					this.log("text_timeout", { command }, "WARN");
+					reject(err);
+				});
+			}, RPC_TIMEOUT_MS);
+
+			const conn: Socket = createConnection({ path: this.socketPath });
+			let buffer = "";
+
+			const finishWithBuffer = () => {
+				settle(() => {
+					clearTimeout(timeout);
+					conn.end();
+					const response = buffer.trim();
+					this.log("text_ok", { command, response }, "DEBUG");
+					resolve(response);
+				});
+			};
+
+			conn.setTimeout(CONNECT_TIMEOUT_MS);
+			conn.on("timeout", () => {
+				settle(() => {
+					clearTimeout(timeout);
+					conn.destroy();
+					const err = new Error(`cmux connect timeout (text): ${command}`);
+					this.log("text_connect_timeout", { command }, "WARN");
+					reject(err);
+				});
+			});
+			conn.on("error", (err) => {
+				settle(() => {
+					clearTimeout(timeout);
+					this.log("text_error", { command, error: err.message }, "ERROR");
+					reject(err);
+				});
+			});
+			conn.on("data", (chunk: Buffer) => {
+				buffer += chunk.toString();
+				if (idleTimer) clearTimeout(idleTimer);
+				idleTimer = setTimeout(finishWithBuffer, 50);
+				idleTimer.unref?.();
+			});
+			conn.on("close", () => finishWithBuffer());
+			conn.on("connect", () => {
+				conn.setTimeout(0);
+				conn.write(command + "\n");
+				this.log("text_sent", { command }, "DEBUG");
+			});
+		});
+	}
+
 	// ── Notifications (JSON-RPC) ────────────────────────────────
 
 	/** Send a desktop notification. */

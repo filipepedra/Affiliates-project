@@ -16,7 +16,6 @@ export default function cmuxToolsExtension(pi: ExtensionAPI) {
   const log = createLogger(pi);
   const workspaceId = process.env.CMUX_WORKSPACE_ID;
   const surfaceId = process.env.CMUX_SURFACE_ID;
-  const panelId = process.env.CMUX_PANEL_ID;
   const client = new CmuxClient({ log });
 
   if (!workspaceId || !surfaceId || !client.isAvailable()) {
@@ -35,11 +34,24 @@ export default function cmuxToolsExtension(pi: ExtensionAPI) {
 
   const { resetBrowserState } = registerTools(pi, client, log);
 
-  function getCurrentPiStatusKey(): string {
-    if (surfaceId && panelId) {
-      return `pi-cmux-status:surface:${surfaceId}:panel:${panelId}`;
-    }
-    return `pi-cmux-status:surface:${surfaceId}`;
+  function extractPiStatusSurfaceId(key: string): string | undefined {
+    const match = key.match(
+      /^pi-cmux-status:surface:([^:]+)(?::panel:[^:]+)?$/
+    );
+    return match?.[1];
+  }
+
+  async function getLiveSurfaceIds(): Promise<Set<string>> {
+    const surfaces = await client.listSurfaces({ workspaceId });
+    return new Set(
+      surfaces
+        .map(surface => {
+          if (!surface || typeof surface !== "object") return undefined;
+          const id = (surface as Record<string, unknown>).id;
+          return typeof id === "string" ? id : undefined;
+        })
+        .filter((id): id is string => Boolean(id))
+    );
   }
 
   function parseStatusKeys(rawStatusList: string): string[] {
@@ -52,20 +64,26 @@ export default function cmuxToolsExtension(pi: ExtensionAPI) {
   }
 
   async function clearStalePiStatusEntries(): Promise<void> {
-    const currentStatusKey = getCurrentPiStatusKey();
-    const rawStatusList = await client.textCmd(
-      `list_status --tab=${workspaceId}`
-    );
-    const staleStatusKeys = parseStatusKeys(rawStatusList).filter(
-      key => key.startsWith("pi-cmux-status:") && key !== currentStatusKey
-    );
+    const [rawStatusList, liveSurfaceIds] = await Promise.all([
+      client.textCmdMultiline(`list_status --tab=${workspaceId}`),
+      getLiveSurfaceIds(),
+    ]);
+    const staleStatusKeys = parseStatusKeys(rawStatusList).filter(key => {
+      const statusSurfaceId = extractPiStatusSurfaceId(key);
+      return Boolean(statusSurfaceId && !liveSurfaceIds.has(statusSurfaceId));
+    });
 
-    await Promise.all(staleStatusKeys.map(key => client.clearStatus(key)));
+    for (const key of staleStatusKeys) {
+      await client.clearStatus(key);
+    }
 
     if (staleStatusKeys.length > 0) {
       log(
         "stale_pi_status_entries_cleared",
-        { count: staleStatusKeys.length },
+        {
+          count: staleStatusKeys.length,
+          liveSurfaceCount: liveSurfaceIds.size,
+        },
         "DEBUG"
       );
     }
@@ -109,7 +127,7 @@ export default function cmuxToolsExtension(pi: ExtensionAPI) {
   }
 
   async function clearStalePortMetadata(): Promise<void> {
-    const sidebarState = await client.textCmd(
+    const sidebarState = await client.textCmdMultiline(
       `sidebar_state --tab=${workspaceId}`
     );
     const reportedPorts = parseReportedPorts(sidebarState);
@@ -151,11 +169,18 @@ export default function cmuxToolsExtension(pi: ExtensionAPI) {
     }
   }
 
-  void runStartupCleanup();
+  function scheduleStartupCleanup(): void {
+    void runStartupCleanup();
+    setTimeout(() => {
+      void runStartupCleanup();
+    }, 1_500).unref?.();
+  }
+
+  scheduleStartupCleanup();
 
   pi.on("session_start", async () => {
     resetBrowserState();
-    await runStartupCleanup();
+    scheduleStartupCleanup();
   });
 
   pi.registerCommand("cmux-status", {
@@ -176,7 +201,7 @@ export default function cmuxToolsExtension(pi: ExtensionAPI) {
     },
   });
 
-  pi.registerShortcut("ctrl+shift+w", {
+  pi.registerShortcut("ctrl+shift+p", {
     description: "List cmux panes",
     handler: async ctx => {
       try {
