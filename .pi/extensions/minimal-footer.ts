@@ -28,6 +28,13 @@ function formatModelStatus(pi: ExtensionAPI, ctx: ExtensionContext) {
     : `${modelName} • ${thinkingLevel}`;
 }
 
+function getModeStatusSegment(theme: any): string | null {
+  const api = (globalThis as any).__piModes;
+  if (!api || typeof api.renderStatusSegment !== "function") return null;
+  const segment = api.renderStatusSegment(theme);
+  return typeof segment === "string" && segment.length > 0 ? segment : null;
+}
+
 export default function minimalFooterExtension(pi: ExtensionAPI) {
   pi.on("session_start", async (_event, ctx) => {
     ctx.ui.setFooter((tui, theme, footerData) => {
@@ -46,14 +53,20 @@ export default function minimalFooterExtension(pi: ExtensionAPI) {
           const context = usage
             ? formatContextUsage(usage.percent, usage.contextWindow)
             : "?";
-          const left = `${branch} | ${context}`;
           const right = formatModelStatus(pi, ctx);
-          const leftWidth = visibleWidth(left);
+
+          const modeSegment = getModeStatusSegment(theme);
+          const baseLeft = `${branch} | ${context}`;
+          const leftText = modeSegment
+            ? `${modeSegment}${theme.fg("dim", ` | ${baseLeft}`)}`
+            : theme.fg("dim", baseLeft);
+
+          const leftWidth = visibleWidth(leftText);
           const rightWidth = visibleWidth(right);
           const padding = " ".repeat(
             Math.max(1, width - leftWidth - rightWidth)
           );
-          const footer = `${theme.fg("dim", left)}${padding}${theme.fg("dim", right)}`;
+          const footer = `${leftText}${padding}${theme.fg("dim", right)}`;
 
           return [truncateToWidth(footer, width)];
         },
