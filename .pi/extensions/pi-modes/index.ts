@@ -16,6 +16,93 @@ interface ModeDef {
 
 const PERSIST_KEY = "modes-state";
 
+const PLAN_MODE_REPO_MUTATION_TOOLS = new Set([
+  "edit",
+  "write",
+  "todo",
+  "process",
+]);
+
+const PLAN_MODE_MUTATING_BASH_PATTERNS: Array<{
+  pattern: RegExp;
+  reason: string;
+}> = [
+  { pattern: /(^|[;&|()\s])rm\s+/i, reason: "removes files" },
+  { pattern: /(^|[;&|()\s])rmdir\s+/i, reason: "removes directories" },
+  { pattern: /(^|[;&|()\s])mv\s+/i, reason: "moves or renames files" },
+  { pattern: /(^|[;&|()\s])cp\s+/i, reason: "copies files" },
+  { pattern: /(^|[;&|()\s])mkdir\s+/i, reason: "creates directories" },
+  { pattern: /(^|[;&|()\s])touch\s+/i, reason: "creates or updates files" },
+  { pattern: /(^|[;&|()\s])chmod\s+/i, reason: "changes file permissions" },
+  { pattern: /(^|[;&|()\s])chown\s+/i, reason: "changes file ownership" },
+  { pattern: /(^|[;&|()\s])chgrp\s+/i, reason: "changes file groups" },
+  { pattern: /(^|[;&|()\s])ln\s+/i, reason: "creates links" },
+  { pattern: /(^|[;&|()\s])tee\s+/i, reason: "writes files" },
+  { pattern: /(^|[;&|()\s])truncate\s+/i, reason: "truncates files" },
+  { pattern: /(^|[;&|()\s])dd\s+/i, reason: "writes raw data" },
+  { pattern: /(^|[;&|()\s])shred\s+/i, reason: "destroys file contents" },
+  { pattern: /(^|[^<])>(?!>)/, reason: "redirects output to a file" },
+  { pattern: />>/, reason: "appends output to a file" },
+  {
+    pattern:
+      /\b(?:npm|pnpm|yarn)\s+(?:install|uninstall|update|ci|link|publish|add|remove|dlx)\b/i,
+    reason: "changes dependencies or generated files",
+  },
+  {
+    pattern:
+      /\b(?:npm|pnpm|yarn)\s+run\s+[^\n;&|]*(?:fix|format|write|generate|migrate|push|deploy|seed|reset)\b/i,
+    reason: "runs a likely mutating script",
+  },
+  {
+    pattern:
+      /\bnpx\s+[^\n;&|]*(?:prisma\s+generate|prisma\s+migrate|prisma\s+db\s+(?:push|seed|execute|reset)|eslint\b[^\n;&|]*--fix|prettier\b[^\n;&|]*--write)\b/i,
+    reason: "runs codegen, migrations, or fixers",
+  },
+  {
+    pattern:
+      /\b(?:pip|pipx|uv|poetry|bundle|gem|cargo)\s+(?:install|uninstall|update|add|remove|publish)\b/i,
+    reason: "changes dependencies",
+  },
+  {
+    pattern: /\bbrew\s+(?:install|uninstall|upgrade|update|tap)\b/i,
+    reason: "changes the local toolchain",
+  },
+  {
+    pattern: /\bapt(?:-get)?\s+(?:install|remove|purge|update|upgrade)\b/i,
+    reason: "changes system packages",
+  },
+  {
+    pattern:
+      /\bgit\s+(?:add|commit|push|pull|merge|rebase|reset|checkout|switch|restore|stash|cherry-pick|revert|tag|init|clone|worktree\s+(?:add|move|remove|prune|repair)|branch\s+-[dD])\b/i,
+    reason: "changes git state",
+  },
+  { pattern: /\b(?:sed\s+-i|perl\s+-pi)\b/i, reason: "edits files in place" },
+  {
+    pattern:
+      /\b(?:python|python3|node|ruby|perl)\b[^\n;&|]*(?:writeFileSync|write_text|open\([^\n)]*["'](?:w|a|x)\b)/i,
+    reason: "runs inline code that writes files",
+  },
+  { pattern: /\b(?:sudo|su)\b/i, reason: "escalates privileges" },
+  { pattern: /\b(?:kill|pkill|killall)\b/i, reason: "kills processes" },
+  { pattern: /\b(?:reboot|shutdown)\b/i, reason: "changes machine state" },
+  {
+    pattern:
+      /\b(?:systemctl|service)\s+\S+\s+(?:start|stop|restart|enable|disable)\b/i,
+    reason: "changes service state",
+  },
+  {
+    pattern: /\b(?:vim?|nano|emacs|code|subl)\b/i,
+    reason: "opens an editor for file mutation",
+  },
+];
+
+function getPlanModeBashMutationReason(command: string): string | null {
+  const match = PLAN_MODE_MUTATING_BASH_PATTERNS.find(({ pattern }) =>
+    pattern.test(command)
+  );
+  return match?.reason ?? null;
+}
+
 export default function modesExtension(pi: ExtensionAPI): void {
   const modesDir = path.join(__dirname, "modes");
   const availableModes: ModeDef[] = [];
@@ -34,11 +121,15 @@ export default function modesExtension(pi: ExtensionAPI): void {
   // prompt on each agent turn). An empty prompt body means no injection.
 
   if (fs.existsSync(modesDir) && fs.statSync(modesDir).isDirectory()) {
-    const files = fs.readdirSync(modesDir)
+    const files = fs
+      .readdirSync(modesDir)
       .filter(f => {
         if (!f.endsWith(".md")) return false;
-        try { return fs.statSync(path.join(modesDir, f)).isFile(); }
-        catch { return false; }
+        try {
+          return fs.statSync(path.join(modesDir, f)).isFile();
+        } catch {
+          return false;
+        }
       })
       .sort();
 
@@ -53,11 +144,16 @@ export default function modesExtension(pi: ExtensionAPI): void {
       const lines = raw.split(/\r?\n/);
 
       if (lines[0] !== "---") continue;
-      const sep = lines.findIndex((l: string, i: number) => i > 0 && l.trim() === "---");
+      const sep = lines.findIndex(
+        (l: string, i: number) => i > 0 && l.trim() === "---"
+      );
       if (sep === -1) continue;
 
       const yamlLines = lines.slice(1, sep);
-      const prompt = lines.slice(sep + 1).join("\n").trim();
+      const prompt = lines
+        .slice(sep + 1)
+        .join("\n")
+        .trim();
 
       let name = file.replace(".md", "");
       let color = "accent";
@@ -69,16 +165,26 @@ export default function modesExtension(pi: ExtensionAPI): void {
         const trimmed = line.trim();
 
         // Parse tool entries while inside a tools: block
-        if (inTools && (line.startsWith(" ") || line.startsWith("\t") || line.startsWith("-"))) {
+        if (
+          inTools &&
+          (line.startsWith(" ") ||
+            line.startsWith("\t") ||
+            line.startsWith("-"))
+        ) {
           const stripped = trimmed.replace(/^-\s*/, "");
           const colonIdx = stripped.indexOf(":");
           if (colonIdx !== -1) {
             const toolName = stripped.slice(0, colonIdx).trim();
-            const value = stripped.slice(colonIdx + 1).trim().toLowerCase();
+            const value = stripped
+              .slice(colonIdx + 1)
+              .trim()
+              .toLowerCase();
             if (toolName && value === "false") {
               disabledTools.push(toolName);
             } else if (toolName && value !== "false") {
-              console.warn(`[modes] Mode file "${file}": ignoring tools.${toolName}: ${value} (only false is supported)`);
+              console.warn(
+                `[modes] Mode file "${file}": ignoring tools.${toolName}: ${value} (only false is supported)`
+              );
             }
           }
           continue;
@@ -92,8 +198,10 @@ export default function modesExtension(pi: ExtensionAPI): void {
         // Top-level fields (outside tools: block)
         if (/^name:(?: |$)/.test(trimmed)) {
           let parsed = trimmed.slice(trimmed.indexOf(":") + 1).trim();
-          if ((parsed.startsWith('"') && parsed.endsWith('"')) ||
-              (parsed.startsWith("'") && parsed.endsWith("'"))) {
+          if (
+            (parsed.startsWith('"') && parsed.endsWith('"')) ||
+            (parsed.startsWith("'") && parsed.endsWith("'"))
+          ) {
             parsed = parsed.slice(1, -1);
           }
           if (parsed) name = parsed;
@@ -102,8 +210,10 @@ export default function modesExtension(pi: ExtensionAPI): void {
 
         if (/^color:(?: |$)/.test(trimmed)) {
           let parsed = trimmed.slice(trimmed.indexOf(":") + 1).trim();
-          if ((parsed.startsWith('"') && parsed.endsWith('"')) ||
-              (parsed.startsWith("'") && parsed.endsWith("'"))) {
+          if (
+            (parsed.startsWith('"') && parsed.endsWith('"')) ||
+            (parsed.startsWith("'") && parsed.endsWith("'"))
+          ) {
             parsed = parsed.slice(1, -1);
           }
           if (parsed) color = parsed;
@@ -118,7 +228,9 @@ export default function modesExtension(pi: ExtensionAPI): void {
       }
 
       if (hadToolsBlock && disabledTools.length === 0) {
-        console.warn(`[modes] Mode file "${file}" has a tools: block but no disabled tools were parsed. Check YAML formatting.`);
+        console.warn(
+          `[modes] Mode file "${file}" has a tools: block but no disabled tools were parsed. Check YAML formatting.`
+        );
       }
 
       const id = file.replace(".md", "").toLowerCase();
@@ -126,7 +238,9 @@ export default function modesExtension(pi: ExtensionAPI): void {
       // Check for duplicate mode ids (case-insensitive filesystems can cause this)
       const existing = availableModes.findIndex(m => m.id === id);
       if (existing !== -1) {
-        console.warn(`[modes] Duplicate mode id "${id}" (from ${file}). Overwriting previous definition.`);
+        console.warn(
+          `[modes] Duplicate mode id "${id}" (from ${file}). Overwriting previous definition.`
+        );
         availableModes.splice(existing, 1);
       }
 
@@ -141,16 +255,17 @@ export default function modesExtension(pi: ExtensionAPI): void {
   }
 
   if (availableModes.length === 0) {
-    console.warn(`[modes] No valid .md files found in ${modesDir}. Extension disabled.`);
+    console.warn(
+      `[modes] No valid .md files found in ${modesDir}. Extension disabled.`
+    );
     return;
   }
 
   // ── 2. Mode switcher ───────────────────────────────────────────────────────
 
   function colorizeName(theme: any, color: string, name: string): string {
-    const hexMatch = typeof color === "string"
-      ? color.match(/^#([0-9a-fA-F]{6})$/)
-      : null;
+    const hexMatch =
+      typeof color === "string" ? color.match(/^#([0-9a-fA-F]{6})$/) : null;
     if (!hexMatch) return theme.fg(color, name);
 
     const r = parseInt(hexMatch[1].slice(0, 2), 16);
@@ -189,7 +304,9 @@ export default function modesExtension(pi: ExtensionAPI): void {
     // Warn about tool names in the mode file that don't match any known tool.
     const unknown = [...mode.disabledTools].filter(t => !allKnownTools.has(t));
     if (unknown.length > 0) {
-      console.warn(`[modes] Mode "${mode.id}" references unknown tools: ${unknown.join(", ")}`);
+      console.warn(
+        `[modes] Mode "${mode.id}" references unknown tools: ${unknown.join(", ")}`
+      );
     }
 
     const active = baselineTools.filter(t => !mode.disabledTools.has(t));
@@ -208,11 +325,60 @@ export default function modesExtension(pi: ExtensionAPI): void {
 
   function persistState(): void {
     try {
-      pi.appendEntry(PERSIST_KEY, { modeId: availableModes[currentModeIndex].id });
+      pi.appendEntry(PERSIST_KEY, {
+        modeId: availableModes[currentModeIndex].id,
+      });
     } catch (err) {
       console.warn(`[modes] Failed to persist mode state: ${err}`);
     }
   }
+
+  function getCurrentModeId(): string | undefined {
+    return availableModes[currentModeIndex]?.id;
+  }
+
+  // Hard safety net for read-only planning/spec/debug modes. setActiveTools()
+  // normally hides mutating tools, but another extension could later change the
+  // active tool set.
+  pi.on("tool_call", async event => {
+    const modeId = getCurrentModeId();
+    if (modeId !== "plan" && modeId !== "spec" && modeId !== "debug") return;
+
+    const modeName =
+      modeId === "spec" ? "Spec" : modeId === "debug" ? "Debug" : "Plan";
+
+    if (PLAN_MODE_REPO_MUTATION_TOOLS.has(event.toolName)) {
+      return {
+        block: true,
+        reason: `${modeName} Mode is read-only. Tool "${event.toolName}" is disabled until you switch modes.`,
+      };
+    }
+
+    if (modeId === "spec" && event.toolName === "bash") {
+      return {
+        block: true,
+        reason:
+          "Spec Mode disables bash so the session stays focused on specification work without code or filesystem mutation.",
+      };
+    }
+
+    if (
+      (modeId === "plan" || modeId === "debug") &&
+      event.toolName === "bash"
+    ) {
+      const command =
+        typeof (event.input as { command?: unknown }).command === "string"
+          ? (event.input as { command: string }).command
+          : "";
+      const reason = getPlanModeBashMutationReason(command);
+      if (reason) {
+        return {
+          block: true,
+          reason: `${modeName} Mode blocked this bash command because it ${reason}. Switch to edit mode before mutating files or git state.`,
+        };
+      }
+    }
+  });
 
   // ── 3. /mode command ───────────────────────────────────────────────────────
 
@@ -221,9 +387,10 @@ export default function modesExtension(pi: ExtensionAPI): void {
     handler: async (args, ctx) => {
       if (!args?.trim()) {
         const current = availableModes[currentModeIndex];
-        const toolInfo = current.disabledTools.size > 0
-          ? ` | Disabled: ${[...current.disabledTools].join(", ")}`
-          : " | All tools enabled";
+        const toolInfo =
+          current.disabledTools.size > 0
+            ? ` | Disabled: ${[...current.disabledTools].join(", ")}`
+            : " | All tools enabled";
         ctx.ui.notify(
           `Active: ${current.name}${toolInfo}\nAvailable: ${availableModes.map(m => m.id).join(", ")}`,
           "info"
@@ -231,21 +398,30 @@ export default function modesExtension(pi: ExtensionAPI): void {
         return;
       }
 
-      const index = availableModes.findIndex(m => m.id === args.trim().toLowerCase());
+      const index = availableModes.findIndex(
+        m => m.id === args.trim().toLowerCase()
+      );
       if (index === -1) {
-        ctx.ui.notify(`Unknown mode. Available: ${availableModes.map(m => m.id).join(", ")}`, "error");
+        ctx.ui.notify(
+          `Unknown mode. Available: ${availableModes.map(m => m.id).join(", ")}`,
+          "error"
+        );
         return;
       }
 
       if (setMode(ctx, index)) {
         persistState();
         const mode = availableModes[index];
-        const toolInfo = mode.disabledTools.size > 0
-          ? ` (${[...mode.disabledTools].join(", ")} disabled)`
-          : "";
+        const toolInfo =
+          mode.disabledTools.size > 0
+            ? ` (${[...mode.disabledTools].join(", ")} disabled)`
+            : "";
         ctx.ui.notify(`Switched to ${mode.name}${toolInfo}`, "info");
       } else {
-        ctx.ui.notify("Session not ready yet. Try again in a moment.", "warning");
+        ctx.ui.notify(
+          "Session not ready yet. Try again in a moment.",
+          "warning"
+        );
       }
     },
   });
@@ -254,7 +430,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
 
   pi.registerShortcut(Key.shift("tab"), {
     description: "Next mode",
-    handler: async (ctx) => {
+    handler: async ctx => {
       const next = (currentModeIndex + 1) % availableModes.length;
       if (setMode(ctx, next)) {
         persistState();
@@ -265,7 +441,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
     },
   });
 
-  // ── 5. Inject mode prompt and PLAN.md on every provider request ──────────
+  // ── 5. Inject mode prompt on every provider request ───────────────────────
   // Uses before_provider_request (not before_agent_start) because compaction can
   // happen mid-agentic-loop. before_agent_start only fires once per user prompt,
   // so the mode prompt would be lost after mid-turn compaction.
@@ -279,7 +455,9 @@ export default function modesExtension(pi: ExtensionAPI): void {
     }
     // OpenAI-style: system message in messages array
     else if (Array.isArray(payload.messages)) {
-      const sysMsg = payload.messages.find((m: { role?: string }) => m.role === "system");
+      const sysMsg = payload.messages.find(
+        (m: { role?: string }) => m.role === "system"
+      );
       if (sysMsg) {
         if (typeof sysMsg.content === "string") {
           sysMsg.content += text;
@@ -298,19 +476,10 @@ export default function modesExtension(pi: ExtensionAPI): void {
 
     // Always inject the mode prompt (compaction-safe)
     if (mode.prompt) {
-      injectIntoPayload(event.payload, `\n\n[MODE: ${mode.name.toUpperCase()}]\n${mode.prompt}`);
-    }
-
-    // Plan mode: also inject PLAN.md from disk
-    if (mode.id === "plan") {
-      try {
-        const planContent = fs.readFileSync(path.join(ctx.cwd, "PLAN.md"), "utf-8").trim();
-        if (planContent) {
-          injectIntoPayload(event.payload, `\n\n[Current PLAN.md]\n${planContent}`);
-        }
-      } catch {
-        // No PLAN.md yet — that's fine
-      }
+      injectIntoPayload(
+        event.payload,
+        `\n\n[MODE: ${mode.name.toUpperCase()}]\n${mode.prompt}`
+      );
     }
   });
 
@@ -335,7 +504,10 @@ export default function modesExtension(pi: ExtensionAPI): void {
     }
 
     if (baselineTools.length === 0) {
-      ctx.ui.notify("[modes] No active tools found. Mode restore skipped.", "warning");
+      ctx.ui.notify(
+        "[modes] No active tools found. Mode restore skipped.",
+        "warning"
+      );
       return;
     }
 
@@ -360,14 +532,21 @@ export default function modesExtension(pi: ExtensionAPI): void {
 
     if (typeof modeFlag === "string" && modeFlag) {
       // CLI flag takes priority
-      const flagIndex = availableModes.findIndex(m => m.id === modeFlag.toLowerCase());
+      const flagIndex = availableModes.findIndex(
+        m => m.id === modeFlag.toLowerCase()
+      );
       if (flagIndex !== -1) {
         targetIndex = flagIndex;
       } else {
-        console.warn(`[modes] Unknown --mode "${modeFlag}". Available: ${availableModes.map(m => m.id).join(", ")}`);
+        console.warn(
+          `[modes] Unknown --mode "${modeFlag}". Available: ${availableModes.map(m => m.id).join(", ")}`
+        );
         const fallback = availableModes.findIndex(m => m.id === "edit");
-        const restoredIndex = restoredId ? availableModes.findIndex(m => m.id === restoredId) : -1;
-        targetIndex = restoredIndex !== -1 ? restoredIndex : (fallback !== -1 ? fallback : 0);
+        const restoredIndex = restoredId
+          ? availableModes.findIndex(m => m.id === restoredId)
+          : -1;
+        targetIndex =
+          restoredIndex !== -1 ? restoredIndex : fallback !== -1 ? fallback : 0;
       }
     } else if (restoredId) {
       const restoredIndex = availableModes.findIndex(m => m.id === restoredId);
@@ -375,7 +554,9 @@ export default function modesExtension(pi: ExtensionAPI): void {
         targetIndex = restoredIndex;
       } else {
         // Mode was removed since last session — fall back to edit/first
-        console.warn(`[modes] Previously active mode "${restoredId}" no longer exists.`);
+        console.warn(
+          `[modes] Previously active mode "${restoredId}" no longer exists.`
+        );
         const editIndex = availableModes.findIndex(m => m.id === "edit");
         targetIndex = editIndex !== -1 ? editIndex : 0;
       }
