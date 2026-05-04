@@ -5,7 +5,6 @@
     "npm:pi-markdown-preview",
     "npm:@siddr/pi-cmux-status",
     "npm:@aliou/pi-processes",
-    "npm:@juicesharp/rpiv-todo",
     "npm:@juicesharp/rpiv-ask-user-question",
     "npm:pi-btw",
     "npm:pi-schedule-prompt",
