@@ -15,14 +15,18 @@ flowchart TD
   J -- "no" --> L["POST /api/teller-agent/bootstrap { threadId }"]
   L --> M["requireUser() + RequestContext"]
   M --> N["tellerAgent.generate(..., toolChoice: none)"]
-  N --> O["Persist single assistant greeting in Mastra storage"]
-  O --> P["Return thread as UI messages"]
+  N --> O["Persist deterministic assistant greeting in Mastra storage"]
+  O --> P["Recall persisted thread state"]
+  P --> U{"Bootstrap message exists?"}
+  U -- "yes" --> V["Return recalled thread as UI messages"]
+  U -- "no" --> W["Report unresolved persistence failure"]
   K --> Q["Shared AgentChatPage state"]
-  P --> Q
+  V --> Q
   N --> R["No get_user_data tool calls during bootstrap"]
   O --> S[("PostgreSQL")]
   E --> T["Sentry route exception boundary"]
   L --> T
+  W --> T
 ```
 
 ## Runtime Surface
@@ -51,7 +55,7 @@ The drawer sequence is:
 2. If no active thread exists, or the active thread is stale, drawer resolve creates a new active thread without a persisted title so Mastra can auto-generate one after the first user message. Until then, the UI displays `Nova conversa` as a fallback.
 3. `GET /api/teller-agent?threadId=<id>` hydrates only that validated user-owned thread.
 4. If the thread is empty, the UI calls `POST /api/teller-agent/bootstrap` with the same `threadId`.
-5. Bootstrap generates one short PT-BR assistant greeting without tools, persists only that assistant message, and returns the updated thread.
+5. Bootstrap generates one short PT-BR assistant greeting without tools, persists only that assistant message, recalls the thread after persistence, and returns the recalled thread.
 
 The important contract split is:
 
@@ -148,7 +152,7 @@ Thread metadata currently uses:
 - `origin`: `legacy`, `drawer`, or `manual`.
 - `legacyMigrated`: marker for the fixed historical thread.
 
-Bootstrap assistant messages do not update `lastUserMessageAt`, so assistant-only empty threads do not extend the 24h reuse window. For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with read-only memory options before persisting a deterministic assistant message id directly through Mastra storage. When the local user record has a name, the bootstrap prompt includes the first name so the initial greeting can address the person directly. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message.
+Bootstrap assistant messages do not update `lastUserMessageAt`, so assistant-only empty threads do not extend the 24h reuse window. For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with read-only memory options before persisting a deterministic assistant message id directly through Mastra storage. The installed `@mastra/pg` storage contract keeps `mastra_messages.id` as the primary key and `saveMessages()` writes through `INSERT ... ON CONFLICT (id) DO UPDATE`, so concurrent bootstrap saves converge to one row for the deterministic bootstrap id. After `saveMessages()`, the route recalls the thread again and returns that recalled persisted state; if recall cannot find the deterministic bootstrap message after a successful save, the route treats it as an unresolved persistence failure. When the local user record has a name, the bootstrap prompt includes the first name so the initial greeting can address the person directly. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message or adding a Teller-owned lock table.
 
 ## Observability
 

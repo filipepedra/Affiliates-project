@@ -52,6 +52,7 @@ const userThread = {
   updatedAt: new Date("2026-04-24T12:00:00.000Z"),
   metadata: { active: true },
 };
+const threadOneBootstrapMessageId = "bootstrap:4b0a5fefc328e6b9257bc535";
 
 describe("/api/teller-agent", () => {
   beforeEach(() => {
@@ -534,10 +535,23 @@ describe("/api/teller-agent", () => {
   });
 
   it("persists only one assistant greeting for an empty thread", async () => {
+    const persistedBootstrapMessage = {
+      id: threadOneBootstrapMessageId,
+      role: "assistant",
+      content: {
+        format: 2,
+        content: "Oi! Estou aqui para te ajudar.",
+      },
+      threadId: "thread-1",
+      resourceId: "teller-agent-chat:user_local_123",
+      createdAt: new Date("2026-04-24T12:00:00.000Z"),
+      type: "v2",
+    };
     const recall = jest
       .fn()
       .mockResolvedValueOnce({ messages: [] })
-      .mockResolvedValueOnce({ messages: [] });
+      .mockResolvedValueOnce({ messages: [] })
+      .mockResolvedValueOnce({ messages: [persistedBootstrapMessage] });
     const generate = jest.fn().mockResolvedValue({
       text: "Oi! Estou aqui para te ajudar.",
     });
@@ -604,8 +618,92 @@ describe("/api/teller-agent", () => {
         }),
       ],
     });
-    expect(recall).toHaveBeenCalledTimes(2);
+    expect(recall).toHaveBeenCalledTimes(3);
     expect(payload).toEqual([{ id: "ui-bootstrap", role: "assistant" }]);
+  });
+
+  it("reconciles concurrent bootstrap saves to the persisted greeting", async () => {
+    const persistedBootstrapMessage = {
+      id: threadOneBootstrapMessageId,
+      role: "assistant",
+      content: {
+        format: 2,
+        content: "Oi! Sou a saudação persistida.",
+      },
+      threadId: "thread-1",
+      resourceId: "teller-agent-chat:user_local_123",
+      createdAt: new Date("2026-04-24T12:00:00.000Z"),
+      type: "v2",
+    };
+    let recallCount = 0;
+    const recall = jest.fn().mockImplementation(() => {
+      recallCount += 1;
+
+      return Promise.resolve({
+        messages: recallCount <= 4 ? [] : [persistedBootstrapMessage],
+      });
+    });
+    const generate = jest
+      .fn()
+      .mockResolvedValueOnce({
+        text: "Oi! Sou a saudação local A.",
+      })
+      .mockResolvedValueOnce({
+        text: "Oi! Sou a saudação local B.",
+      });
+    const saveMessages = jest.fn().mockResolvedValue({
+      messages: [],
+    });
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+        name: "Thomas",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      generate,
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue(userThread),
+        recall,
+        saveMessages,
+      }),
+    });
+    (toAISdkMessages as jest.Mock).mockImplementation(messages =>
+      messages.map((message: { id: string; role: string }) => ({
+        id: message.id,
+        role: message.role,
+      }))
+    );
+
+    const [firstResponse, secondResponse] = await Promise.all([
+      bootstrapPOST(
+        new Request("http://localhost/api/teller-agent/bootstrap", {
+          method: "POST",
+          body: JSON.stringify({ threadId: "thread-1" }),
+        })
+      ),
+      bootstrapPOST(
+        new Request("http://localhost/api/teller-agent/bootstrap", {
+          method: "POST",
+          body: JSON.stringify({ threadId: "thread-1" }),
+        })
+      ),
+    ]);
+
+    await expect(firstResponse.json()).resolves.toEqual([
+      { id: threadOneBootstrapMessageId, role: "assistant" },
+    ]);
+    await expect(secondResponse.json()).resolves.toEqual([
+      { id: threadOneBootstrapMessageId, role: "assistant" },
+    ]);
+    expect(saveMessages).toHaveBeenCalledTimes(2);
+    expect(toAISdkMessages).toHaveBeenCalledWith(
+      [persistedBootstrapMessage],
+      expect.any(Object)
+    );
   });
 
   it("returns 500 and reports telemetry when bootstrap generation fails", async () => {

@@ -27,10 +27,11 @@ const bootstrapParamsSchema = z.object({
 
 function logBootstrapEvent(
   event:
-    | "attempt"
-    | "skip_existing_history"
-    | "persisted_initial_message"
-    | "failed",
+    | "bootstrap_skipped_existing_history"
+    | "bootstrap_created"
+    | "bootstrap_race_reconciled"
+    | "bootstrap_duplicate_unresolved"
+    | "bootstrap_failed",
   metadata: Record<string, unknown>
 ) {
   const payload = {
@@ -38,7 +39,10 @@ function logBootstrapEvent(
     event,
   };
 
-  if (event === "failed") {
+  if (
+    event === "bootstrap_failed" ||
+    event === "bootstrap_duplicate_unresolved"
+  ) {
     console.error("[teller-agent][bootstrap]", payload);
     return;
   }
@@ -118,12 +122,6 @@ export async function POST(request: Request) {
       );
     }
 
-    logBootstrapEvent("attempt", {
-      route: "teller-agent/bootstrap",
-      userId: user.id,
-      threadId: params.data.threadId,
-    });
-
     const memory = (await agent.getMemory({
       requestContext,
     })) as TellerAgentMemory | undefined;
@@ -155,7 +153,7 @@ export async function POST(request: Request) {
     });
 
     if (recalledMessages.length > 0) {
-      logBootstrapEvent("skip_existing_history", {
+      logBootstrapEvent("bootstrap_skipped_existing_history", {
         route: "teller-agent/bootstrap",
         userId: user.id,
         threadId: params.data.threadId,
@@ -193,7 +191,7 @@ export async function POST(request: Request) {
     });
 
     if (latestMessages.length > 0) {
-      logBootstrapEvent("skip_existing_history", {
+      logBootstrapEvent("bootstrap_race_reconciled", {
         route: "teller-agent/bootstrap",
         userId: user.id,
         threadId: params.data.threadId,
@@ -210,22 +208,48 @@ export async function POST(request: Request) {
       resourceId: memoryScope.resource,
     });
 
-    // Concurrent bootstrap idempotency depends on storage treating duplicate
-    // deterministic message ids as a no-op for the already-persisted greeting.
     await memory.saveMessages({
       messages: [bootstrapMessage],
     });
 
-    logBootstrapEvent("persisted_initial_message", {
-      route: "teller-agent/bootstrap",
-      userId: user.id,
+    const persistedMessages = await recallThreadMessages({
+      memory,
       threadId: params.data.threadId,
-      messageCount: 1,
+      resourceId: memoryScope.resource,
     });
+    const persistedBootstrapMessage = persistedMessages.find(
+      message => message.id === bootstrapMessage.id
+    );
 
-    return NextResponse.json(toUiMessages([bootstrapMessage]));
+    if (!persistedBootstrapMessage) {
+      logBootstrapEvent("bootstrap_duplicate_unresolved", {
+        route: "teller-agent/bootstrap",
+        userId: user.id,
+        threadId: params.data.threadId,
+        messageId: bootstrapMessage.id,
+        recalledMessageCount: persistedMessages.length,
+      });
+
+      throw new Error("Bootstrap message was not recalled after save");
+    }
+
+    const bootstrapTextChanged =
+      JSON.stringify(persistedBootstrapMessage.content) !==
+      JSON.stringify(bootstrapMessage.content);
+
+    logBootstrapEvent(
+      bootstrapTextChanged ? "bootstrap_race_reconciled" : "bootstrap_created",
+      {
+        route: "teller-agent/bootstrap",
+        userId: user.id,
+        threadId: params.data.threadId,
+        messageCount: persistedMessages.length,
+      }
+    );
+
+    return NextResponse.json(toUiMessages(persistedMessages));
   } catch (error) {
-    logBootstrapEvent("failed", {
+    logBootstrapEvent("bootstrap_failed", {
       route: "teller-agent/bootstrap",
       userId: user.id,
       errorName:
