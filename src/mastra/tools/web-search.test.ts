@@ -95,6 +95,25 @@ describe("Firecrawl web search tools", () => {
     expect(tools.firecrawl_extract.inputSchema).toHaveProperty("~standard");
   });
 
+  it("builds the hosted MCP URL with the API key when no override is configured", () => {
+    const config = __private__.resolveFirecrawlConfig({
+      NODE_ENV: "test",
+      FIRECRAWL_API_KEY: "test-firecrawl-key",
+    } as NodeJS.ProcessEnv);
+
+    expect(config.url.toString()).toBe(
+      "https://mcp.firecrawl.dev/test-firecrawl-key/v2/mcp"
+    );
+    expect(config.useAuthorizationHeader).toBe(false);
+  });
+
+  it("keeps explicit MCP URLs compatible with bearer-header deployments", () => {
+    const config = __private__.resolveFirecrawlConfig(env);
+
+    expect(config.url.toString()).toBe("https://mcp.firecrawl.dev/v2/mcp");
+    expect(config.useAuthorizationHeader).toBe(true);
+  });
+
   it("normalizes common model input aliases before calling MCP", () => {
     expect(
       __private__.normalizeFirecrawlInput("firecrawl_extract", {

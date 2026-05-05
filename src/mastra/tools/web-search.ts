@@ -10,7 +10,7 @@ export const FIRECRAWL_TOOL_NAMES = [
 ] as const;
 
 const FIRECRAWL_SERVER_NAME = "firecrawl";
-const DEFAULT_MCP_URL = "https://mcp.firecrawl.dev/v2/mcp";
+const FIRECRAWL_HOSTED_MCP_ORIGIN = "https://mcp.firecrawl.dev";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 const looseInputSchema = z.record(z.unknown()).default({});
@@ -74,6 +74,7 @@ type FirecrawlClientFactory = (config: {
   url: URL;
   apiKey: string;
   timeoutMs: number;
+  useAuthorizationHeader: boolean;
 }) =>
   | Pick<MCPClient, "listToolsets">
   | Promise<Pick<MCPClient, "listToolsets">>;
@@ -106,8 +107,7 @@ export class FirecrawlToolError extends Error {
       timedOut?: boolean;
     }
   ) {
-    void options?.cause;
-    super(message);
+    super(message, { cause: options?.cause });
     this.name = "FirecrawlToolError";
     this.code = code;
     this.toolName = options?.toolName;
@@ -139,20 +139,28 @@ function resolveFirecrawlConfig(env: NodeJS.ProcessEnv = process.env) {
     );
   }
 
+  const explicitMcpUrl = env.FIRECRAWL_MCP_URL?.trim();
+  const apiUrl = env.FIRECRAWL_API_URL?.trim();
+  const hostedMcpUrl = `${FIRECRAWL_HOSTED_MCP_ORIGIN}/${encodeURIComponent(
+    apiKey
+  )}/v2/mcp`;
   const urlValue =
-    env.FIRECRAWL_MCP_URL?.trim() ||
-    (env.FIRECRAWL_API_URL?.trim()
-      ? `${env.FIRECRAWL_API_URL.trim().replace(/\/+$/, "")}/v2/mcp`
-      : DEFAULT_MCP_URL);
+    explicitMcpUrl ||
+    (apiUrl
+      ? `${apiUrl.replace(/\/+$/, "")}/${encodeURIComponent(apiKey)}/v2/mcp`
+      : hostedMcpUrl);
 
   try {
+    const url = new URL(urlValue);
+
     return {
       apiKey,
-      url: new URL(urlValue),
+      url,
       requestTimeoutMs: parsePositiveInteger(
         env.FIRECRAWL_REQUEST_TIMEOUT_MS,
         DEFAULT_REQUEST_TIMEOUT_MS
       ),
+      useAuthorizationHeader: Boolean(explicitMcpUrl),
     };
   } catch (error) {
     throw new FirecrawlToolError(
@@ -167,10 +175,12 @@ async function createFirecrawlMcpClient({
   url,
   apiKey,
   timeoutMs,
+  useAuthorizationHeader,
 }: {
   url: URL;
   apiKey: string;
   timeoutMs: number;
+  useAuthorizationHeader: boolean;
 }) {
   const { MCPClient } = await import("@mastra/mcp");
 
@@ -180,11 +190,15 @@ async function createFirecrawlMcpClient({
     servers: {
       [FIRECRAWL_SERVER_NAME]: {
         url,
-        requestInit: {
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-          },
-        },
+        ...(useAuthorizationHeader
+          ? {
+              requestInit: {
+                headers: {
+                  Authorization: `Bearer ${apiKey}`,
+                },
+              },
+            }
+          : {}),
       },
     },
   });
@@ -222,6 +236,7 @@ export async function discoverFirecrawlTools(
       url: config.url,
       apiKey: config.apiKey,
       timeoutMs: config.requestTimeoutMs,
+      useAuthorizationHeader: config.useAuthorizationHeader,
     });
 
     try {
@@ -489,7 +504,7 @@ export function buildFirecrawlTools(options: FirecrawlRuntimeOptions = {}) {
 export const firecrawlTools = buildFirecrawlTools();
 
 export const __private__ = {
-  DEFAULT_MCP_URL,
+  FIRECRAWL_HOSTED_MCP_ORIGIN,
   DEFAULT_REQUEST_TIMEOUT_MS,
   classifyExecutionError,
   isMcpErrorResult,
