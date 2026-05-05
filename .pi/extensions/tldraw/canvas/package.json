@@ -1,0 +1,18 @@
+{
+  "name": "tldraw-pi-canvas",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Project-local tldraw canvas runtime for the Pi tldraw extension.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "dev": "npm run dev --workspace @tldraw-pi-canvas/server"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
