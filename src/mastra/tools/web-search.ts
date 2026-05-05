@@ -11,7 +11,6 @@ export const FIRECRAWL_TOOL_NAMES = [
 
 const FIRECRAWL_SERVER_NAME = "firecrawl";
 const FIRECRAWL_HOSTED_MCP_ORIGIN = "https://mcp.firecrawl.dev";
-const DEFAULT_API_URL = "https://api.firecrawl.dev";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 const looseInputSchema = z.record(z.unknown()).default({});
@@ -317,11 +316,7 @@ function classifyExecutionError(
     );
   }
 
-  if (
-    message.includes("timeout") ||
-    message.includes("timed out") ||
-    message.includes("aborted")
-  ) {
+  if (message.includes("timeout") || message.includes("timed out")) {
     return new FirecrawlToolError(
       "mcp_timeout",
       "Firecrawl request timed out.",
@@ -436,68 +431,12 @@ function safeFailure(
   };
 }
 
-async function executeFirecrawlSearchApi(
-  input: Record<string, unknown>,
-  options: FirecrawlRuntimeOptions
-) {
-  const env = options.env ?? process.env;
-  const config = resolveFirecrawlConfig(env);
-  const normalizedInput = normalizeFirecrawlInput("firecrawl_search", input);
-  const query =
-    typeof normalizedInput.query === "string"
-      ? normalizedInput.query.trim()
-      : "";
-
-  if (!query) {
-    throw new FirecrawlToolError(
-      "mcp_execution_failed",
-      "Firecrawl search query is required.",
-      { toolName: "firecrawl_search" }
-    );
-  }
-
-  const apiBaseUrl = (env.FIRECRAWL_API_URL?.trim() || DEFAULT_API_URL).replace(
-    /\/+$/,
-    ""
-  );
-  const response = await fetch(`${apiBaseUrl}/v2/search`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${config.apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      query,
-      ...(typeof normalizedInput.limit === "number"
-        ? { limit: normalizedInput.limit }
-        : {}),
-    }),
-    signal: AbortSignal.timeout(config.requestTimeoutMs),
-  });
-
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new FirecrawlToolError(
-      response.status === 429 ? "mcp_rate_limited" : "mcp_execution_failed",
-      `Firecrawl search API failed with HTTP ${response.status}.`,
-      { toolName: "firecrawl_search" }
-    );
-  }
-
-  return data;
-}
-
 async function executeMcpTool(
   toolName: FirecrawlToolName,
   input: Record<string, unknown>,
   context: ToolExecutionContext,
   options: FirecrawlRuntimeOptions
 ) {
-  if (toolName === "firecrawl_search" && !options.clientFactory) {
-    return executeFirecrawlSearchApi(input, options);
-  }
-
   const tools = await discoverFirecrawlTools(options);
   const tool = tools[toolName];
 
@@ -566,7 +505,6 @@ export const firecrawlTools = buildFirecrawlTools();
 
 export const __private__ = {
   FIRECRAWL_HOSTED_MCP_ORIGIN,
-  DEFAULT_API_URL,
   DEFAULT_REQUEST_TIMEOUT_MS,
   classifyExecutionError,
   isMcpErrorResult,
