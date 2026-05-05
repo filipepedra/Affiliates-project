@@ -6,11 +6,14 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+
 interface ModeDef {
   id: string;
   name: string;
   color: string;
   disabledTools: Set<string>;
+  thinkingLevel?: ThinkingLevel;
   prompt: string;
 }
 
@@ -22,6 +25,11 @@ const PLAN_MODE_REPO_MUTATION_TOOLS = new Set([
   "todo",
   "process",
 ]);
+
+function normalizeToolName(toolName: string): string {
+  const segments = toolName.split(/[.:/]/).filter(Boolean);
+  return segments.at(-1) ?? toolName;
+}
 
 const PLAN_MODE_MUTATING_BASH_PATTERNS: Array<{
   pattern: RegExp;
@@ -76,10 +84,17 @@ const PLAN_MODE_MUTATING_BASH_PATTERNS: Array<{
       /\bgit\s+(?:add|commit|push|pull|merge|rebase|reset|checkout|switch|restore|stash|cherry-pick|revert|tag|init|clone|worktree\s+(?:add|move|remove|prune|repair)|branch\s+-[dD])\b/i,
     reason: "changes git state",
   },
-  { pattern: /\b(?:sed\s+-i|perl\s+-pi)\b/i, reason: "edits files in place" },
+  {
+    pattern: /\bsed\b(?=[^\n;&|]*\s-i(?:\b|["'.]))/i,
+    reason: "edits files in place",
+  },
+  {
+    pattern: /\bperl\b(?=[^\n;&|]*\s-\S*i\S*)/i,
+    reason: "edits files in place",
+  },
   {
     pattern:
-      /\b(?:python|python3|node|ruby|perl)\b[^\n;&|]*(?:writeFileSync|write_text|open\([^\n)]*["'](?:w|a|x)\b)/i,
+      /\b(?:python3?|node|ruby|perl|bun|deno)\b[\s\S]*(?:writeFile(?:Sync)?|appendFile(?:Sync)?|write_text|write_bytes|\.write\s*\(|open\s*\([^\n)]*["'](?:w|a|x)\b|File\.(?:write|open)|Deno\.(?:writeTextFile|writeFile)|Bun\.write)/i,
     reason: "runs inline code that writes files",
   },
   { pattern: /\b(?:sudo|su)\b/i, reason: "escalates privileges" },
@@ -101,6 +116,33 @@ function getPlanModeBashMutationReason(command: string): string | null {
     pattern.test(command)
   );
   return match?.reason ?? null;
+}
+
+function nestedToolUses(input: unknown): Array<{
+  recipientName: string;
+  parameters: Record<string, unknown>;
+}> {
+  if (!input || typeof input !== "object") return [];
+  const toolUses = (input as { tool_uses?: unknown }).tool_uses;
+  if (!Array.isArray(toolUses)) return [];
+
+  return toolUses.flatMap(toolUse => {
+    if (!toolUse || typeof toolUse !== "object") return [];
+    const recipientName = (toolUse as { recipient_name?: unknown })
+      .recipient_name;
+    const parameters = (toolUse as { parameters?: unknown }).parameters;
+    if (typeof recipientName !== "string") return [];
+
+    return [
+      {
+        recipientName,
+        parameters:
+          parameters && typeof parameters === "object"
+            ? (parameters as Record<string, unknown>)
+            : {},
+      },
+    ];
+  });
 }
 
 export default function modesExtension(pi: ExtensionAPI): void {
@@ -157,6 +199,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
 
       let name = file.replace(".md", "");
       let color = "accent";
+      let thinkingLevel: ThinkingLevel | undefined;
       const disabledTools: string[] = [];
       let inTools = false;
       let hadToolsBlock = false;
@@ -220,6 +263,31 @@ export default function modesExtension(pi: ExtensionAPI): void {
           continue;
         }
 
+        if (/^thinking:(?: |$)/.test(trimmed)) {
+          let parsed = trimmed.slice(trimmed.indexOf(":") + 1).trim();
+          if (
+            (parsed.startsWith('"') && parsed.endsWith('"')) ||
+            (parsed.startsWith("'") && parsed.endsWith("'"))
+          ) {
+            parsed = parsed.slice(1, -1);
+          }
+          if (
+            parsed === "off" ||
+            parsed === "minimal" ||
+            parsed === "low" ||
+            parsed === "medium" ||
+            parsed === "high" ||
+            parsed === "xhigh"
+          ) {
+            thinkingLevel = parsed;
+          } else if (parsed) {
+            console.warn(
+              `[modes] Mode file "${file}": ignoring invalid thinking level "${parsed}"`
+            );
+          }
+          continue;
+        }
+
         if (trimmed === "tools:") {
           inTools = true;
           hadToolsBlock = true;
@@ -249,6 +317,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
         name,
         color,
         disabledTools: new Set(disabledTools),
+        thinkingLevel,
         prompt,
       });
     }
@@ -317,6 +386,14 @@ export default function modesExtension(pi: ExtensionAPI): void {
       return false;
     }
 
+    if (mode.thinkingLevel) {
+      try {
+        pi.setThinkingLevel(mode.thinkingLevel);
+      } catch (err) {
+        console.warn(`[modes] setThinkingLevel failed: ${err}`);
+      }
+    }
+
     // Update index only after setActiveTools succeeds.
     currentModeIndex = index;
     updateModeStatus(ctx);
@@ -347,14 +424,52 @@ export default function modesExtension(pi: ExtensionAPI): void {
     const modeName =
       modeId === "spec" ? "Spec" : modeId === "debug" ? "Debug" : "Plan";
 
-    if (PLAN_MODE_REPO_MUTATION_TOOLS.has(event.toolName)) {
+    const normalizedToolName = normalizeToolName(event.toolName);
+
+    if (PLAN_MODE_REPO_MUTATION_TOOLS.has(normalizedToolName)) {
       return {
         block: true,
         reason: `${modeName} Mode is read-only. Tool "${event.toolName}" is disabled until you switch modes.`,
       };
     }
 
-    if (modeId === "spec" && event.toolName === "bash") {
+    for (const nestedToolUse of nestedToolUses(event.input)) {
+      const nestedToolName = normalizeToolName(nestedToolUse.recipientName);
+
+      if (PLAN_MODE_REPO_MUTATION_TOOLS.has(nestedToolName)) {
+        return {
+          block: true,
+          reason: `${modeName} Mode is read-only. Nested tool "${nestedToolUse.recipientName}" is disabled until you switch modes.`,
+        };
+      }
+
+      if (modeId === "spec" && nestedToolName === "bash") {
+        return {
+          block: true,
+          reason:
+            "Spec Mode disables bash so the session stays focused on specification work without code or filesystem mutation.",
+        };
+      }
+
+      if (
+        (modeId === "plan" || modeId === "debug") &&
+        nestedToolName === "bash"
+      ) {
+        const command =
+          typeof nestedToolUse.parameters.command === "string"
+            ? nestedToolUse.parameters.command
+            : "";
+        const reason = getPlanModeBashMutationReason(command);
+        if (reason) {
+          return {
+            block: true,
+            reason: `${modeName} Mode blocked a nested bash command because it ${reason}. Switch to edit mode before mutating files or git state.`,
+          };
+        }
+      }
+    }
+
+    if (modeId === "spec" && normalizedToolName === "bash") {
       return {
         block: true,
         reason:
@@ -364,7 +479,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
 
     if (
       (modeId === "plan" || modeId === "debug") &&
-      event.toolName === "bash"
+      normalizedToolName === "bash"
     ) {
       const command =
         typeof (event.input as { command?: unknown }).command === "string"

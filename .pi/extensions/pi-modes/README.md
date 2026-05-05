@@ -66,6 +66,7 @@ Supported frontmatter:
 
 - `name` -- display name (defaults to filename)
 - `color` -- theme color for the chat box label: `accent`, `warning`, `muted`, `success`, `error`, `dim` (defaults to `accent`)
+- `thinking` -- optional thinking level to set when switching to the mode: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`
 - `tools` -- list of tools to disable, each set to `false`
 
 The body after the second `---` is injected into the system prompt when the mode is active. Leave it empty to skip injection.
@@ -88,12 +89,13 @@ Debug mode mirrors the `bug-investigation` skill as a persistent mode: it focuse
 
 Plan mode is adapted from OpenAI Codex's conversational Plan Mode. It is meant for explore-first planning, user alignment, and producing one final `<proposed_plan>` block that can be handed to an implementer. It does **not** write `PLAN.md` anymore.
 
-Plan mode uses both tool restrictions and prompt enforcement:
+Plan mode uses tool restrictions, prompt enforcement, and a Codex-like reasoning default:
 
+- Plan mode sets the Pi thinking level to `medium` when switching modes, matching Codex's plan-mode reasoning-effort preset where the active model supports it.
 - `write`, `edit`, `process`, and `todo` are disabled through `setActiveTools()`.
-- A `tool_call` safety net blocks those mutating tools even if another extension re-enables them later.
+- A `tool_call` safety net blocks those mutating tools even if another extension re-enables them later, including namespaced tool names and nested parallel tool calls.
 - `bash` remains available for non-mutating exploration, tests, builds, and dry-runs.
-- Obvious mutating bash commands are blocked, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, service/process mutations, and privilege escalation.
+- Obvious mutating bash commands are blocked, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, service/process mutations, privilege escalation, in-place `sed`/`perl`, and inline scripts that write files.
 
 The mode prompt is injected on every provider request using `before_provider_request` rather than `before_agent_start`, because compaction can happen mid-agentic-loop during multi-turn tool use.
 
