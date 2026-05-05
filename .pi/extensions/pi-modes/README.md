@@ -87,7 +87,7 @@ Debug mode mirrors the `bug-investigation` skill as a persistent mode: it focuse
 
 ## Plan mode
 
-Plan mode is adapted from OpenAI Codex's conversational Plan Mode. It is meant for explore-first planning, user alignment, and producing one final `<proposed_plan>` block that can be handed to an implementer. It does **not** write `PLAN.md` anymore.
+Plan mode is adapted from OpenAI Codex's conversational Plan Mode. It is meant for explore-first planning, user alignment, and producing one final Markdown plan that can be handed to an implementer. It does **not** write `PLAN.md` anymore.
 
 Plan mode uses tool restrictions and prompt enforcement:
 
