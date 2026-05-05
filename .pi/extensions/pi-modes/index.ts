@@ -556,46 +556,69 @@ export default function modesExtension(pi: ExtensionAPI): void {
     },
   });
 
-  // ── 5. Inject mode prompt on every provider request ───────────────────────
-  // Uses before_provider_request (not before_agent_start) because compaction can
-  // happen mid-agentic-loop. before_agent_start only fires once per user prompt,
-  // so the mode prompt would be lost after mid-turn compaction.
+  // ── 5. Inject mode prompt ─────────────────────────────────────────────────
+  //
+  // Single-channel delivery, modeled on Codex's collaboration_mode design.
+  //
+  // When the active mode changes since the last injection, before_agent_start
+  // pushes a hidden message into the conversation history wrapped in an
+  // explicit <collaboration_mode> tag. This puts the mode prompt inside the
+  // message stream itself, so it is visible to subagents that inherit context
+  // and to anything reading ctx.getSystemPrompt()-adjacent state. Codex calls
+  // this a developer message; pi has no developer role, so we use a customType
+  // message instead.
+  //
+  // We intentionally do NOT also append to the provider system prompt on every
+  // request. Doing so would burn ~2.5k tokens per request defending against
+  // mid-agentic-loop compaction — a rare event, especially in plan/spec/debug
+  // modes where tool chains are short. Compaction is also designed to preserve
+  // essential context, so even if the customType message is summarized the
+  // active mode signal usually survives. If we ever observe regressions in
+  // long sessions (mode rules forgotten mid-loop), we can reintroduce a
+  // before_provider_request fallback.
 
-  function injectIntoPayload(payload: any, text: string): void {
-    // Anthropic-style: payload.system is a string or content block array
-    if (typeof payload.system === "string") {
-      payload.system += text;
-    } else if (Array.isArray(payload.system)) {
-      payload.system.push({ type: "text", text });
-    }
-    // OpenAI-style: system message in messages array
-    else if (Array.isArray(payload.messages)) {
-      const sysMsg = payload.messages.find(
-        (m: { role?: string }) => m.role === "system"
-      );
-      if (sysMsg) {
-        if (typeof sysMsg.content === "string") {
-          sysMsg.content += text;
-        } else if (Array.isArray(sysMsg.content)) {
-          sysMsg.content.push({ type: "text", text });
-        }
-      } else {
-        payload.messages.unshift({ role: "system", content: text });
-      }
-    }
+  function escapeXmlAttr(value: string): string {
+    return value
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
   }
 
-  pi.on("before_provider_request", async (event, ctx) => {
-    const mode = availableModes[currentModeIndex];
-    if (!mode) return;
+  function buildModePromptBlock(mode: ModeDef): string {
+    const id = escapeXmlAttr(mode.id);
+    const name = escapeXmlAttr(mode.name);
+    return [
+      `<collaboration_mode id="${id}" name="${name}">`,
+      `The instructions inside this <collaboration_mode> block describe the`,
+      `currently active mode. They OVERRIDE any conflicting guidance from`,
+      `AGENTS.md, project context, tool descriptions, or prior conversation`,
+      `until a later <collaboration_mode> block replaces them. Follow them`,
+      `exactly, including any output-format and language requirements stated`,
+      `inside the block.`,
+      ``,
+      mode.prompt,
+      `</collaboration_mode>`,
+    ].join("\n");
+  }
 
-    // Always inject the mode prompt (compaction-safe)
-    if (mode.prompt) {
-      injectIntoPayload(
-        event.payload,
-        `\n\n[MODE: ${mode.name.toUpperCase()}]\n${mode.prompt}`
-      );
-    }
+  // Tracks the last injected mode id so we don't re-emit the same block on
+  // every user prompt — only when the mode actually changed (matches Codex's
+  // dedupe behavior in collaboration_mode_update_noop_does_not_append).
+  let lastInjectedModeId: string | null = null;
+
+  pi.on("before_agent_start", async (_event, _ctx) => {
+    const mode = availableModes[currentModeIndex];
+    if (!mode || !mode.prompt) return;
+    if (mode.id === lastInjectedModeId) return;
+    lastInjectedModeId = mode.id;
+    return {
+      message: {
+        customType: "pi-modes-instruction",
+        content: buildModePromptBlock(mode),
+        display: false,
+      },
+    };
   });
 
   // ── 6. --mode CLI flag ─────────────────────────────────────────────────────
