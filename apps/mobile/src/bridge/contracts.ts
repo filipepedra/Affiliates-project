@@ -54,6 +54,10 @@ export type BridgeEventFromWeb =
           callbackPath?: string;
         };
       };
+    }
+  | {
+      version: "1";
+      type: "web.app_stuck";
     };
 
 export type BridgeEventFromNative =

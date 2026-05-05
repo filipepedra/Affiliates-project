@@ -27,6 +27,14 @@ jest.mock("@/hoc/withAuth", () => ({
   withAuth: (Component: React.ComponentType) => Component,
 }));
 
+jest.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ isLoaded: true, isSignedIn: true }),
+}));
+
+jest.mock("posthog-js/react", () => ({
+  usePostHog: () => ({ capture: jest.fn() }),
+}));
+
 jest.mock("@/hooks/use-current-user", () => ({
   useCurrentUser: () => mockUseCurrentUser(),
 }));
