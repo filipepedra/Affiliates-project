@@ -12,7 +12,7 @@ The agent exposes exactly three Firecrawl-backed tools:
 - `firecrawl_scrape`: read a specific public URL.
 - `firecrawl_extract`: extract structured facts from one or more public URLs.
 
-The Firecrawl MCP client is configured server-side only. By default it connects to Firecrawl remote MCP at `https://mcp.firecrawl.dev/${FIRECRAWL_API_KEY}/v2/mcp`, matching Firecrawl hosted MCP auth. If `FIRECRAWL_MCP_URL` is explicitly set, the runtime uses that URL and keeps the legacy `Authorization: Bearer ${FIRECRAWL_API_KEY}` header for compatible custom deployments. It filters discovery to the three tool names above. Discovery is cached for the default runtime path so multi-step turns do not repeat the MCP `tools/list` handshake for each tool call.
+The Firecrawl integration is configured server-side only. Search calls use Firecrawl's `/v2/search` HTTP API directly, avoiding hosted MCP JSON-schema validation incompatibilities in the chat runtime. Scrape/extract still connect to Firecrawl remote MCP at `https://mcp.firecrawl.dev/${FIRECRAWL_API_KEY}/v2/mcp` by default, matching Firecrawl hosted MCP auth. If `FIRECRAWL_MCP_URL` is explicitly set, the runtime uses that URL and keeps the legacy `Authorization: Bearer ${FIRECRAWL_API_KEY}` header for compatible custom deployments. It filters discovery to the three tool names above. Discovery is cached for the default runtime path so multi-step turns do not repeat the MCP `tools/list` handshake for each tool call.
 
 In the Teller Agent chat route, private-data turns keep only `get_user_data` active. Public-web questions keep to stream-safe tools: `firecrawl_search`, `firecrawl_scrape`, and, for explicit deep-research or structured requests, `firecrawl_extract`. Normal public/current questions, including simple facts like Selic or exchange rates, keep only `firecrawl_search` and `firecrawl_scrape` active so the chat does not enter slower extraction paths unnecessarily.
 
@@ -37,11 +37,11 @@ Server-only variables:
 ```env
 FIRECRAWL_API_KEY=
 FIRECRAWL_MCP_URL=
-FIRECRAWL_API_URL=
+FIRECRAWL_API_URL=https://api.firecrawl.dev
 FIRECRAWL_REQUEST_TIMEOUT_MS=30000
 ```
 
-`FIRECRAWL_API_KEY` is required. `FIRECRAWL_MCP_URL` is optional; when it is absent, the runtime uses `https://mcp.firecrawl.dev/${FIRECRAWL_API_KEY}/v2/mcp`. If `FIRECRAWL_API_URL` is set instead, the runtime appends `/${FIRECRAWL_API_KEY}/v2/mcp` to it. `FIRECRAWL_REQUEST_TIMEOUT_MS` defaults to 30000 ms. The chat route allows streams up to 300 seconds so bounded multi-step public research can finish.
+`FIRECRAWL_API_KEY` is required. `FIRECRAWL_API_URL` is optional and defaults to `https://api.firecrawl.dev` for direct search calls. `FIRECRAWL_MCP_URL` is optional for scrape/extract; when it is absent, the runtime uses `https://mcp.firecrawl.dev/${FIRECRAWL_API_KEY}/v2/mcp`. `FIRECRAWL_REQUEST_TIMEOUT_MS` defaults to 30000 ms. The chat route allows streams up to 300 seconds so bounded multi-step public research can finish.
 
 Do not expose Firecrawl credentials with `NEXT_PUBLIC_`.
 

@@ -198,6 +198,48 @@ describe("Firecrawl web search tools", () => {
     ).toBe("mcp_timeout");
   });
 
+  it("executes search through Firecrawl API when no MCP client override is provided", async () => {
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValueOnce({
+      ok: true,
+      json: jest.fn().mockResolvedValue({
+        success: true,
+        data: [{ title: "Selic", url: "https://www.bcb.gov.br/" }],
+      }),
+    } as unknown as Response);
+
+    const result = await executeTool(
+      "firecrawl_search",
+      {
+        env: {
+          NODE_ENV: "test",
+          FIRECRAWL_API_KEY: "test-firecrawl-key",
+        } as NodeJS.ProcessEnv,
+      },
+      {
+        q: "taxa selic",
+        limit: 3,
+      }
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.firecrawl.dev/v2/search",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Authorization: "Bearer test-firecrawl-key",
+        }),
+        body: JSON.stringify({ query: "taxa selic", limit: 3 }),
+      })
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      toolName: "firecrawl_search",
+      data: {
+        success: true,
+      },
+    });
+  });
+
   it("returns safe failure when discovery returns no tools", async () => {
     const clientFactory = createClientFactory(createToolsets({}));
 
