@@ -30,7 +30,7 @@ After installing, enter `/reload` or restart Pi.
 
 | Action             | How                                                                  |
 | ------------------ | -------------------------------------------------------------------- |
-| Switch mode        | `/mode ask`, `/mode edit`, `/mode plan`, `/mode spec`, `/mode debug` |
+| Switch mode        | `/mode ask`, `/mode default`, `/mode plan`, `/mode spec`, `/mode debug` |
 | Next mode          | `Shift+Tab`                                                          |
 | Check current mode | `/mode` (shows active mode and disabled tools)                       |
 | Start in a mode    | `pi --extension pi-modes --mode ask`                                 |
@@ -89,9 +89,8 @@ Debug mode mirrors the `bug-investigation` skill as a persistent mode: it focuse
 
 Plan mode is adapted from OpenAI Codex's conversational Plan Mode. It is meant for explore-first planning, user alignment, and producing one final `<proposed_plan>` block that can be handed to an implementer. It does **not** write `PLAN.md` anymore.
 
-Plan mode uses tool restrictions, prompt enforcement, and a Codex-like reasoning default:
+Plan mode uses tool restrictions and prompt enforcement:
 
-- Plan mode sets the Pi thinking level to `medium` when switching modes, matching Codex's plan-mode reasoning-effort preset where the active model supports it.
 - `write`, `edit`, `process`, and `todo` are disabled through `setActiveTools()`.
 - A `tool_call` safety net blocks those mutating tools even if another extension re-enables them later, including namespaced tool names and nested parallel tool calls.
 - `bash` remains available for non-mutating exploration, tests, builds, and dry-runs.

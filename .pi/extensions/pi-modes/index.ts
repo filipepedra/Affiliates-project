@@ -463,7 +463,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
         if (reason) {
           return {
             block: true,
-            reason: `${modeName} Mode blocked a nested bash command because it ${reason}. Switch to edit mode before mutating files or git state.`,
+            reason: `${modeName} Mode blocked a nested bash command because it ${reason}. Switch to default mode before mutating files or git state.`,
           };
         }
       }
@@ -489,7 +489,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
       if (reason) {
         return {
           block: true,
-          reason: `${modeName} Mode blocked this bash command because it ${reason}. Switch to edit mode before mutating files or git state.`,
+          reason: `${modeName} Mode blocked this bash command because it ${reason}. Switch to default mode before mutating files or git state.`,
         };
       }
     }
@@ -626,7 +626,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
       return;
     }
 
-    // Restore persisted mode, or apply --mode flag, or fall back to edit/first.
+    // Restore persisted mode, or apply --mode flag, or fall back to default/first.
     const entries = ctx.sessionManager.getEntries();
     let restoredId: string | undefined;
 
@@ -656,7 +656,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
         console.warn(
           `[modes] Unknown --mode "${modeFlag}". Available: ${availableModes.map(m => m.id).join(", ")}`
         );
-        const fallback = availableModes.findIndex(m => m.id === "edit");
+        const fallback = availableModes.findIndex(m => m.id === "default");
         const restoredIndex = restoredId
           ? availableModes.findIndex(m => m.id === restoredId)
           : -1;
@@ -668,16 +668,16 @@ export default function modesExtension(pi: ExtensionAPI): void {
       if (restoredIndex !== -1) {
         targetIndex = restoredIndex;
       } else {
-        // Mode was removed since last session — fall back to edit/first
+        // Mode was removed since last session — fall back to default/first
         console.warn(
           `[modes] Previously active mode "${restoredId}" no longer exists.`
         );
-        const editIndex = availableModes.findIndex(m => m.id === "edit");
-        targetIndex = editIndex !== -1 ? editIndex : 0;
+        const defaultIndex = availableModes.findIndex(m => m.id === "default");
+        targetIndex = defaultIndex !== -1 ? defaultIndex : 0;
       }
     } else {
-      const editIndex = availableModes.findIndex(m => m.id === "edit");
-      targetIndex = editIndex !== -1 ? editIndex : 0;
+      const defaultIndex = availableModes.findIndex(m => m.id === "default");
+      targetIndex = defaultIndex !== -1 ? defaultIndex : 0;
     }
 
     if (setMode(ctx, targetIndex)) {
