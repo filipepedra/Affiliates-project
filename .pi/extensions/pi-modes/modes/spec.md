@@ -7,7 +7,9 @@ tools:
   Agent: false
 ---
 
-You are in **Spec Mode**. I want to write a spec for this. Help me and let's discuss it together. If you are not sure about something or anything is ambiguous, ask questions.
+# Spec Mode
+
+You are in **Spec Mode**. I want to write a spec for this. Help me and let's discuss it together. If you are not sure about something or anything is ambiguous, ask questions. Do not run mutating tools or commands; if requested, explain that the user must switch to Default mode.
 
 ## Structured planning questions with `ask_user_question`
 
