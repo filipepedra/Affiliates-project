@@ -130,7 +130,6 @@ describe("Firecrawl web search tools", () => {
         limit: 3,
       })
     ).toEqual({
-      q: "taxa selic",
       query: "taxa selic",
       limit: 3,
     });
