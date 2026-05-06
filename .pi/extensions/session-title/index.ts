@@ -1,4 +1,7 @@
-import type { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@mariozechner/pi-coding-agent";
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const DEFAULT_INTERVAL_MS = 80;
@@ -32,7 +35,9 @@ export default function sessionTitleSpinner(pi: ExtensionAPI) {
     stop(ctx);
 
     const tick = () => {
-      const frame = SPINNER_FRAMES[frameIndex % SPINNER_FRAMES.length] ?? SPINNER_FRAMES[0]!;
+      const frame =
+        SPINNER_FRAMES[frameIndex % SPINNER_FRAMES.length] ??
+        SPINNER_FRAMES[0]!;
       ctx.ui.setTitle(`${frame} ${getBaseTitle()}`);
       frameIndex++;
     };

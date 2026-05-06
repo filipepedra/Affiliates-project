@@ -4,7 +4,7 @@ import {
   getCapabilities as getProjectCapabilities,
   Image as ProjectImage,
   setCapabilities as setProjectCapabilities,
-} from "../npm/node_modules/@mariozechner/pi-tui/dist/index.js";
+} from "../../npm/node_modules/@mariozechner/pi-tui/dist/index.js";
 
 const FORCED_CAPABILITIES = {
   images: "kitty" as const,
@@ -37,15 +37,17 @@ function forceKittyImageCapabilities() {
   setProjectCapabilities(FORCED_CAPABILITIES);
 }
 
-function patchImagePrototypeToForceImages<T extends { render(width: number): string[]; invalidate(): void }>(
-  ImageClass: { prototype: T }
-) {
+function patchImagePrototypeToForceImages<
+  T extends { render(width: number): string[]; invalidate(): void },
+>(ImageClass: { prototype: T }) {
   const imagePrototype = ImageClass.prototype as T & {
     __forceKittyImagesPatchVersion?: number;
     __forceKittyImagesOriginalRender?: T["render"];
   };
 
-  if (imagePrototype.__forceKittyImagesPatchVersion === FORCE_KITTY_PATCH_VERSION) {
+  if (
+    imagePrototype.__forceKittyImagesPatchVersion === FORCE_KITTY_PATCH_VERSION
+  ) {
     return;
   }
 
