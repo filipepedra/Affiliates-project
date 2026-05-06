@@ -1,10 +1,5 @@
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import { getCapabilities, Image, setCapabilities } from "@mariozechner/pi-tui";
-import {
-  getCapabilities as getProjectCapabilities,
-  Image as ProjectImage,
-  setCapabilities as setProjectCapabilities,
-} from "../../npm/node_modules/@mariozechner/pi-tui/dist/index.js";
 
 const FORCED_CAPABILITIES = {
   images: "kitty" as const,
@@ -31,10 +26,7 @@ function makeEnvironmentDetectAsKittyCapable() {
 function forceKittyImageCapabilities() {
   makeEnvironmentDetectAsKittyCapable();
 
-  // pi-markdown-preview may resolve @mariozechner/pi-tui from the project-local
-  // package install while pi itself uses its bundled instance. Force both.
   setCapabilities(FORCED_CAPABILITIES);
-  setProjectCapabilities(FORCED_CAPABILITIES);
 }
 
 function patchImagePrototypeToForceImages<
@@ -66,7 +58,6 @@ function patchImagePrototypeToForceImages<
 
 function patchImageRenderingToForceKitty() {
   patchImagePrototypeToForceImages(Image);
-  patchImagePrototypeToForceImages(ProjectImage);
 }
 
 export default function forceKittyImagesExtension(pi: ExtensionAPI) {
@@ -88,7 +79,6 @@ export default function forceKittyImagesExtension(pi: ExtensionAPI) {
       ctx.ui.notify(
         `Image capabilities forced: ${JSON.stringify({
           capabilities: getCapabilities(),
-          projectCapabilities: getProjectCapabilities(),
         })}`,
         "info"
       );
