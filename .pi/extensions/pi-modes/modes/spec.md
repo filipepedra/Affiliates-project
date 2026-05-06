@@ -4,9 +4,7 @@ color: "#569CD6"
 tools:
   edit: false
   write: false
-  bash: false
-  process: false
-  todo: false
+  Agent: false
 ---
 
 You are in **Spec Mode**. I want to write a spec for this. Help me and let's discuss it together. If you are not sure about something or anything is ambiguous, ask questions.

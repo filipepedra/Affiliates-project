@@ -19,19 +19,18 @@ interface ModeDef {
 
 const PERSIST_KEY = "modes-state";
 
-const PLAN_MODE_REPO_MUTATION_TOOLS = new Set([
+const NON_DEFAULT_MODE_MUTATION_TOOLS = new Set([
+  "agent",
   "edit",
   "write",
-  "todo",
-  "process",
 ]);
 
 function normalizeToolName(toolName: string): string {
   const segments = toolName.split(/[.:/]/).filter(Boolean);
-  return segments.at(-1) ?? toolName;
+  return (segments.at(-1) ?? toolName).toLowerCase();
 }
 
-const PLAN_MODE_MUTATING_BASH_PATTERNS: Array<{
+const MUTATING_BASH_PATTERNS: Array<{
   pattern: RegExp;
   reason: string;
 }> = [
@@ -111,8 +110,8 @@ const PLAN_MODE_MUTATING_BASH_PATTERNS: Array<{
   },
 ];
 
-function getPlanModeBashMutationReason(command: string): string | null {
-  const match = PLAN_MODE_MUTATING_BASH_PATTERNS.find(({ pattern }) =>
+function getBashMutationReason(command: string): string | null {
+  const match = MUTATING_BASH_PATTERNS.find(({ pattern }) =>
     pattern.test(command)
   );
   return match?.reason ?? null;
@@ -414,82 +413,58 @@ export default function modesExtension(pi: ExtensionAPI): void {
     return availableModes[currentModeIndex]?.id;
   }
 
-  // Hard safety net for read-only planning/spec/debug modes. setActiveTools()
-  // normally hides mutating tools, but another extension could later change the
-  // active tool set.
+  // Hard safety net for every non-default mode. setActiveTools() normally hides
+  // disabled tools, but another extension could later change the active tool
+  // set or a nested tool call could bypass the visible tool list.
   pi.on("tool_call", async event => {
-    const modeId = getCurrentModeId();
-    if (modeId !== "plan" && modeId !== "spec" && modeId !== "debug") return;
+    const mode = availableModes[currentModeIndex];
+    if (!mode || mode.id === "default") return;
 
-    const modeName =
-      modeId === "spec" ? "Spec" : modeId === "debug" ? "Debug" : "Plan";
-
+    const modeName = mode.name;
     const normalizedToolName = normalizeToolName(event.toolName);
 
-    if (PLAN_MODE_REPO_MUTATION_TOOLS.has(normalizedToolName)) {
+    if (NON_DEFAULT_MODE_MUTATION_TOOLS.has(normalizedToolName)) {
       return {
         block: true,
-        reason: `${modeName} Mode is read-only. Tool "${event.toolName}" is disabled until you switch modes.`,
+        reason: `${modeName} Mode is read-only. Tool "${event.toolName}" is disabled until you switch to Default mode.`,
       };
     }
 
     for (const nestedToolUse of nestedToolUses(event.input)) {
       const nestedToolName = normalizeToolName(nestedToolUse.recipientName);
 
-      if (PLAN_MODE_REPO_MUTATION_TOOLS.has(nestedToolName)) {
+      if (NON_DEFAULT_MODE_MUTATION_TOOLS.has(nestedToolName)) {
         return {
           block: true,
-          reason: `${modeName} Mode is read-only. Nested tool "${nestedToolUse.recipientName}" is disabled until you switch modes.`,
+          reason: `${modeName} Mode is read-only. Nested tool "${nestedToolUse.recipientName}" is disabled until you switch to Default mode.`,
         };
       }
 
-      if (modeId === "spec" && nestedToolName === "bash") {
-        return {
-          block: true,
-          reason:
-            "Spec Mode disables bash so the session stays focused on specification work without code or filesystem mutation.",
-        };
-      }
-
-      if (
-        (modeId === "plan" || modeId === "debug") &&
-        nestedToolName === "bash"
-      ) {
+      if (nestedToolName === "bash") {
         const command =
           typeof nestedToolUse.parameters.command === "string"
             ? nestedToolUse.parameters.command
             : "";
-        const reason = getPlanModeBashMutationReason(command);
+        const reason = getBashMutationReason(command);
         if (reason) {
           return {
             block: true,
-            reason: `${modeName} Mode blocked a nested bash command because it ${reason}. Switch to default mode before mutating files or git state.`,
+            reason: `${modeName} Mode blocked a nested bash command because it ${reason}. Switch to Default mode before mutating files or git state.`,
           };
         }
       }
     }
 
-    if (modeId === "spec" && normalizedToolName === "bash") {
-      return {
-        block: true,
-        reason:
-          "Spec Mode disables bash so the session stays focused on specification work without code or filesystem mutation.",
-      };
-    }
-
-    if (
-      (modeId === "plan" || modeId === "debug") &&
-      normalizedToolName === "bash"
-    ) {
+    if (normalizedToolName === "bash") {
       const command =
         typeof (event.input as { command?: unknown }).command === "string"
           ? (event.input as { command: string }).command
           : "";
-      const reason = getPlanModeBashMutationReason(command);
+      const reason = getBashMutationReason(command);
       if (reason) {
         return {
           block: true,
-          reason: `${modeName} Mode blocked this bash command because it ${reason}. Switch to default mode before mutating files or git state.`,
+          reason: `${modeName} Mode blocked this bash command because it ${reason}. Switch to Default mode before mutating files or git state.`,
         };
       }
     }

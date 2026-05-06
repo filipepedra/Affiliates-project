@@ -4,8 +4,6 @@ color: "#9575cd"
 tools:
   edit: false
   write: false
-  process: false
-  todo: false
   Agent: false
 ---
 

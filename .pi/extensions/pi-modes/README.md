@@ -37,13 +37,13 @@ After installing, enter `/reload` or restart Pi.
 
 ## Shipped modes
 
-| Mode    | Tools disabled                   | Purpose                                                            |
-| ------- | -------------------------------- | ------------------------------------------------------------------ |
-| Default | none                             | Full access (default)                                              |
-| Plan    | write, edit, process, todo       | OpenAI-style conversational planning with non-mutating exploration |
-| Spec    | write, edit, bash, process, todo | Collaborative spec creation without code editing                   |
-| Debug   | write, edit, process, todo       | Bug investigation without code editing                             |
-| Ask     | write, edit, bash                | Read-only exploration and questions                                |
+| Mode    | Tools disabled            | Purpose                                                            |
+| ------- | ------------------------- | ------------------------------------------------------------------ |
+| Default | none                      | Full access (default)                                              |
+| Plan    | write, edit, Agent        | OpenAI-style conversational planning with non-mutating exploration |
+| Spec    | write, edit, Agent        | Collaborative spec creation without code editing                   |
+| Debug   | write, edit, Agent        | Bug investigation without code editing                             |
+| Ask     | write, edit, Agent        | Read-only exploration and questions                                |
 
 ## Adding modes
 
@@ -79,7 +79,7 @@ Note: each mode switch appends a small entry to the session. This is the standar
 
 ## Spec mode
 
-Spec mode mirrors the `spec-create` skill as a persistent mode: it keeps the conversation focused on co-creating requirements, scope, API contracts, UX flows, edge cases, rollout plans, and acceptance criteria before implementation. It disables code-editing tools, disables `bash`, adds a safety net against tool re-enablement, and uses Pi's `ask_user_question` UI for structured planning choices.
+Spec mode mirrors the `spec-create` skill as a persistent mode: it keeps the conversation focused on co-creating requirements, scope, API contracts, UX flows, edge cases, rollout plans, and acceptance criteria before implementation. It disables code-editing tools and delegation tools, adds a safety net against mutating bash commands and tool re-enablement, and uses Pi's `ask_user_question` UI for structured planning choices.
 
 ## Debug mode
 
@@ -89,14 +89,14 @@ Debug mode mirrors the `bug-investigation` skill as a persistent mode: it focuse
 
 Plan mode is adapted from OpenAI Codex's conversational Plan Mode. It is meant for explore-first planning, user alignment, and producing one final Markdown plan that can be handed to an implementer. It does **not** write `PLAN.md` anymore.
 
-Plan mode uses tool restrictions and prompt enforcement:
+Non-default modes use tool restrictions and prompt enforcement:
 
-- `write`, `edit`, `process`, and `todo` are disabled through `setActiveTools()`.
-- A `tool_call` safety net blocks those mutating tools even if another extension re-enables them later, including namespaced tool names and nested parallel tool calls.
+- `write`, `edit`, and `Agent` are disabled through `setActiveTools()`.
+- A `tool_call` safety net blocks mutating tools even if another extension re-enables them later, including namespaced tool names and nested parallel tool calls.
 - `bash` remains available for non-mutating exploration, tests, builds, and dry-runs.
-- Obvious mutating bash commands are blocked, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, service/process mutations, privilege escalation, in-place `sed`/`perl`, and inline scripts that write files.
+- Obvious mutating bash commands are blocked in every non-default mode, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, service/process mutations, privilege escalation, in-place `sed`/`perl`, and inline scripts that write files.
 
-The mode prompt is injected on every provider request using `before_provider_request` rather than `before_agent_start`, because compaction can happen mid-agentic-loop during multi-turn tool use.
+The mode prompt is injected as a hidden `<collaboration_mode>` message when the active mode changes, using `before_agent_start`, so mode changes stay in conversation history without re-sending the prompt on every provider request.
 
 ## Caveats
 
