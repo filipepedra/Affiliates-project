@@ -122,6 +122,7 @@ import { Layout } from "@/components/layout";
 **Behavior**
 
 - The temporary `Pensando` block uses AI Elements `ChainOfThought` for friendly progress while a message is in flight.
+- `TellerAgentStreamingIndicator` is also reused during first-message chat bootstrap with the literal label `Iniciando`, so empty new threads show immediate progress before the initial assistant greeting arrives.
 - Tool-specific temporary labels are defined for `tool-get_user_data` and `tool-web_search`, each with `start`, `success`, and `error` copy.
 - Real streamed `tool-*` parts continue to use AI Elements `Tool`.
 - Provider-emitted non-empty `reasoning` parts use AI Elements `Reasoning` and are separate from the temporary progress block.

@@ -28,9 +28,6 @@ const mockUseChatOptions: Array<{
 let mockSendMessageImpl: ((message: { text: string }) => unknown) | null = null;
 let mockChatError: Error | undefined;
 let mockChatStatus: "ready" | "submitted" | "streaming" | "error" = "ready";
-let mockSetMessagesState:
-  | React.Dispatch<React.SetStateAction<MockChatMessage[]>>
-  | null = null;
 let mockInitialMessages: MockChatMessage[] = [];
 const mockThread = {
   id: "thread-1",
@@ -39,16 +36,11 @@ const mockThread = {
   updatedAt: "2026-04-24T12:00:00.000Z",
   metadata: { active: true },
 };
-type PendingBootstrapResponse = {
+type MockFetchResponse = {
   ok: boolean;
-  json: () => Promise<
-    Array<{
-      id: string;
-      role: "assistant";
-      parts: Array<{ type: "text"; text: string }>;
-    }>
-  >;
+  json: () => Promise<unknown>;
 };
+type PendingBootstrapResponse = MockFetchResponse;
 
 jest.mock("@/app/globals.css", () => ({}));
 
@@ -65,7 +57,6 @@ jest.mock("@ai-sdk/react", () => {
     }) => {
       mockUseChatOptions.push(options);
       const [messages, setMessagesState] = React.useState(mockInitialMessages);
-      mockSetMessagesState = setMessagesState;
       const setMessages = React.useCallback(
         (
           nextMessages:
@@ -386,7 +377,6 @@ describe("AgentChatPage", () => {
     mockSendMessageImpl = null;
     mockChatError = undefined;
     mockChatStatus = "ready";
-    mockSetMessagesState = null;
     mockInitialMessages = [];
     mockResolvedThreadFetch();
   });
@@ -469,6 +459,109 @@ describe("AgentChatPage", () => {
           parts: [{ type: "text", text: "Oi, sou a Teller." }],
         },
       ]);
+    });
+  });
+
+  it("shows Iniciando while bootstrap is pending and clears it after bootstrap", async () => {
+    let resolveBootstrap!: (value: MockFetchResponse) => void;
+    const bootstrapPromise = new Promise<MockFetchResponse>(resolve => {
+      resolveBootstrap = resolve;
+    });
+
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ thread: mockThread, created: true }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockReturnValueOnce(bootstrapPromise) as jest.Mock;
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    const progress = await screen.findByTestId("teller-agent-progress");
+    expect(progress).toHaveTextContent("Iniciando");
+
+    await act(async () => {
+      resolveBootstrap({
+        ok: true,
+        json: async () => [
+          {
+            id: "boot-1",
+            role: "assistant",
+            parts: [{ type: "text", text: "Oi, sou a Teller." }],
+          },
+        ],
+      });
+      await bootstrapPromise;
+    });
+
+    expect(await screen.findByText("Oi, sou a Teller.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("teller-agent-progress")
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("does not show Iniciando for hydrated threads with existing messages", async () => {
+    mockResolvedThreadFetch([
+      {
+        id: "persisted-assistant",
+        role: "assistant",
+        parts: [{ type: "text", text: "Mensagem existente." }],
+      },
+    ]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(await screen.findByText("Mensagem existente.")).toBeInTheDocument();
+    expect(screen.queryByText("Iniciando")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears Iniciando when bootstrap fails", async () => {
+    let resolveBootstrap!: (value: MockFetchResponse) => void;
+    const bootstrapPromise = new Promise<MockFetchResponse>(resolve => {
+      resolveBootstrap = resolve;
+    });
+
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ thread: mockThread, created: true }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockReturnValueOnce(bootstrapPromise) as jest.Mock;
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByTestId("teller-agent-progress")
+    ).toHaveTextContent("Iniciando");
+
+    await act(async () => {
+      resolveBootstrap({
+        ok: false,
+        json: async () => ({ success: false }),
+      });
+      await bootstrapPromise;
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("teller-agent-progress")
+      ).not.toBeInTheDocument();
     });
   });
 

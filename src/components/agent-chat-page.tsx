@@ -291,6 +291,7 @@ export function AgentChatPage({
   const [threads, setThreads] = useState<TellerThread[]>([]);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
+  const [isBootstrapping, setIsBootstrapping] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [showTopFade, setShowTopFade] = useState(false);
   const [showBottomFade, setShowBottomFade] = useState(false);
@@ -403,10 +404,10 @@ export function AgentChatPage({
 
       bootstrappedThreadIdsRef.current.add(threadId);
 
-      let bootstrapResponse: Response;
+      setIsBootstrapping(true);
 
       try {
-        bootstrapResponse = await fetch(`${baseApi}/bootstrap`, {
+        const bootstrapResponse = await fetch(`${baseApi}/bootstrap`, {
           method: "POST",
           signal,
           headers: {
@@ -414,27 +415,36 @@ export function AgentChatPage({
           },
           body: JSON.stringify({ threadId }),
         });
+
+        if (!bootstrapResponse.ok) {
+          bootstrappedThreadIdsRef.current.delete(threadId);
+          if (activeThreadIdRef.current === threadId) {
+            setIsBootstrapping(false);
+          }
+          return;
+        }
+
+        const bootstrapMessages = await bootstrapResponse.json();
+
+        if (
+          activeThreadIdRef.current === threadId &&
+          messagesRef.current.length === 0
+        ) {
+          const nextBootstrapMessages = Array.isArray(bootstrapMessages)
+            ? bootstrapMessages
+            : [];
+          messagesRef.current = nextBootstrapMessages;
+          setMessages(nextBootstrapMessages);
+          setIsBootstrapping(false);
+        } else if (activeThreadIdRef.current === threadId) {
+          setIsBootstrapping(false);
+        }
       } catch (error) {
         bootstrappedThreadIdsRef.current.delete(threadId);
+        if (activeThreadIdRef.current === threadId) {
+          setIsBootstrapping(false);
+        }
         throw error;
-      }
-
-      if (!bootstrapResponse.ok) {
-        bootstrappedThreadIdsRef.current.delete(threadId);
-        return;
-      }
-
-      const bootstrapMessages = await bootstrapResponse.json();
-
-      if (
-        activeThreadIdRef.current === threadId &&
-        messagesRef.current.length === 0
-      ) {
-        const nextBootstrapMessages = Array.isArray(bootstrapMessages)
-          ? bootstrapMessages
-          : [];
-        messagesRef.current = nextBootstrapMessages;
-        setMessages(nextBootstrapMessages);
       }
     },
     [baseApi, setMessages]
@@ -446,6 +456,7 @@ export function AgentChatPage({
       activeThreadIdRef.current = threadId;
       setReadyThreadId(null);
       setActiveThreadId(threadId);
+      setIsBootstrapping(false);
       messagesRef.current = [];
       setMessages([]);
       const nextMessages = await hydrateThreadMessages(threadId, signal);
@@ -531,6 +542,9 @@ export function AgentChatPage({
     generationRunId,
     messageStartIndex: progressMessageStartIndexRef.current,
   });
+  const isEmptyBootstrap = isBootstrapping && messages.length === 0;
+  const indicatorLabel =
+    streamingIndicatorLabel ?? (isEmptyBootstrap ? "Iniciando" : null);
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -1123,9 +1137,9 @@ export function AgentChatPage({
                       })}
                     </div>
                   ))}
-                  <TellerAgentStreamingIndicator
-                    label={streamingIndicatorLabel}
-                  />
+                  <div className={isEmptyBootstrap ? "mt-6" : undefined}>
+                    <TellerAgentStreamingIndicator label={indicatorLabel} />
+                  </div>
                   <ConversationScrollButton />
                 </ConversationContent>
               </Conversation>
