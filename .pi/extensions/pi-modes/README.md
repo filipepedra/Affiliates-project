@@ -93,8 +93,8 @@ Non-default modes use tool restrictions and prompt enforcement:
 
 - `write`, `edit`, and `Agent` are disabled through `setActiveTools()`.
 - A `tool_call` safety net blocks mutating tools even if another extension re-enables them later, including namespaced tool names and nested parallel tool calls.
-- `bash` remains available for non-mutating exploration, tests, builds, and dry-runs.
-- Obvious mutating bash commands are blocked in every non-default mode, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, service/process mutations, privilege escalation, in-place `sed`/`perl`, and inline scripts that write files.
+- `bash` and `process` remain available for non-mutating exploration, tests, builds, dry-runs, and long-running diagnostics.
+- Obvious mutating `bash`/`process` commands are blocked in every non-default mode, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, service/process mutations, privilege escalation, in-place `sed`/`perl`, and inline scripts that write files.
 
 The mode prompt is injected as a hidden `<collaboration_mode>` message when the active mode changes, using `before_agent_start`, so mode changes stay in conversation history without re-sending the prompt on every provider request.
 

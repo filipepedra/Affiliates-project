@@ -440,7 +440,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
         };
       }
 
-      if (nestedToolName === "bash") {
+      if (nestedToolName === "bash" || nestedToolName === "process") {
         const command =
           typeof nestedToolUse.parameters.command === "string"
             ? nestedToolUse.parameters.command
@@ -449,13 +449,13 @@ export default function modesExtension(pi: ExtensionAPI): void {
         if (reason) {
           return {
             block: true,
-            reason: `${modeName} Mode blocked a nested bash command because it ${reason}. Switch to Default mode before mutating files or git state.`,
+            reason: `${modeName} Mode blocked a nested ${nestedToolName} command because it ${reason}. Switch to Default mode before mutating files or git state.`,
           };
         }
       }
     }
 
-    if (normalizedToolName === "bash") {
+    if (normalizedToolName === "bash" || normalizedToolName === "process") {
       const command =
         typeof (event.input as { command?: unknown }).command === "string"
           ? (event.input as { command: string }).command
@@ -464,7 +464,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
       if (reason) {
         return {
           block: true,
-          reason: `${modeName} Mode blocked this bash command because it ${reason}. Switch to Default mode before mutating files or git state.`,
+          reason: `${modeName} Mode blocked this ${normalizedToolName} command because it ${reason}. Switch to Default mode before mutating files or git state.`,
         };
       }
     }
