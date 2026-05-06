@@ -87,6 +87,7 @@ Additional group-aware rules:
 
 - `POST /api/split-groups`
   - Body: `{ "name": "Casa", "icon": "home" }`
+  - Supported group icon keys: `users`, `home`, `family`, `company`, `work`, `pet`, `travel`, `food`, `shopping`, `car`, `plane`, `football`, `gym`, `party`, `games`, `study`.
   - Creates a group and an OWNER member for the creator.
 
 - `GET /api/split-groups`

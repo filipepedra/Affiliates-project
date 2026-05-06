@@ -5,16 +5,22 @@ import { manualTransactionCreateSchema } from "@/lib/validations/manual-transact
 const nonEmptyString = z.string().trim().min(1);
 export const MAX_SPLIT_SETTLEMENT_AMOUNT_CENTS = 10_000_000;
 const allowedGroupIcons = new Set([
-  "home",
-  "heart",
   "users",
-  "baby",
+  "home",
+  "family",
+  "company",
+  "work",
   "pet",
   "travel",
   "food",
   "shopping",
   "car",
   "plane",
+  "football",
+  "gym",
+  "party",
+  "games",
+  "study",
 ]);
 
 // Validation for group names: max length, no HTML tags
