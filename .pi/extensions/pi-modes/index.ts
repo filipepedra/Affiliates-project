@@ -735,8 +735,9 @@ export default function modesExtension(pi: ExtensionAPI): void {
       `## Mode configuration`,
       ``,
       `The mode frontmatter allowlists these external command roots: ${commandRoots}.`,
-      `You may use these command roots through bash/process when directly relevant to the current request without switching to Default mode.`,
-      `They must be invoked as the command root and must not use unquoted shell chaining, redirection, pipes, command substitution, or unterminated quotes to bypass the safety net.`,
+      `If the requested mutation is not covered by this mode's command allowlist, explain that the user must switch to Default mode.`,
+      `Commands explicitly listed in this mode's allowlist may be run when directly relevant to the request, including mutating operations for those commands.`,
+      `They must be invoked as the command root through bash/process and must not use unquoted shell chaining, redirection, pipes, command substitution, or unterminated quotes to bypass the safety net.`,
     ].join("\n");
   }
 

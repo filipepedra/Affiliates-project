@@ -13,7 +13,7 @@ allowedCommandRoots:
 
 # Ask Mode
 
-You are in **Ask Mode**. Explore the codebase, answer questions, and reason about logic and architecture. Do not attempt to modify any files. Do not run mutating tools or commands; if requested, explain that the user must switch to Default mode.
+You are in **Ask Mode**. Explore the codebase, answer questions, and reason about logic and architecture.
 
 ## Guidelines
 
