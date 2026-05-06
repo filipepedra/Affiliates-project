@@ -28,22 +28,22 @@ After installing, enter `/reload` or restart Pi.
 
 ## Usage
 
-| Action             | How                                                                  |
-| ------------------ | -------------------------------------------------------------------- |
+| Action             | How                                                                     |
+| ------------------ | ----------------------------------------------------------------------- |
 | Switch mode        | `/mode ask`, `/mode default`, `/mode plan`, `/mode spec`, `/mode debug` |
-| Next mode          | `Shift+Tab`                                                          |
-| Check current mode | `/mode` (shows active mode and disabled tools)                       |
-| Start in a mode    | `pi --extension pi-modes --mode ask`                                 |
+| Next mode          | `Shift+Tab`                                                             |
+| Check current mode | `/mode` (shows active mode and disabled tools)                          |
+| Start in a mode    | `pi --extension pi-modes --mode ask`                                    |
 
 ## Shipped modes
 
-| Mode    | Tools disabled            | Purpose                                                            |
-| ------- | ------------------------- | ------------------------------------------------------------------ |
-| Default | none                      | Full access (default)                                              |
-| Plan    | write, edit, Agent        | OpenAI-style conversational planning with non-mutating exploration |
-| Spec    | write, edit, Agent        | Collaborative spec creation without code editing                   |
-| Debug   | write, edit, Agent        | Bug investigation without code editing                             |
-| Ask     | write, edit, Agent        | Read-only exploration and questions                                |
+| Mode    | Tools disabled     | Purpose                                                            |
+| ------- | ------------------ | ------------------------------------------------------------------ |
+| Default | none               | Full access (default)                                              |
+| Plan    | write, edit, Agent | OpenAI-style conversational planning with non-mutating exploration |
+| Spec    | write, edit, Agent | Collaborative spec creation without code editing                   |
+| Debug   | write, edit, Agent | Bug investigation without code editing                             |
+| Ask     | write, edit, Agent | Read-only exploration and questions                                |
 
 ## Adding modes
 
@@ -98,9 +98,9 @@ Non-default modes use tool restrictions and prompt enforcement:
 
 - `write`, `edit`, and `Agent` are disabled through `setActiveTools()`.
 - A `tool_call` safety net blocks mutating tools even if another extension re-enables them later, including namespaced tool names and nested parallel tool calls.
-- `bash` and `process` remain available for non-mutating exploration, tests, builds, dry-runs, and long-running diagnostics.
+- `bash` remains available for non-mutating exploration, tests, builds, and dry-runs. `process` remains available only for read-only process inspection actions (`list`, `output`, `logs`).
 - The shipped non-default modes allowlist `gh`, `neon`, and `vercel` via `allowedCommandRoots`, so agents can save specs/issues, inspect or operate Neon, and run Vercel workflows when requested without switching to Default mode.
-- Obvious mutating `bash`/`process` commands are blocked in every non-default mode, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, service/process mutations, privilege escalation, in-place `sed`/`perl`, and inline scripts that write files. Allowlisted external CLI commands must be configured in the active mode's `allowedCommandRoots`, invoked as the command root, and still cannot use unquoted shell chaining, redirection, pipes, command substitution, or unterminated quotes to bypass the safety net.
+- Obvious mutating `bash` commands and mutating `process` actions are blocked in every non-default mode, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, process/service mutations, privilege escalation, in-place `sed`/`perl`, and inline scripts that write files. Allowlisted external CLI commands must be configured in the active mode's `allowedCommandRoots`, invoked as the command root through `bash`, and still cannot use unquoted shell chaining, redirection, pipes, command substitution, or unterminated quotes to bypass the safety net.
 
 The mode prompt is injected as a hidden `<collaboration_mode>` message when the active mode changes, using `before_agent_start`, so mode changes stay in conversation history without re-sending the prompt on every provider request.
 

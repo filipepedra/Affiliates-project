@@ -1,10 +1,20 @@
-import { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@mariozechner/pi-coding-agent";
 import { Key } from "@mariozechner/pi-tui";
+import {
+  getBashMutationReason,
+  getProcessMutationReason,
+  nestedToolUses,
+  NON_DEFAULT_MODE_MUTATION_TOOLS,
+  normalizeToolName,
+} from "./safety";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const extensionDir = path.dirname(fileURLToPath(import.meta.url));
 
 type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 
@@ -20,259 +30,8 @@ interface ModeDef {
 
 const PERSIST_KEY = "modes-state";
 
-const NON_DEFAULT_MODE_MUTATION_TOOLS = new Set([
-  "agent",
-  "edit",
-  "write",
-]);
-
-function normalizeToolName(toolName: string): string {
-  const segments = toolName.split(/[.:/]/).filter(Boolean);
-  return (segments.at(-1) ?? toolName).toLowerCase();
-}
-
-function readShellWord(
-  command: string,
-  start: number
-): { word: string; end: number } | null {
-  let i = start;
-  let word = "";
-  let quote: "'" | '"' | null = null;
-  let escaped = false;
-
-  while (i < command.length && /\s/.test(command[i])) i++;
-  if (i >= command.length) return null;
-
-  for (; i < command.length; i++) {
-    const char = command[i];
-
-    if (escaped) {
-      word += char;
-      escaped = false;
-      continue;
-    }
-
-    if (char === "\\" && quote !== "'") {
-      escaped = true;
-      continue;
-    }
-
-    if (quote) {
-      if (char === quote) {
-        quote = null;
-      } else {
-        word += char;
-      }
-      continue;
-    }
-
-    if (char === "'" || char === '"') {
-      quote = char;
-      continue;
-    }
-
-    if (/\s/.test(char) || ";|&<>\n\r".includes(char)) break;
-    word += char;
-  }
-
-  return word ? { word, end: i } : null;
-}
-
-function getPrimaryShellExecutable(command: string): string | null {
-  let cursor = 0;
-  let word = readShellWord(command, cursor);
-
-  while (word && /^[A-Za-z_][A-Za-z0-9_]*=/.test(word.word)) {
-    cursor = word.end;
-    word = readShellWord(command, cursor);
-  }
-
-  if (!word) return null;
-  return path.basename(word.word).toLowerCase();
-}
-
-function hasUnsafeShellSyntaxForAllowedCommand(command: string): boolean {
-  let quote: "'" | '"' | null = null;
-  let escaped = false;
-
-  for (let i = 0; i < command.length; i++) {
-    const char = command[i];
-    const next = command[i + 1];
-
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-
-    if (char === "\\" && quote !== "'") {
-      escaped = true;
-      continue;
-    }
-
-    if (quote === "'") {
-      if (char === "'") quote = null;
-      continue;
-    }
-
-    if (quote === '"') {
-      if (char === '"') {
-        quote = null;
-      } else if (char === "`" || (char === "$" && next === "(")) {
-        return true;
-      }
-      continue;
-    }
-
-    if (char === "'" || char === '"') {
-      quote = char;
-      continue;
-    }
-
-    if (
-      char === "`" ||
-      (char === "$" && next === "(") ||
-      ";|&<>\n\r".includes(char)
-    ) {
-      return true;
-    }
-  }
-
-  return quote !== null;
-}
-
-function isAllowedNonDefaultCommand(
-  command: string,
-  allowedCommandRoots: Set<string>
-): boolean {
-  const executable = getPrimaryShellExecutable(command);
-  return (
-    !!executable &&
-    allowedCommandRoots.has(executable) &&
-    !hasUnsafeShellSyntaxForAllowedCommand(command)
-  );
-}
-
-const MUTATING_BASH_PATTERNS: Array<{
-  pattern: RegExp;
-  reason: string;
-}> = [
-  { pattern: /(^|[;&|()\s])rm\s+/i, reason: "removes files" },
-  { pattern: /(^|[;&|()\s])rmdir\s+/i, reason: "removes directories" },
-  { pattern: /(^|[;&|()\s])mv\s+/i, reason: "moves or renames files" },
-  { pattern: /(^|[;&|()\s])cp\s+/i, reason: "copies files" },
-  { pattern: /(^|[;&|()\s])mkdir\s+/i, reason: "creates directories" },
-  { pattern: /(^|[;&|()\s])touch\s+/i, reason: "creates or updates files" },
-  { pattern: /(^|[;&|()\s])chmod\s+/i, reason: "changes file permissions" },
-  { pattern: /(^|[;&|()\s])chown\s+/i, reason: "changes file ownership" },
-  { pattern: /(^|[;&|()\s])chgrp\s+/i, reason: "changes file groups" },
-  { pattern: /(^|[;&|()\s])ln\s+/i, reason: "creates links" },
-  { pattern: /(^|[;&|()\s])tee\s+/i, reason: "writes files" },
-  { pattern: /(^|[;&|()\s])truncate\s+/i, reason: "truncates files" },
-  { pattern: /(^|[;&|()\s])dd\s+/i, reason: "writes raw data" },
-  { pattern: /(^|[;&|()\s])shred\s+/i, reason: "destroys file contents" },
-  { pattern: /(^|[^<])>(?!>)/, reason: "redirects output to a file" },
-  { pattern: />>/, reason: "appends output to a file" },
-  {
-    pattern:
-      /\b(?:npm|pnpm|yarn)\s+(?:install|uninstall|update|ci|link|publish|add|remove|dlx)\b/i,
-    reason: "changes dependencies or generated files",
-  },
-  {
-    pattern:
-      /\b(?:npm|pnpm|yarn)\s+run\s+[^\n;&|]*(?:fix|format|write|generate|migrate|push|deploy|seed|reset)\b/i,
-    reason: "runs a likely mutating script",
-  },
-  {
-    pattern:
-      /\bnpx\s+[^\n;&|]*(?:prisma\s+generate|prisma\s+migrate|prisma\s+db\s+(?:push|seed|execute|reset)|eslint\b[^\n;&|]*--fix|prettier\b[^\n;&|]*--write)\b/i,
-    reason: "runs codegen, migrations, or fixers",
-  },
-  {
-    pattern:
-      /\b(?:pip|pipx|uv|poetry|bundle|gem|cargo)\s+(?:install|uninstall|update|add|remove|publish)\b/i,
-    reason: "changes dependencies",
-  },
-  {
-    pattern: /\bbrew\s+(?:install|uninstall|upgrade|update|tap)\b/i,
-    reason: "changes the local toolchain",
-  },
-  {
-    pattern: /\bapt(?:-get)?\s+(?:install|remove|purge|update|upgrade)\b/i,
-    reason: "changes system packages",
-  },
-  {
-    pattern:
-      /\bgit\s+(?:add|commit|push|pull|merge|rebase|reset|checkout|switch|restore|stash|cherry-pick|revert|tag|init|clone|worktree\s+(?:add|move|remove|prune|repair)|branch\s+-[dD])\b/i,
-    reason: "changes git state",
-  },
-  {
-    pattern: /\bsed\b(?=[^\n;&|]*\s-i(?:\b|["'.]))/i,
-    reason: "edits files in place",
-  },
-  {
-    pattern: /\bperl\b(?=[^\n;&|]*\s-\S*i\S*)/i,
-    reason: "edits files in place",
-  },
-  {
-    pattern:
-      /\b(?:python3?|node|ruby|perl|bun|deno)\b[\s\S]*(?:writeFile(?:Sync)?|appendFile(?:Sync)?|write_text|write_bytes|\.write\s*\(|open\s*\([^\n)]*["'](?:w|a|x)\b|File\.(?:write|open)|Deno\.(?:writeTextFile|writeFile)|Bun\.write)/i,
-    reason: "runs inline code that writes files",
-  },
-  { pattern: /\b(?:sudo|su)\b/i, reason: "escalates privileges" },
-  { pattern: /\b(?:kill|pkill|killall)\b/i, reason: "kills processes" },
-  { pattern: /\b(?:reboot|shutdown)\b/i, reason: "changes machine state" },
-  {
-    pattern:
-      /\b(?:systemctl|service)\s+\S+\s+(?:start|stop|restart|enable|disable)\b/i,
-    reason: "changes service state",
-  },
-  {
-    pattern: /\b(?:vim?|nano|emacs|code|subl)\b/i,
-    reason: "opens an editor for file mutation",
-  },
-];
-
-function getBashMutationReason(
-  command: string,
-  allowedCommandRoots: Set<string>
-): string | null {
-  if (isAllowedNonDefaultCommand(command, allowedCommandRoots)) return null;
-
-  const match = MUTATING_BASH_PATTERNS.find(({ pattern }) =>
-    pattern.test(command)
-  );
-  return match?.reason ?? null;
-}
-
-function nestedToolUses(input: unknown): Array<{
-  recipientName: string;
-  parameters: Record<string, unknown>;
-}> {
-  if (!input || typeof input !== "object") return [];
-  const toolUses = (input as { tool_uses?: unknown }).tool_uses;
-  if (!Array.isArray(toolUses)) return [];
-
-  return toolUses.flatMap(toolUse => {
-    if (!toolUse || typeof toolUse !== "object") return [];
-    const recipientName = (toolUse as { recipient_name?: unknown })
-      .recipient_name;
-    const parameters = (toolUse as { parameters?: unknown }).parameters;
-    if (typeof recipientName !== "string") return [];
-
-    return [
-      {
-        recipientName,
-        parameters:
-          parameters && typeof parameters === "object"
-            ? (parameters as Record<string, unknown>)
-            : {},
-      },
-    ];
-  });
-}
-
 export default function modesExtension(pi: ExtensionAPI): void {
-  const modesDir = path.join(__dirname, "modes");
+  const modesDir = path.join(extensionDir, "modes");
   const availableModes: ModeDef[] = [];
   let currentModeIndex = 0;
   let baselineTools: string[] = []; // Populated by session_start; empty before then.
@@ -282,13 +41,16 @@ export default function modesExtension(pi: ExtensionAPI): void {
   //
   // Supported YAML frontmatter subset:
   //   name: Display Name        (optional; defaults to filename)
+  //   color: accent             (optional; theme color or #rrggbb)
+  //   thinking: minimal         (optional; mode-specific thinking level)
   //   tools:                    (optional)
   //     tool_name: false        (disable a tool)
   //   allowedCommandRoots:      (optional)
-  //     - gh                    (allow external CLI root in bash/process)
+  //     - gh                    (allow external CLI root in bash)
   //
-  // Everything after the second --- is the mode prompt (injected into system
-  // prompt on each agent turn). An empty prompt body means no injection.
+  // Everything after the second --- is the mode prompt. It is wrapped in a
+  // hidden pi-modes-instruction message when the active mode changes. An empty
+  // prompt body means only frontmatter-derived configuration is injected.
 
   if (fs.existsSync(modesDir) && fs.statSync(modesDir).isDirectory()) {
     const files = fs
@@ -604,25 +366,43 @@ export default function modesExtension(pi: ExtensionAPI): void {
         };
       }
 
-      if (nestedToolName === "bash" || nestedToolName === "process") {
+      if (nestedToolName === "process") {
+        const reason = getProcessMutationReason(nestedToolUse.parameters);
+        if (reason) {
+          return {
+            block: true,
+            reason: `${modeName} Mode blocked a nested process call because it ${reason}. Switch to Default mode before mutating files, git state, or background processes.`,
+          };
+        }
+      }
+
+      if (nestedToolName === "bash") {
         const command =
           typeof nestedToolUse.parameters.command === "string"
             ? nestedToolUse.parameters.command
             : "";
-        const reason = getBashMutationReason(
-          command,
-          mode.allowedCommandRoots
-        );
+        const reason = getBashMutationReason(command, mode.allowedCommandRoots);
         if (reason) {
           return {
             block: true,
-            reason: `${modeName} Mode blocked a nested ${nestedToolName} command because it ${reason}. Switch to Default mode before mutating files or git state.`,
+            reason: `${modeName} Mode blocked a nested bash command because it ${reason}. Switch to Default mode before mutating files or git state.`,
           };
         }
       }
     }
 
-    if (normalizedToolName === "bash" || normalizedToolName === "process") {
+    if (normalizedToolName === "process") {
+      const input = asRecord(event.input) ?? {};
+      const reason = getProcessMutationReason(input);
+      if (reason) {
+        return {
+          block: true,
+          reason: `${modeName} Mode blocked this process call because it ${reason}. Switch to Default mode before mutating files, git state, or background processes.`,
+        };
+      }
+    }
+
+    if (normalizedToolName === "bash") {
       const command =
         typeof (event.input as { command?: unknown }).command === "string"
           ? (event.input as { command: string }).command
@@ -631,7 +411,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
       if (reason) {
         return {
           block: true,
-          reason: `${modeName} Mode blocked this ${normalizedToolName} command because it ${reason}. Switch to Default mode before mutating files or git state.`,
+          reason: `${modeName} Mode blocked this bash command because it ${reason}. Switch to Default mode before mutating files or git state.`,
         };
       }
     }
@@ -737,7 +517,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
       `The mode frontmatter allowlists these external command roots: ${commandRoots}.`,
       `If the requested mutation is not covered by this mode's command allowlist, explain that the user must switch to Default mode.`,
       `Commands explicitly listed in this mode's allowlist may be run when directly relevant to the request, including mutating operations for those commands.`,
-      `They must be invoked as the command root through bash/process and must not use unquoted shell chaining, redirection, pipes, command substitution, or unterminated quotes to bypass the safety net.`,
+      `They must be invoked as the command root through bash and must not use unquoted shell chaining, redirection, pipes, command substitution, or unterminated quotes to bypass the safety net.`,
     ].join("\n");
   }
 
@@ -792,6 +572,8 @@ export default function modesExtension(pi: ExtensionAPI): void {
   // have registered by this point, so the tool list is complete.
 
   pi.on("session_start", async (_event, ctx) => {
+    lastInjectedModeId = null;
+
     try {
       baselineTools = pi.getActiveTools();
       allKnownTools = new Set(pi.getAllTools().map(t => t.name));
