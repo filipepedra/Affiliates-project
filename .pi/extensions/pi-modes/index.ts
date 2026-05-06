@@ -13,6 +13,7 @@ interface ModeDef {
   name: string;
   color: string;
   disabledTools: Set<string>;
+  allowedCommandRoots: Set<string>;
   thinkingLevel?: ThinkingLevel;
   prompt: string;
 }
@@ -28,6 +29,127 @@ const NON_DEFAULT_MODE_MUTATION_TOOLS = new Set([
 function normalizeToolName(toolName: string): string {
   const segments = toolName.split(/[.:/]/).filter(Boolean);
   return (segments.at(-1) ?? toolName).toLowerCase();
+}
+
+function readShellWord(
+  command: string,
+  start: number
+): { word: string; end: number } | null {
+  let i = start;
+  let word = "";
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+
+  while (i < command.length && /\s/.test(command[i])) i++;
+  if (i >= command.length) return null;
+
+  for (; i < command.length; i++) {
+    const char = command[i];
+
+    if (escaped) {
+      word += char;
+      escaped = false;
+      continue;
+    }
+
+    if (char === "\\" && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+
+    if (quote) {
+      if (char === quote) {
+        quote = null;
+      } else {
+        word += char;
+      }
+      continue;
+    }
+
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+
+    if (/\s/.test(char) || ";|&<>\n\r".includes(char)) break;
+    word += char;
+  }
+
+  return word ? { word, end: i } : null;
+}
+
+function getPrimaryShellExecutable(command: string): string | null {
+  let cursor = 0;
+  let word = readShellWord(command, cursor);
+
+  while (word && /^[A-Za-z_][A-Za-z0-9_]*=/.test(word.word)) {
+    cursor = word.end;
+    word = readShellWord(command, cursor);
+  }
+
+  if (!word) return null;
+  return path.basename(word.word).toLowerCase();
+}
+
+function hasUnsafeShellSyntaxForAllowedCommand(command: string): boolean {
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i];
+    const next = command[i + 1];
+
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+
+    if (char === "\\" && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+
+    if (quote === "'") {
+      if (char === "'") quote = null;
+      continue;
+    }
+
+    if (quote === '"') {
+      if (char === '"') {
+        quote = null;
+      } else if (char === "`" || (char === "$" && next === "(")) {
+        return true;
+      }
+      continue;
+    }
+
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+
+    if (
+      char === "`" ||
+      (char === "$" && next === "(") ||
+      ";|&<>\n\r".includes(char)
+    ) {
+      return true;
+    }
+  }
+
+  return quote !== null;
+}
+
+function isAllowedNonDefaultCommand(
+  command: string,
+  allowedCommandRoots: Set<string>
+): boolean {
+  const executable = getPrimaryShellExecutable(command);
+  return (
+    !!executable &&
+    allowedCommandRoots.has(executable) &&
+    !hasUnsafeShellSyntaxForAllowedCommand(command)
+  );
 }
 
 const MUTATING_BASH_PATTERNS: Array<{
@@ -110,7 +232,12 @@ const MUTATING_BASH_PATTERNS: Array<{
   },
 ];
 
-function getBashMutationReason(command: string): string | null {
+function getBashMutationReason(
+  command: string,
+  allowedCommandRoots: Set<string>
+): string | null {
+  if (isAllowedNonDefaultCommand(command, allowedCommandRoots)) return null;
+
   const match = MUTATING_BASH_PATTERNS.find(({ pattern }) =>
     pattern.test(command)
   );
@@ -157,6 +284,8 @@ export default function modesExtension(pi: ExtensionAPI): void {
   //   name: Display Name        (optional; defaults to filename)
   //   tools:                    (optional)
   //     tool_name: false        (disable a tool)
+  //   allowedCommandRoots:      (optional)
+  //     - gh                    (allow external CLI root in bash/process)
   //
   // Everything after the second --- is the mode prompt (injected into system
   // prompt on each agent turn). An empty prompt body means no injection.
@@ -200,11 +329,33 @@ export default function modesExtension(pi: ExtensionAPI): void {
       let color = "accent";
       let thinkingLevel: ThinkingLevel | undefined;
       const disabledTools: string[] = [];
+      const allowedCommandRoots: string[] = [];
       let inTools = false;
+      let inAllowedCommandRoots = false;
       let hadToolsBlock = false;
+      let hadAllowedCommandRootsBlock = false;
 
       for (const line of yamlLines) {
         const trimmed = line.trim();
+
+        // Parse command root entries while inside an allowedCommandRoots: block
+        if (
+          inAllowedCommandRoots &&
+          (line.startsWith(" ") ||
+            line.startsWith("\t") ||
+            line.startsWith("-"))
+        ) {
+          const commandRoot = path
+            .basename(trimmed.replace(/^-\s*/, "").trim())
+            .toLowerCase();
+          if (commandRoot) allowedCommandRoots.push(commandRoot);
+          continue;
+        }
+
+        // Non-indented, non-empty line exits the allowedCommandRoots block
+        if (inAllowedCommandRoots && trimmed !== "") {
+          inAllowedCommandRoots = false;
+        }
 
         // Parse tool entries while inside a tools: block
         if (
@@ -292,11 +443,23 @@ export default function modesExtension(pi: ExtensionAPI): void {
           hadToolsBlock = true;
           continue;
         }
+
+        if (trimmed === "allowedCommandRoots:") {
+          inAllowedCommandRoots = true;
+          hadAllowedCommandRootsBlock = true;
+          continue;
+        }
       }
 
       if (hadToolsBlock && disabledTools.length === 0) {
         console.warn(
           `[modes] Mode file "${file}" has a tools: block but no disabled tools were parsed. Check YAML formatting.`
+        );
+      }
+
+      if (hadAllowedCommandRootsBlock && allowedCommandRoots.length === 0) {
+        console.warn(
+          `[modes] Mode file "${file}" has an allowedCommandRoots: block but no command roots were parsed. Check YAML formatting.`
         );
       }
 
@@ -316,6 +479,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
         name,
         color,
         disabledTools: new Set(disabledTools),
+        allowedCommandRoots: new Set(allowedCommandRoots),
         thinkingLevel,
         prompt,
       });
@@ -445,7 +609,10 @@ export default function modesExtension(pi: ExtensionAPI): void {
           typeof nestedToolUse.parameters.command === "string"
             ? nestedToolUse.parameters.command
             : "";
-        const reason = getBashMutationReason(command);
+        const reason = getBashMutationReason(
+          command,
+          mode.allowedCommandRoots
+        );
         if (reason) {
           return {
             block: true,
@@ -460,7 +627,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
         typeof (event.input as { command?: unknown }).command === "string"
           ? (event.input as { command: string }).command
           : "";
-      const reason = getBashMutationReason(command);
+      const reason = getBashMutationReason(command, mode.allowedCommandRoots);
       if (reason) {
         return {
           block: true,
@@ -560,6 +727,19 @@ export default function modesExtension(pi: ExtensionAPI): void {
       .replace(/>/g, "&gt;");
   }
 
+  function buildModeConfigPrompt(mode: ModeDef): string {
+    if (mode.allowedCommandRoots.size === 0) return "";
+
+    const commandRoots = [...mode.allowedCommandRoots].sort().join(", ");
+    return [
+      `## Mode configuration`,
+      ``,
+      `The mode frontmatter allowlists these external command roots: ${commandRoots}.`,
+      `You may use these command roots through bash/process when directly relevant to the current request without switching to Default mode.`,
+      `They must be invoked as the command root and must not use unquoted shell chaining, redirection, pipes, command substitution, or unterminated quotes to bypass the safety net.`,
+    ].join("\n");
+  }
+
   function buildModePromptBlock(mode: ModeDef): string {
     const id = escapeXmlAttr(mode.id);
     const name = escapeXmlAttr(mode.name);
@@ -573,8 +753,11 @@ export default function modesExtension(pi: ExtensionAPI): void {
       `inside the block.`,
       ``,
       mode.prompt,
+      buildModeConfigPrompt(mode),
       `</collaboration_mode>`,
-    ].join("\n");
+    ]
+      .filter(part => part !== "")
+      .join("\n");
   }
 
   // Tracks the last injected mode id so we don't re-emit the same block on
@@ -584,7 +767,7 @@ export default function modesExtension(pi: ExtensionAPI): void {
 
   pi.on("before_agent_start", async (_event, _ctx) => {
     const mode = availableModes[currentModeIndex];
-    if (!mode || !mode.prompt) return;
+    if (!mode || (!mode.prompt && mode.allowedCommandRoots.size === 0)) return;
     if (mode.id === lastInjectedModeId) return;
     lastInjectedModeId = mode.id;
     return {

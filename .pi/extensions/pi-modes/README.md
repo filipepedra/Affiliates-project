@@ -56,6 +56,10 @@ color: warning
 tools:
   write: false
   edit: false
+allowedCommandRoots:
+  - gh
+  - neon
+  - vercel
 ---
 
 You are in debug mode. Investigate issues by reading code and running
@@ -68,8 +72,9 @@ Supported frontmatter:
 - `color` -- theme color for the chat box label: `accent`, `warning`, `muted`, `success`, `error`, `dim` (defaults to `accent`)
 - `thinking` -- optional thinking level to set when switching to the mode: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`
 - `tools` -- list of tools to disable, each set to `false`
+- `allowedCommandRoots` -- optional list of external CLI command roots that may bypass the mutating-command regex in this mode, while still rejecting unsafe shell syntax such as unquoted chaining, redirection, pipes, command substitution, and unterminated quotes
 
-The body after the second `---` is injected into the system prompt when the mode is active. Leave it empty to skip injection.
+The body after the second `---` is injected into the system prompt when the mode is active. Leave it empty to skip injection. Frontmatter-derived mode configuration, such as `allowedCommandRoots`, is also included in the hidden mode instruction so the agent knows which exceptions are available.
 
 ## Persistence
 
@@ -94,7 +99,8 @@ Non-default modes use tool restrictions and prompt enforcement:
 - `write`, `edit`, and `Agent` are disabled through `setActiveTools()`.
 - A `tool_call` safety net blocks mutating tools even if another extension re-enables them later, including namespaced tool names and nested parallel tool calls.
 - `bash` and `process` remain available for non-mutating exploration, tests, builds, dry-runs, and long-running diagnostics.
-- Obvious mutating `bash`/`process` commands are blocked in every non-default mode, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, service/process mutations, privilege escalation, in-place `sed`/`perl`, and inline scripts that write files.
+- The shipped non-default modes allowlist `gh`, `neon`, and `vercel` via `allowedCommandRoots`, so agents can save specs/issues, inspect or operate Neon, and run Vercel workflows when requested without switching to Default mode.
+- Obvious mutating `bash`/`process` commands are blocked in every non-default mode, including file writes, dependency installs, fixers/formatters, migrations/codegen, git writes, destructive filesystem commands, service/process mutations, privilege escalation, in-place `sed`/`perl`, and inline scripts that write files. Allowlisted external CLI commands must be configured in the active mode's `allowedCommandRoots`, invoked as the command root, and still cannot use unquoted shell chaining, redirection, pipes, command substitution, or unterminated quotes to bypass the safety net.
 
 The mode prompt is injected as a hidden `<collaboration_mode>` message when the active mode changes, using `before_agent_start`, so mode changes stay in conversation history without re-sending the prompt on every provider request.
 

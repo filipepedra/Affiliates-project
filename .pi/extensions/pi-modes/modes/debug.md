@@ -5,6 +5,10 @@ tools:
   edit: false
   write: false
   Agent: false
+allowedCommandRoots:
+  - gh
+  - neon
+  - vercel
 ---
 
 # Debug Mode
