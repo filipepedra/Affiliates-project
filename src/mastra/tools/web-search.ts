@@ -380,9 +380,11 @@ function normalizeFirecrawlInput(
     input.q.trim() &&
     typeof input.query !== "string"
   ) {
+    const { q, ...rest } = input;
+
     return {
-      ...input,
-      query: input.q,
+      ...rest,
+      query: q,
     };
   }
 

@@ -212,5 +212,8 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs"
+  "type": "commonjs",
+  "overrides": {
+    "@mastra/schema-compat": "1.2.9"
+  }
 }
