@@ -8,6 +8,7 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 const PROGRESS_IDLE_DELAY_MS = 700;
 const PROGRESS_TERMINAL_LOCK_MS = 1000;
 const GET_USER_DATA_TOOL_TYPE = "tool-get_user_data";
+const WEB_SEARCH_TOOL_TYPE = "tool-web_search";
 const FALLBACK_TOOL_PROGRESS_LABELS = {
   start: "Executando ferramenta",
   success: "Ferramenta concluída",
@@ -21,6 +22,11 @@ const TOOL_PROGRESS_LABELS: Record<
     start: "Consultando seus dados financeiros",
     success: "Dados financeiros carregados",
     error: "Não consegui consultar seus dados financeiros",
+  },
+  [WEB_SEARCH_TOOL_TYPE]: {
+    start: "Buscando informações na internet",
+    success: "Resultados da internet carregados",
+    error: "Não consegui buscar na internet",
   },
 };
 

@@ -1,5 +1,6 @@
 import React, { type ReactNode } from "react";
 import {
+  act,
   fireEvent,
   render,
   screen,

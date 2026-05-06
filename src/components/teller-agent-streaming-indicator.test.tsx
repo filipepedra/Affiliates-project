@@ -334,7 +334,7 @@ describe("TellerAgentStreamingIndicator", () => {
     );
 
     expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
-      "Executando ferramenta"
+      "Buscando informações na internet"
     );
   });
 
@@ -350,7 +350,7 @@ describe("TellerAgentStreamingIndicator", () => {
             role: "assistant",
             parts: [
               {
-                type: "tool-web_search",
+                type: "tool-unknown",
                 state: "output-error",
                 toolCallId: "tool-1",
               },
