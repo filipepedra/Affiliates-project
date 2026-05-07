@@ -133,6 +133,26 @@ describe("Firecrawl web search tools", () => {
       query: "taxa selic",
       limit: 3,
     });
+    expect(
+      __private__.normalizeFirecrawlInput("firecrawl_search", {
+        query: "taxa selic atual",
+        q: "taxa selic atual",
+        limit: 1,
+      })
+    ).toEqual({
+      query: "taxa selic atual",
+      limit: 1,
+    });
+    expect(
+      __private__.normalizeFirecrawlInput("firecrawl_extract", {
+        urls: ["https://www.bcb.gov.br/"],
+        url: "https://www.bcb.gov.br/",
+        prompt: "Extraia a Selic",
+      })
+    ).toEqual({
+      urls: ["https://www.bcb.gov.br/"],
+      prompt: "Extraia a Selic",
+    });
   });
 
   it("filters out extra MCP tools during discovery", async () => {

@@ -360,32 +360,32 @@ function normalizeFirecrawlInput(
   toolName: FirecrawlToolName,
   input: Record<string, unknown>
 ) {
-  if (
-    toolName === "firecrawl_extract" &&
-    !Array.isArray(input.urls) &&
-    typeof input.url === "string" &&
-    input.url.trim()
-  ) {
+  if (toolName === "firecrawl_extract") {
     const { url, ...rest } = input;
 
-    return {
-      ...rest,
-      urls: [url],
-    };
+    if (!Array.isArray(input.urls) && typeof url === "string" && url.trim()) {
+      return {
+        ...rest,
+        urls: [url],
+      };
+    }
+
+    return rest;
   }
 
-  if (
-    toolName === "firecrawl_search" &&
-    typeof input.q === "string" &&
-    input.q.trim() &&
-    typeof input.query !== "string"
-  ) {
+  if (toolName === "firecrawl_search") {
     const { q, ...rest } = input;
 
-    return {
-      ...rest,
-      query: q,
-    };
+    if (typeof input.query === "string" && input.query.trim()) {
+      return rest;
+    }
+
+    if (typeof q === "string" && q.trim()) {
+      return {
+        ...rest,
+        query: q,
+      };
+    }
   }
 
   return input;

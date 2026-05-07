@@ -101,7 +101,7 @@ Selecting a quick action only fills the input with that option title and focuses
 
 ## Core Behavior
 
-The agent is designed to answer in PT-BR and avoid inventing facts. For any private, authenticated, or database-backed answer, it must call `get_user_data` and filter by the authenticated user through the required `{{current_user_id}}` placeholder. For public/current web facts, it can use the Firecrawl tools and must include source links near supported claims. The instructions intentionally expose only a curated schema surface rather than the full Prisma schema, keeping the private data tool contract narrow and easier to reason about.
+The agent is designed to answer in PT-BR and avoid inventing facts. For any private, authenticated, or database-backed answer, it must call `get_user_data` and filter by the authenticated user through the required `{{current_user_id}}` placeholder. For public/current web facts, it can use the Firecrawl tools and must include source links near supported claims. The chat route does not filter Mastra `activeTools`; all registered Teller Agent tools are available each turn, and tool choice is controlled by the system prompt, tool descriptions, and conversation context. The instructions intentionally expose only a curated schema surface rather than the full Prisma schema, keeping the private data tool contract narrow and easier to reason about.
 
 ## Model Configuration
 
