@@ -451,7 +451,11 @@ export function AgentChatPage({
   );
 
   const activateThread = useCallback(
-    async (threadId: string, signal?: AbortSignal) => {
+    async (
+      threadId: string,
+      signal?: AbortSignal,
+      prefetchedMessages?: UIMessage[]
+    ) => {
       readyThreadIdRef.current = null;
       activeThreadIdRef.current = threadId;
       setReadyThreadId(null);
@@ -459,7 +463,8 @@ export function AgentChatPage({
       setIsBootstrapping(false);
       messagesRef.current = [];
       setMessages([]);
-      const nextMessages = await hydrateThreadMessages(threadId, signal);
+      const nextMessages =
+        prefetchedMessages ?? (await hydrateThreadMessages(threadId, signal));
 
       if (activeThreadIdRef.current === threadId) {
         messagesRef.current = nextMessages;
@@ -502,6 +507,9 @@ export function AgentChatPage({
 
         const resolved = await response.json();
         const thread = resolved?.thread as TellerThread | null | undefined;
+        const resolvedMessages = Array.isArray(resolved?.messages)
+          ? (resolved.messages as UIMessage[])
+          : undefined;
 
         if (!thread?.id) {
           activeThreadIdRef.current = null;
@@ -512,7 +520,11 @@ export function AgentChatPage({
           return;
         }
 
-        await activateThread(thread.id, abortController.signal);
+        await activateThread(
+          thread.id,
+          abortController.signal,
+          resolvedMessages
+        );
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;

@@ -8,7 +8,7 @@ This folder exists to hold Teller Agent workflow documentation as the agent grow
 flowchart TD
   A["Drawer opens"] --> B["POST /api/teller-agent/threads/resolve"]
   B --> D["Reuse active thread or create if missing/stale"]
-  D --> F["GET /api/teller-agent?threadId=..."]
+  D --> F["Return thread plus recalled messages"]
   F --> G{"History exists?"}
   G -- "yes" --> H["Render recalled thread"]
   G -- "no" --> I["POST /api/teller-agent/bootstrap { threadId }"]
@@ -35,7 +35,7 @@ flowchart TD
 
 - There is no Teller-specific workflow entry under `workflows` in `src/mastra/index.ts`.
 - The Teller path is currently agent-driven rather than workflow-driven.
-- Chat memory recall is handled in `src/app/api/teller-agent/route.ts`, while first-message bootstrap lives in `src/app/api/teller-agent/bootstrap/route.ts`.
+- Chat memory recall is handled in `src/app/api/teller-agent/route.ts` and also returned by drawer thread resolve to avoid an extra client fetch on initial drawer open. First-message bootstrap lives in `src/app/api/teller-agent/bootstrap/route.ts`.
 - Thread resolve/list/create/select live under `src/app/api/teller-agent/threads/*`.
 - `GET /api/teller-agent?threadId=<id>` is intentionally side-effect free. Automatic first-message creation only happens through the dedicated bootstrap `POST`.
 - The drawer may create a new thread when no active thread exists or the active thread is stale.

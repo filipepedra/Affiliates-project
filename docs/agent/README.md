@@ -9,7 +9,7 @@ flowchart TD
   A["Authenticated Teller drawer"] --> B["AgentChatPage"]
   B --> E["POST /api/teller-agent/threads/resolve (drawer)"]
   E --> G["May create active thread if missing/stale"]
-  G --> I["GET /api/teller-agent?threadId=..."]
+  G --> I["Return thread plus recalled messages"]
   I --> J{"History exists?"}
   J -- "yes" --> K["Render recalled messages"]
   J -- "no" --> L["POST /api/teller-agent/bootstrap { threadId }"]
@@ -52,7 +52,7 @@ flowchart TD
 
 ## Shared Composer
 
-`AgentChatPage` owns the Teller-specific composer for the authenticated floating Teller drawer in the app shell. The composer keeps the same chat transport and submit path to `/api/teller-agent`, but hydration has an explicit two-step boot path through thread resolve and message recall.
+`AgentChatPage` owns the Teller-specific composer for the authenticated floating Teller drawer in the app shell. The composer keeps the same chat transport and submit path to `/api/teller-agent`. Drawer-open hydration is optimized through thread resolve, which returns both the active thread and its recalled messages when available, avoiding a second client request for the common existing-history path.
 
 ### Thread Lifecycle, Hydration, And Bootstrap
 
@@ -60,10 +60,10 @@ flowchart TD
 
 The drawer sequence is:
 
-1. `POST /api/teller-agent/threads/resolve` with `entrypoint: "drawer"` validates the user and resolves the active thread.
+1. `POST /api/teller-agent/threads/resolve` with `entrypoint: "drawer"` validates the user, resolves the active thread, and returns recalled messages for that thread.
 2. If no active thread exists, or the active thread is stale, drawer resolve creates a new active thread without a persisted title so Mastra can auto-generate one after the first user message. Until then, the UI displays `Nova conversa` as a fallback.
-3. `GET /api/teller-agent?threadId=<id>` hydrates only that validated user-owned thread.
-4. If the thread is empty, the UI calls `POST /api/teller-agent/bootstrap` with the same `threadId`.
+3. The drawer renders the `messages` returned by resolve. `GET /api/teller-agent?threadId=<id>` remains available for explicit thread switches, history selection, and stream rehydration.
+4. If the resolved or hydrated thread is empty, the UI calls `POST /api/teller-agent/bootstrap` with the same `threadId`.
 5. Bootstrap generates one short PT-BR assistant greeting without tools, persists only that assistant message, recalls the thread after persistence, and returns the recalled thread.
 
 The important contract split is:

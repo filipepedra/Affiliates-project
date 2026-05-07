@@ -6,8 +6,10 @@ import { captureServerException } from "@/lib/telemetry/server-exception";
 import {
   buildMemoryScope,
   buildRequestContext,
+  recallThreadMessages,
   resolveActiveThread,
   serializeThread,
+  toUiMessages,
   type TellerAgentMemory,
 } from "@/lib/teller-agent/runtime";
 import { mastra } from "@/mastra";
@@ -74,8 +76,17 @@ export async function POST(request: Request) {
       entrypoint: parsed.data.entrypoint,
     });
 
+    const messages = result.thread
+      ? await recallThreadMessages({
+          memory,
+          threadId: result.thread.id,
+          resourceId: memoryScope.resource,
+        })
+      : [];
+
     return NextResponse.json({
       thread: result.thread ? serializeThread(result.thread) : null,
+      messages: toUiMessages(messages),
       created: result.created,
     });
   } catch (error) {

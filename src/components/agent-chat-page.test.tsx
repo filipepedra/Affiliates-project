@@ -358,11 +358,7 @@ function mockResolvedThreadFetch(messages: unknown[] = []) {
     .fn()
     .mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ thread: mockThread, created: false }),
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      json: async () => messages,
+      json: async () => ({ thread: mockThread, messages, created: false }),
     })
     .mockResolvedValueOnce({
       ok: true,
@@ -523,7 +519,7 @@ describe("AgentChatPage", () => {
     expect(
       screen.queryByTestId("teller-agent-progress")
     ).not.toBeInTheDocument();
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
   it("clears Iniciando when bootstrap fails", async () => {
@@ -583,7 +579,7 @@ describe("AgentChatPage", () => {
 
     expect(await screen.findByText("Quanto é 5 + 6?")).toBeInTheDocument();
     expect(await screen.findByText("5 + 6 é igual a 11.")).toBeInTheDocument();
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(global.fetch).not.toHaveBeenCalledWith(
       "/api/teller-agent/bootstrap",
       expect.anything()
@@ -1080,7 +1076,7 @@ describe("AgentChatPage", () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledTimes(3);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
     });
 
     const prepareSendMessagesRequest =
@@ -1115,7 +1111,7 @@ describe("AgentChatPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Nova conversa/i }));
 
     await waitFor(() => {
-      expect((global.fetch as jest.Mock).mock.calls[4]?.[0]).toBe(
+      expect((global.fetch as jest.Mock).mock.calls[3]?.[0]).toBe(
         "/api/teller-agent?threadId=thread-new"
       );
     });
@@ -1688,7 +1684,7 @@ describe("AgentChatPage", () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledTimes(3);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
     });
 
     (global.fetch as jest.Mock)
@@ -1721,10 +1717,10 @@ describe("AgentChatPage", () => {
     expect(
       await screen.findByText("Nova conversa iniciada")
     ).toBeInTheDocument();
-    expect((global.fetch as jest.Mock).mock.calls[3]?.[0]).toBe(
+    expect((global.fetch as jest.Mock).mock.calls[2]?.[0]).toBe(
       "/api/teller-agent/threads"
     );
-    expect((global.fetch as jest.Mock).mock.calls[4]?.[0]).toBe(
+    expect((global.fetch as jest.Mock).mock.calls[3]?.[0]).toBe(
       "/api/teller-agent?threadId=thread-new"
     );
   });

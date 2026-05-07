@@ -1286,6 +1286,7 @@ describe("/api/teller-agent", () => {
         listThreads,
         createThread,
         updateThread: jest.fn(),
+        recall: jest.fn().mockResolvedValue({ messages: [] }),
       }),
     });
 
@@ -1300,6 +1301,7 @@ describe("/api/teller-agent", () => {
     expect(response.status).toBe(200);
     expect(payload).toEqual({
       thread: expect.objectContaining({ id: "thread-1" }),
+      messages: [],
       created: true,
     });
     expect(createThread).toHaveBeenCalledWith(
