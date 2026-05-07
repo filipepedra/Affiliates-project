@@ -269,13 +269,17 @@ describe("DashboardPage", () => {
     render(<DashboardPage />);
 
     await waitFor(() => {
-      expect(mockCapture).toHaveBeenCalledWith(POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED);
+      expect(mockCapture).toHaveBeenCalledWith(
+        POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED
+      );
     });
   });
 
   it("does not emit mobile_bridge_dashboard_mounted PostHog event outside WebView", () => {
     render(<DashboardPage />);
 
-    expect(mockCapture).not.toHaveBeenCalledWith(POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED);
+    expect(mockCapture).not.toHaveBeenCalledWith(
+      POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED
+    );
   });
 });

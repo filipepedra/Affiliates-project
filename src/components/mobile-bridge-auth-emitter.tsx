@@ -29,7 +29,10 @@ export function MobileBridgeAuthEmitter() {
       const bridgeWindow = window as Window & {
         ReactNativeWebView?: unknown;
       };
-      if (elapsed > CLERK_SLOW_INIT_THRESHOLD_MS && bridgeWindow.ReactNativeWebView) {
+      if (
+        elapsed > CLERK_SLOW_INIT_THRESHOLD_MS &&
+        bridgeWindow.ReactNativeWebView
+      ) {
         hasReportedSlowInitRef.current = true;
         Sentry.captureMessage(SENTRY_CLERK_SLOW_INIT, {
           level: "warning",
