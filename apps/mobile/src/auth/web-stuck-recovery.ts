@@ -5,7 +5,6 @@ import { captureAuthBridgeError } from "../observability/sentry";
 import { logInternal } from "../observability/internal-logger";
 
 export type WebStuckRecoveryDeps = {
-  forceReload: () => void;
   clearRecoveryRetryTimer: () => void;
   clearBridgeWebEventTimer: () => void;
   dispatchBridge: (action: BridgeAuthSyncAction) => void;
@@ -15,7 +14,6 @@ export type WebStuckRecoveryDeps = {
 };
 
 export function recoverFromWebAppStuck({
-  forceReload,
   clearRecoveryRetryTimer,
   clearBridgeWebEventTimer,
   dispatchBridge,
@@ -25,7 +23,6 @@ export function recoverFromWebAppStuck({
 }: WebStuckRecoveryDeps): void {
   clearRecoveryRetryTimer();
   clearBridgeWebEventTimer();
-  forceReload();
   setWebAppUrl("");
 
   dispatchBridge({

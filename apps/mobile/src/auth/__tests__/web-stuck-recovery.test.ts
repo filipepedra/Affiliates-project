@@ -21,15 +21,13 @@ describe("recoverFromWebAppStuck", () => {
     jest.clearAllMocks();
   });
 
-  it("forces reload, resets bridge state, and captures sentry with web_stuck", () => {
-    const forceReload = jest.fn();
+  it("clears timers before state transitions and marks bridge as web_stuck", () => {
     const clearRecoveryRetryTimer = jest.fn();
     const clearBridgeWebEventTimer = jest.fn();
     const dispatchBridge = jest.fn();
     const setWebAppUrl = jest.fn();
 
     recoverFromWebAppStuck({
-      forceReload,
       clearRecoveryRetryTimer,
       clearBridgeWebEventTimer,
       dispatchBridge,
@@ -40,7 +38,12 @@ describe("recoverFromWebAppStuck", () => {
 
     expect(clearRecoveryRetryTimer).toHaveBeenCalledTimes(1);
     expect(clearBridgeWebEventTimer).toHaveBeenCalledTimes(1);
-    expect(forceReload).toHaveBeenCalledTimes(1);
+    expect(clearRecoveryRetryTimer.mock.invocationCallOrder[0]).toBeLessThan(
+      setWebAppUrl.mock.invocationCallOrder[0]
+    );
+    expect(clearBridgeWebEventTimer.mock.invocationCallOrder[0]).toBeLessThan(
+      setWebAppUrl.mock.invocationCallOrder[0]
+    );
     expect(setWebAppUrl).toHaveBeenCalledWith("");
     expect(dispatchBridge).toHaveBeenCalledWith({
       type: "SYNC_FAILED",
@@ -61,6 +64,24 @@ describe("recoverFromWebAppStuck", () => {
         failureKind: "web_stuck",
         platform: "ios",
       })
+    );
+  });
+
+  it("logs fallback reason when reason is undefined", () => {
+    recoverFromWebAppStuck({
+      clearRecoveryRetryTimer: jest.fn(),
+      clearBridgeWebEventTimer: jest.fn(),
+      dispatchBridge: jest.fn(),
+      setWebAppUrl: jest.fn(),
+      trigger: "initial",
+    });
+
+    expect(logInternal).toHaveBeenCalledWith(
+      "auth_bridge.web_app_stuck_after_bridge",
+      {
+        trigger: "initial",
+        reason: "none",
+      }
     );
   });
 });

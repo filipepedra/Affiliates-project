@@ -143,6 +143,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - Enquanto a ponte nao gera `bridgeUrl`, o app nativo nao abre a tela web antiga de login; ele mostra estado de sincronizacao e retry explicito em caso de falha.
 - Cada etapa do handshake possui timeout defensivo; se token/bridge ticket travar, o estado vai para falha recuperavel (sem spinner infinito).
 - O timeout de espera por evento web da bridge e de 15s (`BRIDGE_WEB_EVENT_TIMEOUT_MS=15000`) para reduzir tempo de erro percebido.
+- Esse timeout nativo (15s) cobre o guard web-side de stuck (8s), garantindo fallback nativo mesmo quando o evento nao chega.
 - Durante recovery, retries sao agendados com budget finito e timeout limpo ao concluir/logout.
 - Quando a web emite `web.app_stuck`, o app marca `failureKind=web_stuck`, registra `web_app_stuck_after_bridge` no Sentry e oferece `Recarregar app` (full reload da WebView, sem handshake imediato).
 

@@ -134,9 +134,12 @@ export const WebAppContainer = forwardRef<
         webViewRef.current?.postMessage(raw);
       },
       forceReload: () => {
-        setReloadCount(value => buildReloadViewState(value).nextReloadCount);
-        setErrorMessage(null);
-        setIsLoading(true);
+        setReloadCount(currentReloadCount => {
+          const nextState = buildReloadViewState(currentReloadCount);
+          setErrorMessage(nextState.nextErrorMessage);
+          setIsLoading(nextState.nextIsLoading);
+          return nextState.nextReloadCount;
+        });
       },
     }),
     []

@@ -44,6 +44,14 @@ function parseJson(raw: unknown): unknown | null {
   }
 }
 
+function parseEventReason(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  return value.slice(0, 128);
+}
+
 function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
   if (!isBridgeVersion(record.version)) {
     return null;
@@ -120,10 +128,7 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
       version: BRIDGE_PROTOCOL_VERSION,
       type: "web.app_stuck",
       payload: {
-        reason:
-          typeof record.payload.reason === "string"
-            ? record.payload.reason
-            : undefined,
+        reason: parseEventReason(record.payload.reason),
       },
     };
   }
