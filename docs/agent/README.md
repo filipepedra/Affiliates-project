@@ -105,16 +105,16 @@ The agent is designed to answer in PT-BR and avoid inventing facts. For any priv
 
 ## Model Configuration
 
-The Teller Agent model is selected by `TELLER_AGENT_MODEL` in the server environment. The recommended Anthropic configuration is `anthropic/claude-opus-4-7` with `ANTHROPIC_API_KEY` set. The chat stream and bootstrap routes share Anthropic provider options for adaptive thinking with `effort: "max"` so Claude can spend more reasoning on greeting generation, SQL planning, tool selection, and financial summarization when needed.
+The Teller Agent model is selected by `TELLER_AGENT_MODEL` in the server environment. The default and recommended Anthropic configuration is `anthropic/claude-opus-4-7` with `ANTHROPIC_API_KEY` set. The chat stream uses Anthropic adaptive thinking with `effort: "high"` for SQL planning, tool selection, and financial summarization when needed. Bootstrap greeting generation uses a cheaper provider preset with thinking disabled and `effort: "low"`.
 
 ## Streaming UI Roles
 
 The shared Teller Agent UI separates three streaming surfaces by source of truth:
 
-- `Pensando` is a temporary client-side progress block rendered with AI Elements `ChainOfThought`. It appears immediately after submit, fades out as soon as the response completes, and only shows friendly progress labels derived from current chat state. It is not raw model reasoning, and it no longer keeps a minimum 2s visibility window after completion.
-- The current event-derived `Pensando` labels are scoped to the active generation: idle streaming shows `Pensando`; `tool-get_user_data` maps input states to `Consultando seus dados financeiros`, successful output to `Dados financeiros carregados`, and output errors or denied execution to `Não consegui consultar seus dados financeiros`; `tool-web_search` maps input states to `Buscando informações na internet`, successful output to `Resultados da internet carregados`, and output errors or denied execution to `Não consegui buscar na internet`.
+- `Pensando` is a temporary client-side progress block rendered by `src/components/teller-agent-streaming-indicator.tsx` with Framer Motion `AnimatePresence` around `Shimmer`. It appears after a 700 ms idle delay, clears on ready/error terminal states, and only shows friendly progress labels derived from current chat state. It is not raw model reasoning, and terminal tool labels remain locked for 1000 ms while generation is active.
+- The current event-derived `Pensando` labels are scoped to the active generation: idle streaming shows `Pensando`; `tool-get_user_data` maps input states to `Consultando seus dados financeiros`, successful output to `Dados financeiros carregados`, and output errors or denied execution to `Não consegui consultar seus dados financeiros`; `tool-web_search` and Firecrawl tool parts (`tool-firecrawl_search`, `tool-firecrawl_scrape`, `tool-firecrawl_extract`) map input states to `Buscando informações na internet`, successful output to `Resultados da internet carregados`, and output errors or denied execution to `Não consegui buscar na internet`.
 - Real `tool-*` message parts are rendered with AI Elements `Tool`, preserving actual streamed tool status and output.
-- Real non-empty provider reasoning parts are rendered with AI Elements `Reasoning` when `/api/teller-agent` forwards them through Mastra/AI SDK streaming. Empty reasoning parts are ignored.
+- Real non-empty provider reasoning parts can be rendered with AI Elements `Reasoning` if present in stored or streamed messages, but `/api/teller-agent` does not opt in to forwarding raw provider reasoning to the browser by default. Empty reasoning parts are ignored.
 
 ## Current System Prompt
 

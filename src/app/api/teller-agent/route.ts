@@ -218,7 +218,6 @@ export async function POST(request: Request) {
       mastra,
       agentId: TELLER_AGENT_ANALYTICS.agentId,
       version: AI_SDK_MESSAGE_VERSION,
-      sendReasoning: true,
       params: {
         messages: latestMessages,
         maxSteps: TELLER_AGENT_MAX_STEPS,

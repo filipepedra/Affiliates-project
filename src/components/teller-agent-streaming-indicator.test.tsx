@@ -365,6 +365,158 @@ describe("TellerAgentStreamingIndicator", () => {
       "Não consegui executar a ferramenta"
     );
   });
+
+  it("uses internet labels for Firecrawl tools", () => {
+    const { rerender } = renderIndicator();
+
+    rerender(
+      <TellerAgentIndicatorTestHarness
+        generationRunId={1}
+        messages={[
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-firecrawl_search",
+                state: "input-available",
+                toolCallId: "tool-1",
+              },
+            ],
+          },
+        ]}
+        status="streaming"
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Buscando informações na internet"
+    );
+  });
+
+  it("ignores tool labels before the current message start index", () => {
+    const { rerender } = renderIndicator();
+
+    rerender(
+      <TellerAgentIndicatorTestHarness
+        generationRunId={1}
+        messageStartIndex={1}
+        messages={[
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                toolCallId: "old-tool",
+              },
+            ],
+          },
+          {
+            id: "u1",
+            role: "user",
+            parts: [{ type: "text", text: "Nova pergunta" }],
+          },
+        ]}
+        status="streaming"
+      />
+    );
+
+    expect(
+      screen.queryByText("Dados financeiros carregados")
+    ).not.toBeInTheDocument();
+  });
+
+  it("clears a terminal lock on generationRunId change and can show fresh idle progress", () => {
+    jest.useFakeTimers();
+    const { rerender } = renderIndicator();
+
+    rerender(
+      <TellerAgentIndicatorTestHarness
+        generationRunId={1}
+        messages={[
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                toolCallId: "tool-1",
+              },
+            ],
+          },
+        ]}
+        status="streaming"
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Dados financeiros carregados"
+    );
+
+    rerender(
+      <TellerAgentIndicatorTestHarness
+        generationRunId={2}
+        messages={[]}
+        status="streaming"
+      />
+    );
+
+    expect(
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(700);
+    });
+
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Pensando"
+    );
+  });
+
+  it("clears the indicator immediately when the stream errors", () => {
+    const { rerender } = renderIndicator();
+    const messages: TestMessage[] = [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-get_user_data",
+            state: "input-available",
+            toolCallId: "tool-1",
+          },
+        ],
+      },
+    ];
+
+    rerender(
+      <TellerAgentIndicatorTestHarness
+        generationRunId={1}
+        messages={messages}
+        status="streaming"
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+      "Consultando seus dados financeiros"
+    );
+
+    rerender(
+      <TellerAgentIndicatorTestHarness
+        generationRunId={1}
+        messages={messages}
+        status="error"
+      />
+    );
+
+    expect(
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
+  });
 });
 
 function TellerAgentIndicatorTestHarness({

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { requireUser } from "@/lib/auth-helpers";
 import { captureServerException } from "@/lib/telemetry/server-exception";
-import { TELLER_AGENT_PROVIDER_OPTIONS } from "@/lib/teller-agent/provider-options";
+import { TELLER_AGENT_BOOTSTRAP_PROVIDER_OPTIONS } from "@/lib/teller-agent/provider-options";
 import {
   buildMemoryScope,
   buildRequestContext,
@@ -202,7 +202,7 @@ export async function POST(request: Request) {
       {
         requestContext,
         toolChoice: "none",
-        providerOptions: TELLER_AGENT_PROVIDER_OPTIONS,
+        providerOptions: TELLER_AGENT_BOOTSTRAP_PROVIDER_OPTIONS,
         memory: {
           thread: params.data.threadId,
           resource: memoryScope.resource,

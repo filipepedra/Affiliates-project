@@ -28,6 +28,21 @@ const TOOL_PROGRESS_LABELS: Record<
     success: "Resultados da internet carregados",
     error: "Não consegui buscar na internet",
   },
+  "tool-firecrawl_search": {
+    start: "Buscando informações na internet",
+    success: "Resultados da internet carregados",
+    error: "Não consegui buscar na internet",
+  },
+  "tool-firecrawl_scrape": {
+    start: "Buscando informações na internet",
+    success: "Resultados da internet carregados",
+    error: "Não consegui buscar na internet",
+  },
+  "tool-firecrawl_extract": {
+    start: "Buscando informações na internet",
+    success: "Resultados da internet carregados",
+    error: "Não consegui buscar na internet",
+  },
 };
 
 type ToolState = NonNullable<ToolUIPart["state"]>;
@@ -61,7 +76,8 @@ function isTerminalErrorToolState(state: ToolState | undefined) {
 }
 
 function getToolProgressLabel(part: ToolUIPart) {
-  const labels = TOOL_PROGRESS_LABELS[part.type] ?? FALLBACK_TOOL_PROGRESS_LABELS;
+  const labels =
+    TOOL_PROGRESS_LABELS[part.type] ?? FALLBACK_TOOL_PROGRESS_LABELS;
 
   if (isRunningToolState(part.state)) {
     return labels.start;
@@ -78,68 +94,70 @@ function getToolProgressLabel(part: ToolUIPart) {
   return null;
 }
 
-function getToolProgressStatus(messages: StreamingIndicatorMessage[]): {
-  running: ProgressToolStatus | null;
-  terminal: ProgressToolStatus | null;
+function getProgressState(messages: StreamingIndicatorMessage[]): {
+  toolStatus: {
+    running: ProgressToolStatus | null;
+    terminal: ProgressToolStatus | null;
+  };
+  hasAssistantText: boolean;
+  latestAssistantTextState: "streaming" | "done" | null;
 } {
-  const parts = messages.flatMap(message => message.parts ?? []);
   let runningTool: ProgressToolStatus | null = null;
   let terminalTool: ProgressToolStatus | null = null;
+  let hasAssistantText = false;
+  let latestAssistantTextState: "streaming" | "done" | null = null;
+  let partIndex = 0;
 
-  parts.filter(isToolPart).forEach((part, index) => {
-    const label = getToolProgressLabel(part);
+  messages.forEach(message => {
+    (message.parts ?? []).forEach(part => {
+      if (isToolPart(part)) {
+        const label = getToolProgressLabel(part);
 
-    if (!label) {
-      return;
-    }
+        if (label) {
+          const status = {
+            id: `${part.toolCallId ?? partIndex}-${part.type}-${part.state}`,
+            label,
+          };
 
-    const status = {
-      id: `${part.toolCallId ?? index}-${part.type}-${part.state}`,
-      label,
-    };
+          if (isRunningToolState(part.state)) {
+            runningTool = status;
+          } else {
+            terminalTool = status;
+          }
+        }
+      }
 
-    if (isRunningToolState(part.state)) {
-      runningTool = status;
-      return;
-    }
+      if (
+        message.role === "assistant" &&
+        (part as { type?: unknown }).type === "text"
+      ) {
+        const textPart = part as { text?: unknown; state?: unknown };
 
-    terminalTool = status;
+        if (
+          typeof textPart.text === "string" &&
+          textPart.text.trim().length > 0
+        ) {
+          hasAssistantText = true;
+        }
+
+        latestAssistantTextState =
+          textPart.state === "streaming" || textPart.state === "done"
+            ? textPart.state
+            : null;
+      }
+
+      partIndex += 1;
+    });
   });
 
   return {
-    running: runningTool,
-    terminal: terminalTool,
+    toolStatus: {
+      running: runningTool,
+      terminal: terminalTool,
+    },
+    hasAssistantText,
+    latestAssistantTextState,
   };
-}
-
-function getAssistantTextSignature(messages: StreamingIndicatorMessage[]) {
-  return messages
-    .filter(message => message.role === "assistant")
-    .flatMap(message => message.parts ?? [])
-    .filter(
-      part =>
-        (part as { type?: unknown }).type === "text" &&
-        typeof (part as { text?: unknown }).text === "string"
-    )
-    .map(part => (part as { text: string }).text)
-    .join("\n");
-}
-
-function getLatestAssistantTextState(messages: StreamingIndicatorMessage[]) {
-  const latestTextPart = messages
-    .filter(message => message.role === "assistant")
-    .flatMap(message => message.parts ?? [])
-    .filter(part => (part as { type?: unknown }).type === "text")
-    .at(-1) as { state?: unknown } | undefined;
-
-  if (
-    latestTextPart?.state === "streaming" ||
-    latestTextPart?.state === "done"
-  ) {
-    return latestTextPart.state;
-  }
-
-  return null;
 }
 
 function clearTimer(timerRef: {
@@ -179,15 +197,20 @@ export function useTellerAgentStreamingIndicator({
   );
   const lastTerminalProgressIdRef = useRef<string | null>(null);
   const previousGenerationRunIdRef = useRef(generationRunId);
-  const isReady = status === "ready";
+  const isTerminalStatus = status === "ready" || status === "error";
   const progressMessages = useMemo(
     () => messages.slice(messageStartIndex),
     [messageStartIndex, messages]
   );
-  const progressToolStatus = getToolProgressStatus(progressMessages);
-  const assistantTextSignature = getAssistantTextSignature(progressMessages);
-  const latestAssistantTextState =
-    getLatestAssistantTextState(progressMessages);
+  const {
+    toolStatus: progressToolStatus,
+    hasAssistantText,
+    latestAssistantTextState,
+  } = useMemo(() => getProgressState(progressMessages), [progressMessages]);
+  const runningToolId = progressToolStatus.running?.id ?? null;
+  const runningToolLabel = progressToolStatus.running?.label ?? null;
+  const terminalToolId = progressToolStatus.terminal?.id ?? null;
+  const terminalToolLabel = progressToolStatus.terminal?.label ?? null;
 
   useEffect(() => {
     if (
@@ -208,19 +231,22 @@ export function useTellerAgentStreamingIndicator({
   }, [generationRunId]);
 
   useEffect(() => {
-    if (!hasActiveGenerationRef.current || isReady) {
+    if (!hasActiveGenerationRef.current || isTerminalStatus) {
       return;
     }
 
     progressSawInFlightStatusRef.current = true;
-  }, [isReady]);
+  }, [isTerminalStatus]);
 
   useEffect(() => {
-    if (!hasActiveGenerationRef.current || !progressSawInFlightStatusRef.current) {
+    if (
+      !hasActiveGenerationRef.current ||
+      !progressSawInFlightStatusRef.current
+    ) {
       return;
     }
 
-    if (!isReady) {
+    if (!isTerminalStatus) {
       return;
     }
 
@@ -230,7 +256,7 @@ export function useTellerAgentStreamingIndicator({
     setTerminalProgressLock(null);
     hasActiveGenerationRef.current = false;
     progressSawInFlightStatusRef.current = false;
-  }, [isReady]);
+  }, [isTerminalStatus]);
 
   useEffect(() => {
     return () => {
@@ -244,24 +270,28 @@ export function useTellerAgentStreamingIndicator({
       return;
     }
 
-    if (progressToolStatus.running) {
+    if (runningToolId && runningToolLabel) {
       clearTimer(terminalProgressTimerRef);
       clearTimer(idleProgressTimerRef);
       setTerminalProgressLock(null);
       lastTerminalProgressIdRef.current = null;
-      setProgressLabel(progressToolStatus.running.label);
+      setProgressLabel(runningToolLabel);
       return;
     }
 
     if (
-      progressToolStatus.terminal &&
-      progressToolStatus.terminal.id !== terminalProgressLock?.id &&
-      progressToolStatus.terminal.id !== lastTerminalProgressIdRef.current
+      terminalToolId &&
+      terminalToolLabel &&
+      terminalToolId !== terminalProgressLock?.id &&
+      terminalToolId !== lastTerminalProgressIdRef.current
     ) {
       clearTimer(terminalProgressTimerRef);
       clearTimer(idleProgressTimerRef);
 
-      const nextTerminalLock = progressToolStatus.terminal;
+      const nextTerminalLock = {
+        id: terminalToolId,
+        label: terminalToolLabel,
+      };
       lastTerminalProgressIdRef.current = nextTerminalLock.id;
       setTerminalProgressLock(nextTerminalLock);
       setProgressLabel(nextTerminalLock.label);
@@ -281,25 +311,24 @@ export function useTellerAgentStreamingIndicator({
       setProgressLabel(terminalProgressLock.label);
     }
   }, [
-    progressToolStatus.running,
-    progressToolStatus.terminal,
+    runningToolId,
+    runningToolLabel,
     terminalProgressLock,
+    terminalToolId,
+    terminalToolLabel,
   ]);
 
   useEffect(() => {
     if (
       !hasActiveGenerationRef.current ||
-      progressToolStatus.running ||
+      runningToolId ||
       terminalProgressLock
     ) {
       return;
     }
 
     setProgressLabel(null);
-    if (
-      assistantTextSignature.trim().length > 0 &&
-      latestAssistantTextState !== "streaming"
-    ) {
+    if (hasAssistantText && latestAssistantTextState !== "streaming") {
       return;
     }
 
@@ -317,11 +346,11 @@ export function useTellerAgentStreamingIndicator({
       clearTimer(idleProgressTimerRef);
     };
   }, [
-    assistantTextSignature,
     generationRunId,
-    isReady,
+    hasAssistantText,
+    isTerminalStatus,
     latestAssistantTextState,
-    progressToolStatus.running,
+    runningToolId,
     terminalProgressLock,
   ]);
 

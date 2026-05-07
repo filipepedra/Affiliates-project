@@ -164,7 +164,6 @@ describe("/api/teller-agent", () => {
     expect(handleChatStream).toHaveBeenCalledWith(
       expect.objectContaining({
         agentId: "teller-agent",
-        sendReasoning: true,
         params: expect.objectContaining({
           maxSteps: 10,
           activeTools: ["get_user_data"],
@@ -175,7 +174,7 @@ describe("/api/teller-agent", () => {
           providerOptions: {
             anthropic: {
               thinking: { type: "adaptive" },
-              effort: "max",
+              effort: "high",
             },
           },
           requestContext: expect.objectContaining({
@@ -826,8 +825,8 @@ describe("/api/teller-agent", () => {
       expect.objectContaining({
         providerOptions: {
           anthropic: {
-            thinking: { type: "adaptive" },
-            effort: "max",
+            thinking: { type: "disabled" },
+            effort: "low",
           },
         },
         memory: {
@@ -1312,6 +1311,91 @@ describe("/api/teller-agent", () => {
     expect(createThread).not.toHaveBeenCalledWith(
       expect.objectContaining({ title: expect.any(String) })
     );
+  });
+
+  it("drawer resolve returns recalled messages for an existing active thread", async () => {
+    const recalledMessages = [
+      {
+        id: "message-1",
+        threadId: "thread-1",
+        resourceId: "teller-agent-chat:user_local_123",
+        role: "assistant",
+        content: JSON.stringify({
+          parts: [{ type: "text", text: "Olá, Thomas." }],
+        }),
+        createdAt: new Date("2026-04-24T12:00:00.000Z"),
+      },
+    ];
+    const uiMessages = [
+      {
+        id: "message-1",
+        role: "assistant",
+        parts: [{ type: "text", text: "Olá, Thomas." }],
+      },
+    ];
+    const activeThread = {
+      ...userThread,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      metadata: {
+        active: true,
+        lastUserMessageAt: new Date().toISOString(),
+      },
+    };
+    const listThreads = jest
+      .fn()
+      .mockResolvedValue({ threads: [activeThread] });
+    const recall = jest.fn().mockResolvedValue({ messages: recalledMessages });
+
+    (requireUser as jest.Mock).mockResolvedValue({
+      channel: "web_session",
+      user: {
+        id: "user_local_123",
+        clerkId: "user_clerk_123",
+      },
+    });
+    mastra.getAgentById.mockReturnValue({
+      getMemory: jest.fn().mockResolvedValue({
+        getThreadById: jest.fn().mockResolvedValue(activeThread),
+        listThreads,
+        createThread: jest.fn(),
+        updateThread: jest.fn(),
+        recall,
+      }),
+    });
+    (toAISdkMessages as jest.Mock).mockReturnValueOnce(uiMessages);
+
+    const response = await resolveThreadPOST(
+      new Request("http://localhost/api/teller-agent/threads/resolve", {
+        method: "POST",
+        body: JSON.stringify({ entrypoint: "drawer" }),
+      })
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(recall).toHaveBeenCalledWith({
+      threadId: "thread-1",
+      resourceId: "teller-agent-chat:user_local_123",
+    });
+    expect(toAISdkMessages).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          id: "message-1",
+          content: {
+            parts: [{ type: "text", text: "Olá, Thomas." }],
+          },
+        }),
+      ],
+      {
+        version: "v6",
+      }
+    );
+    expect(payload).toEqual({
+      thread: expect.objectContaining({ id: "thread-1" }),
+      messages: uiMessages,
+      created: false,
+    });
   });
 
   it("rejects page entrypoint resolve requests", async () => {

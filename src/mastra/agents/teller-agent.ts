@@ -4,7 +4,7 @@ import { firecrawlTools } from "../tools/web-search";
 import { getUserDataTool } from "../tools/get-user-data";
 
 export const TELLER_AGENT_MODEL =
-  process.env.TELLER_AGENT_MODEL ?? "google/gemini-3.1-pro-preview";
+  process.env.TELLER_AGENT_MODEL ?? "anthropic/claude-opus-4-7";
 
 const TELLER_AGENT_SCHEMA_GUIDE = `
 Superficie inicial de leitura no banco:

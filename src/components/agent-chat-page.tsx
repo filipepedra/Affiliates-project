@@ -311,7 +311,7 @@ export function AgentChatPage({
     initial: "smooth",
     resize: "smooth",
   });
-  const progressMessageStartIndexRef = useRef(0);
+  const [progressMessageStartIndex, setProgressMessageStartIndex] = useState(0);
   const scrollConversationToBottom = conversationStickToBottom.scrollToBottom;
   const shouldStickToBottomAfterSendRef = useRef(false);
   const lastConversationTouchYRef = useRef<number | null>(null);
@@ -552,7 +552,7 @@ export function AgentChatPage({
     messages,
     status: isComposerRecoveredAfterStream ? "ready" : status,
     generationRunId,
-    messageStartIndex: progressMessageStartIndexRef.current,
+    messageStartIndex: progressMessageStartIndex,
   });
   const isEmptyBootstrap = isBootstrapping && messages.length === 0;
   const indicatorLabel =
@@ -830,7 +830,7 @@ export function AgentChatPage({
     clearError();
     setIsComposerRecoveredAfterStream(false);
     shouldStickToBottomAfterSendRef.current = true;
-    progressMessageStartIndexRef.current = messages.length;
+    setProgressMessageStartIndex(messages.length);
     setGenerationRunId(currentRunId => currentRunId + 1);
 
     try {
@@ -1086,27 +1086,29 @@ export function AgentChatPage({
                       key={message.id}
                       className={cn(messageIndex === 0 ? "pt-6" : "")}
                     >
-                      {message.role === "assistant" ? (
-                        <>
-                          {message.parts
-                            ?.filter(isNonEmptyReasoningPart)
-                            .map((part, index) => (
-                              <Reasoning
-                                key={`${message.id}-reasoning-${index}`}
-                                defaultOpen
-                                isStreaming={part.state === "streaming"}
-                              >
-                                <ReasoningTrigger
-                                  getThinkingMessage={() => "Raciocínio"}
-                                />
-                                <ReasoningContent>
-                                  {part.text.trim()}
-                                </ReasoningContent>
-                              </Reasoning>
-                            ))}
-                        </>
-                      ) : null}
                       {message.parts?.map((part, index) => {
+                        if (
+                          message.role === "assistant" &&
+                          isNonEmptyReasoningPart(part)
+                        ) {
+                          return (
+                            <Reasoning
+                              key={`${message.id}-reasoning-${index}`}
+                              defaultOpen
+                              isStreaming={part.state === "streaming"}
+                            >
+                              <ReasoningTrigger
+                                getThinkingMessage={() => "Raciocínio"}
+                              />
+                              <ReasoningContent>
+                                <MessageResponse>
+                                  {part.text.trim()}
+                                </MessageResponse>
+                              </ReasoningContent>
+                            </Reasoning>
+                          );
+                        }
+
                         if (part.type === "text") {
                           return (
                             <Message
