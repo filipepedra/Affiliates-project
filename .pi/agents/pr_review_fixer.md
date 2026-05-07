@@ -5,7 +5,7 @@ tools: read, bash, edit, write, grep, find, ls
 extensions: true
 skills: true
 model: openai-codex/gpt-5.5
-thinking: medium
+thinking: high
 prompt_mode: append
 inherit_context: false
 run_in_background: false
