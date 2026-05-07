@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import * as Sentry from "@sentry/nextjs";
 import { useEffect, useRef } from "react";
 import { emitWebAuthState, emitWebReady } from "@/lib/mobile-bridge-events";
+import { SENTRY_CLERK_SLOW_INIT } from "@/lib/mobile-bridge-observability";
 
 const CLERK_SLOW_INIT_THRESHOLD_MS = 3_000;
 
@@ -30,7 +31,7 @@ export function MobileBridgeAuthEmitter() {
       };
       if (elapsed > CLERK_SLOW_INIT_THRESHOLD_MS && bridgeWindow.ReactNativeWebView) {
         hasReportedSlowInitRef.current = true;
-        Sentry.captureMessage("clerk_slow_init_in_webview", {
+        Sentry.captureMessage(SENTRY_CLERK_SLOW_INIT, {
           level: "warning",
           extra: { elapsedMs: elapsed },
         });

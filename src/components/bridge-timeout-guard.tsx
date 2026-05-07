@@ -3,6 +3,7 @@
 import { useAuth } from "@clerk/nextjs";
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
+import { SENTRY_WEB_APP_STUCK } from "@/lib/mobile-bridge-observability";
 
 type BridgeWindow = Window & {
   ReactNativeWebView?: { postMessage: (message: string) => void };
@@ -24,9 +25,9 @@ export function BridgeTimeoutGuard() {
     const timer = setTimeout(() => {
       if (isLoaded) return;
 
-      Sentry.captureMessage("web_app_stuck_after_bridge", {
+      Sentry.captureMessage(SENTRY_WEB_APP_STUCK, {
         level: "error",
-        tags: { issue: "web_app_stuck_after_bridge" },
+        tags: { issue: SENTRY_WEB_APP_STUCK },
         extra: {
           waitedMs: Date.now() - startedAt,
           pathname: window.location.pathname,

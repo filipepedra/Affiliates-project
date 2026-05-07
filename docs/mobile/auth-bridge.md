@@ -24,6 +24,9 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - `web.open_finance_consent_start`
   - `authorizationUrl: string` (apenas `http/https`, validado e sanitizado)
   - `correlation?: { consentId?: string; state?: string; callbackPath?: string }`
+- `web.app_stuck`
+  - `payload: {}` (objeto vazio)
+  - Emitido por `BridgeTimeoutGuard` (`src/components/bridge-timeout-guard.tsx`) quando `isLoaded` do Clerk continua `false` após 8 segundos dentro do WebView. Sinaliza ao nativo que a web travou após o handshake e que um reload completo do WebView é necessário. O handler nativo é implementado na issue #934.
 
 ### Native -> Web
 
@@ -142,11 +145,27 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - Cada etapa do handshake possui timeout defensivo; se token/bridge ticket travar, o estado vai para falha recuperavel (sem spinner infinito).
 - Durante recovery, retries sao agendados com budget finito e timeout limpo ao concluir/logout.
 
+## BridgeTimeoutGuard (cold start self-heal)
+
+- Componente web `src/components/bridge-timeout-guard.tsx`, montado em `src/components/layout.tsx` **fora** da Suspense boundary.
+- Ativo somente quando `window.ReactNativeWebView` está definido (dentro do WebView iOS).
+- Inicia timer de 8 segundos no mount. Se `isLoaded` do Clerk permanecer `false` ao fim do timer, o componente:
+  1. Captura Sentry `web_app_stuck_after_bridge` (level `error`) com `waitedMs` e `pathname`.
+  2. Emite `web.app_stuck` ao nativo via `postMessage`.
+- Timer é cancelado no unmount (render bem-sucedido = não travado).
+- O handler nativo de `web.app_stuck` (implementado em #934) executa reload completo do WebView.
+- Nomes de eventos centralizados em `src/lib/mobile-bridge-observability.ts`:
+  - `SENTRY_WEB_APP_STUCK = "web_app_stuck_after_bridge"`
+  - `SENTRY_CLERK_SLOW_INIT = "clerk_slow_init_in_webview"`
+  - `POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED = "mobile_bridge_dashboard_mounted"`
+
 ## Observabilidade
 
 - Logs internos (mobile): `init`, `native_login_started`, `native_login_success`, `native_login_cancelled`, `native_login_failed`, `ticket_requested`, `bridge_navigation`, `web_authenticated`, `logout_sync_started`, `logout_sync_done`, `logout_sync_failed`, `refresh_check_started`, `refresh_check_skipped`, `session_desync_detected`, `recovery_retry_scheduled`, `recovery_success`, `recovery_terminal_failure`. Os eventos de login nativo incluem `provider` (`google` ou `apple`).
 - Logs internos (consent flow #519): `consent_start`, `deep_link_opened`, `callback_received`, `resume_started`, `resume_deduped`, `resume_completed`, `resume_failed`.
   - Incluir somente: `callbackKeyHash` e metadados de rota sanitizados (`pathname` + chaves de query), sem payload sensivel.
+- Sentry (web — cold start): `web_app_stuck_after_bridge` (error) quando `BridgeTimeoutGuard` dispara; `clerk_slow_init_in_webview` (warning) quando Clerk demora mais de 3 s para inicializar dentro do WebView. Ambos incluem `elapsedMs`/`waitedMs` e são gated por `window.ReactNativeWebView`.
+- PostHog (web): `mobile_bridge_dashboard_mounted` no primeiro render bem-sucedido do dashboard após o bridge (gated por `window.ReactNativeWebView`). Permite confirmar em produção que a navegação SPA pós-bridge está resolvendo corretamente.
 - Sentry (mobile): falhas do handshake/logout e recovery com tags `platform`, `auth_stage`, `failure_kind`; falhas de login nativo incluem `provider` (`google` ou `apple`) quando aplicavel.
   - Consent callback (#519): erros de parse/shape/deep-link/resume com tags obrigatorias:
     - `flow=open_finance_consent`

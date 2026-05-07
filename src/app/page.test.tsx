@@ -3,6 +3,7 @@ import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type React from "react";
 import DashboardPage from "./page";
+import { POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED } from "@/lib/mobile-bridge-observability";
 
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
@@ -268,13 +269,13 @@ describe("DashboardPage", () => {
     render(<DashboardPage />);
 
     await waitFor(() => {
-      expect(mockCapture).toHaveBeenCalledWith("mobile_bridge_dashboard_mounted");
+      expect(mockCapture).toHaveBeenCalledWith(POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED);
     });
   });
 
   it("does not emit mobile_bridge_dashboard_mounted PostHog event outside WebView", () => {
     render(<DashboardPage />);
 
-    expect(mockCapture).not.toHaveBeenCalledWith("mobile_bridge_dashboard_mounted");
+    expect(mockCapture).not.toHaveBeenCalledWith(POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED);
   });
 });

@@ -15,6 +15,7 @@ import { ArrowsClockwise, Bank } from "@phosphor-icons/react";
 import { resolveHomeConsentState } from "@/lib/consents/home-state";
 import { usePostHog } from "posthog-js/react";
 import { useAuth } from "@clerk/nextjs";
+import { POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED } from "@/lib/mobile-bridge-observability";
 
 function DashboardPage() {
   const router = useRouter();
@@ -59,7 +60,7 @@ function DashboardPage() {
     if (!isLoaded || !isSignedIn) return;
     const bridgeWindow = window as Window & { ReactNativeWebView?: unknown };
     if (!bridgeWindow.ReactNativeWebView) return;
-    posthog.capture("mobile_bridge_dashboard_mounted");
+    posthog.capture(POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED);
   }, [isLoaded, isSignedIn, posthog]);
 
   // If user exists but has no CPF, redirect to welcome page

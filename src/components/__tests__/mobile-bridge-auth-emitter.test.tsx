@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
 import { render, act } from "@testing-library/react";
 import { MobileBridgeAuthEmitter } from "@/components/mobile-bridge-auth-emitter";
+import { SENTRY_CLERK_SLOW_INIT } from "@/lib/mobile-bridge-observability";
 
 const mockCaptureMessage = jest.fn();
 const mockEmitWebReady = jest.fn();
@@ -52,7 +53,7 @@ describe("MobileBridgeAuthEmitter — clerk_slow_init_in_webview", () => {
     rerender(<MobileBridgeAuthEmitter />);
 
     expect(mockCaptureMessage).toHaveBeenCalledWith(
-      "clerk_slow_init_in_webview",
+      SENTRY_CLERK_SLOW_INIT,
       expect.objectContaining({ level: "warning" })
     );
   });
@@ -73,7 +74,7 @@ describe("MobileBridgeAuthEmitter — clerk_slow_init_in_webview", () => {
     rerender(<MobileBridgeAuthEmitter />);
 
     expect(mockCaptureMessage).not.toHaveBeenCalledWith(
-      "clerk_slow_init_in_webview",
+      SENTRY_CLERK_SLOW_INIT,
       expect.anything()
     );
   });
@@ -91,7 +92,7 @@ describe("MobileBridgeAuthEmitter — clerk_slow_init_in_webview", () => {
     rerender(<MobileBridgeAuthEmitter />);
 
     expect(mockCaptureMessage).not.toHaveBeenCalledWith(
-      "clerk_slow_init_in_webview",
+      SENTRY_CLERK_SLOW_INIT,
       expect.anything()
     );
   });
@@ -118,7 +119,7 @@ describe("MobileBridgeAuthEmitter — clerk_slow_init_in_webview", () => {
     rerender(<MobileBridgeAuthEmitter />);
 
     const calls = mockCaptureMessage.mock.calls.filter(
-      ([name]) => name === "clerk_slow_init_in_webview"
+      ([name]) => name === SENTRY_CLERK_SLOW_INIT
     );
     expect(calls).toHaveLength(1);
   });

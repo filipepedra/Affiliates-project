@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
 import { render, act } from "@testing-library/react";
 import { BridgeTimeoutGuard } from "@/components/bridge-timeout-guard";
+import { SENTRY_WEB_APP_STUCK } from "@/lib/mobile-bridge-observability";
 
 const mockCaptureMessage = jest.fn();
 const mockPostMessage = jest.fn();
@@ -62,10 +63,10 @@ describe("BridgeTimeoutGuard", () => {
       JSON.stringify({ type: "web.app_stuck", version: "1.0", payload: {} })
     );
     expect(mockCaptureMessage).toHaveBeenCalledWith(
-      "web_app_stuck_after_bridge",
+      SENTRY_WEB_APP_STUCK,
       expect.objectContaining({
         level: "error",
-        tags: { issue: "web_app_stuck_after_bridge" },
+        tags: { issue: SENTRY_WEB_APP_STUCK },
       })
     );
   });
