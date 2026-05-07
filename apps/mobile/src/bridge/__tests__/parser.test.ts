@@ -138,6 +138,56 @@ describe("bridge parser", () => {
     });
   });
 
+  it("parses web.app_stuck", () => {
+    const event = parseBridgeEventFromWeb(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.app_stuck",
+        payload: { reason: "hydration_timeout" },
+      })
+    );
+
+    expect(event).toEqual({
+      version: "1.0",
+      type: "web.app_stuck",
+      payload: {
+        reason: "hydration_timeout",
+      },
+    });
+  });
+
+  it("drops non-string reason and truncates long web.app_stuck reason", () => {
+    const withNonStringReason = parseBridgeEventFromWeb(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.app_stuck",
+        payload: { reason: 10 },
+      })
+    );
+    const withLongReason = parseBridgeEventFromWeb(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.app_stuck",
+        payload: { reason: "x".repeat(256) },
+      })
+    );
+
+    expect(withNonStringReason).toEqual({
+      version: "1.0",
+      type: "web.app_stuck",
+      payload: {
+        reason: undefined,
+      },
+    });
+    expect(withLongReason).toEqual({
+      version: "1.0",
+      type: "web.app_stuck",
+      payload: {
+        reason: "x".repeat(128),
+      },
+    });
+  });
+
   it("drops web.open_finance_consent_start with invalid authorizationUrl", () => {
     const event = parseBridgeEventFromWeb(
       JSON.stringify({

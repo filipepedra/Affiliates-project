@@ -44,6 +44,14 @@ function parseJson(raw: unknown): unknown | null {
   }
 }
 
+function parseEventReason(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+
+  return value.slice(0, 128);
+}
+
 function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
   if (!isBridgeVersion(record.version)) {
     return null;
@@ -111,6 +119,16 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
           typeof record.payload.reason === "string"
             ? record.payload.reason
             : undefined,
+      },
+    };
+  }
+
+  if (record.type === "web.app_stuck") {
+    return {
+      version: BRIDGE_PROTOCOL_VERSION,
+      type: "web.app_stuck",
+      payload: {
+        reason: parseEventReason(record.payload.reason),
       },
     };
   }

@@ -25,6 +25,7 @@ export type AuthFailureKind =
   | "missing_server_config"
   | "network_error"
   | "internal_error"
+  | "web_stuck"
   | "logout_sync_failed";
 
 export type BridgeAuthSyncState = {
