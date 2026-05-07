@@ -45,6 +45,13 @@ export type BridgeEventFromWeb =
     }
   | {
       version: BridgeProtocolVersion;
+      type: "web.app_stuck";
+      payload: {
+        reason?: string;
+      };
+    }
+  | {
+      version: BridgeProtocolVersion;
       type: "web.open_finance_consent_start";
       payload: {
         authorizationUrl: string;

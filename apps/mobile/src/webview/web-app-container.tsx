@@ -31,9 +31,11 @@ import {
 import { MOBILE_COPY } from "../ui/copy";
 import { colors, spacing, typography } from "../theme";
 import { isAllowedNavigation } from "./is-allowed-navigation";
+import { buildReloadViewState } from "./reload-state";
 
 export type WebAppContainerHandle = {
   postNativeEvent: (event: BridgeEventFromNative) => void;
+  forceReload: () => void;
 };
 
 type WebAppContainerProps = {
@@ -131,6 +133,11 @@ export const WebAppContainer = forwardRef<
         const raw = JSON.stringify(event);
         webViewRef.current?.postMessage(raw);
       },
+      forceReload: () => {
+        setReloadCount(value => buildReloadViewState(value).nextReloadCount);
+        setErrorMessage(null);
+        setIsLoading(true);
+      },
     }),
     []
   );
@@ -166,9 +173,10 @@ export const WebAppContainer = forwardRef<
     logInternal("webview.retry_requested", {
       nextAttempt: reloadCount + 1,
     });
-    setReloadCount(value => value + 1);
-    setErrorMessage(null);
-    setIsLoading(true);
+    const nextState = buildReloadViewState(reloadCount);
+    setReloadCount(nextState.nextReloadCount);
+    setErrorMessage(nextState.nextErrorMessage);
+    setIsLoading(nextState.nextIsLoading);
   };
 
   if (errorMessage) {

@@ -115,6 +115,19 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
     };
   }
 
+  if (record.type === "web.app_stuck") {
+    return {
+      version: BRIDGE_PROTOCOL_VERSION,
+      type: "web.app_stuck",
+      payload: {
+        reason:
+          typeof record.payload.reason === "string"
+            ? record.payload.reason
+            : undefined,
+      },
+    };
+  }
+
   if (record.type === "web.open_finance_consent_start") {
     if (typeof record.payload.authorizationUrl !== "string") {
       return null;

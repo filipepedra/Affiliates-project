@@ -138,6 +138,24 @@ describe("bridge parser", () => {
     });
   });
 
+  it("parses web.app_stuck", () => {
+    const event = parseBridgeEventFromWeb(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.app_stuck",
+        payload: { reason: "hydration_timeout" },
+      })
+    );
+
+    expect(event).toEqual({
+      version: "1.0",
+      type: "web.app_stuck",
+      payload: {
+        reason: "hydration_timeout",
+      },
+    });
+  });
+
   it("drops web.open_finance_consent_start with invalid authorizationUrl", () => {
     const event = parseBridgeEventFromWeb(
       JSON.stringify({

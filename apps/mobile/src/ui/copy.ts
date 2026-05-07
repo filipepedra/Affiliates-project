@@ -2,6 +2,7 @@ export const MOBILE_COPY = {
   actions: {
     retry: "Tentar novamente",
     retryBridgeSync: "Sincronizar sessao",
+    reloadApp: "Recarregar app",
     signInAgain: "Entrar novamente",
     signInWithGoogle: "Entrar com Google",
     signInWithApple: "Entrar com Apple",
