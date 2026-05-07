@@ -825,7 +825,7 @@ describe("/api/teller-agent", () => {
       expect.objectContaining({
         providerOptions: {
           anthropic: {
-            thinking: { type: "disabled" },
+            thinking: { type: "adaptive" },
             effort: "low",
           },
         },

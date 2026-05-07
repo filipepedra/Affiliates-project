@@ -105,7 +105,7 @@ The agent is designed to answer in PT-BR and avoid inventing facts. For any priv
 
 ## Model Configuration
 
-The Teller Agent model is selected by `TELLER_AGENT_MODEL` in the server environment. The default and recommended Anthropic configuration is `anthropic/claude-opus-4-7` with `ANTHROPIC_API_KEY` set. The chat stream uses Anthropic adaptive thinking with `effort: "high"` for SQL planning, tool selection, and financial summarization when needed. Bootstrap greeting generation uses a cheaper provider preset with thinking disabled and `effort: "low"`.
+The Teller Agent model is selected by `TELLER_AGENT_MODEL` in the server environment. The default and recommended Anthropic configuration is `anthropic/claude-opus-4-7` with `ANTHROPIC_API_KEY` set. The chat stream uses Anthropic adaptive thinking with `effort: "high"` for SQL planning, tool selection, and financial summarization when needed. Bootstrap greeting generation uses the same adaptive-thinking compatibility path with `effort: "low"`, avoiding Mastra's default `temperature: 0` request field that Claude Opus 4.7 rejects when thinking is disabled.
 
 ## Streaming UI Roles
 
