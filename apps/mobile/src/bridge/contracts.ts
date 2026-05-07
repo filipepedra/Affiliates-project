@@ -56,8 +56,9 @@ export type BridgeEventFromWeb =
       };
     }
   | {
-      version: "1";
+      version: BridgeProtocolVersion;
       type: "web.app_stuck";
+      payload: Record<string, never>;
     };
 
 export type BridgeEventFromNative =

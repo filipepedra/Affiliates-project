@@ -10,6 +10,7 @@ const CLERK_SLOW_INIT_THRESHOLD_MS = 3_000;
 export function MobileBridgeAuthEmitter() {
   const { isLoaded, isSignedIn } = useAuth();
   const mountedAtRef = useRef(Date.now());
+  const hasReportedSlowInitRef = useRef(false);
 
   useEffect(() => {
     // In React StrictMode (development), this effect can run twice.
@@ -22,15 +23,18 @@ export function MobileBridgeAuthEmitter() {
       return;
     }
 
-    const elapsed = Date.now() - mountedAtRef.current;
-    const bridgeWindow = window as Window & {
-      ReactNativeWebView?: unknown;
-    };
-    if (elapsed > CLERK_SLOW_INIT_THRESHOLD_MS && bridgeWindow.ReactNativeWebView) {
-      Sentry.captureMessage("clerk_slow_init_in_webview", {
-        level: "warning",
-        extra: { elapsedMs: elapsed },
-      });
+    if (!hasReportedSlowInitRef.current) {
+      const elapsed = Date.now() - mountedAtRef.current;
+      const bridgeWindow = window as Window & {
+        ReactNativeWebView?: unknown;
+      };
+      if (elapsed > CLERK_SLOW_INIT_THRESHOLD_MS && bridgeWindow.ReactNativeWebView) {
+        hasReportedSlowInitRef.current = true;
+        Sentry.captureMessage("clerk_slow_init_in_webview", {
+          level: "warning",
+          extra: { elapsedMs: elapsed },
+        });
+      }
     }
 
     emitWebAuthState(Boolean(isSignedIn));

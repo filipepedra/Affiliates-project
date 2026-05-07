@@ -14,9 +14,10 @@ export function BridgeTimeoutGuard() {
   const { isLoaded } = useAuth();
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (isLoaded) return;
     const bridgeWindow = window as BridgeWindow;
-    if (!bridgeWindow.ReactNativeWebView) return;
+    const webView = bridgeWindow.ReactNativeWebView;
+    if (!webView) return;
 
     const startedAt = Date.now();
 
@@ -33,8 +34,8 @@ export function BridgeTimeoutGuard() {
         },
       });
 
-      bridgeWindow.ReactNativeWebView!.postMessage(
-        JSON.stringify({ type: "web.app_stuck", version: "1" })
+      webView.postMessage(
+        JSON.stringify({ type: "web.app_stuck", version: "1.0", payload: {} })
       );
     }, BRIDGE_STUCK_TIMEOUT_MS);
 

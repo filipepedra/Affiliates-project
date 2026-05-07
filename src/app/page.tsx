@@ -58,7 +58,7 @@ function DashboardPage() {
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
     const bridgeWindow = window as Window & { ReactNativeWebView?: unknown };
-    if (typeof window === "undefined" || !bridgeWindow.ReactNativeWebView) return;
+    if (!bridgeWindow.ReactNativeWebView) return;
     posthog.capture("mobile_bridge_dashboard_mounted");
   }, [isLoaded, isSignedIn, posthog]);
 

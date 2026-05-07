@@ -59,7 +59,7 @@ describe("BridgeTimeoutGuard", () => {
     });
 
     expect(mockPostMessage).toHaveBeenCalledWith(
-      JSON.stringify({ type: "web.app_stuck", version: "1" })
+      JSON.stringify({ type: "web.app_stuck", version: "1.0", payload: {} })
     );
     expect(mockCaptureMessage).toHaveBeenCalledWith(
       "web_app_stuck_after_bridge",
@@ -103,7 +103,7 @@ describe("BridgeTimeoutGuard", () => {
     expect(mockCaptureMessage).not.toHaveBeenCalled();
   });
 
-  it("does not crash when window is not defined (SSR guard)", () => {
+  it("does not crash when ReactNativeWebView is absent (no-op jsdom baseline)", () => {
     mockUseAuth.mockReturnValue({ isLoaded: false });
 
     expect(() => render(<BridgeTimeoutGuard />)).not.toThrow();

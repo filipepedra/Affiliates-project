@@ -12,6 +12,7 @@ const mockToast = jest.fn();
 const mockUseCurrentUser = jest.fn();
 const mockUseConsents = jest.fn();
 const mockUseAccounts = jest.fn();
+const mockCapture = jest.fn();
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -32,7 +33,7 @@ jest.mock("@clerk/nextjs", () => ({
 }));
 
 jest.mock("posthog-js/react", () => ({
-  usePostHog: () => ({ capture: jest.fn() }),
+  usePostHog: () => ({ capture: mockCapture }),
 }));
 
 jest.mock("@/hooks/use-current-user", () => ({
@@ -98,6 +99,8 @@ describe("DashboardPage", () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     mockToast.mockClear();
+    mockCapture.mockClear();
+    delete (window as { ReactNativeWebView?: unknown }).ReactNativeWebView;
     getSearchParamMock.mockReset();
     getSearchParamMock.mockReturnValue(null);
 
@@ -255,5 +258,23 @@ describe("DashboardPage", () => {
       });
     });
     expect(replaceMock).toHaveBeenCalledWith("/");
+  });
+
+  it("emits mobile_bridge_dashboard_mounted PostHog event when inside WebView", async () => {
+    (window as { ReactNativeWebView?: unknown }).ReactNativeWebView = {
+      postMessage: jest.fn(),
+    };
+
+    render(<DashboardPage />);
+
+    await waitFor(() => {
+      expect(mockCapture).toHaveBeenCalledWith("mobile_bridge_dashboard_mounted");
+    });
+  });
+
+  it("does not emit mobile_bridge_dashboard_mounted PostHog event outside WebView", () => {
+    render(<DashboardPage />);
+
+    expect(mockCapture).not.toHaveBeenCalledWith("mobile_bridge_dashboard_mounted");
   });
 });
