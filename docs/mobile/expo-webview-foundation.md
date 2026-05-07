@@ -40,6 +40,7 @@ Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
 
 - Web -> native: `web.auth_state`, `web.logout_intent`
 - Web -> native: `web.open_finance_consent_start` (abre consentimento Open Finance no browser do sistema)
+- Web -> native: `web.app_stuck` — emitido por `BridgeTimeoutGuard` após 8 s de Clerk `isLoaded = false` dentro do WebView; sinaliza que um reload completo do WebView é necessário (handler nativo em #934)
 - Native -> web: `native.app_lifecycle`, `native.session_hint`
 - Native -> web: `native.auth_sync_stage`
 - All events include protocol version `"1.0"`
@@ -70,8 +71,9 @@ Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
 - Foreground refresh checks run on `AppState -> active` and trigger re-bridge only when the session is stale.
 - `web.auth_state=false` with native session present is treated as desync and triggers bounded recovery retry/backoff.
 - Equivalent `web.auth_state` messages are deduped within a short window to avoid duplicate recovery loops.
-- `src/components/mobile-bridge-auth-emitter.tsx` emits `web.ready` and `web.auth_state` from the authenticated shell.
+- `src/components/mobile-bridge-auth-emitter.tsx` emits `web.ready` and `web.auth_state` from the authenticated shell. Also logs `clerk_slow_init_in_webview` to Sentry (warning) when Clerk takes over 3 s to initialize, firing at most once per session.
 - `src/components/user-nav.tsx` emits `web.logout_intent` before web sign-out, enabling native logout synchronization.
+- `src/components/bridge-timeout-guard.tsx` mounts in `Layout` (outside Suspense boundary) and emits `web.app_stuck` after 8 s if `isLoaded` is still false, enabling native-side auto-recovery (#934).
 
 ## Observability
 

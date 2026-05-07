@@ -200,7 +200,7 @@ export default function MobileBridgePage() {
         status: "success",
         handshakeId,
       });
-      router.replace("/");
+      redirectToHome(router);
       return;
     }
 

@@ -13,11 +13,16 @@ import { useEffect, useMemo } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowsClockwise, Bank } from "@phosphor-icons/react";
 import { resolveHomeConsentState } from "@/lib/consents/home-state";
+import { usePostHog } from "posthog-js/react";
+import { useAuth } from "@clerk/nextjs";
+import { POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED } from "@/lib/mobile-bridge-observability";
 
 function DashboardPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const posthog = usePostHog();
+  const { isLoaded, isSignedIn } = useAuth();
   const { user, isFetched, isLoading } = useCurrentUser();
 
   const { consents, isLoadingConsents } = useConsents();
@@ -50,6 +55,13 @@ function DashboardPage() {
       router.replace("/");
     }
   }, [searchParams, toast, router]);
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+    const bridgeWindow = window as Window & { ReactNativeWebView?: unknown };
+    if (!bridgeWindow.ReactNativeWebView) return;
+    posthog.capture(POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED);
+  }, [isLoaded, isSignedIn, posthog]);
 
   // If user exists but has no CPF, redirect to welcome page
   if (isFetched && (!user || !user?.cpf)) {

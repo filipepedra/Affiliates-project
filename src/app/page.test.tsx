@@ -3,6 +3,7 @@ import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type React from "react";
 import DashboardPage from "./page";
+import { POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED } from "@/lib/mobile-bridge-observability";
 
 const pushMock = jest.fn();
 const replaceMock = jest.fn();
@@ -12,6 +13,7 @@ const mockToast = jest.fn();
 const mockUseCurrentUser = jest.fn();
 const mockUseConsents = jest.fn();
 const mockUseAccounts = jest.fn();
+const mockCapture = jest.fn();
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -25,6 +27,14 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@/hoc/withAuth", () => ({
   withAuth: (Component: React.ComponentType) => Component,
+}));
+
+jest.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ isLoaded: true, isSignedIn: true }),
+}));
+
+jest.mock("posthog-js/react", () => ({
+  usePostHog: () => ({ capture: mockCapture }),
 }));
 
 jest.mock("@/hooks/use-current-user", () => ({
@@ -90,6 +100,8 @@ describe("DashboardPage", () => {
     pushMock.mockClear();
     replaceMock.mockClear();
     mockToast.mockClear();
+    mockCapture.mockClear();
+    delete (window as { ReactNativeWebView?: unknown }).ReactNativeWebView;
     getSearchParamMock.mockReset();
     getSearchParamMock.mockReturnValue(null);
 
@@ -247,5 +259,27 @@ describe("DashboardPage", () => {
       });
     });
     expect(replaceMock).toHaveBeenCalledWith("/");
+  });
+
+  it("emits mobile_bridge_dashboard_mounted PostHog event when inside WebView", async () => {
+    (window as { ReactNativeWebView?: unknown }).ReactNativeWebView = {
+      postMessage: jest.fn(),
+    };
+
+    render(<DashboardPage />);
+
+    await waitFor(() => {
+      expect(mockCapture).toHaveBeenCalledWith(
+        POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED
+      );
+    });
+  });
+
+  it("does not emit mobile_bridge_dashboard_mounted PostHog event outside WebView", () => {
+    render(<DashboardPage />);
+
+    expect(mockCapture).not.toHaveBeenCalledWith(
+      POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED
+    );
   });
 });
