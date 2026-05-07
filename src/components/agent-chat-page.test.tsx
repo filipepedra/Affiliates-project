@@ -13,6 +13,12 @@ const mockStop = jest.fn();
 const mockPosthogCapture = jest.fn();
 const mockClearError = jest.fn();
 const mockScrollToBottom = jest.fn(() => Promise.resolve(true));
+type MockMessagePart = Record<string, unknown> & { type: string };
+type MockChatMessage = {
+  id: string;
+  role: "user" | "assistant" | "system";
+  parts?: MockMessagePart[];
+};
 const mockUseChatOptions: Array<{
   transport?: {
     prepareSendMessagesRequest?: (args: { messages: unknown[] }) => unknown;
@@ -22,20 +28,7 @@ const mockUseChatOptions: Array<{
 let mockSendMessageImpl: ((message: { text: string }) => unknown) | null = null;
 let mockChatError: Error | undefined;
 let mockChatStatus: "ready" | "submitted" | "streaming" | "error" = "ready";
-let mockInitialMessages: Array<{
-  id: string;
-  role: "user" | "assistant" | "system";
-  parts: Array<
-    | { type: "text"; text: string }
-    | {
-        type: string;
-        state?: string;
-        input?: Record<string, unknown>;
-        output?: unknown;
-        errorText?: string;
-      }
-  >;
-}> = [];
+let mockInitialMessages: MockChatMessage[] = [];
 const mockThread = {
   id: "thread-1",
   title: "Nova conversa",
@@ -43,16 +36,11 @@ const mockThread = {
   updatedAt: "2026-04-24T12:00:00.000Z",
   metadata: { active: true },
 };
-type PendingBootstrapResponse = {
+type MockFetchResponse = {
   ok: boolean;
-  json: () => Promise<
-    Array<{
-      id: string;
-      role: "assistant";
-      parts: Array<{ type: "text"; text: string }>;
-    }>
-  >;
+  json: () => Promise<unknown>;
 };
+type PendingBootstrapResponse = MockFetchResponse;
 
 jest.mock("@/app/globals.css", () => ({}));
 
@@ -234,14 +222,46 @@ jest.mock("@/components/ai-elements/message", () => ({
   ),
 }));
 
+jest.mock("@/components/ai-elements/shimmer", () => ({
+  Shimmer: ({ children }: { children: string }) => (
+    <span data-testid="shimmer">{children}</span>
+  ),
+}));
+
+jest.mock("@/components/ai-elements/reasoning", () => ({
+  Reasoning: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  ReasoningContent: ({ children }: { children: ReactNode }) => (
+    <div>{children}</div>
+  ),
+  ReasoningTrigger: ({
+    getThinkingMessage,
+  }: {
+    getThinkingMessage?: () => ReactNode;
+  }) => <button type="button">{getThinkingMessage?.() ?? "Raciocínio"}</button>,
+}));
+
 jest.mock("@/components/ai-elements/tool", () => ({
   Tool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   ToolContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  ToolHeader: ({ title, type }: { title?: string; type: string }) => (
-    <div>{title ?? type}</div>
+  ToolHeader: ({
+    title,
+    type,
+    state,
+  }: {
+    title?: string;
+    type: string;
+    state: string;
+  }) => <div>{title ?? `${type} ${state}`}</div>,
+  ToolInput: ({ input }: { input: unknown }) => (
+    <div>{JSON.stringify(input)}</div>
   ),
-  ToolInput: () => <div />,
-  ToolOutput: () => <div />,
+  ToolOutput: ({
+    output,
+    errorText,
+  }: {
+    output?: unknown;
+    errorText?: string;
+  }) => <div>{errorText ?? JSON.stringify(output)}</div>,
 }));
 
 jest.mock("@/components/ui/textarea", () => {
@@ -338,11 +358,7 @@ function mockResolvedThreadFetch(messages: unknown[] = []) {
     .fn()
     .mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ thread: mockThread, created: false }),
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      json: async () => messages,
+      json: async () => ({ thread: mockThread, messages, created: false }),
     })
     .mockResolvedValueOnce({
       ok: true,
@@ -442,6 +458,109 @@ describe("AgentChatPage", () => {
     });
   });
 
+  it("shows Iniciando while bootstrap is pending and clears it after bootstrap", async () => {
+    let resolveBootstrap!: (value: MockFetchResponse) => void;
+    const bootstrapPromise = new Promise<MockFetchResponse>(resolve => {
+      resolveBootstrap = resolve;
+    });
+
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ thread: mockThread, created: true }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockReturnValueOnce(bootstrapPromise) as jest.Mock;
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    const progress = await screen.findByTestId("teller-agent-progress");
+    expect(progress).toHaveTextContent("Iniciando");
+
+    await act(async () => {
+      resolveBootstrap({
+        ok: true,
+        json: async () => [
+          {
+            id: "boot-1",
+            role: "assistant",
+            parts: [{ type: "text", text: "Oi, sou a Teller." }],
+          },
+        ],
+      });
+      await bootstrapPromise;
+    });
+
+    expect(await screen.findByText("Oi, sou a Teller.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("teller-agent-progress")
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("does not show Iniciando for hydrated threads with existing messages", async () => {
+    mockResolvedThreadFetch([
+      {
+        id: "persisted-assistant",
+        role: "assistant",
+        parts: [{ type: "text", text: "Mensagem existente." }],
+      },
+    ]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(await screen.findByText("Mensagem existente.")).toBeInTheDocument();
+    expect(screen.queryByText("Iniciando")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears Iniciando when bootstrap fails", async () => {
+    let resolveBootstrap!: (value: MockFetchResponse) => void;
+    const bootstrapPromise = new Promise<MockFetchResponse>(resolve => {
+      resolveBootstrap = resolve;
+    });
+
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ thread: mockThread, created: true }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      })
+      .mockReturnValueOnce(bootstrapPromise) as jest.Mock;
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByTestId("teller-agent-progress")
+    ).toHaveTextContent("Iniciando");
+
+    await act(async () => {
+      resolveBootstrap({
+        ok: false,
+        json: async () => ({ success: false }),
+      });
+      await bootstrapPromise;
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("teller-agent-progress")
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it("renders hydrated persisted history from the API", async () => {
     mockResolvedThreadFetch([
       {
@@ -460,7 +579,7 @@ describe("AgentChatPage", () => {
 
     expect(await screen.findByText("Quanto é 5 + 6?")).toBeInTheDocument();
     expect(await screen.findByText("5 + 6 é igual a 11.")).toBeInTheDocument();
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(global.fetch).not.toHaveBeenCalledWith(
       "/api/teller-agent/bootstrap",
       expect.anything()
@@ -957,7 +1076,7 @@ describe("AgentChatPage", () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledTimes(3);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
     });
 
     const prepareSendMessagesRequest =
@@ -992,7 +1111,7 @@ describe("AgentChatPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /Nova conversa/i }));
 
     await waitFor(() => {
-      expect((global.fetch as jest.Mock).mock.calls[4]?.[0]).toBe(
+      expect((global.fetch as jest.Mock).mock.calls[3]?.[0]).toBe(
         "/api/teller-agent?threadId=thread-new"
       );
     });
@@ -1230,6 +1349,76 @@ describe("AgentChatPage", () => {
         screen.queryByRole("button", { name: "Microfone" })
       ).not.toBeInTheDocument();
     });
+  });
+
+  it("keeps rendering real Tool parts with their actual status", async () => {
+    mockInitialMessages = [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-get_user_data",
+            state: "output-available",
+            toolCallId: "tool-1",
+            input: { query: "SELECT 1" },
+            output: { rows: 1 },
+          },
+        ],
+      },
+    ];
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      screen.getByText("tool-get_user_data output-available")
+    ).toBeInTheDocument();
+    expect(screen.getByText(JSON.stringify({ rows: 1 }))).toBeInTheDocument();
+  });
+
+  it("renders non-empty reasoning parts separately from progress", async () => {
+    mockInitialMessages = [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "reasoning",
+            text: "Vou calcular a soma antes de responder.",
+            state: "done",
+          },
+          { type: "text", text: "13 + 17 = 30." },
+        ],
+      },
+    ];
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(screen.getByText("Raciocínio")).toBeInTheDocument();
+    expect(
+      screen.getByText("Vou calcular a soma antes de responder.")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-progress")
+    ).not.toBeInTheDocument();
+  });
+
+  it("ignores empty reasoning parts", async () => {
+    mockInitialMessages = [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "reasoning", text: "   ", state: "done" },
+          { type: "text", text: "Resposta pronta." },
+        ],
+      },
+    ];
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(screen.queryByText("Raciocínio")).not.toBeInTheDocument();
+    expect(screen.getByText("Resposta pronta.")).toBeInTheDocument();
   });
 
   it("grows the composer until 9 lines and then enables textarea scroll", async () => {
@@ -1495,7 +1684,7 @@ describe("AgentChatPage", () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledTimes(3);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
     });
 
     (global.fetch as jest.Mock)
@@ -1528,10 +1717,10 @@ describe("AgentChatPage", () => {
     expect(
       await screen.findByText("Nova conversa iniciada")
     ).toBeInTheDocument();
-    expect((global.fetch as jest.Mock).mock.calls[3]?.[0]).toBe(
+    expect((global.fetch as jest.Mock).mock.calls[2]?.[0]).toBe(
       "/api/teller-agent/threads"
     );
-    expect((global.fetch as jest.Mock).mock.calls[4]?.[0]).toBe(
+    expect((global.fetch as jest.Mock).mock.calls[3]?.[0]).toBe(
       "/api/teller-agent?threadId=thread-new"
     );
   });

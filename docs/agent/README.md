@@ -9,7 +9,7 @@ flowchart TD
   A["Authenticated Teller drawer"] --> B["AgentChatPage"]
   B --> E["POST /api/teller-agent/threads/resolve (drawer)"]
   E --> G["May create active thread if missing/stale"]
-  G --> I["GET /api/teller-agent?threadId=..."]
+  G --> I["Return thread plus recalled messages"]
   I --> J{"History exists?"}
   J -- "yes" --> K["Render recalled messages"]
   J -- "no" --> L["POST /api/teller-agent/bootstrap { threadId }"]
@@ -52,7 +52,7 @@ flowchart TD
 
 ## Shared Composer
 
-`AgentChatPage` owns the Teller-specific composer for the authenticated floating Teller drawer in the app shell. The composer keeps the same chat transport and submit path to `/api/teller-agent`, but hydration has an explicit two-step boot path through thread resolve and message recall.
+`AgentChatPage` owns the Teller-specific composer for the authenticated floating Teller drawer in the app shell. The composer keeps the same chat transport and submit path to `/api/teller-agent`. Drawer-open hydration is optimized through thread resolve, which returns both the active thread and its recalled messages when available, avoiding a second client request for the common existing-history path.
 
 ### Thread Lifecycle, Hydration, And Bootstrap
 
@@ -60,10 +60,10 @@ flowchart TD
 
 The drawer sequence is:
 
-1. `POST /api/teller-agent/threads/resolve` with `entrypoint: "drawer"` validates the user and resolves the active thread.
+1. `POST /api/teller-agent/threads/resolve` with `entrypoint: "drawer"` validates the user, resolves the active thread, and returns recalled messages for that thread.
 2. If no active thread exists, or the active thread is stale, drawer resolve creates a new active thread without a persisted title so Mastra can auto-generate one after the first user message. Until then, the UI displays `Nova conversa` as a fallback.
-3. `GET /api/teller-agent?threadId=<id>` hydrates only that validated user-owned thread.
-4. If the thread is empty, the UI calls `POST /api/teller-agent/bootstrap` with the same `threadId`.
+3. The drawer renders the `messages` returned by resolve. `GET /api/teller-agent?threadId=<id>` remains available for explicit thread switches, history selection, and stream rehydration.
+4. If the resolved or hydrated thread is empty, the UI calls `POST /api/teller-agent/bootstrap` with the same `threadId`.
 5. Bootstrap generates one short PT-BR assistant greeting without tools, persists only that assistant message, recalls the thread after persistence, and returns the recalled thread.
 
 The important contract split is:
@@ -102,6 +102,19 @@ Selecting a quick action only fills the input with that option title and focuses
 ## Core Behavior
 
 The agent is designed to answer in PT-BR and avoid inventing facts. For any private, authenticated, or database-backed answer, it must call `get_user_data` and filter by the authenticated user through the required `{{current_user_id}}` placeholder. For public/current web facts, it can use the Firecrawl tools and must include source links near supported claims. The instructions intentionally expose only a curated schema surface rather than the full Prisma schema, keeping the private data tool contract narrow and easier to reason about.
+
+## Model Configuration
+
+The Teller Agent model is selected by `TELLER_AGENT_MODEL` in the server environment. The default and recommended Anthropic configuration is `anthropic/claude-opus-4-7` with `ANTHROPIC_API_KEY` set. The chat stream uses Anthropic adaptive thinking with `effort: "high"` for SQL planning, tool selection, and financial summarization when needed. Bootstrap greeting generation uses the same adaptive-thinking compatibility path with `effort: "low"`, avoiding Mastra's default `temperature: 0` request field that Claude Opus 4.7 rejects when thinking is disabled.
+
+## Streaming UI Roles
+
+The shared Teller Agent UI separates three streaming surfaces by source of truth:
+
+- `Pensando` is a temporary client-side progress block rendered by `src/components/teller-agent-streaming-indicator.tsx` with Framer Motion `AnimatePresence` around `Shimmer`. It appears after a 700 ms idle delay, clears on ready/error terminal states, and only shows friendly progress labels derived from current chat state. It is not raw model reasoning, and terminal tool labels remain locked for 1000 ms while generation is active.
+- The current event-derived `Pensando` labels are scoped to the active generation: idle streaming shows `Pensando`; `tool-get_user_data` maps input states to `Consultando seus dados financeiros`, successful output to `Dados financeiros carregados`, and output errors or denied execution to `Não consegui consultar seus dados financeiros`; `tool-web_search` and Firecrawl tool parts (`tool-firecrawl_search`, `tool-firecrawl_scrape`, `tool-firecrawl_extract`) map input states to `Buscando informações na internet`, successful output to `Resultados da internet carregados`, and output errors or denied execution to `Não consegui buscar na internet`.
+- Real `tool-*` message parts are rendered with AI Elements `Tool`, preserving actual streamed tool status and output.
+- Real non-empty provider reasoning parts can be rendered with AI Elements `Reasoning` if present in stored or streamed messages, but `/api/teller-agent` does not opt in to forwarding raw provider reasoning to the browser by default. Empty reasoning parts are ignored.
 
 ## Current System Prompt
 
@@ -165,7 +178,7 @@ Thread metadata currently uses:
 - `origin`: `legacy`, `drawer`, or `manual`.
 - `legacyMigrated`: marker for the fixed historical thread.
 
-Bootstrap assistant messages do not update `lastUserMessageAt`, so assistant-only empty threads do not extend the 24h reuse window. For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with read-only memory options before persisting a deterministic assistant message id directly through Mastra storage. The installed `@mastra/pg` storage contract keeps `mastra_messages.id` as the primary key and `saveMessages()` writes through `INSERT ... ON CONFLICT (id) DO UPDATE`, so concurrent bootstrap saves converge to one row for the deterministic bootstrap id. After `saveMessages()`, the route recalls the thread again and returns that recalled persisted state; if recall cannot find the deterministic bootstrap message after a successful save, the route treats it as an unresolved persistence failure. When the local user record has a name, the bootstrap prompt includes the first name so the initial greeting can address the person directly. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message or adding a Teller-owned lock table.
+Bootstrap assistant messages do not update `lastUserMessageAt`, so assistant-only empty threads do not extend the 24h reuse window. For empty-thread bootstrap, the route first recalls history, skips generation if anything already exists, then calls `agent.generate()` with shared Teller Agent provider options and read-only memory options before persisting a deterministic assistant message id directly through Mastra storage. The installed `@mastra/pg` storage contract keeps `mastra_messages.id` as the primary key and `saveMessages()` writes through `INSERT ... ON CONFLICT (id) DO UPDATE`, so concurrent bootstrap saves converge to one row for the deterministic bootstrap id. After `saveMessages()`, the route recalls the thread again and returns that recalled persisted state; if recall cannot find the deterministic bootstrap message after a successful save, the route treats it as an unresolved persistence failure. When the local user record has a name, the bootstrap prompt includes the first name so the initial greeting can address the person directly. That keeps the first greeting idempotent across retries, remounts, and concurrent bootstrap attempts without storing a fake `user` message or adding a Teller-owned lock table.
 
 ## Observability
 

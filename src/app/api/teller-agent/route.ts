@@ -5,6 +5,7 @@ import { z } from "zod";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { requireUser } from "@/lib/auth-helpers";
 import { captureServerException } from "@/lib/telemetry/server-exception";
+import { TELLER_AGENT_PROVIDER_OPTIONS } from "@/lib/teller-agent/provider-options";
 import {
   AI_SDK_MESSAGE_VERSION,
   buildMemoryScope,
@@ -37,7 +38,6 @@ const PUBLIC_WEB_TRIGGER_PATTERN =
   /\b(web|internet|site|fonte|fontes|not[ií]cia|noticias|notícias|atual|hoje|agora|selic|c[aâ]mbio|d[oó]lar|pesquise|busque|busca|pesquisa|compare|comparar)\b/i;
 const PRIVATE_DATA_TRIGGER_PATTERN =
   /\b(meu|minha|meus|minhas|perfil|saldo|saldos|transa[cç][aã]o|transa[cç][oõ]es|gasto|gastos|conta|contas|cart[aã]o|cart[oõ]es|fatura|faturas|limite|limites|pix|consentimento|open finance)\b/i;
-
 const emptyChatParamsSchema = z.object({
   messages: z.array(z.custom<UIMessage>()).default([]),
   threadId: z.string().min(1).optional(),
@@ -227,6 +227,7 @@ export async function POST(request: Request) {
           thread: params.threadId,
           resource: memoryScope.resource,
         },
+        providerOptions: TELLER_AGENT_PROVIDER_OPTIONS,
       },
       onError: error => {
         void captureServerException(error, {

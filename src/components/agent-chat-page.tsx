@@ -48,12 +48,21 @@ import {
   MessageResponse,
 } from "@/components/ai-elements/message";
 import {
+  Reasoning,
+  ReasoningContent,
+  ReasoningTrigger,
+} from "@/components/ai-elements/reasoning";
+import {
   Tool,
   ToolContent,
   ToolHeader,
   ToolInput,
   ToolOutput,
 } from "@/components/ai-elements/tool";
+import {
+  TellerAgentStreamingIndicator,
+  useTellerAgentStreamingIndicator,
+} from "@/components/teller-agent-streaming-indicator";
 import {
   Popover,
   PopoverContent,
@@ -88,6 +97,12 @@ type QuickAction = {
   title: string;
   subtitle: string;
   icon: LucideIcon;
+};
+
+type ReasoningPart = {
+  type: "reasoning";
+  text: string;
+  state?: "streaming" | "done";
 };
 
 const QUICK_ACTIONS: QuickAction[] = [
@@ -255,6 +270,16 @@ function canApplyPersistedStreamMessages(
   return hasFinalAssistantText && !hasActiveToolPart;
 }
 
+function isNonEmptyReasoningPart(part: unknown): part is ReasoningPart {
+  const candidate = part as Partial<ReasoningPart>;
+
+  return (
+    candidate.type === "reasoning" &&
+    typeof candidate.text === "string" &&
+    candidate.text.trim().length > 0
+  );
+}
+
 export function AgentChatPage({
   api,
   isOpen = true,
@@ -266,12 +291,14 @@ export function AgentChatPage({
   const [threads, setThreads] = useState<TellerThread[]>([]);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
+  const [isBootstrapping, setIsBootstrapping] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [showTopFade, setShowTopFade] = useState(false);
   const [showBottomFade, setShowBottomFade] = useState(false);
   const [isComposerMultiline, setIsComposerMultiline] = useState(false);
   const [isComposerRecoveredAfterStream, setIsComposerRecoveredAfterStream] =
     useState(false);
+  const [generationRunId, setGenerationRunId] = useState(0);
   const [composerTextareaStyle, setComposerTextareaStyle] =
     useState<CSSProperties>({
       height: `${SINGLE_LINE_COMPOSER_HEIGHT}px`,
@@ -284,6 +311,7 @@ export function AgentChatPage({
     initial: "smooth",
     resize: "smooth",
   });
+  const [progressMessageStartIndex, setProgressMessageStartIndex] = useState(0);
   const scrollConversationToBottom = conversationStickToBottom.scrollToBottom;
   const shouldStickToBottomAfterSendRef = useRef(false);
   const lastConversationTouchYRef = useRef<number | null>(null);
@@ -376,10 +404,10 @@ export function AgentChatPage({
 
       bootstrappedThreadIdsRef.current.add(threadId);
 
-      let bootstrapResponse: Response;
+      setIsBootstrapping(true);
 
       try {
-        bootstrapResponse = await fetch(`${baseApi}/bootstrap`, {
+        const bootstrapResponse = await fetch(`${baseApi}/bootstrap`, {
           method: "POST",
           signal,
           headers: {
@@ -387,41 +415,56 @@ export function AgentChatPage({
           },
           body: JSON.stringify({ threadId }),
         });
+
+        if (!bootstrapResponse.ok) {
+          bootstrappedThreadIdsRef.current.delete(threadId);
+          if (activeThreadIdRef.current === threadId) {
+            setIsBootstrapping(false);
+          }
+          return;
+        }
+
+        const bootstrapMessages = await bootstrapResponse.json();
+
+        if (
+          activeThreadIdRef.current === threadId &&
+          messagesRef.current.length === 0
+        ) {
+          const nextBootstrapMessages = Array.isArray(bootstrapMessages)
+            ? bootstrapMessages
+            : [];
+          messagesRef.current = nextBootstrapMessages;
+          setMessages(nextBootstrapMessages);
+          setIsBootstrapping(false);
+        } else if (activeThreadIdRef.current === threadId) {
+          setIsBootstrapping(false);
+        }
       } catch (error) {
         bootstrappedThreadIdsRef.current.delete(threadId);
+        if (activeThreadIdRef.current === threadId) {
+          setIsBootstrapping(false);
+        }
         throw error;
-      }
-
-      if (!bootstrapResponse.ok) {
-        bootstrappedThreadIdsRef.current.delete(threadId);
-        return;
-      }
-
-      const bootstrapMessages = await bootstrapResponse.json();
-
-      if (
-        activeThreadIdRef.current === threadId &&
-        messagesRef.current.length === 0
-      ) {
-        const nextBootstrapMessages = Array.isArray(bootstrapMessages)
-          ? bootstrapMessages
-          : [];
-        messagesRef.current = nextBootstrapMessages;
-        setMessages(nextBootstrapMessages);
       }
     },
     [baseApi, setMessages]
   );
 
   const activateThread = useCallback(
-    async (threadId: string, signal?: AbortSignal) => {
+    async (
+      threadId: string,
+      signal?: AbortSignal,
+      prefetchedMessages?: UIMessage[]
+    ) => {
       readyThreadIdRef.current = null;
       activeThreadIdRef.current = threadId;
       setReadyThreadId(null);
       setActiveThreadId(threadId);
+      setIsBootstrapping(false);
       messagesRef.current = [];
       setMessages([]);
-      const nextMessages = await hydrateThreadMessages(threadId, signal);
+      const nextMessages =
+        prefetchedMessages ?? (await hydrateThreadMessages(threadId, signal));
 
       if (activeThreadIdRef.current === threadId) {
         messagesRef.current = nextMessages;
@@ -464,6 +507,9 @@ export function AgentChatPage({
 
         const resolved = await response.json();
         const thread = resolved?.thread as TellerThread | null | undefined;
+        const resolvedMessages = Array.isArray(resolved?.messages)
+          ? (resolved.messages as UIMessage[])
+          : undefined;
 
         if (!thread?.id) {
           activeThreadIdRef.current = null;
@@ -474,7 +520,11 @@ export function AgentChatPage({
           return;
         }
 
-        await activateThread(thread.id, abortController.signal);
+        await activateThread(
+          thread.id,
+          abortController.signal,
+          resolvedMessages
+        );
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
@@ -498,6 +548,15 @@ export function AgentChatPage({
     (status === "ready" || isComposerRecoveredAfterStream) &&
     !!activeThreadId &&
     readyThreadId === activeThreadId;
+  const streamingIndicatorLabel = useTellerAgentStreamingIndicator({
+    messages,
+    status: isComposerRecoveredAfterStream ? "ready" : status,
+    generationRunId,
+    messageStartIndex: progressMessageStartIndex,
+  });
+  const isEmptyBootstrap = isBootstrapping && messages.length === 0;
+  const indicatorLabel =
+    streamingIndicatorLabel ?? (isEmptyBootstrap ? "Iniciando" : null);
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -771,6 +830,8 @@ export function AgentChatPage({
     clearError();
     setIsComposerRecoveredAfterStream(false);
     shouldStickToBottomAfterSendRef.current = true;
+    setProgressMessageStartIndex(messages.length);
+    setGenerationRunId(currentRunId => currentRunId + 1);
 
     try {
       const sendResult = sendMessage({ text: input });
@@ -1026,6 +1087,28 @@ export function AgentChatPage({
                       className={cn(messageIndex === 0 ? "pt-6" : "")}
                     >
                       {message.parts?.map((part, index) => {
+                        if (
+                          message.role === "assistant" &&
+                          isNonEmptyReasoningPart(part)
+                        ) {
+                          return (
+                            <Reasoning
+                              key={`${message.id}-reasoning-${index}`}
+                              defaultOpen
+                              isStreaming={part.state === "streaming"}
+                            >
+                              <ReasoningTrigger
+                                getThinkingMessage={() => "Raciocínio"}
+                              />
+                              <ReasoningContent>
+                                <MessageResponse>
+                                  {part.text.trim()}
+                                </MessageResponse>
+                              </ReasoningContent>
+                            </Reasoning>
+                          );
+                        }
+
                         if (part.type === "text") {
                           return (
                             <Message
@@ -1068,6 +1151,9 @@ export function AgentChatPage({
                       })}
                     </div>
                   ))}
+                  <div className={isEmptyBootstrap ? "mt-6" : undefined}>
+                    <TellerAgentStreamingIndicator label={indicatorLabel} />
+                  </div>
                   <ConversationScrollButton />
                 </ConversationContent>
               </Conversation>

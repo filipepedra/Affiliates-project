@@ -47,7 +47,18 @@ Top-level files define how your Mastra project is configured, built, and connect
 - Load the `mastra` skill before any Mastra-related work
 - Register new agents, tools, workflows, and scorers in `src/mastra/index.ts`
 - Use schemas for tool inputs and outputs
+- When adding a new Teller Agent tool, also add its temporary progress labels to `src/components/teller-agent-streaming-indicator.tsx`
 - Run `npm run build` to verify changes compile
+
+### Teller Agent tool indicator contract
+
+Each Teller Agent tool must define the three visual indicator states used by the temporary progress UI:
+
+- `start`: shown while the tool input is streaming or available
+- `success`: shown when the tool output is available
+- `error`: shown when the tool output errors or is denied
+
+Use concise Portuguese user-facing copy. Keep the technical tool type aligned with the streamed AI SDK part type, for example `tool-web_search`.
 
 ### Never do
 

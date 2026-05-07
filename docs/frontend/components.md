@@ -115,6 +115,18 @@ import { Layout } from "@/components/layout";
 </Layout>;
 ```
 
+## Teller Agent Streaming Blocks
+
+**Module**: `src/components/teller-agent-streaming-indicator.tsx`
+
+**Behavior**
+
+- The temporary `Pensando` block uses Framer Motion `AnimatePresence` around `Shimmer` for friendly progress while a message is in flight. Idle progress appears after 700 ms, clears on ready/error terminal states, and terminal tool labels stay visible for a 1000 ms lock while generation is active.
+- `TellerAgentStreamingIndicator` is also reused during first-message chat bootstrap with the literal label `Iniciando`, so empty new threads show immediate progress before the initial assistant greeting arrives.
+- Tool-specific temporary labels are defined for `tool-get_user_data`, `tool-web_search`, and Firecrawl tool parts (`tool-firecrawl_search`, `tool-firecrawl_scrape`, `tool-firecrawl_extract`), each with `start`, `success`, and `error` copy.
+- Real streamed `tool-*` parts continue to use AI Elements `Tool` in `src/components/agent-chat-page.tsx`.
+- Provider-emitted non-empty `reasoning` parts use AI Elements `Reasoning` if present in messages, but the chat API does not opt in to forwarding raw provider reasoning to the browser by default.
+
 ## SyncProgressBar
 
 **Name**: `SyncProgressBar`
