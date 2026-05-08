@@ -2,6 +2,10 @@ import { createTool, type Tool } from "@mastra/core/tools";
 import type { MCPClient } from "@mastra/mcp";
 import { z } from "zod";
 import { captureServerException } from "@/lib/telemetry/server-exception";
+import {
+  FIRECRAWL_STREAM_WINDOW_APPROACHING_RATIO,
+  FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS,
+} from "@/lib/teller-agent/firecrawl-observability";
 
 export const FIRECRAWL_TOOL_NAMES = [
   "firecrawl_search",
@@ -54,6 +58,19 @@ type FirecrawlToolName = (typeof FIRECRAWL_TOOL_NAMES)[number];
 type FirecrawlToolMap = Partial<Record<FirecrawlToolName, Tool>>;
 type FirecrawlToolOutput = z.infer<typeof firecrawlToolOutputSchema>;
 type ToolExecutionContext = Parameters<NonNullable<Tool["execute"]>>[1];
+type FirecrawlRequestContext = {
+  get: (key: string) => unknown;
+  set?: (key: string, value: unknown) => void;
+};
+type FirecrawlTurnMetrics = {
+  callCount: number;
+  failureCount: number;
+  timeoutCount: number;
+  toolCounts: Partial<Record<FirecrawlToolName, number>>;
+  totalDurationMs: number;
+  turnStartedAtMs: number;
+  streamWindowMs?: number;
+};
 
 const FIRECRAWL_TOOL_DESCRIPTIONS: Record<FirecrawlToolName, string> = {
   firecrawl_search:
@@ -360,35 +377,189 @@ function normalizeFirecrawlInput(
   toolName: FirecrawlToolName,
   input: Record<string, unknown>
 ) {
-  if (
-    toolName === "firecrawl_extract" &&
-    !Array.isArray(input.urls) &&
-    typeof input.url === "string" &&
-    input.url.trim()
-  ) {
+  if (toolName === "firecrawl_extract") {
     const { url, ...rest } = input;
+    const urls = input["urls"];
 
-    return {
-      ...rest,
-      urls: [url],
-    };
+    if (!Array.isArray(urls) && typeof url === "string" && url.trim()) {
+      return {
+        ...rest,
+        urls: [url],
+      };
+    }
+
+    return rest;
   }
 
-  if (
-    toolName === "firecrawl_search" &&
-    typeof input.q === "string" &&
-    input.q.trim() &&
-    typeof input.query !== "string"
-  ) {
-    const { q, ...rest } = input;
+  if (toolName === "firecrawl_search") {
+    const { q, query, ...rest } = input;
 
-    return {
-      ...rest,
-      query: q,
-    };
+    if (typeof query === "string" && query.trim()) {
+      return {
+        ...rest,
+        query,
+      };
+    }
+
+    if (typeof q === "string" && q.trim()) {
+      return {
+        ...rest,
+        query: q,
+      };
+    }
+
+    return rest;
   }
 
   return input;
+}
+
+function getFirecrawlRequestContext(
+  context: ToolExecutionContext | undefined
+): FirecrawlRequestContext | undefined {
+  const maybeContext = context as
+    | { requestContext?: Partial<FirecrawlRequestContext> }
+    | undefined;
+  const requestContext = maybeContext?.requestContext;
+
+  if (typeof requestContext?.get !== "function") {
+    return undefined;
+  }
+
+  return requestContext as FirecrawlRequestContext;
+}
+
+function readNumberContextValue(
+  requestContext: FirecrawlRequestContext,
+  key: string
+) {
+  const value = requestContext.get(key);
+
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
+function isFirecrawlTurnMetrics(value: unknown): value is FirecrawlTurnMetrics {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const maybeMetrics = value as Partial<FirecrawlTurnMetrics>;
+
+  return (
+    typeof maybeMetrics.callCount === "number" &&
+    typeof maybeMetrics.failureCount === "number" &&
+    typeof maybeMetrics.timeoutCount === "number" &&
+    typeof maybeMetrics.totalDurationMs === "number" &&
+    typeof maybeMetrics.turnStartedAtMs === "number" &&
+    Boolean(maybeMetrics.toolCounts) &&
+    typeof maybeMetrics.toolCounts === "object"
+  );
+}
+
+function resolveFirecrawlTurnMetrics(
+  requestContext: FirecrawlRequestContext | undefined,
+  fallbackStartedAtMs: number
+): FirecrawlTurnMetrics {
+  const existingMetrics = requestContext?.get(
+    FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.metrics
+  );
+
+  if (isFirecrawlTurnMetrics(existingMetrics)) {
+    return existingMetrics;
+  }
+
+  const turnStartedAtMs = requestContext
+    ? readNumberContextValue(
+        requestContext,
+        FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.startedAtMs
+      )
+    : undefined;
+  const metrics: FirecrawlTurnMetrics = {
+    callCount: 0,
+    failureCount: 0,
+    timeoutCount: 0,
+    toolCounts: {},
+    totalDurationMs: 0,
+    turnStartedAtMs: turnStartedAtMs ?? fallbackStartedAtMs,
+    streamWindowMs: requestContext
+      ? readNumberContextValue(
+          requestContext,
+          FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.streamWindowMs
+        )
+      : undefined,
+  };
+
+  requestContext?.set?.(
+    FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.metrics,
+    metrics
+  );
+
+  return metrics;
+}
+
+function recordFirecrawlToolObservation({
+  context,
+  error,
+  startedAtMs,
+  toolName,
+}: {
+  context: ToolExecutionContext | undefined;
+  error?: FirecrawlToolError;
+  startedAtMs: number;
+  toolName: FirecrawlToolName;
+}) {
+  const completedAtMs = Date.now();
+  const durationMs = completedAtMs - startedAtMs;
+  const requestContext = getFirecrawlRequestContext(context);
+  const metrics = resolveFirecrawlTurnMetrics(requestContext, startedAtMs);
+
+  metrics.callCount += 1;
+  metrics.totalDurationMs += durationMs;
+  metrics.toolCounts[toolName] = (metrics.toolCounts[toolName] ?? 0) + 1;
+
+  if (error) {
+    metrics.failureCount += 1;
+  }
+
+  if (error?.timedOut) {
+    metrics.timeoutCount += 1;
+  }
+
+  const elapsedSinceTurnStartMs = completedAtMs - metrics.turnStartedAtMs;
+  const streamWindowUsageRatio = metrics.streamWindowMs
+    ? elapsedSinceTurnStartMs / metrics.streamWindowMs
+    : undefined;
+  const streamWindowApproaching = Boolean(
+    streamWindowUsageRatio !== undefined &&
+    streamWindowUsageRatio >= FIRECRAWL_STREAM_WINDOW_APPROACHING_RATIO
+  );
+  const payload = {
+    callCount: metrics.callCount,
+    durationMs,
+    elapsedSinceTurnStartMs,
+    failureCode: error?.code,
+    failureCount: metrics.failureCount,
+    streamWindowApproaching,
+    streamWindowMs: metrics.streamWindowMs,
+    streamWindowUsageRatio,
+    timedOut: error?.timedOut ?? false,
+    timeoutCount: metrics.timeoutCount,
+    toolCounts: metrics.toolCounts,
+    toolName,
+    toolsUsed: FIRECRAWL_TOOL_NAMES.filter(
+      observedToolName => (metrics.toolCounts[observedToolName] ?? 0) > 0
+    ),
+    totalDurationMs: metrics.totalDurationMs,
+  };
+
+  if (error || streamWindowApproaching) {
+    console.warn("[teller-agent][firecrawl] tool_observed", payload);
+    return;
+  }
+
+  console.info("[teller-agent][firecrawl] tool_observed", payload);
 }
 
 async function captureFirecrawlFailure(
@@ -439,6 +610,8 @@ async function executeMcpTool(
   context: ToolExecutionContext,
   options: FirecrawlRuntimeOptions
 ) {
+  const normalizedInput = normalizeFirecrawlInput(toolName, input);
+
   const tools = await discoverFirecrawlTools(options);
   const tool = tools[toolName];
 
@@ -450,10 +623,7 @@ async function executeMcpTool(
     );
   }
 
-  const result = await tool.execute(
-    normalizeFirecrawlInput(toolName, input),
-    context
-  );
+  const result = await tool.execute(normalizedInput, context);
 
   return assertMcpToolResult(result, toolName);
 }
@@ -469,6 +639,7 @@ function buildFirecrawlTool(
     outputSchema: firecrawlToolOutputSchema,
     execute: async (input, context) => {
       const safeInput = input ?? {};
+      const startedAtMs = Date.now();
 
       try {
         const data = await executeMcpTool(
@@ -478,6 +649,12 @@ function buildFirecrawlTool(
           options
         );
 
+        recordFirecrawlToolObservation({
+          context,
+          startedAtMs,
+          toolName,
+        });
+
         return {
           ok: true,
           toolName,
@@ -486,6 +663,12 @@ function buildFirecrawlTool(
       } catch (error) {
         const toolError = classifyExecutionError(error, toolName);
 
+        recordFirecrawlToolObservation({
+          context,
+          error: toolError,
+          startedAtMs,
+          toolName,
+        });
         await captureFirecrawlFailure(toolError, toolName);
 
         return safeFailure(toolName, toolError);
@@ -507,6 +690,8 @@ export const firecrawlTools = buildFirecrawlTools();
 
 export const __private__ = {
   FIRECRAWL_HOSTED_MCP_ORIGIN,
+  FIRECRAWL_STREAM_WINDOW_APPROACHING_RATIO,
+  FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS,
   DEFAULT_REQUEST_TIMEOUT_MS,
   classifyExecutionError,
   isMcpErrorResult,

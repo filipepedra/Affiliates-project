@@ -5,6 +5,7 @@ import { z } from "zod";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { requireUser } from "@/lib/auth-helpers";
 import { captureServerException } from "@/lib/telemetry/server-exception";
+import { FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS } from "@/lib/teller-agent/firecrawl-observability";
 import { TELLER_AGENT_PROVIDER_OPTIONS } from "@/lib/teller-agent/provider-options";
 import {
   AI_SDK_MESSAGE_VERSION,
@@ -20,24 +21,8 @@ import { mastra } from "@/mastra";
 
 export const maxDuration = 300;
 
-const TELLER_AGENT_MAX_STEPS = 10;
-const PRIVATE_DATA_ACTIVE_TOOLS = ["get_user_data"] as const;
-const PUBLIC_WEB_ACTIVE_TOOLS = [
-  "firecrawl_search",
-  "firecrawl_scrape",
-] as const;
-const STRUCTURED_EXTRACTION_ACTIVE_TOOLS = [
-  ...PUBLIC_WEB_ACTIVE_TOOLS,
-  "firecrawl_extract",
-] as const;
-const DEEP_RESEARCH_TRIGGER_PATTERN =
-  /\b((pesquisa|busca)\s+(profunda|ampla|complexa)|pesquise\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|busque\s+(profundamente|em\s+varias\s+fontes|em\s+várias\s+fontes)|multiplas\s+fontes|múltiplas\s+fontes|investigue|investigacao|investigação|levantamento)\b/i;
-const STRUCTURED_EXTRACTION_TRIGGER_PATTERN =
-  /\b(extraia|extrair|estruturad[ao]s?|schema|json|tabela|campo especifico|campo específico)\b/i;
-const PUBLIC_WEB_TRIGGER_PATTERN =
-  /\b(web|internet|site|fonte|fontes|not[ií]cia|noticias|notícias|atual|hoje|agora|selic|c[aâ]mbio|d[oó]lar|pesquise|busque|busca|pesquisa|compare|comparar)\b/i;
-const PRIVATE_DATA_TRIGGER_PATTERN =
-  /\b(meu|minha|meus|minhas|perfil|saldo|saldos|transa[cç][aã]o|transa[cç][oõ]es|gasto|gastos|conta|contas|cart[aã]o|cart[oõ]es|fatura|faturas|limite|limites|pix|consentimento|open finance)\b/i;
+const TELLER_AGENT_MAX_STEPS = 20;
+const TELLER_AGENT_STREAM_WINDOW_MS = maxDuration * 1000;
 const emptyChatParamsSchema = z.object({
   messages: z.array(z.custom<UIMessage>()).default([]),
   threadId: z.string().min(1).optional(),
@@ -53,59 +38,12 @@ function parseChatParams(body: unknown) {
   return parsed.data;
 }
 
-function getMessageText(message: UIMessage) {
-  const maybeMessage = message as UIMessage & {
-    content?: unknown;
-    parts?: Array<{ type?: string; text?: unknown }>;
-  };
-
-  if (typeof maybeMessage.content === "string") {
-    return maybeMessage.content;
-  }
-
-  return (
-    maybeMessage.parts
-      ?.flatMap(part =>
-        part.type === "text" && typeof part.text === "string" ? [part.text] : []
-      )
-      .join(" ") ?? ""
-  );
-}
-
 function getLatestUserMessages(messages: UIMessage[]) {
   const latestUserMessage = [...messages]
     .reverse()
     .find(message => message.role === "user");
 
   return latestUserMessage ? [latestUserMessage] : [];
-}
-
-function resolveActiveTools(messages: UIMessage[]) {
-  const recentUserText = messages
-    .filter(message => message.role === "user")
-    .slice(-3)
-    .map(getMessageText)
-    .join(" ");
-  const hasPrivateDataIntent =
-    PRIVATE_DATA_TRIGGER_PATTERN.test(recentUserText);
-  const hasPublicWebIntent = PUBLIC_WEB_TRIGGER_PATTERN.test(recentUserText);
-
-  if (hasPrivateDataIntent) {
-    return [...PRIVATE_DATA_ACTIVE_TOOLS];
-  }
-
-  if (
-    DEEP_RESEARCH_TRIGGER_PATTERN.test(recentUserText) ||
-    STRUCTURED_EXTRACTION_TRIGGER_PATTERN.test(recentUserText)
-  ) {
-    return [...STRUCTURED_EXTRACTION_ACTIVE_TOOLS];
-  }
-
-  if (hasPublicWebIntent) {
-    return [...PUBLIC_WEB_ACTIVE_TOOLS];
-  }
-
-  return [...PRIVATE_DATA_ACTIVE_TOOLS];
 }
 
 export async function POST(request: Request) {
@@ -213,6 +151,14 @@ export async function POST(request: Request) {
     }
 
     const latestMessages = getLatestUserMessages(params.messages);
+    requestContext.set(
+      FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.startedAtMs,
+      Date.now()
+    );
+    requestContext.set(
+      FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.streamWindowMs,
+      TELLER_AGENT_STREAM_WINDOW_MS
+    );
 
     const stream = await handleChatStream<UIMessage>({
       mastra,
@@ -221,7 +167,6 @@ export async function POST(request: Request) {
       params: {
         messages: latestMessages,
         maxSteps: TELLER_AGENT_MAX_STEPS,
-        activeTools: resolveActiveTools(params.messages),
         requestContext,
         memory: {
           thread: params.threadId,
