@@ -30,6 +30,15 @@ flowchart TD
 
 ## Environment flags
 
+### Sentry build-time safeguards
+
+- `SENTRY_UPLOAD_SOURCEMAPS`: set to `true` only when the build environment has enough memory for Sentry source map upload. It defaults to disabled in `next.config.mjs` so constrained Vercel builders do not fail deployment while uploading or finalizing source maps.
+- `NEXT_EXPERIMENTAL_BUILD_PARALLELISM`: set to `true` only to re-enable Next.js experimental parallel server compiles/build traces on higher-memory build machines. It defaults to disabled to reduce Vercel build memory pressure.
+
+These flags affect build behavior only; runtime Sentry capture remains configured through the normal server/client Sentry configuration files.
+
+### PostHog rollout flags
+
 - `NEXT_PUBLIC_POSTHOG_KEY`: required for all PostHog server captures
 - `NEXT_PUBLIC_POSTHOG_HOST`: PostHog host used by both browser and server clients
 - `POSTHOG_ERROR_TRACKING_ENABLED`: explicit server-side gate for this rollout

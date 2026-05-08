@@ -10,6 +10,12 @@ try {
 }
 
 /** @type {import('next').NextConfig} */
+const isVercelBuild = process.env.VERCEL === "1";
+const enableExperimentalBuildParallelism =
+  process.env.NEXT_EXPERIMENTAL_BUILD_PARALLELISM === "true";
+const enableSentrySourceMapUpload =
+  process.env.SENTRY_UPLOAD_SOURCEMAPS === "true";
+
 const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
@@ -24,9 +30,9 @@ const nextConfig = {
     unoptimized: true,
   },
   experimental: {
-    webpackBuildWorker: true,
-    parallelServerBuildTraces: true,
-    parallelServerCompiles: true,
+    webpackBuildWorker: !isVercelBuild,
+    parallelServerBuildTraces: enableExperimentalBuildParallelism,
+    parallelServerCompiles: enableExperimentalBuildParallelism,
   },
   // TODO: remove this once we have a proper API
   rewrites: async () => {
@@ -83,7 +89,17 @@ const sentryConfig = {
   project: process.env.SENTRY_PROJECT || "javascript-nextjs",
   authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: !process.env.CI,
-  widenClientFileUpload: true,
+  widenClientFileUpload: false,
+  sourcemaps: {
+    disable: !enableSentrySourceMapUpload,
+  },
+  release: {
+    create: enableSentrySourceMapUpload,
+    finalize: enableSentrySourceMapUpload,
+  },
+  errorHandler: error => {
+    console.warn("Sentry build step failed; continuing deployment.", error);
+  },
   disableLogger: false,
   automaticVercelMonitors: true,
 };
