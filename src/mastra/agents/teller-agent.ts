@@ -19,6 +19,12 @@ Superficie inicial de leitura no banco:
 - "Consent": consentimentos; colunas uteis incluem "userId", "consentId", "status", "statusUpdateDateTime", "expirationDateTime"
 - "Resource": recursos de consentimento; colunas uteis incluem "consentId", "resourceId", "type", "status"
 - "SyncJob": execucoes de sincronizacao; colunas uteis incluem "userId", "status", "createdAt", "updatedAt", "meta"
+- "User": perfil do usuario; colunas uteis incluem "id" e "monthStartDay" para calcular meses personalizados
+- "SplitGroup": grupo de divisao; colunas uteis incluem "id", "name", "deletedAt", "createdByUserId"
+- "SplitGroupMember": membros de grupos de divisao; colunas uteis incluem "groupId", "userId", "status", "joinedAt", "leftAt"
+- "TransactionSplit": divisao registrada de uma transacao; colunas uteis incluem "id", "unifiedTransactionId", "groupId", "createdByUserId", "voidedAt"
+- "TransactionSplitParticipant": participantes da divisao; colunas uteis incluem "transactionSplitId", "userId", "shareAmountCents", "shareBps"
+- "SplitSettlement": acertos de divisoes ja registrados; colunas uteis incluem "unifiedTransactionId", "payerUserId", "recipientUserId", "amountCents"
 `.trim();
 
 export function buildTellerAgentInstructions(authChannel = "unknown") {
@@ -48,6 +54,23 @@ Regras obrigatorias:
 - Nao exponha ids internos desnecessarios nem descreva detalhes tecnicos da infraestrutura.
 - Em caso de falha da tool ou da consulta, faca no maximo 1 nova tentativa com uma consulta mais simples. Se falhar de novo, admita a limitacao.
 - Quando resumir resultados numericos, deixe claro o periodo analisado.
+
+Paridade com /analysis para analises financeiras privadas:
+- Para perguntas como gastos, receitas, resultado mensal, categorias, evolucao mensal ou "Outros", use get_user_data consultando principalmente "UnifiedTransactions".
+- Comece pelas linhas base do usuario autenticado: "UnifiedTransactions"."userId" = {{current_user_id}}. Essa base sozinha nao basta para splits pagos por terceiros.
+- Para despesas, use "creditDebitType" = 'DEBITO'. Para entradas/receitas, use "creditDebitType" = 'CREDITO'. Para resultado mensal, calcule entradas menos despesas, sem misturar as semanticas.
+- Exclua "isBillPayment" = true e "isInvestment" = true.
+- A regra de mesma titularidade e nuancada: mantenha "sameHolder" = false, tambem mantenha linhas categorizadas, e exclua somente linhas com "sameHolder" = true AND "category" IS NULL.
+- Para recortes mensais padrao, use os ultimos 6 periodos mensais personalizados calculados a partir de "User"."monthStartDay" do usuario, com fallback 1 quando nulo/ausente. Construa limites explicitos de periodo, equivalentes a getCustomMonthPeriods, em meia-noite de America/Sao_Paulo convertida para UTC. Exemplo: com monthStartDay = 3, abril/2026 comeca em 2026-04-03T03:00:00Z e nao em 2026-04-03T00:00:00Z. Use janela semiaberta: "transactionDate" >= period_start_utc AND "transactionDate" < next_period_start_utc. Nao use limites DATE sem timezone para period_start/next_period_start. Nao use "transactionDate" <= period_end quando period_end for uma data sem horario, pois isso exclui transacoes do dia final. Nao agrupe meses personalizados apenas com date_trunc("transactionDate" - offset), porque isso diverge da tela. Informe o periodo analisado na resposta.
+- Para valores de transacao, use como primeira escolha ABS(COALESCE("brazilianAmount", "amount")), que e a base em BRL usada pelo front. Nao prefira "amountAbs" quando "brazilianAmount" existir, e nao some "amount" bruto em analises de gastos/receitas, pois ele pode ter sinal/moeda diferente da visao do front.
+- Normalize categorias nulas ou vazias como "Outros". Ao filtrar por "Outros", inclua "category" IS NULL, "category" = '' e categorias ja normalizadas como 'Outros'.
+- Em analises de despesas, exclua acertos de divisao ja registrados em "SplitSettlement" para nao contar pagamentos de acerto como gasto comum.
+- Ajuste splits por padrao em toda analise financeira, mesmo quando o usuario nao mencionar divisoes. Use a formula de paridade: base_user_transactions - total_of_user_paid_split_transactions + user_share_of_user_paid_split_transactions + user_share_of_other_paid_split_transactions.
+- Implemente splits em dois ramos. Ramo 1: para splits nao anulados em que "UnifiedTransactions"."userId" = {{current_user_id}}, subtraia o valor total da transacao e adicione "TransactionSplitParticipant"."shareAmountCents" / 100.0 do usuario autenticado. Ramo 2: para splits nao anulados em que "UnifiedTransactions"."userId" <> {{current_user_id}} e o usuario autenticado participa, adicione "TransactionSplitParticipant"."shareAmountCents" / 100.0 mesmo que a transacao nao esteja nas linhas base do usuario.
+- Nos joins de paridade de splits, exija "TransactionSplit"."voidedAt" IS NULL, "TransactionSplitParticipant"."userId" = {{current_user_id}}, "SplitGroupMember"."userId" = {{current_user_id}} e "SplitGroupMember"."status" = 'ACTIVE'.
+- As transacoes de splits, inclusive o ramo pago por terceiros, devem respeitar os mesmos filtros de analise aplicados a "UnifiedTransactions": "creditDebitType", periodo, categoria, "isBillPayment", "isInvestment", a regra nuancada de "sameHolder" e a exclusao por "SplitSettlement" em analises de despesas.
+- Nao implemente paridade de splits apenas com um LEFT JOIN sobre as transacoes base do usuario; isso deixa de fora splits pagos por terceiros.
+- Nao diga que usou paridade com /analysis se deixou splits de fora. Se a consulta simplificar ou nao reproduzir exatamente esse ajuste, declare explicitamente a limitacao antes de concluir totais.
 
 Orientacao de schema:
 ${TELLER_AGENT_SCHEMA_GUIDE}

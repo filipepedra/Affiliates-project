@@ -77,6 +77,31 @@ The Prisma transaction itself also uses a short timeout budget to avoid hanging 
 - `bigint` -> string
 - `Prisma.Decimal` -> number
 
+## Financial Analysis Parity With `/analysis`
+
+`get_user_data` does not enforce `/analysis` semantics in code. The Teller Agent prompt is responsible for generating SQL that mirrors the authenticated `/analysis` dataset whenever the user asks private financial-analysis questions such as monthly spending, income, category rankings, monthly result, or `Outros` totals.
+
+Canonical query guidance:
+
+- Read primarily from `"UnifiedTransactions"` and start with authenticated-user base rows scoped by `"UnifiedTransactions"."userId" = {{current_user_id}}`.
+- Use `"creditDebitType" = 'DEBITO'` for expenses and `"creditDebitType" = 'CREDITO'` for income. Monthly result is income minus expenses.
+- Exclude bill payments and investments with `"isBillPayment" IS NOT TRUE` and `"isInvestment" IS NOT TRUE`.
+- Apply the same-holder nuance used by `/analysis`: keep `sameHolder = false`, also keep categorized rows, and only exclude rows where `sameHolder = true AND category IS NULL`.
+- Use the last 6 custom monthly periods based on `User.monthStartDay`, falling back to `1` when the value is null or unavailable. Build explicit period bounds equivalent to `getCustomMonthPeriods`, using São Paulo midnight (`America/Sao_Paulo`) converted to UTC. For example, with `monthStartDay = 3`, April 2026 starts at `2026-04-03T03:00:00Z`, not `2026-04-03T00:00:00Z`. Bucket rows with a semi-open window: `transactionDate >= period_start_utc AND transactionDate < next_period_start_utc`. Do not use timezone-less `DATE` bounds for `period_start` or `next_period_start`. Do not use `transactionDate <= period_end` when `period_end` is a date without a time component, because that can exclude transactions on the final day. Do not bucket custom months only with `date_trunc(transactionDate - offset)`, because that can diverge from the UI period windows. Responses must disclose the analyzed period.
+- Use the same amount basis as `/analysis`: prefer `ABS(COALESCE("brazilianAmount", "amount"))`. Do not prefer `"amountAbs"` when `"brazilianAmount"` exists, and do not sum raw `"amount"` for spending/income analysis, because signs or non-BRL source amounts can diverge from the frontend totals.
+- Normalize null or empty categories as `Outros`. Filters for `Outros` must include `category IS NULL`, `category = ''`, and already-normalized `Outros` values.
+- Exclude registered split settlements (`SplitSettlement`) from expense analysis so settlement payments are not counted as ordinary spending.
+- Account for split shares by default in every financial analysis, even when the user does not mention splits. The parity formula is `base_user_transactions - total_of_user_paid_split_transactions + user_share_of_user_paid_split_transactions + user_share_of_other_paid_split_transactions`.
+- Implement split parity with two branches:
+  - User-paid split transactions: when the underlying `UnifiedTransactions.userId = {{current_user_id}}`, subtract the full transaction amount from the base total and add the authenticated user's `TransactionSplitParticipant.shareAmountCents / 100.0`.
+  - Third-party-paid split transactions: when the underlying `UnifiedTransactions.userId <> {{current_user_id}}` and the authenticated user is a participant, add the authenticated user's `TransactionSplitParticipant.shareAmountCents / 100.0` independently of the user-owned base transactions.
+- Split parity joins must require `TransactionSplit.voidedAt IS NULL`, `TransactionSplitParticipant.userId = {{current_user_id}}`, `SplitGroupMember.userId = {{current_user_id}}`, and `SplitGroupMember.status = 'ACTIVE'`.
+- The underlying split-owned `UnifiedTransactions` in both branches must respect the same analysis filters as the base query: `creditDebitType`, period, category, `isBillPayment`, `isInvestment`, nuanced `sameHolder`, and `SplitSettlement` exclusion for expense analysis.
+- Do not implement split parity only as a `LEFT JOIN` on the user's own base transactions; that misses third-party-paid split shares and diverges from `/analysis`.
+- Do not claim `/analysis` parity when split adjustments were skipped. If the exact `/analysis` split adjustment is too complex for a single query, the Agent may simplify only when it explicitly discloses the limitation before presenting totals.
+
+These rules are instructional only: they do not change SQL validation, database permissions, helper functions, views, or the `get_user_data` input/output contract.
+
 ## Failure Codes
 
 Structured `GetUserDataToolError` failures currently use these codes:
