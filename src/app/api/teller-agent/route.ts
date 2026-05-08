@@ -5,6 +5,7 @@ import { z } from "zod";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { requireUser } from "@/lib/auth-helpers";
 import { captureServerException } from "@/lib/telemetry/server-exception";
+import { FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS } from "@/lib/teller-agent/firecrawl-observability";
 import { TELLER_AGENT_PROVIDER_OPTIONS } from "@/lib/teller-agent/provider-options";
 import {
   AI_SDK_MESSAGE_VERSION,
@@ -21,6 +22,7 @@ import { mastra } from "@/mastra";
 export const maxDuration = 300;
 
 const TELLER_AGENT_MAX_STEPS = 10;
+const TELLER_AGENT_STREAM_WINDOW_MS = maxDuration * 1000;
 const emptyChatParamsSchema = z.object({
   messages: z.array(z.custom<UIMessage>()).default([]),
   threadId: z.string().min(1).optional(),
@@ -149,6 +151,14 @@ export async function POST(request: Request) {
     }
 
     const latestMessages = getLatestUserMessages(params.messages);
+    requestContext.set(
+      FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.startedAtMs,
+      Date.now()
+    );
+    requestContext.set(
+      FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.streamWindowMs,
+      TELLER_AGENT_STREAM_WINDOW_MS
+    );
 
     const stream = await handleChatStream<UIMessage>({
       mastra,

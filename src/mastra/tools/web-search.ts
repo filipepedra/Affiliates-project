@@ -2,6 +2,10 @@ import { createTool, type Tool } from "@mastra/core/tools";
 import type { MCPClient } from "@mastra/mcp";
 import { z } from "zod";
 import { captureServerException } from "@/lib/telemetry/server-exception";
+import {
+  FIRECRAWL_STREAM_WINDOW_APPROACHING_RATIO,
+  FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS,
+} from "@/lib/teller-agent/firecrawl-observability";
 
 export const FIRECRAWL_TOOL_NAMES = [
   "firecrawl_search",
@@ -12,12 +16,19 @@ export const FIRECRAWL_TOOL_NAMES = [
 const FIRECRAWL_SERVER_NAME = "firecrawl";
 const FIRECRAWL_HOSTED_MCP_ORIGIN = "https://mcp.firecrawl.dev";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const FIRECRAWL_QUERY_MAX_LENGTH = 500;
+const FIRECRAWL_EXTRACT_PROMPT_MAX_LENGTH = 2_000;
+const FIRECRAWL_URL_MAX_LENGTH = 2_048;
+const PRIVATE_FINANCIAL_INPUT_PATTERN =
+  /\b(?:eu|me|meu|minha|meus|minhas|my|user(?:'s)?|usuario|usu[aá]rio|cliente)\b[\s\S]{0,80}\b(?:transa[cç][oõ]es?|transactions?|saldos?|balances?|faturas?|bills?|contas?|accounts?|cart[oõ]es?|cards?|consentimentos?|consents?|gastos?|expenses?|gastei)\b|\b(?:transa[cç][oõ]es?|transactions?|saldos?|balances?|faturas?|bills?|contas?|accounts?|cart[oõ]es?|cards?|consentimentos?|consents?|gastos?|expenses?|gastei)\b[\s\S]{0,80}\b(?:eu|me|meu|minha|meus|minhas|my|user(?:'s)?|usuario|usu[aá]rio|cliente)\b/i;
 
+const boundedText = (maxLength: number) => z.string().min(1).max(maxLength);
+const boundedUrl = z.string().min(1).max(FIRECRAWL_URL_MAX_LENGTH);
 const looseInputSchema = z.record(z.unknown()).default({});
 const firecrawlSearchInputSchema = z
   .object({
-    query: z.string().min(1).optional(),
-    q: z.string().min(1).optional(),
+    query: boundedText(FIRECRAWL_QUERY_MAX_LENGTH).optional(),
+    q: boundedText(FIRECRAWL_QUERY_MAX_LENGTH).optional(),
     limit: z.number().int().positive().optional(),
   })
   .strict()
@@ -26,14 +37,14 @@ const firecrawlSearchInputSchema = z
   });
 const firecrawlScrapeInputSchema = z
   .object({
-    url: z.string().min(1),
+    url: boundedUrl,
   })
   .strict();
 const firecrawlExtractInputSchema = z
   .object({
-    urls: z.array(z.string().min(1)).optional(),
-    url: z.string().min(1).optional(),
-    prompt: z.string().optional(),
+    urls: z.array(boundedUrl).optional(),
+    url: boundedUrl.optional(),
+    prompt: z.string().max(FIRECRAWL_EXTRACT_PROMPT_MAX_LENGTH).optional(),
     schema: z.unknown().optional(),
   })
   .strict();
@@ -54,6 +65,19 @@ type FirecrawlToolName = (typeof FIRECRAWL_TOOL_NAMES)[number];
 type FirecrawlToolMap = Partial<Record<FirecrawlToolName, Tool>>;
 type FirecrawlToolOutput = z.infer<typeof firecrawlToolOutputSchema>;
 type ToolExecutionContext = Parameters<NonNullable<Tool["execute"]>>[1];
+type FirecrawlRequestContext = {
+  get: (key: string) => unknown;
+  set?: (key: string, value: unknown) => void;
+};
+type FirecrawlTurnMetrics = {
+  callCount: number;
+  failureCount: number;
+  timeoutCount: number;
+  toolCounts: Partial<Record<FirecrawlToolName, number>>;
+  totalDurationMs: number;
+  turnStartedAtMs: number;
+  streamWindowMs?: number;
+};
 
 const FIRECRAWL_TOOL_DESCRIPTIONS: Record<FirecrawlToolName, string> = {
   firecrawl_search:
@@ -89,6 +113,7 @@ export type FirecrawlToolErrorCode =
   | "mcp_config_invalid"
   | "mcp_discovery_failed"
   | "mcp_tool_unavailable"
+  | "mcp_input_rejected"
   | "mcp_execution_failed"
   | "mcp_rate_limited"
   | "mcp_timeout";
@@ -356,14 +381,73 @@ function assertMcpToolResult(result: unknown, toolName: FirecrawlToolName) {
   );
 }
 
+function assertTextGuardrails(value: unknown, maxLength: number) {
+  if (typeof value !== "string") {
+    return;
+  }
+
+  if (value.length > maxLength) {
+    throw new FirecrawlToolError(
+      "mcp_input_rejected",
+      "Firecrawl input exceeds the allowed length."
+    );
+  }
+
+  if (PRIVATE_FINANCIAL_INPUT_PATTERN.test(value)) {
+    throw new FirecrawlToolError(
+      "mcp_input_rejected",
+      "Firecrawl input may contain private financial data."
+    );
+  }
+}
+
+function assertUrlGuardrails(value: unknown) {
+  if (typeof value !== "string") {
+    return;
+  }
+
+  if (value.length > FIRECRAWL_URL_MAX_LENGTH) {
+    throw new FirecrawlToolError(
+      "mcp_input_rejected",
+      "Firecrawl URL input exceeds the allowed length."
+    );
+  }
+}
+
+function assertFirecrawlInputGuardrails(
+  toolName: FirecrawlToolName,
+  input: Record<string, unknown>
+) {
+  if (toolName === "firecrawl_search") {
+    assertTextGuardrails(input["query"], FIRECRAWL_QUERY_MAX_LENGTH);
+    return;
+  }
+
+  if (toolName === "firecrawl_scrape") {
+    assertUrlGuardrails(input["url"]);
+    return;
+  }
+
+  if (toolName === "firecrawl_extract") {
+    const urls = input["urls"];
+
+    if (Array.isArray(urls)) {
+      urls.forEach(assertUrlGuardrails);
+    }
+
+    assertTextGuardrails(input["prompt"], FIRECRAWL_EXTRACT_PROMPT_MAX_LENGTH);
+  }
+}
+
 function normalizeFirecrawlInput(
   toolName: FirecrawlToolName,
   input: Record<string, unknown>
 ) {
   if (toolName === "firecrawl_extract") {
     const { url, ...rest } = input;
+    const urls = input["urls"];
 
-    if (!Array.isArray(input.urls) && typeof url === "string" && url.trim()) {
+    if (!Array.isArray(urls) && typeof url === "string" && url.trim()) {
       return {
         ...rest,
         urls: [url],
@@ -374,10 +458,13 @@ function normalizeFirecrawlInput(
   }
 
   if (toolName === "firecrawl_search") {
-    const { q, ...rest } = input;
+    const { q, query, ...rest } = input;
 
-    if (typeof input.query === "string" && input.query.trim()) {
-      return rest;
+    if (typeof query === "string" && query.trim()) {
+      return {
+        ...rest,
+        query,
+      };
     }
 
     if (typeof q === "string" && q.trim()) {
@@ -386,9 +473,159 @@ function normalizeFirecrawlInput(
         query: q,
       };
     }
+
+    return rest;
   }
 
   return input;
+}
+
+function getFirecrawlRequestContext(
+  context: ToolExecutionContext | undefined
+): FirecrawlRequestContext | undefined {
+  const maybeContext = context as
+    | { requestContext?: Partial<FirecrawlRequestContext> }
+    | undefined;
+  const requestContext = maybeContext?.requestContext;
+
+  if (typeof requestContext?.get !== "function") {
+    return undefined;
+  }
+
+  return requestContext as FirecrawlRequestContext;
+}
+
+function readNumberContextValue(
+  requestContext: FirecrawlRequestContext,
+  key: string
+) {
+  const value = requestContext.get(key);
+
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
+}
+
+function isFirecrawlTurnMetrics(value: unknown): value is FirecrawlTurnMetrics {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const maybeMetrics = value as Partial<FirecrawlTurnMetrics>;
+
+  return (
+    typeof maybeMetrics.callCount === "number" &&
+    typeof maybeMetrics.failureCount === "number" &&
+    typeof maybeMetrics.timeoutCount === "number" &&
+    typeof maybeMetrics.totalDurationMs === "number" &&
+    typeof maybeMetrics.turnStartedAtMs === "number" &&
+    Boolean(maybeMetrics.toolCounts) &&
+    typeof maybeMetrics.toolCounts === "object"
+  );
+}
+
+function resolveFirecrawlTurnMetrics(
+  requestContext: FirecrawlRequestContext | undefined,
+  fallbackStartedAtMs: number
+): FirecrawlTurnMetrics {
+  const existingMetrics = requestContext?.get(
+    FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.metrics
+  );
+
+  if (isFirecrawlTurnMetrics(existingMetrics)) {
+    return existingMetrics;
+  }
+
+  const turnStartedAtMs = requestContext
+    ? readNumberContextValue(
+        requestContext,
+        FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.startedAtMs
+      )
+    : undefined;
+  const metrics: FirecrawlTurnMetrics = {
+    callCount: 0,
+    failureCount: 0,
+    timeoutCount: 0,
+    toolCounts: {},
+    totalDurationMs: 0,
+    turnStartedAtMs: turnStartedAtMs ?? fallbackStartedAtMs,
+    streamWindowMs: requestContext
+      ? readNumberContextValue(
+          requestContext,
+          FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.streamWindowMs
+        )
+      : undefined,
+  };
+
+  requestContext?.set?.(
+    FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.metrics,
+    metrics
+  );
+
+  return metrics;
+}
+
+function recordFirecrawlToolObservation({
+  context,
+  error,
+  startedAtMs,
+  toolName,
+}: {
+  context: ToolExecutionContext | undefined;
+  error?: FirecrawlToolError;
+  startedAtMs: number;
+  toolName: FirecrawlToolName;
+}) {
+  const completedAtMs = Date.now();
+  const durationMs = completedAtMs - startedAtMs;
+  const requestContext = getFirecrawlRequestContext(context);
+  const metrics = resolveFirecrawlTurnMetrics(requestContext, startedAtMs);
+
+  metrics.callCount += 1;
+  metrics.totalDurationMs += durationMs;
+  metrics.toolCounts[toolName] = (metrics.toolCounts[toolName] ?? 0) + 1;
+
+  if (error) {
+    metrics.failureCount += 1;
+  }
+
+  if (error?.timedOut) {
+    metrics.timeoutCount += 1;
+  }
+
+  const elapsedSinceTurnStartMs = completedAtMs - metrics.turnStartedAtMs;
+  const streamWindowUsageRatio = metrics.streamWindowMs
+    ? elapsedSinceTurnStartMs / metrics.streamWindowMs
+    : undefined;
+  const streamWindowApproaching = Boolean(
+    streamWindowUsageRatio !== undefined &&
+    streamWindowUsageRatio >= FIRECRAWL_STREAM_WINDOW_APPROACHING_RATIO
+  );
+  const payload = {
+    callCount: metrics.callCount,
+    durationMs,
+    elapsedSinceTurnStartMs,
+    failureCode: error?.code,
+    failureCount: metrics.failureCount,
+    streamWindowApproaching,
+    streamWindowMs: metrics.streamWindowMs,
+    streamWindowUsageRatio,
+    timedOut: error?.timedOut ?? false,
+    timeoutCount: metrics.timeoutCount,
+    toolCounts: metrics.toolCounts,
+    toolName,
+    toolsUsed: FIRECRAWL_TOOL_NAMES.filter(
+      observedToolName => (metrics.toolCounts[observedToolName] ?? 0) > 0
+    ),
+    totalDurationMs: metrics.totalDurationMs,
+  };
+
+  if (error || streamWindowApproaching) {
+    console.warn("[teller-agent][firecrawl] tool_observed", payload);
+    return;
+  }
+
+  console.info("[teller-agent][firecrawl] tool_observed", payload);
 }
 
 async function captureFirecrawlFailure(
@@ -439,6 +676,9 @@ async function executeMcpTool(
   context: ToolExecutionContext,
   options: FirecrawlRuntimeOptions
 ) {
+  const normalizedInput = normalizeFirecrawlInput(toolName, input);
+  assertFirecrawlInputGuardrails(toolName, normalizedInput);
+
   const tools = await discoverFirecrawlTools(options);
   const tool = tools[toolName];
 
@@ -450,10 +690,7 @@ async function executeMcpTool(
     );
   }
 
-  const result = await tool.execute(
-    normalizeFirecrawlInput(toolName, input),
-    context
-  );
+  const result = await tool.execute(normalizedInput, context);
 
   return assertMcpToolResult(result, toolName);
 }
@@ -469,6 +706,7 @@ function buildFirecrawlTool(
     outputSchema: firecrawlToolOutputSchema,
     execute: async (input, context) => {
       const safeInput = input ?? {};
+      const startedAtMs = Date.now();
 
       try {
         const data = await executeMcpTool(
@@ -478,6 +716,12 @@ function buildFirecrawlTool(
           options
         );
 
+        recordFirecrawlToolObservation({
+          context,
+          startedAtMs,
+          toolName,
+        });
+
         return {
           ok: true,
           toolName,
@@ -486,6 +730,12 @@ function buildFirecrawlTool(
       } catch (error) {
         const toolError = classifyExecutionError(error, toolName);
 
+        recordFirecrawlToolObservation({
+          context,
+          error: toolError,
+          startedAtMs,
+          toolName,
+        });
         await captureFirecrawlFailure(toolError, toolName);
 
         return safeFailure(toolName, toolError);
@@ -507,7 +757,12 @@ export const firecrawlTools = buildFirecrawlTools();
 
 export const __private__ = {
   FIRECRAWL_HOSTED_MCP_ORIGIN,
+  FIRECRAWL_STREAM_WINDOW_APPROACHING_RATIO,
+  FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS,
   DEFAULT_REQUEST_TIMEOUT_MS,
+  FIRECRAWL_EXTRACT_PROMPT_MAX_LENGTH,
+  FIRECRAWL_QUERY_MAX_LENGTH,
+  FIRECRAWL_URL_MAX_LENGTH,
   classifyExecutionError,
   isMcpErrorResult,
   normalizeFirecrawlInput,

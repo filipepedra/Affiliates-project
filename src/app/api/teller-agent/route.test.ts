@@ -191,6 +191,12 @@ describe("/api/teller-agent", () => {
     expect(requestContext.get("userId")).toBe("user_local_123");
     expect(requestContext.get("clerkUserId")).toBe("user_clerk_123");
     expect(requestContext.get("authChannel")).toBe("web_session");
+    expect(requestContext.get("firecrawlTurnStartedAtMs")).toEqual(
+      expect.any(Number)
+    );
+    expect(requestContext.get("firecrawlStreamWindowMs")).toBe(
+      maxDuration * 1000
+    );
     expect(updateThread).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "thread-1",
@@ -205,85 +211,81 @@ describe("/api/teller-agent", () => {
     );
   });
 
-  it("does not restrict active tools for private, public, deep research, or follow-up prompts", async () => {
-    const scenarios = [
-      {
-        label: "private prompt",
-        messages: [
-          {
-            role: "user",
-            parts: [
-              {
-                type: "text",
-                text: "Quanto eu gastei em restaurantes neste mês?",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        label: "public prompt",
-        messages: [
-          {
-            role: "user",
-            parts: [{ type: "text", text: "Qual a Selic hoje?" }],
-          },
-        ],
-      },
-      {
-        label: "deep research prompt",
-        messages: [
-          {
-            role: "user",
-            parts: [
-              {
-                type: "text",
-                text: "Faça uma pesquisa profunda na web em múltiplas fontes sobre juros no Brasil",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        label: "follow-up prompt",
-        messages: [
-          {
-            role: "user",
-            parts: [{ type: "text", text: "Pesquise na web a Selic hoje" }],
-          },
-          {
-            role: "assistant",
-            parts: [{ type: "text", text: "Posso comparar com CDI." }],
-          },
-          {
-            role: "user",
-            parts: [{ type: "text", text: "Sim, compare" }],
-          },
-        ],
-      },
-    ];
+  it.each([
+    {
+      label: "private prompt",
+      messages: [
+        {
+          role: "user",
+          parts: [
+            {
+              type: "text",
+              text: "Quanto eu gastei em restaurantes neste mês?",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      label: "public prompt",
+      messages: [
+        {
+          role: "user",
+          parts: [{ type: "text", text: "Qual a Selic hoje?" }],
+        },
+      ],
+    },
+    {
+      label: "deep research prompt",
+      messages: [
+        {
+          role: "user",
+          parts: [
+            {
+              type: "text",
+              text: "Faça uma pesquisa profunda na web em múltiplas fontes sobre juros no Brasil",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      label: "follow-up prompt",
+      messages: [
+        {
+          role: "user",
+          parts: [{ type: "text", text: "Pesquise na web a Selic hoje" }],
+        },
+        {
+          role: "assistant",
+          parts: [{ type: "text", text: "Posso comparar com CDI." }],
+        },
+        {
+          role: "user",
+          parts: [{ type: "text", text: "Sim, compare" }],
+        },
+      ],
+    },
+  ])("does not restrict active tools for $label", async ({ messages }) => {
+    jest.clearAllMocks();
+    mockAuthenticatedUser();
+    mockThreadMemory();
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
 
-    for (const scenario of scenarios) {
-      jest.clearAllMocks();
-      mockAuthenticatedUser();
-      mockThreadMemory();
-      (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages,
+        }),
+      })
+    );
 
-      await POST(
-        new Request("http://localhost/api/teller-agent", {
-          method: "POST",
-          body: JSON.stringify({
-            threadId: "thread-1",
-            messages: scenario.messages,
-          }),
-        })
-      );
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
 
-      const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
-
-      expect(params.maxSteps).toBe(10);
-      expect(params).not.toHaveProperty("activeTools");
-    }
+    expect(params.maxSteps).toBe(10);
+    expect(params).not.toHaveProperty("activeTools");
   });
 
   it("allowlists only message params in POST chat streaming", async () => {
