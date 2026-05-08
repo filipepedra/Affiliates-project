@@ -68,6 +68,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  parseTellerAgentChartPayload,
+  TellerAgentChartCard,
+} from "@/components/teller-agent-chart-card";
 import { Textarea } from "@/components/ui/textarea";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { getTellerAgentToolLabel } from "@/lib/teller-agent/tool-labels";
@@ -1123,24 +1127,36 @@ export function AgentChatPage({
                         }
 
                         if (part.type?.startsWith("tool-")) {
+                          const toolPart = part as ToolUIPart;
+                          const chartPayload =
+                            toolPart.type === "tool-build_chart" &&
+                            (toolPart.state || "output-available") ===
+                              "output-available"
+                              ? parseTellerAgentChartPayload(toolPart.output)
+                              : null;
+
+                          if (chartPayload) {
+                            return (
+                              <TellerAgentChartCard
+                                key={`${message.id}-${index}`}
+                                payload={chartPayload}
+                              />
+                            );
+                          }
+
                           return (
                             <Tool key={`${message.id}-${index}`}>
                               <ToolHeader
-                                type={(part as ToolUIPart).type}
-                                state={
-                                  (part as ToolUIPart).state ||
-                                  "output-available"
-                                }
+                                type={toolPart.type}
+                                state={toolPart.state || "output-available"}
                                 title={getTellerAgentToolLabel(part.type)}
                                 className="cursor-pointer"
                               />
                               <ToolContent>
-                                <ToolInput
-                                  input={(part as ToolUIPart).input || {}}
-                                />
+                                <ToolInput input={toolPart.input || {}} />
                                 <ToolOutput
-                                  output={(part as ToolUIPart).output}
-                                  errorText={(part as ToolUIPart).errorText}
+                                  output={toolPart.output}
+                                  errorText={toolPart.errorText}
                                 />
                               </ToolContent>
                             </Tool>

@@ -154,6 +154,7 @@ docs/
 ├── agent/
 │   ├── README.md                              # Teller Agent basics, runtime surface, auth/thread metadata model, and observability boundaries
 │   ├── tools/
+│   │   ├── build-chart.md                     # `build_chart` presentation tool contract, chart payload validation, renderer behavior, and privacy-safe logs
 │   │   ├── get-user-data.md                   # `get_user_data` tool contract, SQL guardrails, execution model, and failure codes
 │   │   └── web-search.md                      # Firecrawl MCP public-web tools, `web_search` UI label, source-link contract, env vars, and failure behavior
 │   └── workflows/

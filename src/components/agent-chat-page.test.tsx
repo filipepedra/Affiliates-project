@@ -187,6 +187,52 @@ jest.mock("posthog-js/react", () => ({
   }),
 }));
 
+jest.mock("recharts", () => {
+  const React = require("react") as typeof import("react");
+
+  const createElement =
+    (testId: string) =>
+    ({
+      children,
+      data,
+      dataKey,
+      layout,
+      stackId,
+      type,
+    }: {
+      children?: ReactNode;
+      data?: unknown[];
+      dataKey?: string;
+      layout?: string;
+      stackId?: string;
+      type?: string;
+    }) => (
+      <div
+        data-testid={dataKey ? `${testId}-${dataKey}` : testId}
+        data-axis-type={type}
+        data-chart-data={data ? JSON.stringify(data) : undefined}
+        data-layout={layout}
+        data-stack-id={stackId}
+      >
+        {children}
+      </div>
+    );
+
+  return {
+    Bar: createElement("chart-series"),
+    BarChart: createElement("chart-primitive-bar"),
+    CartesianGrid: createElement("chart-grid"),
+    Line: createElement("chart-series"),
+    LineChart: createElement("chart-primitive-line"),
+    ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+      <div data-testid="chart-responsive-container">{children}</div>
+    ),
+    Tooltip: createElement("chart-tooltip"),
+    XAxis: createElement("chart-x-axis"),
+    YAxis: createElement("chart-y-axis"),
+  };
+});
+
 jest.mock("@/components/ai-elements/conversation", () => ({
   Conversation: ({
     children,
@@ -351,7 +397,57 @@ jest.mock("@/components/ui/scroll-area", () => {
 });
 
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
+import type { TellerAgentChartPayload } from "@/lib/teller-agent/chart-payload";
 import { AgentChatPage } from "./agent-chat-page";
+
+const chartPayload: TellerAgentChartPayload = {
+  type: "line",
+  title: "Gastos por mês",
+  xAxisKey: "month",
+  valueFormat: "currency",
+  series: [
+    { key: "expenses", label: "Gastos", color: "#2563eb" },
+    { key: "income", label: "Entradas", color: "#16a34a" },
+  ],
+  defaultPeriodKey: "last_3_months",
+  periods: [
+    {
+      key: "last_3_months",
+      label: "3 meses",
+      data: [
+        { month: "Jan", expenses: 1000, income: 1500 },
+        { month: "Fev", expenses: 800, income: 1700 },
+      ],
+    },
+    {
+      key: "last_6_months",
+      label: "6 meses",
+      data: [
+        { month: "Nov", expenses: 600, income: 1200 },
+        { month: "Dez", expenses: 700, income: 1300 },
+      ],
+    },
+  ],
+};
+
+function createChartMessage(layoutPayload = chartPayload) {
+  return {
+    id: "message-chart",
+    role: "assistant",
+    parts: [
+      {
+        type: "text",
+        text: "Aqui está a evolução dos seus gastos.",
+      },
+      {
+        type: "tool-build_chart",
+        state: "output-available",
+        input: layoutPayload,
+        output: layoutPayload,
+      },
+    ],
+  };
+}
 
 function mockResolvedThreadFetch(messages: unknown[] = []) {
   global.fetch = jest
@@ -1850,5 +1946,143 @@ describe("AgentChatPage", () => {
     expect(
       screen.getByPlaceholderText("Fale com a Teller")
     ).toBeInTheDocument();
+  });
+
+  it("renders a persisted tool-build_chart part as a chart card", async () => {
+    mockResolvedThreadFetch([createChartMessage()]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByText("Aqui está a evolução dos seus gastos.")
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
+    expect(screen.queryByTestId("chart-primitive-line")).toBeInTheDocument();
+    expect(screen.queryByTestId("chart-series-expenses")).toBeInTheDocument();
+    expect(screen.queryByText("tool-build_chart")).not.toBeInTheDocument();
+  });
+
+  it("switches periods from the preloaded datasets without sending or fetching", async () => {
+    mockResolvedThreadFetch([createChartMessage()]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByTestId("chart-primitive-line")
+    ).toBeInTheDocument();
+
+    expect(screen.getByTestId("chart-primitive-line")).toHaveAttribute(
+      "data-chart-data",
+      JSON.stringify(chartPayload.periods[0].data)
+    );
+
+    const fetchCallsBeforeSwitch = (global.fetch as jest.Mock).mock.calls
+      .length;
+
+    fireEvent.click(screen.getByRole("button", { name: "6 meses" }));
+
+    expect(screen.getByTestId("chart-primitive-line")).toHaveAttribute(
+      "data-chart-data",
+      JSON.stringify(chartPayload.periods[1].data)
+    );
+    expect(mockSendMessage).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledTimes(fetchCallsBeforeSwitch);
+  });
+
+  it("toggles existing chart series locally", async () => {
+    mockResolvedThreadFetch([createChartMessage()]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByTestId("chart-series-expenses")
+    ).toBeInTheDocument();
+
+    expect(screen.getByTestId("chart-series-expenses")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-series-income")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Alternar serie Gastos" })
+    );
+
+    expect(
+      screen.queryByTestId("chart-series-expenses")
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("chart-series-income")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Alternar serie Gastos" })
+    );
+
+    expect(screen.getByTestId("chart-series-expenses")).toBeInTheDocument();
+  });
+
+  it("hides series visibility controls when the chart has a single series", async () => {
+    mockResolvedThreadFetch([
+      createChartMessage({
+        ...chartPayload,
+        series: [chartPayload.series[0]],
+      }),
+    ]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByTestId("chart-series-expenses")
+    ).toBeInTheDocument();
+
+    expect(screen.getByTestId("chart-series-expenses")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Gastos")).not.toBeInTheDocument();
+  });
+
+  it("renders horizontal bar charts by swapping category and value axes", async () => {
+    mockResolvedThreadFetch([
+      createChartMessage({
+        ...chartPayload,
+        type: "bar",
+        orientation: "horizontal",
+      }),
+    ]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByTestId("chart-primitive-bar")
+    ).toBeInTheDocument();
+
+    expect(screen.getByTestId("chart-primitive-bar")).toHaveAttribute(
+      "data-layout",
+      "vertical"
+    );
+    expect(screen.getByTestId("chart-x-axis")).toHaveAttribute(
+      "data-axis-type",
+      "number"
+    );
+    expect(screen.getByTestId("chart-y-axis-month")).toHaveAttribute(
+      "data-axis-type",
+      "category"
+    );
+  });
+
+  it("renders stacked bar charts in the drawer", async () => {
+    mockResolvedThreadFetch([
+      createChartMessage({ ...chartPayload, type: "stackedBar" }),
+    ]);
+
+    const { container } = render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByTestId("teller-agent-chart-card")
+    ).toBeInTheDocument();
+
+    expect(container.firstChild).toHaveAttribute("data-layout", "drawer");
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-primitive-bar")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-series-expenses")).toHaveAttribute(
+      "data-stack-id",
+      "total"
+    );
   });
 });

@@ -127,6 +127,34 @@ import { Layout } from "@/components/layout";
 - Real streamed `tool-*` parts continue to use AI Elements `Tool` in `src/components/agent-chat-page.tsx`.
 - Provider-emitted non-empty `reasoning` parts use AI Elements `Reasoning` if present in messages, but the chat API does not opt in to forwarding raw provider reasoning to the browser by default.
 
+## TellerAgentChartCard
+
+**Name**: `TellerAgentChartCard`
+
+**Import**: `@/components/teller-agent-chart-card`
+
+**Parameters**
+
+- `payload` (`TellerAgentChartPayload`): Validated chart payload emitted by the Teller Agent `build_chart` tool.
+- `className` (string, optional): Extra classes for the chart card wrapper.
+
+**Behavior**
+
+- Renders a compact chart card with the payload title, then `line`, `bar`, or `stackedBar` content through the existing shadcn/Recharts chart wrapper.
+- Supports `orientation: "horizontal"` for `bar` and `stackedBar` payloads by using Recharts `layout="vertical"` and swapping the category/value axes.
+- Starts from `defaultPeriodKey` whenever a persisted chart is rehydrated from chat history.
+- Keeps period selection and series visibility local to the component; those controls do not send chat messages or call the API.
+- Shows series visibility controls only when the payload has more than one series.
+- Does not render payload description/explanation copy; explanatory text belongs in the surrounding assistant message.
+
+**Usage**
+
+```tsx
+import { TellerAgentChartCard } from "@/components/teller-agent-chart-card";
+
+<TellerAgentChartCard payload={chartPayload} />;
+```
+
 ## SyncProgressBar
 
 **Name**: `SyncProgressBar`
