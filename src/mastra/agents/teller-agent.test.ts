@@ -22,7 +22,11 @@ jest.mock("@mastra/memory", () => ({
   Memory: class Memory {},
 }));
 
-import { buildTellerAgentInstructions, tellerAgent } from "./teller-agent";
+import {
+  buildTellerAgentInstructionMessages,
+  buildTellerAgentInstructions,
+  tellerAgent,
+} from "./teller-agent";
 import { FIRECRAWL_TOOL_NAMES } from "../tools/web-search";
 
 describe("tellerAgent", () => {
@@ -58,5 +62,22 @@ describe("tellerAgent", () => {
     expect(prompt).toContain(
       "Toda afirmacao apoiada por Firecrawl deve trazer links inline"
     );
+  });
+
+  it("builds cacheable static instructions plus dynamic request context", () => {
+    const messages = buildTellerAgentInstructionMessages("web_session");
+
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toMatchObject({
+      role: "system",
+      providerOptions: {
+        anthropic: { cacheControl: { type: "ephemeral" } },
+      },
+    });
+    expect(messages[1]).toEqual({
+      role: "system",
+      content: "Contexto da requisicao:\n- authChannel: web_session",
+    });
+    expect(messages).toMatchSnapshot();
   });
 });
