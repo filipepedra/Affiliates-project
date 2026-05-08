@@ -16,7 +16,7 @@ The Firecrawl MCP client is configured server-side only. By default it connects 
 
 In the Teller Agent chat route, all registered Teller Agent tools are available on every turn. The route does not pass Mastra `activeTools`; the model decides whether to call `get_user_data` or the Firecrawl tools from the system prompt, tool descriptions, and conversation context.
 
-The wrapper exposes per-tool Zod input schemas to the model, applies length and private-financial-data guardrails before MCP execution, and normalizes common aliases before calling MCP. `firecrawl_extract.url` is converted to `firecrawl_extract.urls[]` when canonical `urls[]` is absent, `firecrawl_search.q` is converted to `firecrawl_search.query` when canonical `query` is absent, and aliases are dropped when canonical values are present.
+The wrapper exposes per-tool Zod input schemas to the model and normalizes common aliases before calling MCP. `firecrawl_extract.url` is converted to `firecrawl_extract.urls[]` when canonical `urls[]` is absent, `firecrawl_search.q` is converted to `firecrawl_search.query` when canonical `query` is absent, and aliases are dropped when canonical values are present.
 
 The POST chat route sends only the latest user message into the Mastra run and relies on the user-scoped Mastra memory thread for prior context. This avoids replaying large hydrated UI histories and old tool parts on every public-web question.
 
@@ -55,7 +55,6 @@ The wrappers return structured safe failures instead of exposing secrets or hang
 - `mcp_config_invalid`
 - `mcp_discovery_failed`
 - `mcp_tool_unavailable`
-- `mcp_input_rejected`
 - `mcp_execution_failed`
 - `mcp_rate_limited`
 - `mcp_timeout`

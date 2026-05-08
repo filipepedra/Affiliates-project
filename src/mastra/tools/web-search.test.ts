@@ -214,47 +214,6 @@ describe("Firecrawl web search tools", () => {
     });
   });
 
-  it("rejects Firecrawl inputs that exceed public-web guardrails", async () => {
-    const allowedTools = createAllowedToolMocks();
-
-    const longQueryResult = await executeTool(
-      "firecrawl_search",
-      {
-        clientFactory: createClientFactory(createToolsets(allowedTools)),
-        env,
-      },
-      {
-        query: "a".repeat(__private__.FIRECRAWL_QUERY_MAX_LENGTH + 1),
-      }
-    );
-
-    expect(longQueryResult).toMatchObject({
-      error: true,
-      message: expect.stringContaining(
-        `at most ${__private__.FIRECRAWL_QUERY_MAX_LENGTH} character(s)`
-      ),
-    });
-
-    const privateDataResult = await executeTool(
-      "firecrawl_search",
-      {
-        clientFactory: createClientFactory(createToolsets(allowedTools)),
-        env,
-      },
-      {
-        query: "pesquise na web por minhas transações do cartão",
-      }
-    );
-
-    expect(privateDataResult).toMatchObject({
-      ok: false,
-      toolName: "firecrawl_search",
-      failure: {
-        code: "mcp_input_rejected" satisfies FirecrawlToolErrorCode,
-      },
-    });
-    expect(allowedTools.firecrawl_search.execute).not.toHaveBeenCalled();
-  });
 
   it("logs cumulative per-turn Firecrawl observability without changing output", async () => {
     const allowedTools = createAllowedToolMocks();

@@ -21,7 +21,7 @@ import { mastra } from "@/mastra";
 
 export const maxDuration = 300;
 
-const TELLER_AGENT_MAX_STEPS = 10;
+const TELLER_AGENT_MAX_STEPS = 20;
 const TELLER_AGENT_STREAM_WINDOW_MS = maxDuration * 1000;
 const emptyChatParamsSchema = z.object({
   messages: z.array(z.custom<UIMessage>()).default([]),

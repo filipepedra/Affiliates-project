@@ -16,19 +16,12 @@ export const FIRECRAWL_TOOL_NAMES = [
 const FIRECRAWL_SERVER_NAME = "firecrawl";
 const FIRECRAWL_HOSTED_MCP_ORIGIN = "https://mcp.firecrawl.dev";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-const FIRECRAWL_QUERY_MAX_LENGTH = 500;
-const FIRECRAWL_EXTRACT_PROMPT_MAX_LENGTH = 2_000;
-const FIRECRAWL_URL_MAX_LENGTH = 2_048;
-const PRIVATE_FINANCIAL_INPUT_PATTERN =
-  /\b(?:eu|me|meu|minha|meus|minhas|my|user(?:'s)?|usuario|usu[aá]rio|cliente)\b[\s\S]{0,80}\b(?:transa[cç][oõ]es?|transactions?|saldos?|balances?|faturas?|bills?|contas?|accounts?|cart[oõ]es?|cards?|consentimentos?|consents?|gastos?|expenses?|gastei)\b|\b(?:transa[cç][oõ]es?|transactions?|saldos?|balances?|faturas?|bills?|contas?|accounts?|cart[oõ]es?|cards?|consentimentos?|consents?|gastos?|expenses?|gastei)\b[\s\S]{0,80}\b(?:eu|me|meu|minha|meus|minhas|my|user(?:'s)?|usuario|usu[aá]rio|cliente)\b/i;
 
-const boundedText = (maxLength: number) => z.string().min(1).max(maxLength);
-const boundedUrl = z.string().min(1).max(FIRECRAWL_URL_MAX_LENGTH);
 const looseInputSchema = z.record(z.unknown()).default({});
 const firecrawlSearchInputSchema = z
   .object({
-    query: boundedText(FIRECRAWL_QUERY_MAX_LENGTH).optional(),
-    q: boundedText(FIRECRAWL_QUERY_MAX_LENGTH).optional(),
+    query: z.string().min(1).optional(),
+    q: z.string().min(1).optional(),
     limit: z.number().int().positive().optional(),
   })
   .strict()
@@ -37,14 +30,14 @@ const firecrawlSearchInputSchema = z
   });
 const firecrawlScrapeInputSchema = z
   .object({
-    url: boundedUrl,
+    url: z.string().min(1),
   })
   .strict();
 const firecrawlExtractInputSchema = z
   .object({
-    urls: z.array(boundedUrl).optional(),
-    url: boundedUrl.optional(),
-    prompt: z.string().max(FIRECRAWL_EXTRACT_PROMPT_MAX_LENGTH).optional(),
+    urls: z.array(z.string().min(1)).optional(),
+    url: z.string().min(1).optional(),
+    prompt: z.string().optional(),
     schema: z.unknown().optional(),
   })
   .strict();
@@ -113,7 +106,6 @@ export type FirecrawlToolErrorCode =
   | "mcp_config_invalid"
   | "mcp_discovery_failed"
   | "mcp_tool_unavailable"
-  | "mcp_input_rejected"
   | "mcp_execution_failed"
   | "mcp_rate_limited"
   | "mcp_timeout";
@@ -381,64 +373,6 @@ function assertMcpToolResult(result: unknown, toolName: FirecrawlToolName) {
   );
 }
 
-function assertTextGuardrails(value: unknown, maxLength: number) {
-  if (typeof value !== "string") {
-    return;
-  }
-
-  if (value.length > maxLength) {
-    throw new FirecrawlToolError(
-      "mcp_input_rejected",
-      "Firecrawl input exceeds the allowed length."
-    );
-  }
-
-  if (PRIVATE_FINANCIAL_INPUT_PATTERN.test(value)) {
-    throw new FirecrawlToolError(
-      "mcp_input_rejected",
-      "Firecrawl input may contain private financial data."
-    );
-  }
-}
-
-function assertUrlGuardrails(value: unknown) {
-  if (typeof value !== "string") {
-    return;
-  }
-
-  if (value.length > FIRECRAWL_URL_MAX_LENGTH) {
-    throw new FirecrawlToolError(
-      "mcp_input_rejected",
-      "Firecrawl URL input exceeds the allowed length."
-    );
-  }
-}
-
-function assertFirecrawlInputGuardrails(
-  toolName: FirecrawlToolName,
-  input: Record<string, unknown>
-) {
-  if (toolName === "firecrawl_search") {
-    assertTextGuardrails(input["query"], FIRECRAWL_QUERY_MAX_LENGTH);
-    return;
-  }
-
-  if (toolName === "firecrawl_scrape") {
-    assertUrlGuardrails(input["url"]);
-    return;
-  }
-
-  if (toolName === "firecrawl_extract") {
-    const urls = input["urls"];
-
-    if (Array.isArray(urls)) {
-      urls.forEach(assertUrlGuardrails);
-    }
-
-    assertTextGuardrails(input["prompt"], FIRECRAWL_EXTRACT_PROMPT_MAX_LENGTH);
-  }
-}
-
 function normalizeFirecrawlInput(
   toolName: FirecrawlToolName,
   input: Record<string, unknown>
@@ -677,7 +611,6 @@ async function executeMcpTool(
   options: FirecrawlRuntimeOptions
 ) {
   const normalizedInput = normalizeFirecrawlInput(toolName, input);
-  assertFirecrawlInputGuardrails(toolName, normalizedInput);
 
   const tools = await discoverFirecrawlTools(options);
   const tool = tools[toolName];
@@ -760,9 +693,6 @@ export const __private__ = {
   FIRECRAWL_STREAM_WINDOW_APPROACHING_RATIO,
   FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS,
   DEFAULT_REQUEST_TIMEOUT_MS,
-  FIRECRAWL_EXTRACT_PROMPT_MAX_LENGTH,
-  FIRECRAWL_QUERY_MAX_LENGTH,
-  FIRECRAWL_URL_MAX_LENGTH,
   classifyExecutionError,
   isMcpErrorResult,
   normalizeFirecrawlInput,

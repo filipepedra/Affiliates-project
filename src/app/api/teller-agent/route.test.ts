@@ -165,7 +165,7 @@ describe("/api/teller-agent", () => {
       expect.objectContaining({
         agentId: "teller-agent",
         params: expect.objectContaining({
-          maxSteps: 10,
+          maxSteps: 20,
           memory: expect.objectContaining({
             thread: "thread-1",
             resource: "teller-agent-chat:user_local_123",
@@ -284,7 +284,7 @@ describe("/api/teller-agent", () => {
 
     const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
 
-    expect(params.maxSteps).toBe(10);
+    expect(params.maxSteps).toBe(20);
     expect(params).not.toHaveProperty("activeTools");
   });
 
