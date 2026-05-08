@@ -214,7 +214,6 @@ describe("Firecrawl web search tools", () => {
     });
   });
 
-
   it("logs cumulative per-turn Firecrawl observability without changing output", async () => {
     const allowedTools = createAllowedToolMocks();
     const requestContext = createRequestContext({
