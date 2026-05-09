@@ -96,6 +96,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
   - backoff: 1200ms, 2400ms (cap 8000ms).
 - Eventos `web.auth_state` equivalentes dentro da mesma janela (4s) sao deduplicados para evitar storm de reprocessamento.
 - Se o budget de retry esgotar (ou falha nao-retryable), o estado vira falha terminal deterministica (`RECOVERY_EXHAUSTED`).
+- Em falha terminal (incluindo timeout de bridge, `web.app_stuck` ou recovery exaurido), o app sai da sessao nativa e vai direto para `login_required` sem tela intermediaria de acoes.
 - Quando a web sinaliza logout/expiracao e nao existe sessao nativa, o app entra direto em estado logged-out estavel sem restart.
 
 ## Consent callback deep-link (Issue #519)
@@ -143,12 +144,12 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - Payload invalido, versao incorreta ou `type` desconhecido retorna `null`.
 - Mensagens desconhecidas sao ignoradas sem crash.
 - Handshake concorrente e bloqueado por lock de orquestracao (`inFlight`).
-- Enquanto a ponte nao gera `bridgeUrl`, o app nativo nao abre a tela web antiga de login; ele mostra estado de sincronizacao e retry explicito em caso de falha.
-- Cada etapa do handshake possui timeout defensivo; se token/bridge ticket travar, o estado vai para falha recuperavel (sem spinner infinito).
+- Enquanto a ponte nao gera `bridgeUrl`, o app nativo permanece em `Carregando...`.
+- Cada etapa do handshake possui timeout defensivo; se token/bridge ticket travar, o app finaliza em `login_required` (sem spinner infinito).
 - O timeout de espera por evento web da bridge e de 15s (`BRIDGE_WEB_EVENT_TIMEOUT_MS=15000`) para reduzir tempo de erro percebido.
 - Esse timeout nativo (15s) cobre o guard web-side de stuck (8s), garantindo fallback nativo mesmo quando o evento nao chega.
 - Durante recovery, retries sao agendados com budget finito e timeout limpo ao concluir/logout.
-- Quando a web emite `web.app_stuck`, o app marca `failureKind=web_stuck`, registra `web_app_stuck_after_bridge` no Sentry e oferece `Recarregar app` (full reload da WebView, sem handshake imediato).
+- Quando a web emite `web.app_stuck`, o app marca `failureKind=web_stuck`, registra `web_app_stuck_after_bridge` no Sentry e transiciona para `login_required`.
 
 ## BridgeTimeoutGuard (cold start self-heal)
 
@@ -167,6 +168,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Observabilidade
 
 - Logs internos (mobile): `init`, `native_login_started`, `native_login_success`, `native_login_cancelled`, `native_login_failed`, `ticket_requested`, `bridge_navigation`, `web_authenticated`, `logout_sync_started`, `logout_sync_done`, `logout_sync_failed`, `refresh_check_started`, `refresh_check_skipped`, `session_desync_detected`, `recovery_retry_scheduled`, `recovery_success`, `recovery_terminal_failure`. Os eventos de login nativo incluem `provider` (`google` ou `apple`).
+  - Logs adicionais do fluxo unificado: `auth_bridge.app_open_auth_attempt`, `auth_bridge.auth_success_latency`, `auth_bridge.web_event_timeout` e `auth_bridge.login_required_transition`.
 - Logs internos (consent flow #519): `consent_start`, `deep_link_opened`, `callback_received`, `resume_started`, `resume_deduped`, `resume_completed`, `resume_failed`.
   - Incluir somente: `callbackKeyHash` e metadados de rota sanitizados (`pathname` + chaves de query), sem payload sensivel.
 - Sentry (web — cold start): `web_app_stuck_after_bridge` (error) quando `BridgeTimeoutGuard` dispara; `clerk_slow_init_in_webview` (warning) quando Clerk demora mais de 3 s para inicializar dentro do WebView. Ambos incluem `elapsedMs`/`waitedMs` e são gated por `window.ReactNativeWebView`.

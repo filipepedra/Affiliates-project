@@ -1,9 +1,6 @@
 export const MOBILE_COPY = {
   actions: {
     retry: "Tentar novamente",
-    retryBridgeSync: "Sincronizar sessao",
-    reloadApp: "Recarregar app",
-    signInAgain: "Entrar novamente",
     signInWithGoogle: "Entrar com Google",
     signInWithApple: "Entrar com Apple",
     viewPrivacyPolicy: "Política de Privacidade",
@@ -30,7 +27,6 @@ export const MOBILE_COPY = {
   states: {
     loading: "Carregando...",
     preparingAuth: "Preparando autenticacao...",
-    syncingSession: "Sincronizando sua sessao...",
     signInTitle: "O Primeiro app de financas inteligente",
     signInSubtitle:
       "Organize suas finanças em apenas um aplicativo, sem planilha e sem estresse.",

@@ -1,6 +1,6 @@
 import {
   isWebStuckFailure,
-  shouldShowReauthenticateAction,
+  shouldTransitionToLoginRequired,
 } from "../bridge-sync-actions";
 
 describe("isWebStuckFailure", () => {
@@ -11,20 +11,18 @@ describe("isWebStuckFailure", () => {
   });
 });
 
-describe("shouldShowReauthenticateAction", () => {
-  it("returns false for web_stuck failures", () => {
-    expect(shouldShowReauthenticateAction("failed", "web_stuck")).toBe(false);
-  });
-
-  it("returns true for failed non-web_stuck failures", () => {
-    expect(shouldShowReauthenticateAction("failed", "network_error")).toBe(
+describe("shouldTransitionToLoginRequired", () => {
+  it("returns true for all failed states with a failure kind", () => {
+    expect(shouldTransitionToLoginRequired("failed", "web_stuck")).toBe(true);
+    expect(shouldTransitionToLoginRequired("failed", "network_error")).toBe(
       true
     );
   });
 
-  it("returns false when stage is not failed", () => {
-    expect(shouldShowReauthenticateAction("bridging", "network_error")).toBe(
+  it("returns false when stage is not failed or failure is missing", () => {
+    expect(shouldTransitionToLoginRequired("bridging", "network_error")).toBe(
       false
     );
+    expect(shouldTransitionToLoginRequired("failed", null)).toBe(false);
   });
 });
