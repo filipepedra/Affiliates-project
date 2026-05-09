@@ -168,6 +168,8 @@ model CreditCardLimits {
 model CreditCardTransaction {
   id                          String                                 @id @default(cuid())
   transactionId               String                                 @unique
+  providerDedupeKey           String?
+  providerTransactionIds      String[]                               @default([])
   createdAt                   DateTime                               @default(now())
   updatedAt                   DateTime                               @updatedAt
   identificationNumber        String
@@ -198,6 +200,7 @@ model CreditCardTransaction {
   creditCard                  CreditCard                             @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
   user                        User                                   @relation(fields: [userId], references: [id])
 
+  @@unique([userId, creditCardAccountId, providerDedupeKey])
   @@index([userId, transactionDateTime])
   @@index([creditCardAccountId, userId, billId, billIdPlaceholder])
   @@index([creditCardBillId])

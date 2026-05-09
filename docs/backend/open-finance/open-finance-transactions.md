@@ -29,6 +29,8 @@ The endpoints below follow the official Open Finance v2.3.x specification. Limit
 2. Cron first tries `/transactions-current` (240/month). If empty, it fetches `/bills/{billId}/transactions`, which consumes the historical bucket. The bill fallback skips known out-of-window bills by due date and treats provider 422 `outside the transaction query limit` responses as expected warnings rather than sync errors. All results flow through `transformCreditCardTransaction`, which prefers `billPostDate` for `A_PRAZO` purchases. Additionally, when the credit-card transactions sync sees that the card is otherwise fresh but the gap between `lastTransactionUpdate` and `today - freshnessDays` exceeds `freshnessDays`, it promotes the sync to full to recover any missed transactions. After a recovery full sync that returns no new data, `lastTransactionUpdate` advances to `today - freshnessDays` so the recovery doesn't re-fire on the next run.
 3. Limits are enforced per CPF/CNPJ + product + institution. Hitting the limit cap blocks the corresponding endpoint until the first day of the next month. Re-running `sync:user` on the same CPF before that burns another slot, so we run it cautiously.
 
+Credit-card `transactionId` is not treated as the only durable identity for every provider. Itaú has been observed returning the same real purchase under different `02A...` and `02F...` transaction IDs across card endpoints; sync therefore stores a provider-scoped `providerDedupeKey` and preserves all aliases in `providerTransactionIds`. Non-Itaú cards keep the raw `transactionId` as their provider dedupe key.
+
 ## Quick notes
 
 - Limits are counted per CPF/CNPJ + institution + product; hitting them blocks until the next month.
