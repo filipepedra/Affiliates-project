@@ -1801,18 +1801,24 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     nativeAuthEnabled && !nativeAuth.isLoaded;
   const shouldShowNativeSignIn =
     nativeAuthEnabled && nativeAuth.isLoaded && !nativeAuth.hasNativeSession;
-  const shouldShowUnifiedSessionLoading =
-    nativeAuthEnabled &&
-    nativeAuth.isLoaded &&
-    nativeAuth.hasNativeSession &&
-    bridgeState.stage !== "synced";
 
-  if (shouldShowNativeSignInLoading || shouldShowNativeSignIn) {
+  if (shouldShowNativeSignInLoading) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <View style={styles.fullscreen}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      </>
+    );
+  }
+
+  if (shouldShowNativeSignIn) {
     return (
       <>
         <StatusBar style="dark" />
         <NativeSignInScreen
-          isLoading={shouldShowNativeSignInLoading}
+          isLoading={false}
           isSubmitting={isNativeSignInSubmitting}
           submittingProvider={submittingSignInProvider}
           errorMessage={nativeSignInError}
@@ -1861,14 +1867,6 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             );
           }}
         />
-        {shouldShowUnifiedSessionLoading ? (
-          <View style={styles.loadingOverlay}>
-            <View style={styles.loading}>
-              <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={styles.loadingText}>{MOBILE_COPY.states.loading}</Text>
-            </View>
-          </View>
-        ) : null}
       </SafeAreaView>
     </>
   );

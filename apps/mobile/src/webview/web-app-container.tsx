@@ -6,7 +6,6 @@ import {
   useState,
 } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
@@ -116,7 +115,6 @@ export const WebAppContainer = forwardRef<
   ref
 ) {
   const webViewRef = useRef<WebView>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
 
@@ -138,7 +136,6 @@ export const WebAppContainer = forwardRef<
         setReloadCount(currentReloadCount => {
           const nextState = buildReloadViewState(currentReloadCount);
           setErrorMessage(nextState.nextErrorMessage);
-          setIsLoading(nextState.nextIsLoading);
           return nextState.nextReloadCount;
         });
       },
@@ -160,7 +157,6 @@ export const WebAppContainer = forwardRef<
   };
 
   const setErrorState = (error: Error, metadata?: WebViewErrorMetadata) => {
-    setIsLoading(false);
     setErrorMessage(MOBILE_COPY.errors.webviewLoadFailure);
     logInternalError("webview.unrecoverable_error_state", {
       reloadCount,
@@ -180,7 +176,6 @@ export const WebAppContainer = forwardRef<
     const nextState = buildReloadViewState(reloadCount);
     setReloadCount(nextState.nextReloadCount);
     setErrorMessage(nextState.nextErrorMessage);
-    setIsLoading(nextState.nextIsLoading);
   };
 
   if (errorMessage) {
@@ -196,13 +191,6 @@ export const WebAppContainer = forwardRef<
 
   return (
     <View style={styles.container}>
-      {isLoading ? (
-        <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>{MOBILE_COPY.states.loading}</Text>
-        </View>
-      ) : null}
-
       <WebView
         key={reloadCount}
         ref={webViewRef}
@@ -214,7 +202,6 @@ export const WebAppContainer = forwardRef<
           });
         }}
         onLoadEnd={event => {
-          setIsLoading(false);
           logInternal("webview.load_end", {
             reloadCount,
             url: sanitizeWebViewUrl(event.nativeEvent.url),
@@ -320,18 +307,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.xl,
     backgroundColor: colors.background,
-  },
-  loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-    backgroundColor: colors.background,
-    zIndex: 10,
-  },
-  loadingText: {
-    ...typography.caption,
-    color: colors.textSecondary,
   },
   errorText: {
     textAlign: "center",
