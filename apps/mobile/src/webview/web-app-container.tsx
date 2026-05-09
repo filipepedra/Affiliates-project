@@ -42,6 +42,7 @@ type WebAppContainerProps = {
   webAppUrl: string;
   onWebEvent?: (event: BridgeEventFromWeb) => void;
   onUnrecoverableError?: (error: Error) => void;
+  onBridgePageLoaded?: () => void;
 };
 
 type WebViewErrorMetadata = {
@@ -111,7 +112,7 @@ export const WebAppContainer = forwardRef<
   WebAppContainerHandle,
   WebAppContainerProps
 >(function WebAppContainer(
-  { webAppUrl, onWebEvent, onUnrecoverableError }: WebAppContainerProps,
+  { webAppUrl, onWebEvent, onUnrecoverableError, onBridgePageLoaded }: WebAppContainerProps,
   ref
 ) {
   const webViewRef = useRef<WebView>(null);
@@ -218,6 +219,7 @@ export const WebAppContainer = forwardRef<
             reloadCount,
             url: sanitizeWebViewUrl(event.nativeEvent.url),
           });
+          onBridgePageLoaded?.();
         }}
         onLoadProgress={event => {
           const progress = Math.round(event.nativeEvent.progress * 100) / 100;

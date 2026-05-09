@@ -500,6 +500,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   const bridgeWebEventTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
+  const bridgePageLoadedResetRef = useRef<(() => void) | null>(null);
   const runBridgeHandshakeRef = useRef<
     ((trigger: AuthSyncTrigger) => Promise<void>) | null
   >(null);
@@ -555,10 +556,15 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   }, []);
 
   const clearBridgeWebEventTimer = useCallback(() => {
+    bridgePageLoadedResetRef.current = null;
     if (bridgeWebEventTimerRef.current) {
       clearTimeout(bridgeWebEventTimerRef.current);
       bridgeWebEventTimerRef.current = null;
     }
+  }, []);
+
+  const handleBridgePageLoaded = useCallback(() => {
+    bridgePageLoadedResetRef.current?.();
   }, []);
 
   useEffect(() => {
@@ -1018,31 +1024,46 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         logInternal("bridge_navigation", {
           handshakeId,
         });
-        clearBridgeWebEventTimer();
-        bridgeWebEventTimerRef.current = setTimeout(() => {
-          const currentState = bridgeStateRef.current;
-          if (
-            currentState.stage !== "bridging" ||
-            !hasNativeSessionRef.current ||
-            !bridgeInFlightRef.current
-          ) {
-            return;
-          }
-
-          logInternal("auth_bridge.web_event_timeout", {
-            handshakeId,
-            timeoutMs: BRIDGE_WEB_EVENT_TIMEOUT_MS,
-          });
-          failBridgeSync(
-            trigger,
-            "network_error",
-            new Error("web_event_timeout"),
-            {
-              handshakeId,
-              reasonCode: "web_event_timeout",
+        const scheduleWebEventTimeout = () => {
+          clearBridgeWebEventTimer();
+          bridgeWebEventTimerRef.current = setTimeout(() => {
+            const currentState = bridgeStateRef.current;
+            if (
+              currentState.stage !== "bridging" ||
+              !hasNativeSessionRef.current ||
+              !bridgeInFlightRef.current
+            ) {
+              return;
             }
-          );
-        }, BRIDGE_WEB_EVENT_TIMEOUT_MS);
+
+            logInternal("auth_bridge.web_event_timeout", {
+              handshakeId,
+              timeoutMs: BRIDGE_WEB_EVENT_TIMEOUT_MS,
+            });
+            bridgePageLoadedResetRef.current = null;
+            failBridgeSync(
+              trigger,
+              "network_error",
+              new Error("web_event_timeout"),
+              {
+                handshakeId,
+                reasonCode: "web_event_timeout",
+              }
+            );
+          }, BRIDGE_WEB_EVENT_TIMEOUT_MS);
+        };
+
+        scheduleWebEventTimeout();
+        // When the page finishes loading (including Clerk handshake redirects),
+        // restart the timeout so the page has a full window to emit web.ready.
+        bridgePageLoadedResetRef.current = () => {
+          if (
+            bridgeStateRef.current.stage === "bridging" &&
+            bridgeInFlightRef.current
+          ) {
+            scheduleWebEventTimeout();
+          }
+        };
       } catch (error) {
         const failureKind: AuthFailureKind =
           error instanceof Error && error.message.includes("timeout")
@@ -1822,6 +1843,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           ref={webAppRef}
           webAppUrl={resolvedWebAppUrl}
           onWebEvent={handleWebEvent}
+          onBridgePageLoaded={handleBridgePageLoaded}
           onUnrecoverableError={error => {
             captureWrapperError(error, {
               stage: "webview",
