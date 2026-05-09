@@ -19,14 +19,9 @@ export const MOBILE_COPY = {
     nativeSignInFailed:
       "Nao foi possivel concluir o login nativo. Tente novamente.",
     nativeSignInDiagnosticTitle: "Envie este codigo para investigarmos o erro:",
-    bridgeSyncFailed:
-      "Nao foi possivel sincronizar a sessao com a web. Tente novamente.",
-    bridgeSyncAuthFailed:
-      "Nao foi possivel validar sua sessao. Entre novamente para continuar.",
   },
   states: {
     loading: "Carregando...",
-    preparingAuth: "Preparando autenticacao...",
     signInTitle: "O Primeiro app de financas inteligente",
     signInSubtitle:
       "Organize suas finanças em apenas um aplicativo, sem planilha e sem estresse.",

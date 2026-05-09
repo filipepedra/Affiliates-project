@@ -41,10 +41,12 @@ import {
   initialBridgeAuthSyncState,
   isRecoveryTrigger,
   mapBridgeRouteErrorToFailureKind,
+  shouldForceLoginRequiredAfterFailure,
   shouldIgnoreWebAuthStateEvent,
   shouldRunForegroundRefresh,
   type AuthFailureKind,
   type AuthSyncTrigger,
+  type ReauthenticateFailureKind,
 } from "./src/auth/bridge-orchestrator";
 import {
   recoverFromWebAppStuck,
@@ -277,7 +279,7 @@ function NativeSignInScreen({
       {isLoading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.message}>{MOBILE_COPY.states.preparingAuth}</Text>
+          <Text style={styles.message}>{MOBILE_COPY.states.loading}</Text>
         </View>
       ) : (
         <>
@@ -430,8 +432,6 @@ function NativeSignInScreen({
   );
 }
 
-type AppUiOutcome = "loading" | "authenticated" | "login_required";
-
 export type NativeAuthBridgeAdapter = {
   supportsNativeSignIn: boolean;
   isLoaded: boolean;
@@ -530,6 +530,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   );
   const [nativeSignInDiagnostic, setNativeSignInDiagnostic] =
     useState<NativeSignInDiagnostic | null>(null);
+  const signOutNative = nativeAuth.signOutNative;
 
   const sendNativeEvent = useCallback((event: BridgeEventFromNative) => {
     if (!webAppRef.current) {
@@ -727,7 +728,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   );
 
   const forceReauthenticate = useCallback(
-    async (failureKind: string, reason: string) => {
+    async (failureKind: ReauthenticateFailureKind, reason: string) => {
       clearRecoveryRetryTimer();
       clearBridgeWebEventTimer();
       recoveryRetryAttemptRef.current = 0;
@@ -737,10 +738,22 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         failureKind,
         reason,
       });
+      logInternal("auth_bridge.login_required_transition", {
+        reason,
+        failureKind,
+      });
       try {
-        await nativeAuth.signOutNative();
-      } catch {
-        // Ignore sign-out failures and continue forcing the login gate.
+        await signOutNative();
+      } catch (error) {
+        logInternal("auth_bridge.force_signout_failed", {
+          failureKind,
+          reason,
+        });
+        captureAuthBridgeError(error, {
+          authStage: "failed",
+          failureKind: "force_signout_failed",
+          platform: Platform.OS,
+        });
       } finally {
         dispatchBridge({
           type: "NATIVE_SESSION_UPDATED",
@@ -750,7 +763,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         setNativeSignInError(null);
       }
     },
-    [clearBridgeWebEventTimer, clearRecoveryRetryTimer, nativeAuth]
+    [clearBridgeWebEventTimer, clearRecoveryRetryTimer, signOutNative]
   );
 
   const scheduleRecoveryRetry = useCallback(
@@ -793,11 +806,6 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           params.failureKind,
           `recovery_exhausted:${decision.reason}`
         );
-        logInternal("auth_bridge.login_required_transition", {
-          reason: `recovery_exhausted:${decision.reason}`,
-          failureKind: params.failureKind,
-          trigger: params.trigger,
-        });
         return;
       }
 
@@ -855,13 +863,9 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           handshakeId: metadata?.handshakeId,
         }
       );
-      if (!isRecoveryTrigger(trigger)) {
+      if (shouldForceLoginRequiredAfterFailure(trigger)) {
         void forceReauthenticate(failureKind, `terminal_failure:${failureKind}`);
-        logInternal("auth_bridge.login_required_transition", {
-          reason: `terminal_failure:${failureKind}`,
-          failureKind,
-          trigger,
-        });
+        return;
       }
 
       scheduleRecoveryRetry({
@@ -1776,24 +1780,18 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     nativeAuthEnabled && !nativeAuth.isLoaded;
   const shouldShowNativeSignIn =
     nativeAuthEnabled && nativeAuth.isLoaded && !nativeAuth.hasNativeSession;
-  const shouldShowBridgeSyncLoading =
+  const shouldShowUnifiedSessionLoading =
     nativeAuthEnabled &&
     nativeAuth.isLoaded &&
     nativeAuth.hasNativeSession &&
-    !webAppUrl;
-  const uiOutcome: AppUiOutcome =
-    shouldShowNativeSignInLoading || shouldShowBridgeSyncLoading
-      ? "loading"
-      : shouldShowNativeSignIn
-        ? "login_required"
-        : "authenticated";
+    bridgeState.stage !== "synced";
 
-  if (uiOutcome === "loading" || uiOutcome === "login_required") {
+  if (shouldShowNativeSignInLoading || shouldShowNativeSignIn) {
     return (
       <>
         <StatusBar style="dark" />
         <NativeSignInScreen
-          isLoading={uiOutcome === "loading"}
+          isLoading={shouldShowNativeSignInLoading}
           isSubmitting={isNativeSignInSubmitting}
           submittingProvider={submittingSignInProvider}
           errorMessage={nativeSignInError}
@@ -1841,6 +1839,14 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             );
           }}
         />
+        {shouldShowUnifiedSessionLoading ? (
+          <View style={styles.loadingOverlay}>
+            <View style={styles.loading}>
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text style={styles.loadingText}>{MOBILE_COPY.states.loading}</Text>
+            </View>
+          </View>
+        ) : null}
       </SafeAreaView>
     </>
   );
@@ -1920,6 +1926,12 @@ const styles = StyleSheet.create({
   loadingText: {
     color: colors.textSecondary,
     ...typography.caption,
+  },
+  loadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.background,
+    alignItems: "center",
+    justifyContent: "center",
   },
   nativeSignInScreen: {
     flex: 1,

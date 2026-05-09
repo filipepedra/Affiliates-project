@@ -28,6 +28,10 @@ export type AuthFailureKind =
   | "web_stuck"
   | "logout_sync_failed";
 
+export type ReauthenticateFailureKind =
+  | AuthFailureKind
+  | "bridge_reauth_requested";
+
 export type BridgeAuthSyncState = {
   stage: AuthSyncStage;
   inFlight: boolean;
@@ -151,6 +155,12 @@ export function canStartBridgeSync(state: BridgeAuthSyncState): boolean {
 
 export function isRecoveryTrigger(trigger: AuthSyncTrigger): boolean {
   return trigger === "foreground_refresh" || trigger === "desync_recovery";
+}
+
+export function shouldForceLoginRequiredAfterFailure(
+  trigger: AuthSyncTrigger
+): boolean {
+  return !isRecoveryTrigger(trigger);
 }
 
 export function computeRecoveryBackoffMs(

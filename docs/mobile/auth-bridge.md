@@ -96,7 +96,9 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
   - backoff: 1200ms, 2400ms (cap 8000ms).
 - Eventos `web.auth_state` equivalentes dentro da mesma janela (4s) sao deduplicados para evitar storm de reprocessamento.
 - Se o budget de retry esgotar (ou falha nao-retryable), o estado vira falha terminal deterministica (`RECOVERY_EXHAUSTED`).
-- Em falha terminal (incluindo timeout de bridge, `web.app_stuck` ou recovery exaurido), o app sai da sessao nativa e vai direto para `login_required` sem tela intermediaria de acoes.
+- Em falha terminal de handshake inicial ou `web_ready` (incluindo timeout de bridge), o app força saida da sessao nativa e vai direto para `login_required` sem tela intermediaria de acoes.
+- Em recovery por foreground/desync, o app tenta re-bridge automatico dentro do budget; quando o budget esgota ou a falha nao e retryable, tambem força saida e vai para `login_required`.
+- Quando a web emite `web.app_stuck`, o app marca `failureKind=web_stuck`, registra `web_app_stuck_after_bridge` no Sentry e usa a politica de UI terminal sem expor tela manual de sincronizacao. Esse caminho nao revoga a sessao nativa diretamente.
 - Quando a web sinaliza logout/expiracao e nao existe sessao nativa, o app entra direto em estado logged-out estavel sem restart.
 
 ## Consent callback deep-link (Issue #519)
@@ -149,7 +151,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - O timeout de espera por evento web da bridge e de 15s (`BRIDGE_WEB_EVENT_TIMEOUT_MS=15000`) para reduzir tempo de erro percebido.
 - Esse timeout nativo (15s) cobre o guard web-side de stuck (8s), garantindo fallback nativo mesmo quando o evento nao chega.
 - Durante recovery, retries sao agendados com budget finito e timeout limpo ao concluir/logout.
-- Quando a web emite `web.app_stuck`, o app marca `failureKind=web_stuck`, registra `web_app_stuck_after_bridge` no Sentry e transiciona para `login_required`.
+- Quando a web emite `web.app_stuck`, o app marca `failureKind=web_stuck`, registra `web_app_stuck_after_bridge` no Sentry e remove a tela intermediaria de acoes; a revogacao da sessao nativa permanece restrita aos caminhos de falha terminal/recovery exaurido.
 
 ## BridgeTimeoutGuard (cold start self-heal)
 

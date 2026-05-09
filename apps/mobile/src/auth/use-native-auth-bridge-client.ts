@@ -76,10 +76,6 @@ function resolveNativeRedirectMode(
   return profile === "production" ? "strict" : "variants";
 }
 
-function shouldUseNativeRedirectUrl(profile: string | undefined): boolean {
-  return profile === "preview" || profile === "production";
-}
-
 function getBundleId(): string {
   return process.env.EXPO_PUBLIC_BUNDLE_IDENTIFIER ?? "unknown";
 }
@@ -126,7 +122,7 @@ function delay(ms: number): Promise<void> {
 function resolveRedirectUrlCandidates(
   profile: string | undefined
 ): Array<string | undefined> {
-  if (!shouldUseNativeRedirectUrl(profile)) {
+  if (profile !== "preview" && profile !== "production") {
     return [undefined];
   }
 
