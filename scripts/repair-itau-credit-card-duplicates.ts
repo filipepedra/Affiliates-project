@@ -228,7 +228,6 @@ async function main() {
   for (const group of actionableGroups) {
     const canonical = canonicalRowsByGroup.get(group);
     if (!canonical) continue;
-    const aliases = group.map(row => row.transactionId);
     const canonicalUnified = unifiedByTransactionId.get(
       canonical.transactionId
     );
