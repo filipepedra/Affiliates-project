@@ -15,6 +15,31 @@ function buildAllowedOrigins(): Set<string> {
   return origins;
 }
 
+// Clerk redirects through its frontend API origin during session handshakes;
+// allow it in the WebView so the bridge initialization is not blocked.
+function resolveClerkFrontendApiOrigin(): string | null {
+  const key = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+  if (!key) return null;
+  const parts = key.split("_");
+  if (parts.length < 3) return null;
+  try {
+    // atob is a global in React Native (≥0.64) and Node 16+
+    const decoded = atob(parts[2]).replace(/\$$/, "");
+    if (!decoded.includes(".")) return null;
+    return `https://${decoded}`;
+  } catch {
+    return null;
+  }
+}
+
+function resolveDevWebAppOrigin(): string | null {
+  try {
+    return new URL(resolveWebAppUrl("development")).origin;
+  } catch {
+    return null;
+  }
+}
+
 const ALLOWED_ORIGINS = buildAllowedOrigins();
 
 export type NavigationDecision = {
@@ -25,7 +50,11 @@ export type NavigationDecision = {
 export function isAllowedNavigation(url: string): NavigationDecision {
   try {
     const parsed = new URL(url);
-    if (__DEV__ && isLocalhostUrl(url)) {
+    if (__DEV__ && (isLocalhostUrl(url) || parsed.origin === resolveDevWebAppOrigin())) {
+      return { allowed: true, reason: "allowed" };
+    }
+    const clerkOrigin = resolveClerkFrontendApiOrigin();
+    if (clerkOrigin && parsed.origin === clerkOrigin) {
       return { allowed: true, reason: "allowed" };
     }
     const allowed = ALLOWED_ORIGINS.has(parsed.origin);

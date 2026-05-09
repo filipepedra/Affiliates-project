@@ -8,6 +8,7 @@ import {
   initialBridgeAuthSyncState,
   isRecoveryTrigger,
   mapBridgeRouteErrorToFailureKind,
+  shouldForceLoginRequiredAfterFailure,
   shouldIgnoreWebAuthStateEvent,
   shouldRunForegroundRefresh,
 } from "../bridge-orchestrator";
@@ -143,6 +144,15 @@ describe("bridge auth orchestrator", () => {
     expect(isRecoveryTrigger("foreground_refresh")).toBe(true);
     expect(isRecoveryTrigger("desync_recovery")).toBe(true);
     expect(isRecoveryTrigger("web_ready")).toBe(false);
+  });
+
+  it("forces login_required only for non-recovery failures", () => {
+    expect(shouldForceLoginRequiredAfterFailure("initial")).toBe(true);
+    expect(shouldForceLoginRequiredAfterFailure("web_ready")).toBe(true);
+    expect(shouldForceLoginRequiredAfterFailure("foreground_refresh")).toBe(
+      false
+    );
+    expect(shouldForceLoginRequiredAfterFailure("desync_recovery")).toBe(false);
   });
 
   it("calculates exponential backoff for recovery", () => {

@@ -76,10 +76,6 @@ function resolveNativeRedirectMode(
   return profile === "production" ? "strict" : "variants";
 }
 
-function shouldUseNativeRedirectUrl(profile: string | undefined): boolean {
-  return profile === "preview" || profile === "production";
-}
-
 function getBundleId(): string {
   return process.env.EXPO_PUBLIC_BUNDLE_IDENTIFIER ?? "unknown";
 }
@@ -126,7 +122,14 @@ function delay(ms: number): Promise<void> {
 function resolveRedirectUrlCandidates(
   profile: string | undefined
 ): Array<string | undefined> {
-  if (!shouldUseNativeRedirectUrl(profile)) {
+  const explicitMode = process.env.EXPO_PUBLIC_NATIVE_REDIRECT_MODE;
+  const hasExplicitNativeMode =
+    explicitMode === "strict" || explicitMode === "variants";
+  if (
+    profile !== "preview" &&
+    profile !== "production" &&
+    !hasExplicitNativeMode
+  ) {
     return [undefined];
   }
 
