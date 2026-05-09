@@ -10,6 +10,7 @@ import { enqueueFinancialSnapshotRebuildNonFatal } from "../src/lib/financial-sn
 
 type Args = {
   apply: boolean;
+  yes: boolean;
   user?: string;
 };
 
@@ -24,11 +25,13 @@ type CardTransaction = Prisma.CreditCardTransactionGetPayload<{
 }>;
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { apply: false };
+  const args: Args = { apply: false, yes: false };
   for (let index = 0; index < argv.length; index++) {
     const value = argv[index];
     if (value === "--apply") {
       args.apply = true;
+    } else if (value === "--yes") {
+      args.yes = true;
     } else if (value === "--user") {
       args.user = argv[index + 1];
       index++;
@@ -91,6 +94,11 @@ async function resolveUser(userArg?: string) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.apply && !args.yes) {
+    throw new Error(
+      "Refusing to apply destructive repair without --yes. Run dry-run first, then add --apply --yes."
+    );
+  }
   const user = await resolveUser(args.user);
 
   const rows = await prisma.creditCardTransaction.findMany({

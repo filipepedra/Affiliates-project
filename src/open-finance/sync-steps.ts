@@ -34,7 +34,6 @@ import {
   CreditCardTransactionOtherCreditsType,
   CreditCardTransactionPaymentType,
   CreditCardTransactionTransactionType,
-  Prisma,
   SyncMode,
 } from "@prisma/client";
 import {
@@ -127,6 +126,15 @@ function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
   console.log(JSON.stringify(payload));
 }
 
+type ExistingCreditCardTransactionForDedupe = {
+  id: string;
+  transactionId: string;
+  providerDedupeKey: string | null;
+  providerTransactionIds: string[];
+  billId: string | null;
+  creditCardBillId: string | null;
+};
+
 function captureSyncStepError(
   error: unknown,
   stage: string,
@@ -137,9 +145,12 @@ function captureSyncStepError(
 }
 
 function isUniqueConstraintError(error: unknown) {
-  return error instanceof Prisma.PrismaClientKnownRequestError
-    ? error.code === "P2002"
-    : false;
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2002"
+  );
 }
 
 function sanitizeNextLinkForTelemetry(nextLink: string) {
@@ -2441,20 +2452,48 @@ export async function syncCreditCardTransactions(
             providerName,
           })
         );
+        const existingRowsByTransactionId = new Map<
+          string,
+          ExistingCreditCardTransactionForDedupe
+        >();
+        const existingRowsByProviderKey = new Map<
+          string,
+          ExistingCreditCardTransactionForDedupe
+        >();
         if (transactionIds.length > 0) {
-          const existing = await prisma.creditCardTransaction.findMany({
-            where: {
-              OR: [
-                { transactionId: { in: transactionIds } },
-                {
+          const selectExisting = {
+            id: true,
+            transactionId: true,
+            providerDedupeKey: true,
+            providerTransactionIds: true,
+            billId: true,
+            creditCardBillId: true,
+          } as const;
+          const [existingByTransactionId, existingByProviderKey] =
+            await Promise.all([
+              prisma.creditCardTransaction.findMany({
+                where: { transactionId: { in: transactionIds } },
+                select: selectExisting,
+              }),
+              prisma.creditCardTransaction.findMany({
+                where: {
                   userId: card.userId,
                   creditCardAccountId: card.creditCardAccountId,
                   providerDedupeKey: { in: providerDedupeKeys },
                 },
-              ],
-            },
-            select: { transactionId: true, providerDedupeKey: true },
-          });
+                select: selectExisting,
+              }),
+            ]);
+          const existing = [
+            ...existingByTransactionId,
+            ...existingByProviderKey,
+          ];
+          for (const row of existing) {
+            existingRowsByTransactionId.set(row.transactionId, row);
+            if (row.providerDedupeKey) {
+              existingRowsByProviderKey.set(row.providerDedupeKey, row);
+            }
+          }
           const existingIds = new Set(existing.map(e => e.transactionId));
           const existingProviderDedupeKeys = new Set(
             existing
@@ -2467,6 +2506,64 @@ export async function syncCreditCardTransactions(
               !existingProviderDedupeKeys.has(providerDedupeKeys[index])
           ).length;
         }
+
+        const mergeExistingTransaction = async (
+          existing: ExistingCreditCardTransactionForDedupe,
+          apiTransaction: ApiCreditCardTransaction,
+          providerDedupeKey: string,
+          updateData: Record<string, unknown>,
+          billIdExists: boolean
+        ) => {
+          const mergedProviderTransactionIds = mergeProviderTransactionIds(
+            existing.providerTransactionIds.length > 0
+              ? existing.providerTransactionIds
+              : [existing.transactionId],
+            apiTransaction.transactionId
+          );
+          const mergedAlias =
+            !existing.providerTransactionIds.includes(
+              apiTransaction.transactionId
+            ) && existing.transactionId !== apiTransaction.transactionId;
+          const enrichedBillFields =
+            billIdExists && (!existing.billId || !existing.creditCardBillId);
+          const providerTransactionIdsChanged =
+            mergedProviderTransactionIds.length !==
+              existing.providerTransactionIds.length ||
+            mergedProviderTransactionIds.some(
+              (id, index) => id !== existing.providerTransactionIds[index]
+            );
+
+          await prisma.creditCardTransaction.update({
+            where: { id: existing.id },
+            data: {
+              ...updateData,
+              ...(providerTransactionIdsChanged
+                ? { providerTransactionIds: mergedProviderTransactionIds }
+                : {}),
+            },
+          });
+
+          const mergedRow = {
+            ...existing,
+            providerDedupeKey,
+            providerTransactionIds: mergedProviderTransactionIds,
+            billId:
+              typeof updateData.billId === "string"
+                ? updateData.billId
+                : existing.billId,
+            creditCardBillId:
+              typeof updateData.creditCardBillId === "string"
+                ? updateData.creditCardBillId
+                : existing.creditCardBillId,
+          };
+          existingRowsByTransactionId.set(existing.transactionId, mergedRow);
+          if (providerDedupeKey) {
+            existingRowsByProviderKey.set(providerDedupeKey, mergedRow);
+          }
+
+          if (mergedAlias) providerAliasesMerged++;
+          if (enrichedBillFields) billFieldsEnriched++;
+        };
 
         for (const apiTransaction of transactions) {
           if (
@@ -2540,78 +2637,38 @@ export async function syncCreditCardTransactions(
           };
 
           try {
-            const existingByProviderKey =
-              await prisma.creditCardTransaction.findUnique({
-                where: {
-                  userId_creditCardAccountId_providerDedupeKey: {
-                    userId: card.userId,
-                    creditCardAccountId: card.creditCardAccountId,
-                    providerDedupeKey,
-                  },
-                },
-                select: {
-                  id: true,
-                  transactionId: true,
-                  providerTransactionIds: true,
-                  billId: true,
-                  creditCardBillId: true,
-                },
-              });
             const existing =
-              existingByProviderKey ??
-              (await prisma.creditCardTransaction.findUnique({
-                where: { transactionId: apiTransaction.transactionId },
-                select: {
-                  id: true,
-                  transactionId: true,
-                  providerTransactionIds: true,
-                  billId: true,
-                  creditCardBillId: true,
-                },
-              }));
+              existingRowsByProviderKey.get(providerDedupeKey) ??
+              existingRowsByTransactionId.get(apiTransaction.transactionId);
 
             if (existing) {
-              const mergedProviderTransactionIds = mergeProviderTransactionIds(
-                existing.providerTransactionIds.length > 0
-                  ? existing.providerTransactionIds
-                  : [existing.transactionId],
-                apiTransaction.transactionId
+              await mergeExistingTransaction(
+                existing,
+                apiTransaction,
+                providerDedupeKey,
+                updateData,
+                billIdExists
               );
-              const mergedAlias =
-                !existing.providerTransactionIds.includes(
-                  apiTransaction.transactionId
-                ) && existing.transactionId !== apiTransaction.transactionId;
-              const enrichedBillFields =
-                billIdExists &&
-                (!existing.billId || !existing.creditCardBillId);
-
-              await prisma.creditCardTransaction.update({
-                where: { id: existing.id },
-                data: {
-                  ...updateData,
-                  providerTransactionIds: mergedProviderTransactionIds,
-                },
-              });
-              if (mergedAlias) providerAliasesMerged++;
-              if (enrichedBillFields) billFieldsEnriched++;
             } else {
-              await prisma.creditCardTransaction.upsert({
-                where: {
-                  userId_creditCardAccountId_providerDedupeKey: {
-                    userId: card.userId,
-                    creditCardAccountId: card.creditCardAccountId,
-                    providerDedupeKey,
-                  },
-                },
-                create: {
+              await prisma.creditCardTransaction.create({
+                data: {
                   transactionId: apiTransaction.transactionId,
                   ...createData,
                 },
-                update: {
-                  ...updateData,
-                  providerTransactionIds: [apiTransaction.transactionId],
-                },
               });
+              const createdRow: ExistingCreditCardTransactionForDedupe = {
+                id: apiTransaction.transactionId,
+                transactionId: apiTransaction.transactionId,
+                providerDedupeKey,
+                providerTransactionIds: [apiTransaction.transactionId],
+                billId: createData.billId,
+                creditCardBillId: createData.creditCardBillId,
+              };
+              existingRowsByTransactionId.set(
+                createdRow.transactionId,
+                createdRow
+              );
+              existingRowsByProviderKey.set(providerDedupeKey, createdRow);
             }
           } catch (error) {
             if (isUniqueConstraintError(error)) {
@@ -2627,6 +2684,34 @@ export async function syncCreditCardTransactions(
                 },
                 "warning"
               );
+              const racedRow = await prisma.creditCardTransaction.findUnique({
+                where: {
+                  userId_creditCardAccountId_providerDedupeKey: {
+                    userId: card.userId,
+                    creditCardAccountId: card.creditCardAccountId,
+                    providerDedupeKey,
+                  },
+                },
+                select: {
+                  id: true,
+                  transactionId: true,
+                  providerDedupeKey: true,
+                  providerTransactionIds: true,
+                  billId: true,
+                  creditCardBillId: true,
+                },
+              });
+              if (racedRow) {
+                await mergeExistingTransaction(
+                  racedRow,
+                  apiTransaction,
+                  providerDedupeKey,
+                  updateData,
+                  billIdExists
+                );
+                synced++;
+                continue;
+              }
             }
             throw error;
           }

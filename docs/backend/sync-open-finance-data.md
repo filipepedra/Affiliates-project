@@ -244,7 +244,7 @@ Flow:
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
 - Full and fallback-full pagination is fail-fast per card when `links.next` repeats (cyclic pagination): the affected card fails immediately with telemetry context (`pageCount`, repeated URL), while other cards in the same stage run continue.
-- Credit-card persistence uses a provider-scoped dedupe key. For Itaú cards, the key normalizes the observed `02A`/`02F` alias format by ignoring the alias marker and volatile suffix; for other institutions, the key remains the raw provider `transactionId`. This prevents Itaú from creating two rows for the same card purchase when the same transaction appears first without a bill link and later with a bill link under a different external ID.
+- Credit-card persistence uses `CreditCardTransaction.providerDedupeKey` plus the unique index on `(userId, creditCardAccountId, providerDedupeKey)`. For Itaú cards, the key normalizes the observed `02A`/`02F` alias format by ignoring the alias marker and volatile suffix; for other institutions, the key remains the raw provider `transactionId`. `providerTransactionIds` stores all observed aliases. This prevents Itaú from creating two rows for the same card purchase when the same transaction appears first without a bill link and later with a bill link under a different external ID.
 
 Cursor updates:
 
@@ -283,7 +283,7 @@ This process is idempotent and only updates bill-identification fields, without 
 
 Operational repair helper:
 
-- `npm run db:repair-itau-credit-card-duplicates -- --user <user-id-or-email>` runs a dry-run Itaú card duplicate audit and backfill preview. Add `--apply` to persist `providerDedupeKey` / `providerTransactionIds`, keep the canonical card transaction row with bill linkage when available, move category metadata to the canonical unified row when safe, delete duplicate card/unified rows that do not have splits or settlements, and request monthly financial snapshot rebuilds when affected snapshots already exist.
+- `npm run db:repair-itau-credit-card-duplicates -- --user <user-id-or-email>` runs a dry-run Itaú-only card duplicate audit and backfill preview. The script detects Itaú via `isItauProvider`, picks the canonical row by preferring bill-linked rows (`billId` / `creditCardBillId`) and then oldest `createdAt`, moves category metadata only when the canonical unified row has no category and the duplicate has one, deletes duplicate card/unified rows only when they have no splits or settlements, counts skipped split/settlement rows in `skippedForManualHandling`, and requests monthly (`granularity=MONTH`) financial snapshot rebuilds with `reason="manual_backfill"` when affected snapshots already exist. Add `--apply --yes` only after reviewing the dry-run JSON.
 - `npm run open-finance:audit-scoped-external-ids -- [--user <user-id-or-email>] [--card <creditCardAccountId>]` runs a dry-run audit for external bill/payment-method/limit ID collisions across cards. Collision detection is global; `--user` and `--card` only restrict which affected cards are printed and reset in `--apply` mode.
 - Add `--apply --yes` only after the scoped-ID migration is deployed; apply mode resets affected card freshness/cursors (`detailsSyncedAt`, `lastTransactionUpdate`, `lastTransactionSync`) so a following `npm run sync:user <id|email>` can rebuild the corrupted card data from Open Finance.
 

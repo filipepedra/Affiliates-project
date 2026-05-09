@@ -3157,14 +3157,12 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     );
 
     expect(result.failed).toBe(0);
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.any(Object),
-        create: expect.objectContaining({
+        data: expect.objectContaining({
           billPostDate: expectedBillPostDate,
-        }),
-        update: expect.objectContaining({
-          billPostDate: expectedBillPostDate,
+          providerDedupeKey: "tx-1",
+          providerTransactionIds: ["tx-1"],
         }),
       })
     );
@@ -3211,14 +3209,12 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
       "card-2",
       "bill-2"
     );
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.any(Object),
-        create: expect.objectContaining({
+        data: expect.objectContaining({
           billPostDate: expectedBillPostDate,
-        }),
-        update: expect.objectContaining({
-          billPostDate: expectedBillPostDate,
+          providerDedupeKey: "tx-2",
+          providerTransactionIds: ["tx-2"],
         }),
       })
     );
@@ -3250,14 +3246,12 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
 
     expect(result.failed).toBe(0);
     expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.any(Object),
-        create: expect.objectContaining({
+        data: expect.objectContaining({
           billPostDate: expectedBillPostDate,
-        }),
-        update: expect.objectContaining({
-          billPostDate: expectedBillPostDate,
+          providerDedupeKey: "tx-3",
+          providerTransactionIds: ["tx-3"],
         }),
       })
     );
@@ -3290,14 +3284,12 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     );
 
     expect(result.failed).toBe(0);
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.any(Object),
-        create: expect.objectContaining({
+        data: expect.objectContaining({
           billPostDate: null,
-        }),
-        update: expect.objectContaining({
-          billPostDate: null,
+          providerDedupeKey: "tx-4",
+          providerTransactionIds: ["tx-4"],
         }),
       })
     );
@@ -3330,14 +3322,12 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     );
 
     expect(result.failed).toBe(0);
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.any(Object),
-        create: expect.objectContaining({
+        data: expect.objectContaining({
           billPostDate: null,
-        }),
-        update: expect.objectContaining({
-          billPostDate: null,
+          providerDedupeKey: "tx-5",
+          providerTransactionIds: ["tx-5"],
         }),
       })
     );
@@ -3369,16 +3359,14 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     );
 
     expect(result.failed).toBe(0);
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.any(Object),
-        create: expect.objectContaining({
+        data: expect.objectContaining({
           billId: null,
           creditCardBillId: null,
           billIdPlaceholder: "missing-bill",
-        }),
-        update: expect.objectContaining({
-          billIdPlaceholder: "missing-bill",
+          providerDedupeKey: "tx-unresolved-bill",
+          providerTransactionIds: ["tx-unresolved-bill"],
         }),
       })
     );
@@ -3418,18 +3406,14 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     );
 
     expect(result.failed).toBe(0);
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.any(Object),
-        create: expect.objectContaining({
+        data: expect.objectContaining({
           billId: "resolved-bill",
           creditCardBillId: "internal-bill-resolved",
           billIdPlaceholder: "resolved-bill",
-        }),
-        update: expect.objectContaining({
-          billId: "resolved-bill",
-          creditCardBillId: "internal-bill-resolved",
-          billIdPlaceholder: "resolved-bill",
+          providerDedupeKey: "tx-resolved-bill",
+          providerTransactionIds: ["tx-resolved-bill"],
         }),
       })
     );
@@ -3443,7 +3427,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     prisma.creditCardTransaction.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.findUnique.mockResolvedValue(null);
     prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
-    prisma.creditCardTransaction.upsert.mockResolvedValue({});
+    prisma.creditCardTransaction.create.mockResolvedValue({});
     prisma.creditCardTransaction.update.mockResolvedValue({});
     prisma.creditCard.update.mockResolvedValue({});
   });
@@ -3486,16 +3470,6 @@ describe("sync-steps credit card transaction provider dedupe", () => {
       ],
       links: {},
     });
-    prisma.creditCardTransaction.findUnique
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({
-        id: "canonical-row",
-        transactionId: "02A12345678901234567890ABCDEFGH",
-        providerTransactionIds: ["02A12345678901234567890ABCDEFGH"],
-        billId: null,
-        creditCardBillId: null,
-      });
 
     const result = await syncCreditCardTransactions(
       [
@@ -3512,10 +3486,10 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     );
 
     expect(result.failed).toBe(0);
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledTimes(1);
     expect(prisma.creditCardTransaction.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "canonical-row" },
+        where: { id: "02A12345678901234567890ABCDEFGH" },
         data: expect.objectContaining({
           providerDedupeKey: "itau:02:12345678901234567890",
           providerTransactionIds: [
@@ -3555,13 +3529,18 @@ describe("sync-steps credit card transaction provider dedupe", () => {
       ],
       links: {},
     });
-    prisma.creditCardTransaction.findUnique.mockResolvedValueOnce({
-      id: "canonical-row",
-      transactionId: "02A12345678901234567890ABCDEFGH",
-      providerTransactionIds: ["02A12345678901234567890ABCDEFGH"],
-      billId: null,
-      creditCardBillId: null,
-    });
+    prisma.creditCardTransaction.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "canonical-row",
+          transactionId: "02A12345678901234567890ABCDEFGH",
+          providerDedupeKey: "itau:02:12345678901234567890",
+          providerTransactionIds: ["02A12345678901234567890ABCDEFGH"],
+          billId: null,
+          creditCardBillId: null,
+        },
+      ]);
 
     const result = await syncCreditCardTransactions(
       [
@@ -3625,21 +3604,185 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     );
 
     expect(result.failed).toBe(0);
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledTimes(2);
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledTimes(2);
     expect(prisma.creditCardTransaction.update).not.toHaveBeenCalled();
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenNthCalledWith(
+    expect(prisma.creditCardTransaction.create).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        create: expect.objectContaining({
+        data: expect.objectContaining({
           providerDedupeKey: "02A12345678901234567890ABCDEFGH",
         }),
       })
     );
-    expect(prisma.creditCardTransaction.upsert).toHaveBeenNthCalledWith(
+    expect(prisma.creditCardTransaction.create).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        create: expect.objectContaining({
+        data: expect.objectContaining({
           providerDedupeKey: "02F12345678901234567890HGFEDCBA",
+        }),
+      })
+    );
+  });
+
+  it("mergesLegacyRowFoundByRawTransactionId", async () => {
+    prisma.creditCard.findMany.mockResolvedValueOnce([
+      {
+        creditCardAccountId: "card-itau",
+        brandName: "Itaú",
+        consent: { organizationName: "Itaú Unibanco" },
+      },
+    ]);
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [
+        makeTransaction({
+          transactionId: "02A12345678901234567890ABCDEFGH",
+        }),
+      ],
+      links: {},
+    });
+    prisma.creditCardTransaction.findMany
+      .mockResolvedValueOnce([
+        {
+          id: "legacy-row",
+          transactionId: "02A12345678901234567890ABCDEFGH",
+          providerDedupeKey: null,
+          providerTransactionIds: [],
+          billId: null,
+          creditCardBillId: null,
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-itau",
+          consentId: "consent-itau",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-itau",
+          billIds: [],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.create).not.toHaveBeenCalled();
+    expect(prisma.creditCardTransaction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "legacy-row" },
+        data: expect.objectContaining({
+          providerDedupeKey: "itau:02:12345678901234567890",
+          providerTransactionIds: ["02A12345678901234567890ABCDEFGH"],
+        }),
+      })
+    );
+  });
+
+  it("recoversUniqueConstraintRaceByMergingExistingProviderKey", async () => {
+    const uniqueError = { code: "P2002" };
+    prisma.creditCard.findMany.mockResolvedValueOnce([
+      {
+        creditCardAccountId: "card-itau",
+        brandName: "Itaú",
+        consent: { organizationName: "Itaú Unibanco" },
+      },
+    ]);
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [
+        makeTransaction({
+          transactionId: "02F12345678901234567890HGFEDCBA",
+        }),
+      ],
+      links: {},
+    });
+    prisma.creditCardTransaction.create.mockRejectedValueOnce(uniqueError);
+    prisma.creditCardTransaction.findUnique.mockResolvedValueOnce({
+      id: "raced-row",
+      transactionId: "02A12345678901234567890ABCDEFGH",
+      providerDedupeKey: "itau:02:12345678901234567890",
+      providerTransactionIds: ["02A12345678901234567890ABCDEFGH"],
+      billId: null,
+      creditCardBillId: null,
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-itau",
+          consentId: "consent-itau",
+          lastTransactionUpdate: null,
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-itau",
+          billIds: [],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "raced-row" },
+        data: expect.objectContaining({
+          providerTransactionIds: [
+            "02A12345678901234567890ABCDEFGH",
+            "02F12345678901234567890HGFEDCBA",
+          ],
+        }),
+      })
+    );
+  });
+
+  it("doesNotAdvanceCursorWhenOnlyItauAliasIsNew", async () => {
+    prisma.creditCard.findMany.mockResolvedValueOnce([
+      {
+        creditCardAccountId: "card-itau",
+        brandName: "Itaú",
+        consent: { organizationName: "Itaú Unibanco" },
+      },
+    ]);
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [
+        makeTransaction({
+          transactionId: "02F12345678901234567890HGFEDCBA",
+        }),
+      ],
+      links: {},
+    });
+    prisma.creditCardTransaction.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "canonical-row",
+          transactionId: "02A12345678901234567890ABCDEFGH",
+          providerDedupeKey: "itau:02:12345678901234567890",
+          providerTransactionIds: ["02A12345678901234567890ABCDEFGH"],
+          billId: null,
+          creditCardBillId: null,
+        },
+      ]);
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          creditCardAccountId: "card-itau",
+          consentId: "consent-itau",
+          lastTransactionUpdate: new Date("2026-04-01T00:00:00Z"),
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+          userId: "user-itau",
+          billIds: [],
+        },
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCard.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.not.objectContaining({
+          lastTransactionUpdate: expect.any(Date),
         }),
       })
     );
@@ -4175,7 +4318,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
     creditCardsApi.getAllTransactions.mockReset();
     prisma.creditCardBill.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.findMany.mockResolvedValue([]);
-    prisma.creditCardTransaction.upsert.mockResolvedValue({});
+    prisma.creditCardTransaction.create.mockResolvedValue({});
     prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
     prisma.creditCard.update.mockResolvedValue({});
     creditCardsApi.getBillTransactions.mockResolvedValue([]);
