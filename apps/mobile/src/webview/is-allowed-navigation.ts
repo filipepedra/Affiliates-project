@@ -26,9 +26,8 @@ function resolveClerkFrontendApiOrigin(): string | null {
   const parts = key.split("_");
   if (parts.length < 3) return null;
   try {
-    const decoded = Buffer.from(parts[2], "base64")
-      .toString("utf8")
-      .replace(/\$$/, "");
+    // atob is a global in React Native (≥0.64) and Node 16+
+    const decoded = atob(parts[2]).replace(/\$$/, "");
     if (!decoded.includes(".")) return null;
     return `https://${decoded}`;
   } catch {
