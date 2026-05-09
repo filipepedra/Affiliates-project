@@ -202,11 +202,14 @@ export const WebAppContainer = forwardRef<
           });
         }}
         onLoadEnd={event => {
+          const url = event.nativeEvent.url;
           logInternal("webview.load_end", {
             reloadCount,
-            url: sanitizeWebViewUrl(event.nativeEvent.url),
+            url: sanitizeWebViewUrl(url),
           });
-          onBridgePageLoaded?.();
+          if (onBridgePageLoaded && isAllowedNavigation(url).allowed) {
+            onBridgePageLoaded();
+          }
         }}
         onLoadProgress={event => {
           const progress = Math.round(event.nativeEvent.progress * 100) / 100;

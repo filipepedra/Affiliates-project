@@ -15,11 +15,8 @@ function buildAllowedOrigins(): Set<string> {
   return origins;
 }
 
-/**
- * Decodes the Clerk frontend API origin from the publishable key.
- * Publishable key format: pk_test_BASE64 or pk_live_BASE64
- * where BASE64 encodes "frontend-api-domain$".
- */
+// Clerk redirects through its frontend API origin during session handshakes;
+// allow it in the WebView so the bridge initialization is not blocked.
 function resolveClerkFrontendApiOrigin(): string | null {
   const key = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
   if (!key) return null;
@@ -35,7 +32,7 @@ function resolveClerkFrontendApiOrigin(): string | null {
   }
 }
 
-function getDevWebAppOrigin(): string | null {
+function resolveDevWebAppOrigin(): string | null {
   try {
     return new URL(resolveWebAppUrl("development")).origin;
   } catch {
@@ -53,7 +50,7 @@ export type NavigationDecision = {
 export function isAllowedNavigation(url: string): NavigationDecision {
   try {
     const parsed = new URL(url);
-    if (__DEV__ && (isLocalhostUrl(url) || parsed.origin === getDevWebAppOrigin())) {
+    if (__DEV__ && (isLocalhostUrl(url) || parsed.origin === resolveDevWebAppOrigin())) {
       return { allowed: true, reason: "allowed" };
     }
     const clerkOrigin = resolveClerkFrontendApiOrigin();

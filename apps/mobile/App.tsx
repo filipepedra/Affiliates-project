@@ -232,7 +232,6 @@ function BootFailureScreen({
 }
 
 function NativeSignInScreen({
-  isLoading,
   isSubmitting,
   submittingProvider,
   errorMessage,
@@ -247,7 +246,6 @@ function NativeSignInScreen({
   runtimeNativeRedirectMode,
   onSignIn,
 }: {
-  isLoading: boolean;
   isSubmitting: boolean;
   submittingProvider: NativeSignInProvider | null;
   errorMessage: string | null;
@@ -276,16 +274,10 @@ function NativeSignInScreen({
 
   return (
     <SafeAreaView style={styles.nativeSignInScreen}>
-      {isLoading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.message}>{MOBILE_COPY.states.loading}</Text>
+      <>
+        <View style={styles.nativeSignInHeader}>
+          <Text style={styles.nativeSignInLogoText}>Teller</Text>
         </View>
-      ) : (
-        <>
-          <View style={styles.nativeSignInHeader}>
-            <Text style={styles.nativeSignInLogoText}>Teller</Text>
-          </View>
           <View style={styles.nativeSignInFooter}>
             <Text style={styles.nativeSignInTitle}>
               {MOBILE_COPY.states.signInTitle}
@@ -426,8 +418,7 @@ function NativeSignInScreen({
               </Text>
             </Pressable>
           </View>
-        </>
-      )}
+      </>
     </SafeAreaView>
   );
 }
@@ -561,10 +552,6 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       clearTimeout(bridgeWebEventTimerRef.current);
       bridgeWebEventTimerRef.current = null;
     }
-  }, []);
-
-  const handleBridgePageLoaded = useCallback(() => {
-    bridgePageLoadedResetRef.current?.();
   }, []);
 
   useEffect(() => {
@@ -1818,7 +1805,6 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       <>
         <StatusBar style="dark" />
         <NativeSignInScreen
-          isLoading={false}
           isSubmitting={isNativeSignInSubmitting}
           submittingProvider={submittingSignInProvider}
           errorMessage={nativeSignInError}
@@ -1849,7 +1835,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           ref={webAppRef}
           webAppUrl={resolvedWebAppUrl}
           onWebEvent={handleWebEvent}
-          onBridgePageLoaded={handleBridgePageLoaded}
+          onBridgePageLoaded={() => bridgePageLoadedResetRef.current?.()}
           onUnrecoverableError={error => {
             captureWrapperError(error, {
               stage: "webview",
@@ -1946,12 +1932,6 @@ const styles = StyleSheet.create({
   loadingText: {
     color: colors.textSecondary,
     ...typography.caption,
-  },
-  loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.background,
-    alignItems: "center",
-    justifyContent: "center",
   },
   nativeSignInScreen: {
     flex: 1,

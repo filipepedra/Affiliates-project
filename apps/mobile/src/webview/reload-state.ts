@@ -1,6 +1,5 @@
 export type ReloadViewState = {
   nextReloadCount: number;
-  nextIsLoading: boolean;
   nextErrorMessage: string | null;
 };
 
@@ -9,7 +8,6 @@ export function buildReloadViewState(
 ): ReloadViewState {
   return {
     nextReloadCount: currentReloadCount + 1,
-    nextIsLoading: true,
     nextErrorMessage: null,
   };
 }
