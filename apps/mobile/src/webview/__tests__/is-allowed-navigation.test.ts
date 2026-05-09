@@ -1,7 +1,12 @@
 import { isAllowedNavigation } from "../is-allowed-navigation";
 
+// pk_test_ key whose base64 segment decodes to "balanced-airedale-40.clerk.accounts.dev$"
+const TEST_CLERK_KEY =
+  "pk_test_YmFsYW5jZWQtYWlyZWRhbGUtNDAuY2xlcmsuYWNjb3VudHMuZGV2JA";
+
 beforeEach(() => {
   (global as unknown as { __DEV__: boolean }).__DEV__ = false;
+  process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY = TEST_CLERK_KEY;
 });
 
 describe("isAllowedNavigation", () => {
@@ -30,6 +35,24 @@ describe("isAllowedNavigation", () => {
           "https://app.useteller.com.br/analysis?month=2026-04"
         )
       ).toEqual({ allowed: true, reason: "allowed" });
+    });
+  });
+
+  describe("clerk frontend API origin", () => {
+    it("allows Clerk handshake on the configured frontend API domain", () => {
+      expect(
+        isAllowedNavigation(
+          "https://balanced-airedale-40.clerk.accounts.dev/v1/client/handshake?keys=redirect_url"
+        )
+      ).toEqual({ allowed: true, reason: "allowed" });
+    });
+
+    it("blocks a different clerk instance domain", () => {
+      expect(
+        isAllowedNavigation(
+          "https://other-instance.clerk.accounts.dev/v1/client/handshake"
+        )
+      ).toEqual({ allowed: false, reason: "disallowed_origin" });
     });
   });
 
@@ -113,6 +136,22 @@ describe("isAllowedNavigation", () => {
         allowed: true,
         reason: "allowed",
       });
+    });
+
+    it("allows LAN IP dev server origin in dev", () => {
+      const prev = process.env.EXPO_PUBLIC_WEBAPP_URL_DEVELOPMENT;
+      process.env.EXPO_PUBLIC_WEBAPP_URL_DEVELOPMENT = "http://192.168.1.100:3000";
+      try {
+        expect(
+          isAllowedNavigation("http://192.168.1.100:3000/mobile-bridge")
+        ).toEqual({ allowed: true, reason: "allowed" });
+      } finally {
+        if (prev !== undefined) {
+          process.env.EXPO_PUBLIC_WEBAPP_URL_DEVELOPMENT = prev;
+        } else {
+          delete process.env.EXPO_PUBLIC_WEBAPP_URL_DEVELOPMENT;
+        }
+      }
     });
 
     it("blocks localhost.attacker.com in dev", () => {

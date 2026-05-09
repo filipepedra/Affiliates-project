@@ -15,6 +15,35 @@ function buildAllowedOrigins(): Set<string> {
   return origins;
 }
 
+/**
+ * Decodes the Clerk frontend API origin from the publishable key.
+ * Publishable key format: pk_test_BASE64 or pk_live_BASE64
+ * where BASE64 encodes "frontend-api-domain$".
+ */
+function resolveClerkFrontendApiOrigin(): string | null {
+  const key = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
+  if (!key) return null;
+  const parts = key.split("_");
+  if (parts.length < 3) return null;
+  try {
+    const decoded = Buffer.from(parts[2], "base64")
+      .toString("utf8")
+      .replace(/\$$/, "");
+    if (!decoded.includes(".")) return null;
+    return `https://${decoded}`;
+  } catch {
+    return null;
+  }
+}
+
+function getDevWebAppOrigin(): string | null {
+  try {
+    return new URL(resolveWebAppUrl("development")).origin;
+  } catch {
+    return null;
+  }
+}
+
 const ALLOWED_ORIGINS = buildAllowedOrigins();
 
 export type NavigationDecision = {
@@ -25,7 +54,11 @@ export type NavigationDecision = {
 export function isAllowedNavigation(url: string): NavigationDecision {
   try {
     const parsed = new URL(url);
-    if (__DEV__ && isLocalhostUrl(url)) {
+    if (__DEV__ && (isLocalhostUrl(url) || parsed.origin === getDevWebAppOrigin())) {
+      return { allowed: true, reason: "allowed" };
+    }
+    const clerkOrigin = resolveClerkFrontendApiOrigin();
+    if (clerkOrigin && parsed.origin === clerkOrigin) {
       return { allowed: true, reason: "allowed" };
     }
     const allowed = ALLOWED_ORIGINS.has(parsed.origin);
