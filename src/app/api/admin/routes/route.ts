@@ -59,6 +59,13 @@ const ADMIN_ROUTES: AdminRoute[] = [
     description: "Gasto total, categorias e variações automáticas",
     icon: "📈",
   },
+  {
+    path: "/admin/teller-agent/conversas",
+    title: "Teller Agent Conversas",
+    description:
+      "Revise conversas atuais do Teller Agent em modo somente leitura",
+    icon: "💬",
+  },
   // Adicione novas rotas admin aqui conforme necessário
   // Exemplo:
   // {

@@ -44,6 +44,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 ### Agent
 
 - [`agent/README.md`](./agent/README.md) - Teller Agent basics, drawer-only multi-thread entrypoint, auth/thread metadata model, and observability boundaries
+- [`agent/admin-conversations.md`](./agent/admin-conversations.md) - Admin Teller Agent conversation viewer route, access control, data scope, privacy/logging rules, API contract, and validation steps
 - [`agent/tools/build-chart.md`](./agent/tools/build-chart.md) - `build_chart` presentation tool contract, chart payload validation, renderer behavior, and privacy-safe logs
 - [`agent/tools/get-user-data.md`](./agent/tools/get-user-data.md) - `get_user_data` tool contract, SQL guardrails, execution model, and failure codes
 - [`agent/tools/web-search.md`](./agent/tools/web-search.md) - Firecrawl MCP public-web tools, `web_search` UI label, source-link contract, env vars, and failure behavior

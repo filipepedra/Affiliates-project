@@ -1,0 +1,93 @@
+# Admin Teller Agent Conversation Viewer
+
+## Overview
+
+The admin conversation viewer is a read-only screen for reviewing current-format Teller Agent conversations. It is available at `/admin/teller-agent/conversas` and is backed by admin-only APIs that read Mastra PostgreSQL storage tables directly through server-side helpers. The feature intentionally exposes only user and assistant text messages; tool calls, reasoning parts, SQL, raw Mastra payloads, and composer controls are not rendered or returned. It is designed for operational support and debugging without creating an admin reply surface.
+
+## Diagram
+
+```mermaid
+flowchart LR
+  Admin[Admin user] --> Page[/admin/teller-agent/conversas]
+  Page --> ListHook[React Query list hook]
+  Page --> DetailHook[React Query detail hook]
+  ListHook --> ListAPI[GET /api/admin/teller-agent/conversations]
+  DetailHook --> DetailAPI[GET /api/admin/teller-agent/conversations/:threadId]
+  ListAPI --> Helper[admin Teller Agent helper]
+  DetailAPI --> Helper
+  Helper --> Threads[mastra_threads]
+  Helper --> Messages[mastra_messages]
+  Helper --> Users[User]
+```
+
+## Route and access control
+
+- UI route: `/admin/teller-agent/conversas`
+- Admin menu entry: `/api/admin/routes` includes `Teller Agent Conversas`.
+- API routes:
+  - `GET /api/admin/teller-agent/conversations`
+  - `GET /api/admin/teller-agent/conversations/[threadId]`
+- Both API routes call `requireAdmin()` before querying data.
+- The client route also sits under the existing `/admin` layout, so non-admin users receive the current admin redirect/denial behavior.
+
+## Data scope
+
+The helper only includes current-format Teller Agent threads where:
+
+```sql
+mastra_threads."resourceId" = 'teller-agent-chat:' || "User".id
+```
+
+Legacy fixed-thread resources such as `teller-agent:<user-id>` are excluded. Deep-linked detail requests can load a current-format thread even when it is outside the selected list period. Period filters apply only to the list endpoint.
+
+## API contract
+
+### `GET /api/admin/teller-agent/conversations`
+
+Query parameters:
+
+- `page`: positive integer, default `1`.
+- `periodDays`: `7`, `30`, or `90`, default `90`.
+- `search`: optional case-insensitive user name/email search.
+- `threadId`: optional exact thread ID filter for the list.
+
+The endpoint returns up to 50 rows per page. Each row includes thread ID, user ID, user name/email, title with `Nova conversa` fallback, timestamps, total message count, user message count, and latest user-message preview.
+
+Invalid filters return a Portuguese `400` response. Unexpected failures are captured in Sentry with route/admin/filter metadata only.
+
+### `GET /api/admin/teller-agent/conversations/[threadId]`
+
+The endpoint validates that the thread belongs to the current-format Teller Agent scope. Missing, legacy, or out-of-scope threads return a safe Portuguese `404` without leaking content.
+
+The response includes conversation metadata and chronological messages with:
+
+- `role`: `user` or `assistant` only.
+- `text`: displayable text extracted from plain text or Mastra JSON text parts.
+- `parts`: displayable text, `reasoning`, and `tool-*` parts needed to render the same reasoning and tool history shown in the user chat.
+- `createdAt`: message timestamp.
+
+Tool input/output payloads and reasoning text are returned only inside the admin-only detail endpoint so the read-only UI can mirror the user's chat history; they must not be logged.
+
+## Privacy and logging rules
+
+- Do not log message content, SQL, raw Mastra payloads, tool inputs/outputs, or user financial details.
+- Sentry captures unexpected API failures with route, admin user ID, thread ID when present, failure class, and safe filter/result metadata only.
+- Internal logs remain concise and operational; they should identify the failing admin route without including conversation content.
+
+## UI behavior
+
+The page uses a desktop-first split view:
+
+- Left pane: filters and paginated conversation list.
+- Right pane: selected read-only conversation detail.
+
+On first load without `threadId`, the page selects the most recent list item and updates the URL with `?threadId=<id>`. Clicking another list item replaces the URL and loads that detail. The UI renders messages, reasoning blocks, and expandable tool history cards with the same display components, centered transcript width, spacing, and user bubble shape used by the Teller Agent drawer, but it does not render composer, send button, quick actions, or extra per-message metadata.
+
+## Validation steps
+
+1. Run the targeted Jest tests for the helper, API routes, and page.
+2. Run `npx tsc --noEmit`.
+3. Start the app with `npm run dev`.
+4. Log in as an admin and open `http://localhost:3000/admin`; confirm the `Teller Agent Conversas` entry appears.
+5. Open `http://localhost:3000/admin/teller-agent/conversas`; confirm auto-selection, URL `threadId`, list filters, pagination, chronological read-only messages, reasoning blocks, and expandable tool history cards rendered with the same centered chat transcript style as the Teller Agent drawer, and absence of send/composer controls.
+6. Log in as a non-admin and confirm the existing admin access denial/redirect behavior prevents conversation data access.
