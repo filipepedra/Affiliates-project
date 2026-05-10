@@ -68,6 +68,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  parseTellerAgentChartPayload,
+  TellerAgentChartCard,
+} from "@/components/teller-agent-chart-card";
 import { Textarea } from "@/components/ui/textarea";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { getTellerAgentToolLabel } from "@/lib/teller-agent/tool-labels";
@@ -277,6 +281,40 @@ function isNonEmptyReasoningPart(part: unknown): part is ReasoningPart {
     candidate.type === "reasoning" &&
     typeof candidate.text === "string" &&
     candidate.text.trim().length > 0
+  );
+}
+
+type TellerAgentToolPartProps = {
+  toolPart: ToolUIPart;
+};
+
+function TellerAgentToolPart({ toolPart }: TellerAgentToolPartProps) {
+  const toolState = toolPart.state || "output-available";
+  const chartPayload = useMemo(
+    () =>
+      toolPart.type === "tool-build_chart" && toolState === "output-available"
+        ? parseTellerAgentChartPayload(toolPart.output)
+        : null,
+    [toolPart.output, toolPart.type, toolState]
+  );
+
+  if (chartPayload) {
+    return <TellerAgentChartCard payload={chartPayload} />;
+  }
+
+  return (
+    <Tool>
+      <ToolHeader
+        type={toolPart.type}
+        state={toolState}
+        title={getTellerAgentToolLabel(toolPart.type)}
+        className="cursor-pointer"
+      />
+      <ToolContent>
+        <ToolInput input={toolPart.input || {}} />
+        <ToolOutput output={toolPart.output} errorText={toolPart.errorText} />
+      </ToolContent>
+    </Tool>
   );
 }
 
@@ -1124,26 +1162,10 @@ export function AgentChatPage({
 
                         if (part.type?.startsWith("tool-")) {
                           return (
-                            <Tool key={`${message.id}-${index}`}>
-                              <ToolHeader
-                                type={(part as ToolUIPart).type}
-                                state={
-                                  (part as ToolUIPart).state ||
-                                  "output-available"
-                                }
-                                title={getTellerAgentToolLabel(part.type)}
-                                className="cursor-pointer"
-                              />
-                              <ToolContent>
-                                <ToolInput
-                                  input={(part as ToolUIPart).input || {}}
-                                />
-                                <ToolOutput
-                                  output={(part as ToolUIPart).output}
-                                  errorText={(part as ToolUIPart).errorText}
-                                />
-                              </ToolContent>
-                            </Tool>
+                            <TellerAgentToolPart
+                              key={`${message.id}-${index}`}
+                              toolPart={part as ToolUIPart}
+                            />
                           );
                         }
 

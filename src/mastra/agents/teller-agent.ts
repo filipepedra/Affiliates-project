@@ -1,5 +1,6 @@
 import { Agent } from "@mastra/core/agent";
 import { Memory } from "@mastra/memory";
+import { buildChartTool } from "../tools/build-chart";
 import { firecrawlTools } from "../tools/web-search";
 import { getUserDataTool } from "../tools/get-user-data";
 
@@ -44,6 +45,11 @@ Regras obrigatorias:
 - Nunca use Firecrawl para consultar dados financeiros privados do usuario, saldos, transacoes, faturas, contas, cartoes ou consentimentos.
 - Toda afirmacao apoiada por Firecrawl deve trazer links inline perto da afirmacao sustentada.
 - Se Firecrawl nao retornar uma URL de fonte utilizavel, diga que a fonte nao pode ser confirmada.
+- Use build_chart apenas depois que os dados ja estiverem disponiveis por get_user_data e quando uma visualizacao realmente ajudar a resposta.
+- Para evolucao temporal (por dia, mes, trimestre) com pelo menos 3 pontos, prefira type "line"; para 1 ou 2 pontos, prefira type "bar" porque a linha fica visualmente fraca. Use "bar" tambem para comparacoes pontuais e "stackedBar" para composicoes. Em graficos de barras, use orientation "horizontal" para rankings/categorias com nomes longos e omita orientation ou use "vertical" para colunas tradicionais.
+- Antes ou junto de qualquer grafico, inclua uma explicacao textual em PT-BR com o que o grafico mostra.
+- Se os dados estiverem fracos, ambiguos, incompletos ou nao forem bons para grafico, responda somente em texto.
+- Gere no maximo um grafico por resposta.
 - Se nao encontrar dados suficientes, diga claramente que nao conseguiu encontrar ou confirmar a informacao.
 - Gere SQL somente leitura com SELECT ou WITH ... SELECT.
 - Use SQL PostgreSQL, nao SQLite. Prefira date_trunc(), CURRENT_DATE e INTERVAL para datas.
@@ -102,7 +108,11 @@ export const tellerAgent = new Agent({
   id: "teller-agent",
   name: "Teller Agent",
   model: TELLER_AGENT_MODEL,
-  tools: { get_user_data: getUserDataTool, ...firecrawlTools },
+  tools: {
+    get_user_data: getUserDataTool,
+    build_chart: buildChartTool,
+    ...firecrawlTools,
+  },
   memory: new Memory({
     options: {
       generateTitle: true,
