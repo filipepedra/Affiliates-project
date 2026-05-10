@@ -45,6 +45,7 @@ describe("POST /api/credit-card/accounts/[accountId]/bills/[billId]/transactions
     auth.mockResolvedValue({ userId: "clerk-1" });
     prisma.user.findUnique.mockResolvedValue({ id: "user-1" });
     prisma.creditCard.findFirst.mockResolvedValue({
+      id: "internal-card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-1",
       lastTransactionUpdate: null,
@@ -103,14 +104,21 @@ describe("POST /api/credit-card/accounts/[accountId]/bills/[billId]/transactions
     expect(response.status).toBe(200);
     expect(prisma.creditCardBill.findMany).toHaveBeenCalledWith({
       where: {
-        creditCardAccountId: "card-1",
+        creditCardId: "internal-card-1",
         billId: { in: ["bill-B"] },
       },
       select: { id: true, billId: true },
     });
     expect(prisma.creditCardTransaction.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: {
+          creditCardId_transactionId: {
+            creditCardId: "internal-card-1",
+            transactionId: "tx-1",
+          },
+        },
         create: expect.objectContaining({
+          creditCardId: "internal-card-1",
           billId: "bill-B",
           billIdPlaceholder: "bill-B",
           creditCardBillId: "internal-bill-B",

@@ -169,7 +169,10 @@ describe("credit-card-bill-reconciliation transactions", () => {
 
     expect(prisma.creditCardBill.findMany).toHaveBeenCalledWith({
       where: {
-        creditCardAccountId: "card-1",
+        creditCard: {
+          creditCardAccountId: "card-1",
+          userId: "user-1",
+        },
         billId: { in: ["shared-bill"] },
       },
       select: { id: true, billId: true },

@@ -133,14 +133,16 @@ export async function updateCreditCardTransactions({
           `📝 Processing transaction: ${apiTransaction.transactionId}`
         );
 
+        const creditCardBill = creditCard.bills.find(
+          bill => bill.billId === apiTransaction.billId
+        );
+
         const data = {
-          transactionId: apiTransaction.transactionId,
           identificationNumber: apiTransaction.identificationNumber,
           transactionName: apiTransaction.transactionName,
           // Only add billId if it exists in the database
-          billId:
-            creditCard.bills.find(bill => bill.billId === apiTransaction.billId)
-              ?.billId || null,
+          billId: creditCardBill?.billId || null,
+          creditCardBillId: creditCardBill?.id || null,
           // Always persist billIdPlaceholder for reconciliation with Open Finance bill IDs
           billIdPlaceholder: apiTransaction.billId || null,
           creditDebitType:
@@ -175,8 +177,15 @@ export async function updateCreditCardTransactions({
         };
 
         return prisma.creditCardTransaction.upsert({
-          where: { transactionId: apiTransaction.transactionId },
+          where: {
+            creditCardId_transactionId: {
+              creditCardId: creditCard.id,
+              transactionId: apiTransaction.transactionId,
+            },
+          },
           create: {
+            transactionId: apiTransaction.transactionId,
+            creditCardId: creditCard.id,
             creditCardAccountId: creditCard.creditCardAccountId,
             userId: dbUser.id,
             ...data,
@@ -217,7 +226,7 @@ export async function updateCreditCardTransactions({
     );
 
     await prisma.creditCard.update({
-      where: { creditCardAccountId: creditCard.creditCardAccountId },
+      where: { id: creditCard.id },
       data: {
         lastTransactionSync: new Date(),
         ...(shouldAdvanceLastTransactionUpdate

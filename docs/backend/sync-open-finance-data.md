@@ -225,7 +225,8 @@ Cursor updates:
   3. Non-retryable failures: other `4xx`/validation-like failures.
   4. Retry profile: up to 3 total attempts (initial + 2 retries) with exponential backoff + jitter (base 300 ms, cap 1,500 ms per inter-attempt delay).
   5. Exhausted retries remain non-fatal at pipeline level: the card increments stage failure and sync continues with the next card.
-- Bills are keyed by `(creditCardAccountId, billId)`, and limits are keyed by `(creditCardAccountId, identificationNumber)`. These Open Finance identifiers are external/provider-scoped values, so duplicate strings can exist for different cards without sharing rows.
+- Credit card Open Finance IDs (`creditCardAccountId`) are user-scoped, not globally unique. Public APIs and UI routes still expose/use these external IDs, but database relations for card-owned rows use internal `CreditCard.id`.
+- Bills are keyed by `(creditCardId, billId)`, limits by `(creditCardId, identificationNumber)`, payment methods by `(creditCardId, identificationNumber)`, and card transactions by `(creditCardId, transactionId)`. These Open Finance identifiers are external/provider-scoped values, so duplicate strings can exist for different users/cards without sharing rows.
 - Bill children (`CreditCardBillFinanceCharge`, `CreditCardBillPayment`) and transaction-to-bill links use the internal `CreditCardBill.id` foreign key. Public API serializers still expose the external `billId` string for compatibility.
 - Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
 
@@ -258,13 +259,13 @@ Cursor updates:
 In Open Finance, the bills endpoint (`/bills`) only returns a bill after it is closed.
 This creates a timing gap: in some institutions, the credit card transactions endpoint (`/credit-cards-accounts/.../transactions`) already returns a `billId` before that bill exists in our local `CreditCardBill` table.
 
-The `billId` column in `CreditCardTransaction` stores the external Open Finance bill identifier. The database relation uses `creditCardBillId -> CreditCardBill.id`, so relation updates are scoped to the matching `creditCardAccountId`.
-Because of that, we keep every provider `billId` signal separately from the internal relation and only set `creditCardBillId` when the bill exists for the same card.
+The `billId` column in `CreditCardTransaction` stores the external Open Finance bill identifier. The database relation uses `creditCardBillId -> CreditCardBill.id`, and transaction ownership uses `creditCardId -> CreditCard.id`, so relation updates are scoped to the internal card row.
+Because of that, we keep every provider `billId` signal separately from the internal relation and only set `creditCardBillId` when the bill exists for the same internal card.
 
 To avoid losing this early signal, we use `billIdPlaceholder`:
 
 - `billIdPlaceholder` stores the API `billId` even when the bill does not yet exist in the bills table.
-- `billId` is set only for a bill that exists for the same `creditCardAccountId`.
+- `billId` is set only for a bill that exists for the same internal `creditCardId`.
 - `creditCardBillId` is the internal nullable relation to the matched `CreditCardBill.id`.
 
 Reconciliation happens through two complementary paths:
@@ -276,8 +277,8 @@ Reconciliation happens through two complementary paths:
    - Using that response, we reconcile by `transactionId` and fill both external `billId` and internal `creditCardBillId` even when `billIdPlaceholder` was null (common in some institutions).
 
 2. Placeholder-based reconciliation (after transaction sync, stage 9):
-   - After syncing transactions, we look for rows with `billId = null` and a known `billIdPlaceholder`.
-   - When the matching bill already exists in `CreditCardBill` for the same card, we promote `billIdPlaceholder` into `billId` and set `creditCardBillId`.
+   - After syncing transactions, we look for rows owned by the internal `creditCardId` with `billId = null` and a known `billIdPlaceholder`.
+   - When the matching bill already exists in `CreditCardBill` for the same internal card, we promote `billIdPlaceholder` into `billId` and set `creditCardBillId`.
 
 This process is idempotent and only updates bill-identification fields, without overwriting other transaction data.
 

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
 export type CreditCardBillReconciliationCard = {
+  id?: string;
   creditCardAccountId: string;
   userId: string;
   billIds: string[];
@@ -51,7 +52,14 @@ export async function reconcileCreditCardBillIds(
       (
         await prisma.creditCardBill.findMany({
           where: {
-            creditCardAccountId: card.creditCardAccountId,
+            ...(card.id
+              ? { creditCardId: card.id }
+              : {
+                  creditCard: {
+                    creditCardAccountId: card.creditCardAccountId,
+                    userId: card.userId,
+                  },
+                }),
             billId: { in: Array.from(new Set(card.billIds)) },
           },
           select: { id: true, billId: true },
@@ -92,7 +100,9 @@ export async function reconcileCreditCardBillIds(
             const result = await tx.creditCardTransaction.updateMany({
               where: {
                 transactionId: { in: transactionBatch },
-                creditCardAccountId: card.creditCardAccountId,
+                ...(card.id
+                  ? { creditCardId: card.id }
+                  : { creditCardAccountId: card.creditCardAccountId }),
                 userId: card.userId,
                 billId: null,
               },
@@ -107,7 +117,9 @@ export async function reconcileCreditCardBillIds(
           const placeholderResult = await tx.creditCardTransaction.updateMany({
             where: {
               transactionId: { in: transactionBatch },
-              creditCardAccountId: card.creditCardAccountId,
+              ...(card.id
+                ? { creditCardId: card.id }
+                : { creditCardAccountId: card.creditCardAccountId }),
               userId: card.userId,
               billIdPlaceholder: null,
             },

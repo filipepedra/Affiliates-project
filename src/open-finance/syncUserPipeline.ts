@@ -453,6 +453,7 @@ export async function syncUserPipeline({
     const dbCards = await prisma.creditCard.findMany({
       where: { userId },
       select: {
+        id: true,
         creditCardAccountId: true,
         consentId: true,
         lastTransactionUpdate: true,
@@ -461,6 +462,7 @@ export async function syncUserPipeline({
       },
     });
     creditCardsForWork = dbCards.map(card => ({
+      id: card.id,
       creditCardAccountId: card.creditCardAccountId,
       consentId: card.consentId,
       lastTransactionUpdate: card.lastTransactionUpdate,
