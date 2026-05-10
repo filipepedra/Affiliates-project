@@ -3426,6 +3426,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
   it("stores the internal bill link when the provider billId is resolved", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       {
+        creditCardId: "card-resolved",
         creditCardAccountId: "card-resolved",
         creditCardId: "card-resolved",
         id: "internal-bill-resolved",
@@ -3887,6 +3888,7 @@ describe("sync-steps credit card bill reconciliation", () => {
     });
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       {
+        creditCardId: "card-1",
         creditCardAccountId: "card-1",
         creditCardId: "card-1",
         id: "internal-bill-1",
@@ -3936,6 +3938,7 @@ describe("sync-steps credit card bill reconciliation", () => {
     });
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       {
+        creditCardId: "card-merge",
         creditCardAccountId: "card-merge",
         creditCardId: "card-merge",
         id: "internal-bill-memory",
@@ -3943,6 +3946,7 @@ describe("sync-steps credit card bill reconciliation", () => {
         dueDate: new Date("2026-04-10T00:00:00Z"),
       },
       {
+        creditCardId: "card-merge",
         creditCardAccountId: "card-merge",
         creditCardId: "card-merge",
         id: "internal-bill-db",
