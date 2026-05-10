@@ -3428,7 +3428,6 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
       {
         creditCardId: "card-resolved",
         creditCardAccountId: "card-resolved",
-        creditCardId: "card-resolved",
         id: "internal-bill-resolved",
         billId: "resolved-bill",
         dueDate: new Date("2026-03-10T00:00:00Z"),
@@ -3890,7 +3889,6 @@ describe("sync-steps credit card bill reconciliation", () => {
       {
         creditCardId: "card-1",
         creditCardAccountId: "card-1",
-        creditCardId: "card-1",
         id: "internal-bill-1",
         billId: "bill-1",
       },
@@ -3940,7 +3938,6 @@ describe("sync-steps credit card bill reconciliation", () => {
       {
         creditCardId: "card-merge",
         creditCardAccountId: "card-merge",
-        creditCardId: "card-merge",
         id: "internal-bill-memory",
         billId: "bill-memory",
         dueDate: new Date("2026-04-10T00:00:00Z"),
@@ -3948,7 +3945,6 @@ describe("sync-steps credit card bill reconciliation", () => {
       {
         creditCardId: "card-merge",
         creditCardAccountId: "card-merge",
-        creditCardId: "card-merge",
         id: "internal-bill-db",
         billId: "bill-db",
         dueDate: new Date("2026-04-20T00:00:00Z"),
