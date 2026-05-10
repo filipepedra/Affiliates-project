@@ -2,7 +2,6 @@
 
 import "@/app/globals.css";
 
-import { useChat } from "@ai-sdk/react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp } from "react-feather";
 import {
@@ -24,7 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
-import { DefaultChatTransport, type ToolUIPart, type UIMessage } from "ai";
+import { type ToolUIPart } from "ai";
 import {
   useCallback,
   useEffect,
@@ -33,10 +32,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type TouchEvent,
-  type WheelEvent,
 } from "react";
-import { useStickToBottom } from "use-stick-to-bottom";
 import {
   Conversation,
   ConversationContent,
@@ -73,6 +69,8 @@ import {
   TellerAgentChartCard,
 } from "@/components/teller-agent-chart-card";
 import { Textarea } from "@/components/ui/textarea";
+import { useStickToBottomGestures } from "@/hooks/use-stick-to-bottom-gestures";
+import { useTellerAgentThreadLifecycle } from "@/hooks/use-teller-agent-thread-lifecycle";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { getTellerAgentToolLabel } from "@/lib/teller-agent/tool-labels";
 import { cn } from "@/lib/utils";
@@ -81,19 +79,6 @@ type AgentChatPageProps = {
   api: string;
   isOpen?: boolean;
   placeholder?: string;
-};
-
-type TellerThread = {
-  id: string;
-  title: string;
-  createdAt: string;
-  updatedAt: string;
-  metadata?: {
-    active?: boolean;
-    lastUserMessageAt?: string;
-    selectedAt?: string;
-    origin?: string;
-  };
 };
 
 type QuickAction = {
@@ -173,107 +158,12 @@ const COMPOSER_VERTICAL_PADDING = 12;
 const SINGLE_LINE_COMPOSER_HEIGHT =
   COMPOSER_LINE_HEIGHT + COMPOSER_VERTICAL_PADDING * 2;
 const UNAVAILABLE_QUICK_ACTION_IDS = new Set(["pix"]);
-const CHAT_SEND_ERROR_MESSAGE =
-  "Não consegui enviar sua mensagem. Tente novamente.";
-const THREAD_OPERATION_ERROR_MESSAGE =
-  "Não consegui atualizar suas conversas agora. Tente novamente.";
 const THREAD_ACTION_CARD_CLASS =
   "flex h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-secondary text-center text-[0.82rem] font-medium text-slate-500 transition-colors hover:bg-slate-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25";
 const THREAD_VIEW_TRANSITION = {
   duration: 0.4,
   ease: [0.16, 1, 0.3, 1],
 } as const;
-const ACTIVE_STREAM_REHYDRATION_INTERVAL_MS = 5_000;
-
-function getMessageText(message: UIMessage) {
-  const maybeMessage = message as UIMessage & {
-    content?: unknown;
-    parts?: Array<{ type?: string; text?: unknown }>;
-  };
-
-  if (typeof maybeMessage.content === "string") {
-    return maybeMessage.content;
-  }
-
-  return (
-    maybeMessage.parts
-      ?.flatMap(part =>
-        part.type === "text" && typeof part.text === "string" ? [part.text] : []
-      )
-      .join(" ") ?? ""
-  );
-}
-
-function getLatestUserMessage(messages: UIMessage[]) {
-  return [...messages].reverse().find(message => message.role === "user");
-}
-
-function canApplyPersistedStreamMessages(
-  currentMessages: UIMessage[],
-  persistedMessages: UIMessage[]
-) {
-  const latestUserMessage = getLatestUserMessage(currentMessages);
-  const latestUserId = latestUserMessage?.id;
-  const latestUserText = latestUserMessage
-    ? getMessageText(latestUserMessage).trim()
-    : "";
-
-  if (!latestUserText) {
-    return false;
-  }
-
-  const persistedUserMessageIndex = latestUserId
-    ? persistedMessages.findIndex(
-        message => message.role === "user" && message.id === latestUserId
-      )
-    : persistedMessages.findLastIndex(
-        message =>
-          message.role === "user" &&
-          getMessageText(message).trim() === latestUserText
-      );
-
-  if (persistedUserMessageIndex === -1) {
-    return false;
-  }
-
-  let hasFinalAssistantText = false;
-  let hasActiveToolPart = false;
-
-  for (const message of persistedMessages.slice(
-    persistedUserMessageIndex + 1
-  )) {
-    if (message.role !== "assistant") {
-      continue;
-    }
-
-    for (const part of message.parts ?? []) {
-      if (part.type === "text") {
-        hasFinalAssistantText =
-          hasFinalAssistantText ||
-          (typeof part.text === "string" && part.text.trim().length > 0);
-        continue;
-      }
-
-      if (!part.type?.startsWith("tool-")) {
-        continue;
-      }
-
-      const toolPart = part as ToolUIPart;
-      const isTerminalToolPart =
-        toolPart.state === "output-available" ||
-        toolPart.state === "output-error" ||
-        toolPart.output !== undefined ||
-        Boolean(toolPart.errorText);
-
-      if (!isTerminalToolPart) {
-        hasActiveToolPart = true;
-      }
-    }
-  }
-
-  return hasFinalAssistantText && !hasActiveToolPart;
-}
-
 function isNonEmptyReasoningPart(part: unknown): part is ReasoningPart {
   const candidate = part as Partial<ReasoningPart>;
 
@@ -324,19 +214,10 @@ export function AgentChatPage({
   placeholder = COMPOSER_PLACEHOLDER,
 }: AgentChatPageProps) {
   const [input, setInput] = useState("");
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [readyThreadId, setReadyThreadId] = useState<string | null>(null);
-  const [threads, setThreads] = useState<TellerThread[]>([]);
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isQuickActionsOpen, setIsQuickActionsOpen] = useState(false);
-  const [isBootstrapping, setIsBootstrapping] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
   const [showTopFade, setShowTopFade] = useState(false);
   const [showBottomFade, setShowBottomFade] = useState(false);
   const [isComposerMultiline, setIsComposerMultiline] = useState(false);
-  const [isComposerRecoveredAfterStream, setIsComposerRecoveredAfterStream] =
-    useState(false);
-  const [generationRunId, setGenerationRunId] = useState(0);
   const [composerTextareaStyle, setComposerTextareaStyle] =
     useState<CSSProperties>({
       height: `${SINGLE_LINE_COMPOSER_HEIGHT}px`,
@@ -345,247 +226,36 @@ export function AgentChatPage({
     });
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const conversationStickToBottom = useStickToBottom({
-    initial: "smooth",
-    resize: "smooth",
-  });
-  const [progressMessageStartIndex, setProgressMessageStartIndex] = useState(0);
-  const scrollConversationToBottom = conversationStickToBottom.scrollToBottom;
-  const shouldStickToBottomAfterSendRef = useRef(false);
-  const lastConversationTouchYRef = useRef<number | null>(null);
   const posthog = usePostHog();
-  const baseApi = api.replace(/\/$/, "");
-  const shouldResolveThread = isOpen;
-  const bootstrappedThreadIdsRef = useRef(new Set<string>());
-  const activeThreadIdRef = useRef(activeThreadId);
-  const readyThreadIdRef = useRef(readyThreadId);
-  const isHistoryOpenRef = useRef(isHistoryOpen);
-
-  const handleChatSendError = useCallback(() => {
-    setSendError(CHAT_SEND_ERROR_MESSAGE);
-  }, []);
-
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api,
-        prepareSendMessagesRequest: ({ messages }) => ({
-          body: {
-            messages,
-            threadId: readyThreadIdRef.current,
-          },
-        }),
-      }),
-    [api]
-  );
-
   const {
+    activeThreadId,
+    threads,
+    isHistoryOpen,
+    setIsHistoryOpen,
+    isBootstrapping,
+    sendError,
+    isComposerRecoveredAfterStream,
+    generationRunId,
+    progressMessageStartIndex,
     messages,
-    setMessages,
-    sendMessage,
     status,
-    stop,
-    error: chatError,
-    clearError,
-  } = useChat({
-    transport,
-    onError: handleChatSendError,
-  });
-  const messagesRef = useRef(messages);
-  const previousStatusRef = useRef(status);
-
-  useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
-
-  useEffect(() => {
-    activeThreadIdRef.current = activeThreadId;
-  }, [activeThreadId]);
-
-  useEffect(() => {
-    readyThreadIdRef.current = readyThreadId;
-  }, [readyThreadId]);
-
-  useEffect(() => {
-    isHistoryOpenRef.current = isHistoryOpen;
-  }, [isHistoryOpen]);
-
-  useEffect(() => {
-    if (chatError) {
-      handleChatSendError();
-    }
-  }, [chatError, handleChatSendError]);
-
-  const hydrateThreadMessages = useCallback(
-    async (threadId: string, signal?: AbortSignal) => {
-      const response = await fetch(
-        `${baseApi}?threadId=${encodeURIComponent(threadId)}`,
-        { cache: "no-store", signal }
-      );
-
-      if (!response.ok) {
-        return [];
-      }
-
-      const hydratedMessages = await response.json();
-
-      return Array.isArray(hydratedMessages) ? hydratedMessages : [];
-    },
-    [baseApi]
-  );
-
-  const bootstrapThread = useCallback(
-    async (threadId: string, signal?: AbortSignal) => {
-      if (bootstrappedThreadIdsRef.current.has(threadId)) {
-        return;
-      }
-
-      bootstrappedThreadIdsRef.current.add(threadId);
-
-      setIsBootstrapping(true);
-
-      try {
-        const bootstrapResponse = await fetch(`${baseApi}/bootstrap`, {
-          method: "POST",
-          signal,
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ threadId }),
-        });
-
-        if (!bootstrapResponse.ok) {
-          bootstrappedThreadIdsRef.current.delete(threadId);
-          if (activeThreadIdRef.current === threadId) {
-            setIsBootstrapping(false);
-          }
-          return;
-        }
-
-        const bootstrapMessages = await bootstrapResponse.json();
-
-        if (
-          activeThreadIdRef.current === threadId &&
-          messagesRef.current.length === 0
-        ) {
-          const nextBootstrapMessages = Array.isArray(bootstrapMessages)
-            ? bootstrapMessages
-            : [];
-          messagesRef.current = nextBootstrapMessages;
-          setMessages(nextBootstrapMessages);
-          setIsBootstrapping(false);
-        } else if (activeThreadIdRef.current === threadId) {
-          setIsBootstrapping(false);
-        }
-      } catch (error) {
-        bootstrappedThreadIdsRef.current.delete(threadId);
-        if (activeThreadIdRef.current === threadId) {
-          setIsBootstrapping(false);
-        }
-        throw error;
-      }
-    },
-    [baseApi, setMessages]
-  );
-
-  const activateThread = useCallback(
-    async (
-      threadId: string,
-      signal?: AbortSignal,
-      prefetchedMessages?: UIMessage[]
-    ) => {
-      readyThreadIdRef.current = null;
-      activeThreadIdRef.current = threadId;
-      setReadyThreadId(null);
-      setActiveThreadId(threadId);
-      setIsBootstrapping(false);
-      messagesRef.current = [];
-      setMessages([]);
-      const nextMessages =
-        prefetchedMessages ?? (await hydrateThreadMessages(threadId, signal));
-
-      if (activeThreadIdRef.current === threadId) {
-        messagesRef.current = nextMessages;
-        setMessages(nextMessages);
-        readyThreadIdRef.current = threadId;
-        setReadyThreadId(threadId);
-      }
-
-      if (nextMessages.length === 0) {
-        await bootstrapThread(threadId, signal);
-      }
-    },
-    [bootstrapThread, hydrateThreadMessages, setMessages]
-  );
-
-  useEffect(() => {
-    if (!shouldResolveThread) {
-      return;
-    }
-
-    const abortController = new AbortController();
-
-    const resolveThread = async () => {
-      try {
-        const response = await fetch(`${baseApi}/threads/resolve`, {
-          method: "POST",
-          signal: abortController.signal,
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ entrypoint: "drawer" }),
-        });
-
-        if (!response.ok) {
-          readyThreadIdRef.current = null;
-          setReadyThreadId(null);
-          setMessages([]);
-          return;
-        }
-
-        const resolved = await response.json();
-        const thread = resolved?.thread as TellerThread | null | undefined;
-        const resolvedMessages = Array.isArray(resolved?.messages)
-          ? (resolved.messages as UIMessage[])
-          : undefined;
-
-        if (!thread?.id) {
-          activeThreadIdRef.current = null;
-          readyThreadIdRef.current = null;
-          setActiveThreadId(null);
-          setReadyThreadId(null);
-          setMessages([]);
-          return;
-        }
-
-        await activateThread(
-          thread.id,
-          abortController.signal,
-          resolvedMessages
-        );
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-
-        if (messagesRef.current.length === 0) {
-          setMessages([]);
-        }
-      }
-    };
-
-    void resolveThread();
-
-    return () => {
-      abortController.abort();
-    };
-  }, [activateThread, baseApi, setMessages, shouldResolveThread]);
+    isReady,
+    handleSendMessage,
+    handleNewThread: createNewThread,
+    handleHistoryOpen: openHistory,
+    handleHistoryClose,
+    handleThreadSelect,
+  } = useTellerAgentThreadLifecycle({ api, isOpen });
+  const {
+    conversationStickToBottom,
+    triggerSendScroll,
+    handleConversationWheel,
+    handleConversationTouchStart,
+    handleConversationTouchMove,
+    handleConversationTouchEnd,
+  } = useStickToBottomGestures({ messages, status });
 
   const hasInput = input.length > 0;
-  const isReady =
-    (status === "ready" || isComposerRecoveredAfterStream) &&
-    !!activeThreadId &&
-    readyThreadId === activeThreadId;
   const streamingIndicatorLabel = useTellerAgentStreamingIndicator({
     messages,
     status: isComposerRecoveredAfterStream ? "ready" : status,
@@ -595,148 +265,6 @@ export function AgentChatPage({
   const isEmptyBootstrap = isBootstrapping && messages.length === 0;
   const indicatorLabel =
     streamingIndicatorLabel ?? (isEmptyBootstrap ? "Iniciando" : null);
-
-  useLayoutEffect(() => {
-    if (!shouldStickToBottomAfterSendRef.current) {
-      return;
-    }
-
-    const animation = status === "ready" ? "smooth" : "instant";
-    const scrollResult = scrollConversationToBottom({
-      animation,
-      ignoreEscapes: true,
-      duration: status === "ready" ? undefined : 350,
-    });
-
-    void Promise.resolve(scrollResult).catch(() => undefined);
-
-    if (status !== "ready") {
-      return;
-    }
-
-    const frame = window.requestAnimationFrame(() => {
-      if (!shouldStickToBottomAfterSendRef.current) {
-        return;
-      }
-
-      void Promise.resolve(
-        scrollConversationToBottom({
-          animation: "smooth",
-          ignoreEscapes: true,
-        })
-      ).catch(() => undefined);
-      shouldStickToBottomAfterSendRef.current = false;
-    });
-
-    return () => window.cancelAnimationFrame(frame);
-  }, [messages, scrollConversationToBottom, status]);
-
-  useEffect(() => {
-    const previousStatus = previousStatusRef.current;
-
-    previousStatusRef.current = status;
-
-    if (previousStatus === "ready" || status !== "ready") {
-      return;
-    }
-
-    const threadId = activeThreadIdRef.current;
-
-    if (!threadId) {
-      return;
-    }
-
-    const abortController = new AbortController();
-
-    const rehydrateAfterStream = async () => {
-      try {
-        const persistedMessages = await hydrateThreadMessages(
-          threadId,
-          abortController.signal
-        );
-
-        if (activeThreadIdRef.current === threadId) {
-          messagesRef.current = persistedMessages;
-          setMessages(persistedMessages);
-          setIsComposerRecoveredAfterStream(false);
-        }
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-      }
-    };
-
-    void rehydrateAfterStream();
-
-    return () => {
-      abortController.abort();
-    };
-  }, [activeThreadId, hydrateThreadMessages, setMessages, status]);
-
-  useEffect(() => {
-    if (status === "ready") {
-      setIsComposerRecoveredAfterStream(false);
-      return;
-    }
-
-    const threadId = activeThreadIdRef.current;
-
-    if (!threadId) {
-      return;
-    }
-
-    const abortController = new AbortController();
-    let hasAppliedPersistedMessages = false;
-    let isRehydratingActiveStream = false;
-
-    const reconcileActiveStream = async () => {
-      if (hasAppliedPersistedMessages || isRehydratingActiveStream) {
-        return;
-      }
-
-      isRehydratingActiveStream = true;
-
-      try {
-        const persistedMessages = await hydrateThreadMessages(
-          threadId,
-          abortController.signal
-        );
-
-        if (
-          activeThreadIdRef.current === threadId &&
-          canApplyPersistedStreamMessages(
-            messagesRef.current,
-            persistedMessages
-          )
-        ) {
-          hasAppliedPersistedMessages = true;
-          messagesRef.current = persistedMessages;
-          setMessages(persistedMessages);
-          setIsComposerRecoveredAfterStream(true);
-          void stop();
-        }
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-      } finally {
-        isRehydratingActiveStream = false;
-      }
-    };
-
-    const intervalId = window.setInterval(
-      () => void reconcileActiveStream(),
-      ACTIVE_STREAM_REHYDRATION_INTERVAL_MS
-    );
-
-    void reconcileActiveStream();
-
-    return () => {
-      window.clearInterval(intervalId);
-      abortController.abort();
-    };
-  }, [activeThreadId, hydrateThreadMessages, setMessages, status, stop]);
 
   useEffect(() => {
     if (hasInput) {
@@ -860,169 +388,31 @@ export function AgentChatPage({
   };
 
   const handleSubmit = () => {
-    if (!input.trim() || !isReady || !activeThreadId) {
+    const didSend = handleSendMessage(input);
+
+    if (!didSend) {
       return;
     }
 
-    setSendError(null);
-    clearError();
-    setIsComposerRecoveredAfterStream(false);
-    shouldStickToBottomAfterSendRef.current = true;
-    setProgressMessageStartIndex(messages.length);
-    setGenerationRunId(currentRunId => currentRunId + 1);
-
-    try {
-      const sendResult = sendMessage({ text: input });
-      void Promise.resolve(sendResult).catch(handleChatSendError);
-    } catch {
-      handleChatSendError();
-    }
-
+    triggerSendScroll();
     setInput("");
     setIsHistoryOpen(false);
     setIsQuickActionsOpen(false);
-
-    window.requestAnimationFrame(() => {
-      if (!shouldStickToBottomAfterSendRef.current) {
-        return;
-      }
-
-      void Promise.resolve(
-        scrollConversationToBottom({
-          animation: "instant",
-          ignoreEscapes: true,
-          duration: 350,
-        })
-      ).catch(() => undefined);
-    });
-  };
-
-  const handleConversationWheel = (event: WheelEvent<HTMLDivElement>) => {
-    if (event.deltaY < 0) {
-      shouldStickToBottomAfterSendRef.current = false;
-    }
-  };
-
-  const handleConversationTouchStart = (event: TouchEvent<HTMLDivElement>) => {
-    lastConversationTouchYRef.current = event.touches[0]?.clientY ?? null;
-  };
-
-  const handleConversationTouchMove = (event: TouchEvent<HTMLDivElement>) => {
-    const nextTouchY = event.touches[0]?.clientY;
-
-    if (nextTouchY == null || lastConversationTouchYRef.current == null) {
-      lastConversationTouchYRef.current = nextTouchY ?? null;
-      return;
-    }
-
-    if (nextTouchY > lastConversationTouchYRef.current + 4) {
-      shouldStickToBottomAfterSendRef.current = false;
-    }
-
-    lastConversationTouchYRef.current = nextTouchY;
-  };
-
-  const handleConversationTouchEnd = () => {
-    lastConversationTouchYRef.current = null;
   };
 
   const handleNewThread = async () => {
-    try {
-      setSendError(null);
-      const response = await fetch(`${baseApi}/threads`, {
-        method: "POST",
-      });
+    const didCreateThread = await createNewThread();
 
-      if (!response.ok) {
-        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
-        console.error("[teller-agent][threads] Failed to create thread", {
-          status: response.status,
-        });
-        return;
-      }
-
-      const payload = await response.json();
-      const thread = payload?.thread as TellerThread | undefined;
-
-      if (!thread?.id) {
-        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
-        console.error(
-          "[teller-agent][threads] Create thread response missing thread id"
-        );
-        return;
-      }
-
-      setIsHistoryOpen(false);
+    if (didCreateThread) {
       setIsQuickActionsOpen(false);
-      await activateThread(thread.id);
-    } catch (error) {
-      setSendError(THREAD_OPERATION_ERROR_MESSAGE);
-      console.error("[teller-agent][threads] Failed to create thread", error);
-      return;
     }
   };
 
   const handleHistoryOpen = async () => {
-    try {
-      setSendError(null);
-      const response = await fetch(`${baseApi}/threads`);
+    const didOpenHistory = await openHistory();
 
-      if (!response.ok) {
-        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
-        console.error("[teller-agent][threads] Failed to list threads", {
-          status: response.status,
-        });
-        return;
-      }
-
-      const payload = await response.json();
-      setThreads(Array.isArray(payload?.threads) ? payload.threads : []);
+    if (didOpenHistory) {
       setIsQuickActionsOpen(false);
-      isHistoryOpenRef.current = true;
-      setIsHistoryOpen(true);
-    } catch (error) {
-      setSendError(THREAD_OPERATION_ERROR_MESSAGE);
-      console.error("[teller-agent][threads] Failed to list threads", error);
-      return;
-    }
-  };
-
-  const handleHistoryClose = () => {
-    isHistoryOpenRef.current = false;
-    setIsHistoryOpen(false);
-    setMessages(messagesRef.current);
-  };
-
-  const handleThreadSelect = async (threadId: string) => {
-    try {
-      setSendError(null);
-      const response = await fetch(
-        `${baseApi}/threads/${encodeURIComponent(threadId)}/select`,
-        {
-          method: "POST",
-        }
-      );
-
-      if (!response.ok) {
-        if (isHistoryOpenRef.current) {
-          setSendError(THREAD_OPERATION_ERROR_MESSAGE);
-        }
-        console.error("[teller-agent][threads] Failed to select thread", {
-          threadId,
-          status: response.status,
-        });
-        return;
-      }
-
-      isHistoryOpenRef.current = false;
-      setIsHistoryOpen(false);
-      await activateThread(threadId);
-    } catch (error) {
-      if (isHistoryOpenRef.current) {
-        setSendError(THREAD_OPERATION_ERROR_MESSAGE);
-      }
-      console.error("[teller-agent][threads] Failed to select thread", error);
-      return;
     }
   };
 
