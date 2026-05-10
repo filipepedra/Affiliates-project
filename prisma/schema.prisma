@@ -233,6 +233,8 @@ model Resource {
 model Transaction {
   id                             String                     @id @default(cuid())
   transactionId                  String                     @unique
+  providerDedupeKey              String?
+  providerTransactionIds         String[]                   @default([])
   createdAt                      DateTime                   @default(now())
   updatedAt                      DateTime                   @updatedAt
   completedAuthorisedPaymentType String
@@ -251,6 +253,7 @@ model Transaction {
   accountId                      String
   account                        Account                    @relation(fields: [accountId], references: [accountId])
 
+  @@unique([accountId, providerDedupeKey])
   @@index([accountId, transactionId])
 }
 

@@ -205,6 +205,7 @@ Flow:
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
 - Full and fallback-full pagination is fail-fast per account when `links.next` repeats (cyclic pagination): the affected account fails immediately with telemetry context (`pageCount`, repeated URL), while other accounts in the same stage run continue.
+- Itaú account transaction persistence has a provider-scoped alias guard for the specific `TRANSACAO_PROCESSANDO` -> `TRANSACAO_EFETIVADA` drift observed on account credits. It only merges when the provider is Itaú and the account, amount, currency, direction, Open Finance type, normalized name, processing/settled status pair, and 48-hour window all match. The canonical row keeps its original `transactionId`; all observed provider IDs are stored in `Transaction.providerTransactionIds`, and `Transaction.providerDedupeKey` is populated only for confirmed alias pairs.
 
 Cursor updates:
 
@@ -283,6 +284,7 @@ This process is idempotent and only updates bill-identification fields, without 
 
 Operational repair helper:
 
+- `npm run db:repair-itau-account-transaction-aliases -- --user <user-id-or-email>` runs a dry-run Itaú-only account duplicate audit. Use `--all-itau-users` to report global scope. Apply mode requires `--apply --yes`, preserves the canonical transaction ID, moves category metadata only when the canonical unified row has no category and the duplicate has one, skips duplicate unified rows with splits or settlements, deletes only safe duplicate account/unified rows, and requests monthly financial snapshot rebuilds for affected periods that already have snapshots.
 - `npm run db:repair-itau-credit-card-duplicates -- --user <user-id-or-email>` runs a dry-run Itaú-only card duplicate audit and backfill preview. The script detects Itaú via `isItauProvider`, picks the canonical row by preferring bill-linked rows (`billId` / `creditCardBillId`) and then oldest `createdAt`, moves category metadata only when the canonical unified row has no category and the duplicate has one, deletes duplicate card/unified rows only when they have no splits or settlements, counts skipped split/settlement rows in `skippedForManualHandling`, and requests monthly (`granularity=MONTH`) financial snapshot rebuilds with `reason="manual_backfill"` when affected snapshots already exist. Add `--apply --yes` only after reviewing the dry-run JSON.
 - `npm run open-finance:audit-scoped-external-ids -- [--user <user-id-or-email>] [--card <creditCardAccountId>]` runs a dry-run audit for external bill/payment-method/limit ID collisions across cards. Collision detection is global; `--user` and `--card` only restrict which affected cards are printed and reset in `--apply` mode.
 - Add `--apply --yes` only after the scoped-ID migration is deployed; apply mode resets affected card freshness/cursors (`detailsSyncedAt`, `lastTransactionUpdate`, `lastTransactionSync`) so a following `npm run sync:user <id|email>` can rebuild the corrupted card data from Open Finance.

@@ -40,6 +40,8 @@ jest.mock("@/lib/prisma", () => ({
     },
     transaction: {
       findMany: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
       upsert: jest.fn(),
     },
     creditCard: {
@@ -2570,7 +2572,137 @@ describe("sync-steps transactions pagination", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.transaction.findMany.mockResolvedValue([]);
+    prisma.transaction.create.mockResolvedValue({});
+    prisma.transaction.update.mockResolvedValue({});
+    prisma.userAccountAccess.findMany.mockResolvedValue([]);
     prisma.account.update.mockResolvedValue({});
+  });
+
+  it("merges Itaú account processing and settled aliases into the existing canonical transaction", async () => {
+    prisma.userAccountAccess.findMany.mockResolvedValueOnce([
+      {
+        userId: "user-1",
+        consentId: "consent-1",
+        accountId: "acc-1",
+        account: { brandName: "Itaú" },
+        consent: { organizationName: "Itaú Unibanco" },
+      },
+    ]);
+    prisma.transaction.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "db-processing",
+          transactionId: "itau-processing-id",
+          providerDedupeKey: null,
+          providerTransactionIds: ["itau-processing-id"],
+          completedAuthorisedPaymentType: "TRANSACAO_PROCESSANDO",
+          creditDebitType: "CREDITO",
+          transactionName: "REMUNERACAO/SALARIO",
+          type: "FOLHA_PAGAMENTO",
+          amount: 8644.62,
+          currency: "BRL",
+          transactionDateTime: new Date("2026-05-04T10:00:00.000Z"),
+          accountId: "acc-1",
+          partieCnpjCpf: null,
+          partiePersonType: null,
+          partieCompeCode: null,
+          partieBranchCode: null,
+          partieNumber: null,
+          partieCheckDigit: null,
+        },
+      ]);
+    accountsApi.getTransactionsCurrent.mockResolvedValueOnce({
+      data: [
+        {
+          transactionId: "itau-settled-id",
+          completedAuthorisedPaymentType: "TRANSACAO_EFETIVADA",
+          creditDebitType: "CREDITO",
+          transactionName: "REMUNERACAO/SALARIO",
+          type: "FOLHA_PAGAMENTO",
+          transactionAmount: { amount: "8644.62", currency: "BRL" },
+          transactionDateTime: "2026-05-05T09:00:00.000Z",
+          partieCnpjCpf: "",
+          partiePersonType: "PESSOA_NATURAL",
+          partieCompeCode: "",
+          partieBranchCode: "",
+          partieNumber: "",
+          partieCheckDigit: "",
+        },
+      ],
+      links: {},
+    });
+
+    const result = await syncAccountTransactions([
+      {
+        accountId: "acc-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: new Date("2026-05-04T00:00:00.000Z"),
+        lastTransactionSync: new Date(),
+        userId: "user-1",
+      },
+    ]);
+
+    expect(result.failed).toBe(0);
+    expect(prisma.transaction.create).not.toHaveBeenCalled();
+    expect(prisma.transaction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "db-processing" },
+        data: expect.objectContaining({
+          completedAuthorisedPaymentType: "TRANSACAO_EFETIVADA",
+          transactionName: "REMUNERACAO/SALARIO",
+          providerDedupeKey:
+            "itau-account-alias|acc-1|2026-05-04|8644.62|BRL|CREDITO|FOLHA_PAGAMENTO|REMUNERACAO SALARIO",
+          providerTransactionIds: ["itau-processing-id", "itau-settled-id"],
+        }),
+      })
+    );
+  });
+
+  it("does not dedupe non-Itaú account aliases by fuzzy natural fields", async () => {
+    prisma.userAccountAccess.findMany.mockResolvedValueOnce([
+      {
+        userId: "user-1",
+        consentId: "consent-1",
+        accountId: "acc-1",
+        account: { brandName: "Other Bank" },
+        consent: { organizationName: "Other Bank" },
+      },
+    ]);
+    prisma.transaction.findMany.mockResolvedValueOnce([]);
+    accountsApi.getTransactionsCurrent.mockResolvedValueOnce({
+      data: [
+        {
+          transactionId: "other-settled-id",
+          completedAuthorisedPaymentType: "TRANSACAO_EFETIVADA",
+          creditDebitType: "CREDITO",
+          transactionName: "REMUNERACAO/SALARIO",
+          type: "FOLHA_PAGAMENTO",
+          transactionAmount: { amount: "8644.62", currency: "BRL" },
+          transactionDateTime: "2026-05-05T09:00:00.000Z",
+          partieCnpjCpf: "",
+          partiePersonType: "PESSOA_NATURAL",
+          partieCompeCode: "",
+          partieBranchCode: "",
+          partieNumber: "",
+          partieCheckDigit: "",
+        },
+      ],
+      links: {},
+    });
+
+    await syncAccountTransactions([
+      {
+        accountId: "acc-1",
+        consentId: "consent-1",
+        lastTransactionUpdate: new Date("2026-05-04T00:00:00.000Z"),
+        lastTransactionSync: new Date(),
+        userId: "user-1",
+      },
+    ]);
+
+    expect(prisma.transaction.create).toHaveBeenCalledTimes(1);
+    expect(prisma.transaction.update).not.toHaveBeenCalled();
   });
 
   it("stops when account pagination exceeds max pages", async () => {
