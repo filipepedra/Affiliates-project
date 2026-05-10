@@ -21,6 +21,7 @@ type AccountTransaction = Prisma.TransactionGetPayload<{
   include: {
     account: {
       include: {
+        _count: { select: { userAccesses: true } };
         userAccesses: {
           include: {
             consent: { select: { organizationName: true } };
@@ -39,6 +40,8 @@ type DuplicatePair = {
   providerName: string | null;
   providerDedupeKey: string;
 };
+
+const ACCOUNT_ALIAS_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 function parseArgs(argv: string[]): Args {
   const args: Args = { apply: false, yes: false, allItauUsers: false };
@@ -125,7 +128,7 @@ function pickCanonical(left: AccountTransaction, right: AccountTransaction) {
 
 function findDuplicatePairs(rows: AccountTransaction[], userId: string) {
   const pairs: DuplicatePair[] = [];
-  const usedDuplicateIds = new Set<string>();
+  const usedRowIds = new Set<string>();
 
   for (let leftIndex = 0; leftIndex < rows.length; leftIndex++) {
     for (
@@ -136,8 +139,16 @@ function findDuplicatePairs(rows: AccountTransaction[], userId: string) {
       const left = rows[leftIndex];
       const right = rows[rightIndex];
       if (!left || !right) continue;
-      if (usedDuplicateIds.has(left.id) || usedDuplicateIds.has(right.id))
+      if (
+        right.transactionDateTime.getTime() -
+          left.transactionDateTime.getTime() >
+        ACCOUNT_ALIAS_WINDOW_MS
+      ) {
+        break;
+      }
+      if (usedRowIds.has(left.id) || usedRowIds.has(right.id)) {
         continue;
+      }
 
       const providerName = providerNameForUser(left, userId);
       if (!isItauAccountProvider(providerName)) continue;
@@ -159,7 +170,8 @@ function findDuplicatePairs(rows: AccountTransaction[], userId: string) {
           : duplicate.transactionDateTime
       );
       pairs.push({ canonical, duplicate, providerName, providerDedupeKey });
-      usedDuplicateIds.add(duplicate.id);
+      usedRowIds.add(canonical.id);
+      usedRowIds.add(duplicate.id);
     }
   }
 
@@ -181,8 +193,8 @@ async function processUser(user: UserTarget, apply: boolean) {
     include: {
       account: {
         include: {
+          _count: { select: { userAccesses: true } },
           userAccesses: {
-            where: { userId: user.id },
             include: { consent: { select: { organizationName: true } } },
           },
         },
@@ -216,6 +228,7 @@ async function processUser(user: UserTarget, apply: boolean) {
   let skippedForManualHandling = 0;
   let categoryMoved = 0;
   let duplicateAmount = 0;
+  let skippedSharedAccounts = 0;
   const affectedMonths = new Set<string>();
 
   for (const pair of pairs) {
@@ -233,6 +246,14 @@ async function processUser(user: UserTarget, apply: boolean) {
     affectedMonths.add(monthKey(pair.duplicate.transactionDateTime));
     duplicateAmount += Math.abs(pair.duplicate.amount);
 
+    if (
+      pair.canonical.account._count.userAccesses > 1 ||
+      pair.duplicate.account._count.userAccesses > 1
+    ) {
+      skippedSharedAccounts++;
+      continue;
+    }
+
     const providerTransactionIds = mergeProviderTransactionIds(
       pair.canonical.providerTransactionIds.length > 0
         ? pair.canonical.providerTransactionIds
@@ -244,61 +265,70 @@ async function processUser(user: UserTarget, apply: boolean) {
       pair.duplicate
     );
 
-    if (apply) {
-      await prisma.transaction.update({
-        where: { id: pair.canonical.id },
-        data: {
-          completedAuthorisedPaymentType:
-            mergedData.completedAuthorisedPaymentType,
-          creditDebitType: mergedData.creditDebitType,
-          transactionName: mergedData.transactionName,
-          type: mergedData.type,
-          amount: mergedData.amount,
-          currency: mergedData.currency,
-          transactionDateTime: mergedData.transactionDateTime,
-          partieCnpjCpf: mergedData.partieCnpjCpf,
-          partiePersonType: mergedData.partiePersonType,
-          partieCompeCode: mergedData.partieCompeCode,
-          partieBranchCode: mergedData.partieBranchCode,
-          partieNumber: mergedData.partieNumber,
-          partieCheckDigit: mergedData.partieCheckDigit,
-          providerDedupeKey: pair.providerDedupeKey,
-          providerTransactionIds,
-        },
-      });
-    }
+    const canonicalUpdateData = {
+      completedAuthorisedPaymentType: mergedData.completedAuthorisedPaymentType,
+      creditDebitType: mergedData.creditDebitType,
+      transactionName: mergedData.transactionName,
+      type: mergedData.type,
+      amount: mergedData.amount,
+      currency: mergedData.currency,
+      transactionDateTime: mergedData.transactionDateTime,
+      partieCnpjCpf: mergedData.partieCnpjCpf,
+      partiePersonType: mergedData.partiePersonType,
+      partieCompeCode: mergedData.partieCompeCode,
+      partieBranchCode: mergedData.partieBranchCode,
+      partieNumber: mergedData.partieNumber,
+      partieCheckDigit: mergedData.partieCheckDigit,
+      providerDedupeKey: pair.providerDedupeKey,
+      providerTransactionIds,
+    };
 
     if (hasSplitOrSettlement) {
       skippedForManualHandling++;
       continue;
     }
 
+    if (apply) {
+      await prisma.$transaction(async tx => {
+        await tx.transaction.update({
+          where: { id: pair.canonical.id },
+          data: canonicalUpdateData,
+        });
+
+        if (
+          canonicalUnified &&
+          duplicateUnified?.category &&
+          !canonicalUnified.category
+        ) {
+          await tx.unifiedTransactions.update({
+            where: { id: canonicalUnified.id },
+            data: { category: duplicateUnified.category },
+          });
+        }
+
+        if (duplicateUnified) {
+          await tx.unifiedTransactions.delete({
+            where: { id: duplicateUnified.id },
+          });
+        }
+
+        await tx.transaction.delete({ where: { id: pair.duplicate.id } });
+      });
+    }
+
     if (
-      apply &&
-      canonicalUnified &&
       duplicateUnified?.category &&
+      canonicalUnified &&
       !canonicalUnified.category
     ) {
-      await prisma.unifiedTransactions.update({
-        where: { id: canonicalUnified.id },
-        data: { category: duplicateUnified.category },
-      });
       categoryMoved++;
     }
 
     if (duplicateUnified) {
       removableUnifiedRows++;
-      if (apply) {
-        await prisma.unifiedTransactions.delete({
-          where: { id: duplicateUnified.id },
-        });
-      }
     }
 
     removableTransactionRows++;
-    if (apply) {
-      await prisma.transaction.delete({ where: { id: pair.duplicate.id } });
-    }
   }
 
   let snapshotRebuildsRequested = 0;
@@ -338,6 +368,7 @@ async function processUser(user: UserTarget, apply: boolean) {
     duplicateAmount: Number(duplicateAmount.toFixed(2)),
     categoryMoved,
     skippedForManualHandling,
+    skippedSharedAccounts,
     affectedMonths: Array.from(affectedMonths).sort(),
     snapshotRebuildsRequested,
   };
@@ -386,6 +417,10 @@ async function main() {
             (sum, user) => sum + user.skippedForManualHandling,
             0
           ),
+          skippedSharedAccounts: users.reduce(
+            (sum, user) => sum + user.skippedSharedAccounts,
+            0
+          ),
         },
       },
       null,
@@ -394,15 +429,19 @@ async function main() {
   );
 }
 
-main()
-  .catch(error => {
-    Sentry.captureException(error, {
-      level: "fatal",
-      tags: { stage: "repair_itau_account_transaction_aliases" },
+if (require.main === module) {
+  main()
+    .catch(error => {
+      Sentry.captureException(error, {
+        level: "fatal",
+        tags: { stage: "repair_itau_account_transaction_aliases" },
+      });
+      console.error("repair_itau_account_transaction_aliases_failed", error);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
     });
-    console.error("repair_itau_account_transaction_aliases_failed", error);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+}
+
+export { findDuplicatePairs, pickCanonical };

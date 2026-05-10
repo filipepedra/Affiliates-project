@@ -52,6 +52,7 @@ import {
 } from "@/open-finance/credit-card-transaction-dedupe";
 import {
   buildItauAccountProviderDedupeKey,
+  isItauProcessingAliasCandidate,
   isItauAccountProvider,
   mergeProviderTransactionIds as mergeAccountProviderTransactionIds,
   preferItauAccountAliasData,
@@ -1621,6 +1622,93 @@ export async function syncAccountTransactions(
           ExistingAccountTransactionForDedupe
         >();
         let existingAliasCandidates: ExistingAccountTransactionForDedupe[] = [];
+        const upsertAliasCandidate = (
+          row: ExistingAccountTransactionForDedupe
+        ) => {
+          const index = existingAliasCandidates.findIndex(
+            candidate => candidate.id === row.id
+          );
+          if (index >= 0) {
+            existingAliasCandidates[index] = row;
+          } else {
+            existingAliasCandidates.push(row);
+          }
+        };
+        const mergeExistingTransaction = async ({
+          existing,
+          apiTransaction,
+          data,
+          isAlias,
+          providerDedupeKey,
+        }: {
+          existing: ExistingAccountTransactionForDedupe;
+          apiTransaction: ApiAccountTransaction;
+          data: Omit<
+            ExistingAccountTransactionForDedupe,
+            | "id"
+            | "transactionId"
+            | "providerDedupeKey"
+            | "providerTransactionIds"
+          >;
+          isAlias: boolean;
+          providerDedupeKey: string | null;
+        }) => {
+          const providerTransactionIds = isAlias
+            ? mergeAccountProviderTransactionIds(
+                existing.providerTransactionIds.length > 0
+                  ? existing.providerTransactionIds
+                  : [existing.transactionId],
+                apiTransaction.transactionId
+              )
+            : existing.providerTransactionIds.length > 0
+              ? existing.providerTransactionIds
+              : [apiTransaction.transactionId];
+          const mergedData = isAlias
+            ? preferItauAccountAliasData(
+                {
+                  accountId: existing.accountId,
+                  completedAuthorisedPaymentType:
+                    existing.completedAuthorisedPaymentType,
+                  creditDebitType: existing.creditDebitType,
+                  transactionName: existing.transactionName,
+                  type: existing.type,
+                  amount: existing.amount,
+                  currency: existing.currency,
+                  transactionDateTime: existing.transactionDateTime,
+                  partieCnpjCpf: existing.partieCnpjCpf,
+                  partiePersonType: existing.partiePersonType,
+                  partieCompeCode: existing.partieCompeCode,
+                  partieBranchCode: existing.partieBranchCode,
+                  partieNumber: existing.partieNumber,
+                  partieCheckDigit: existing.partieCheckDigit,
+                },
+                data
+              )
+            : data;
+
+          await prisma.transaction.update({
+            where: { id: existing.id },
+            data: {
+              ...mergedData,
+              ...(providerDedupeKey ? { providerDedupeKey } : {}),
+              providerTransactionIds,
+            },
+          });
+
+          const mergedRow: ExistingAccountTransactionForDedupe = {
+            ...existing,
+            ...mergedData,
+            providerDedupeKey,
+            providerTransactionIds,
+          };
+          existingRowsByTransactionId.set(existing.transactionId, mergedRow);
+          if (itauScoped) {
+            upsertAliasCandidate(mergedRow);
+          }
+          if (isAlias) {
+            providerAliasesMerged++;
+          }
+        };
         if (transactionIds.length > 0) {
           const existing = await prisma.transaction.findMany({
             where: { transactionId: { in: transactionIds } },
@@ -1630,17 +1718,21 @@ export async function syncAccountTransactions(
             existingRowsByTransactionId.set(row.transactionId, row);
           }
           if (itauScoped) {
-            const transactionDates = transactions.map(
-              tx => new Date(tx.transactionDateTime)
+            const { minMs, maxMs } = transactions.reduce(
+              (range, tx) => {
+                const timestamp = new Date(tx.transactionDateTime).getTime();
+                return {
+                  minMs: Math.min(range.minMs, timestamp),
+                  maxMs: Math.max(range.maxMs, timestamp),
+                };
+              },
+              {
+                minMs: Number.POSITIVE_INFINITY,
+                maxMs: Number.NEGATIVE_INFINITY,
+              }
             );
-            const minDate = new Date(
-              Math.min(...transactionDates.map(date => date.getTime())) -
-                48 * 60 * 60 * 1000
-            );
-            const maxDate = new Date(
-              Math.max(...transactionDates.map(date => date.getTime())) +
-                48 * 60 * 60 * 1000
-            );
+            const minDate = new Date(minMs - 48 * 60 * 60 * 1000);
+            const maxDate = new Date(maxMs + 48 * 60 * 60 * 1000);
             existingAliasCandidates = await prisma.transaction.findMany({
               where: {
                 accountId: account.accountId,
@@ -1691,38 +1783,6 @@ export async function syncAccountTransactions(
           if (existing) {
             const isAlias =
               existing.transactionId !== apiTransaction.transactionId;
-            const providerTransactionIds = isAlias
-              ? mergeAccountProviderTransactionIds(
-                  existing.providerTransactionIds.length > 0
-                    ? existing.providerTransactionIds
-                    : [existing.transactionId],
-                  apiTransaction.transactionId
-                )
-              : existing.providerTransactionIds.length > 0
-                ? existing.providerTransactionIds
-                : [apiTransaction.transactionId];
-            const mergedData = isAlias
-              ? preferItauAccountAliasData(
-                  {
-                    accountId: existing.accountId,
-                    completedAuthorisedPaymentType:
-                      existing.completedAuthorisedPaymentType,
-                    creditDebitType: existing.creditDebitType,
-                    transactionName: existing.transactionName,
-                    type: existing.type,
-                    amount: existing.amount,
-                    currency: existing.currency,
-                    transactionDateTime: existing.transactionDateTime,
-                    partieCnpjCpf: existing.partieCnpjCpf,
-                    partiePersonType: existing.partiePersonType,
-                    partieCompeCode: existing.partieCompeCode,
-                    partieBranchCode: existing.partieBranchCode,
-                    partieNumber: existing.partieNumber,
-                    partieCheckDigit: existing.partieCheckDigit,
-                  },
-                  data
-                )
-              : data;
             const providerDedupeKey = isAlias
               ? buildItauAccountProviderDedupeKey(
                   data,
@@ -1732,35 +1792,30 @@ export async function syncAccountTransactions(
                 )
               : existing.providerDedupeKey;
 
-            await prisma.transaction.update({
-              where: { id: existing.id },
-              data: {
-                ...mergedData,
-                ...(providerDedupeKey ? { providerDedupeKey } : {}),
-                providerTransactionIds,
-              },
-            });
-
-            const mergedRow: ExistingAccountTransactionForDedupe = {
-              ...existing,
-              ...mergedData,
+            await mergeExistingTransaction({
+              existing,
+              apiTransaction,
+              data,
+              isAlias,
               providerDedupeKey,
-              providerTransactionIds,
-            };
-            existingRowsByTransactionId.set(existing.transactionId, mergedRow);
-            if (isAlias) {
-              providerAliasesMerged++;
-              existingAliasCandidates = existingAliasCandidates.filter(
-                candidate => candidate.id !== existing.id
-              );
-              existingAliasCandidates.push(mergedRow);
-            }
+            });
           } else {
+            const providerDedupeKey =
+              itauScoped &&
+              isItauProcessingAliasCandidate(
+                data.completedAuthorisedPaymentType
+              )
+                ? buildItauAccountProviderDedupeKey(
+                    data,
+                    data.transactionDateTime
+                  )
+                : null;
             try {
               const created = await prisma.transaction.create({
                 data: {
                   transactionId: apiTransaction.transactionId,
                   ...data,
+                  ...(providerDedupeKey ? { providerDedupeKey } : {}),
                   providerTransactionIds: [apiTransaction.transactionId],
                 },
                 select: selectExisting,
@@ -1781,6 +1836,51 @@ export async function syncAccountTransactions(
                   },
                   "warning"
                 );
+                const racedByTransactionId =
+                  await prisma.transaction.findUnique({
+                    where: { transactionId: apiTransaction.transactionId },
+                    select: selectExisting,
+                  });
+                if (racedByTransactionId) {
+                  await mergeExistingTransaction({
+                    existing: racedByTransactionId,
+                    apiTransaction,
+                    data,
+                    isAlias: false,
+                    providerDedupeKey: racedByTransactionId.providerDedupeKey,
+                  });
+                  totalSynced++;
+                  continue;
+                }
+                if (providerDedupeKey) {
+                  const racedRow = await prisma.transaction.findUnique({
+                    where: {
+                      accountId_providerDedupeKey: {
+                        accountId: account.accountId,
+                        providerDedupeKey,
+                      },
+                    },
+                    select: selectExisting,
+                  });
+                  if (
+                    racedRow &&
+                    shouldMergeItauAccountAlias({
+                      providerName,
+                      existing: racedRow,
+                      incoming: data,
+                    })
+                  ) {
+                    await mergeExistingTransaction({
+                      existing: racedRow,
+                      apiTransaction,
+                      data,
+                      isAlias: true,
+                      providerDedupeKey,
+                    });
+                    totalSynced++;
+                    continue;
+                  }
+                }
               }
               throw error;
             }

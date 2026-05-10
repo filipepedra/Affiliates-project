@@ -254,6 +254,7 @@ model Transaction {
   account                        Account                    @relation(fields: [accountId], references: [accountId])
 
   @@unique([accountId, providerDedupeKey])
+  @@index([accountId, transactionDateTime, completedAuthorisedPaymentType], map: "Transaction_account_alias_candidates_idx")
   @@index([accountId, transactionId])
 }
 

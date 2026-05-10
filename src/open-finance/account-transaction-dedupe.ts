@@ -36,6 +36,10 @@ export function isItauProcessingSettledAliasPair(
   );
 }
 
+export function isItauProcessingAliasCandidate(status: string) {
+  return status === PROCESSING_STATUS;
+}
+
 export function isWithinItauAccountAliasWindow(
   left: Date,
   right: Date,

@@ -1,6 +1,8 @@
 import {
   buildItauAccountProviderDedupeKey,
   isItauAccountProvider,
+  mergeProviderTransactionIds,
+  preferItauAccountAliasData,
   shouldMergeItauAccountAlias,
 } from "./account-transaction-dedupe";
 
@@ -83,5 +85,35 @@ describe("account transaction provider dedupe", () => {
     ).toBe(
       "itau-account-alias|acc-1|2026-05-04|8644.62|BRL|CREDITO|FOLHA_PAGAMENTO|REMUNERACAO SALARIO"
     );
+  });
+
+  it("merges provider transaction ids uniquely", () => {
+    expect(mergeProviderTransactionIds(["tx-1", "tx-2"], "tx-2")).toEqual([
+      "tx-1",
+      "tx-2",
+    ]);
+    expect(mergeProviderTransactionIds(["tx-1"], "tx-2")).toEqual([
+      "tx-1",
+      "tx-2",
+    ]);
+  });
+
+  it("prefers settled data regardless of arrival order", () => {
+    expect(
+      preferItauAccountAliasData(baseExisting, {
+        ...baseIncoming,
+        transactionName: "REMUNERACAO/SALARIO EFETIVADO",
+      }).transactionName
+    ).toBe("REMUNERACAO/SALARIO EFETIVADO");
+
+    expect(
+      preferItauAccountAliasData(
+        {
+          ...baseIncoming,
+          transactionName: "REMUNERACAO/SALARIO EFETIVADO",
+        },
+        baseExisting
+      ).transactionName
+    ).toBe("REMUNERACAO/SALARIO EFETIVADO");
   });
 });
