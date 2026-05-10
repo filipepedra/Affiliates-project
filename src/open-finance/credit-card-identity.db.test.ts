@@ -121,22 +121,28 @@ describeDb("credit card identity scoping DB integration", () => {
     );
 
     await syncNewUnifiedTransactionsWithoutCategories(userIds[0]);
-    const projectedForUserA = await prisma.unifiedTransactions.findMany({
+    await syncNewUnifiedTransactionsWithoutCategories(userIds[1]);
+    const projectedRows = await prisma.unifiedTransactions.findMany({
       where: {
-        userId: userIds[0],
+        userId: { in: userIds },
         sourceType: "credit_card",
         transactionId: sharedTransactionId,
       },
-    });
-    const projectedForUserB = await prisma.unifiedTransactions.findMany({
-      where: {
-        userId: userIds[1],
-        sourceType: "credit_card",
-        transactionId: sharedTransactionId,
-      },
+      select: { userId: true, accountId: true, amount: true },
+      orderBy: { userId: "asc" },
     });
 
-    expect(projectedForUserA).toHaveLength(1);
-    expect(projectedForUserB).toHaveLength(0);
+    expect(projectedRows).toEqual([
+      {
+        userId: userIds[0],
+        accountId: sharedCreditCardAccountId,
+        amount: 10,
+      },
+      {
+        userId: userIds[1],
+        accountId: sharedCreditCardAccountId,
+        amount: 11,
+      },
+    ]);
   });
 });

@@ -3,6 +3,7 @@ import { reconcileCreditCardBillIds } from "./credit-card-bill-reconciliation";
 type MockRow = {
   transactionId: string;
   creditCardAccountId: string;
+  creditCardId: string;
   userId: string;
   billId: string | null;
   creditCardBillId: string | null;
@@ -12,6 +13,7 @@ type MockRow = {
 type TransactionWhere = {
   transactionId?: { in: string[] };
   creditCardAccountId?: string;
+  creditCardId?: string;
   userId?: string;
   billId?: string | null;
   billIdPlaceholder?: string | null;
@@ -44,6 +46,12 @@ const matchesWhere = (row: MockRow, where: TransactionWhere) => {
   if (
     where.creditCardAccountId !== undefined &&
     row.creditCardAccountId !== where.creditCardAccountId
+  ) {
+    return false;
+  }
+  if (
+    where.creditCardId !== undefined &&
+    row.creditCardId !== where.creditCardId
   ) {
     return false;
   }
@@ -82,6 +90,7 @@ describe("credit-card-bill-reconciliation transactions", () => {
       {
         transactionId: "tx-1",
         creditCardAccountId: "card-1",
+        creditCardId: "internal-card-1",
         userId: "user-1",
         billId: null,
         creditCardBillId: null,
@@ -117,6 +126,7 @@ describe("credit-card-bill-reconciliation transactions", () => {
 
     const result = await reconcileCreditCardBillIds(
       {
+        id: "internal-card-1",
         creditCardAccountId: "card-1",
         userId: "user-1",
         billIds: ["bill-1"],
@@ -133,6 +143,16 @@ describe("credit-card-bill-reconciliation transactions", () => {
   });
 
   it("sets creditCardBillId using the bill from the same card", async () => {
+    rows.push({
+      transactionId: "tx-1",
+      creditCardAccountId: "card-2",
+      creditCardId: "internal-card-2",
+      userId: "user-2",
+      billId: null,
+      creditCardBillId: null,
+      billIdPlaceholder: null,
+    });
+
     prisma.$transaction.mockImplementation(
       async (callback: TransactionCallback) => {
         const tx = {
@@ -154,12 +174,36 @@ describe("credit-card-bill-reconciliation transactions", () => {
       }
     );
 
-    prisma.creditCardBill.findMany.mockResolvedValueOnce([
-      { id: "bill-card-1", billId: "shared-bill" },
-    ]);
+    const bills = [
+      {
+        id: "bill-card-1",
+        billId: "shared-bill",
+        creditCardId: "internal-card-1",
+      },
+      {
+        id: "bill-card-2",
+        billId: "shared-bill",
+        creditCardId: "internal-card-2",
+      },
+    ];
+    prisma.creditCardBill.findMany.mockImplementationOnce(
+      async ({
+        where,
+      }: {
+        where: { creditCardId: string; billId: { in: string[] } };
+      }) =>
+        bills
+          .filter(
+            bill =>
+              bill.creditCardId === where.creditCardId &&
+              where.billId.in.includes(bill.billId)
+          )
+          .map(({ id, billId }) => ({ id, billId }))
+    );
 
     await reconcileCreditCardBillIds(
       {
+        id: "internal-card-1",
         creditCardAccountId: "card-1",
         userId: "user-1",
         billIds: ["shared-bill"],
@@ -169,10 +213,7 @@ describe("credit-card-bill-reconciliation transactions", () => {
 
     expect(prisma.creditCardBill.findMany).toHaveBeenCalledWith({
       where: {
-        creditCard: {
-          creditCardAccountId: "card-1",
-          userId: "user-1",
-        },
+        creditCardId: "internal-card-1",
         billId: { in: ["shared-bill"] },
       },
       select: { id: true, billId: true },
@@ -180,6 +221,10 @@ describe("credit-card-bill-reconciliation transactions", () => {
     expect(rows[0]).toMatchObject({
       billId: "shared-bill",
       creditCardBillId: "bill-card-1",
+    });
+    expect(rows[1]).toMatchObject({
+      billId: null,
+      creditCardBillId: null,
     });
   });
 
@@ -207,6 +252,7 @@ describe("credit-card-bill-reconciliation transactions", () => {
 
     const result = await reconcileCreditCardBillIds(
       {
+        id: "internal-card-1",
         creditCardAccountId: "card-1",
         userId: "user-1",
         billIds: ["bill-1"],
@@ -264,6 +310,7 @@ describe("credit-card-bill-reconciliation transactions", () => {
     await expect(
       reconcileCreditCardBillIds(
         {
+          id: "internal-card-1",
           creditCardAccountId: "card-1",
           userId: "user-1",
           billIds: ["bill-1"],
@@ -271,7 +318,7 @@ describe("credit-card-bill-reconciliation transactions", () => {
         [{ transactionId: "tx-1", billId: "bill-1" }]
       )
     ).rejects.toThrow(
-      "Failed to reconcile credit card bill IDs for card card-1"
+      "Failed to reconcile credit card bill IDs for internal card internal-card-1 (card-1)"
     );
 
     expect(rows[0]).toMatchObject({

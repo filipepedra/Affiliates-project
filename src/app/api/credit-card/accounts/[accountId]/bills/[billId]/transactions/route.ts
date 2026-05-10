@@ -347,15 +347,26 @@ export async function GET(
 
   let bill;
   try {
-    bill = await prisma.creditCardBill.findFirst({
+    const creditCard = await prisma.creditCard.findUnique({
       where: {
-        billId,
-        creditCard: {
-          creditCardAccountId: accountId,
+        userId_creditCardAccountId: {
           userId: dbUser.id,
+          creditCardAccountId: accountId,
         },
       },
       select: { id: true },
+    });
+
+    if (!creditCard) {
+      return new NextResponse("Fatura não encontrada", { status: 404 });
+    }
+
+    bill = await prisma.creditCardBill.findFirst({
+      where: {
+        billId,
+        creditCardId: creditCard.id,
+      },
+      select: { id: true, creditCardId: true },
     });
 
     if (!bill) {
@@ -372,10 +383,7 @@ export async function GET(
     transactions = await prisma.creditCardTransaction.findMany({
       where: {
         creditCardBillId: bill.id,
-        creditCard: {
-          creditCardAccountId: accountId,
-          userId: dbUser.id,
-        },
+        creditCardId: bill.creditCardId,
       },
       orderBy: { transactionDateTime: "desc" },
       include: {

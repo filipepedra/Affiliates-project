@@ -4,6 +4,18 @@ ALTER TABLE "CreditCardBill" ADD COLUMN "creditCardId" TEXT;
 ALTER TABLE "CreditCardLimits" ADD COLUMN "creditCardId" TEXT;
 ALTER TABLE "CreditCardTransaction" ADD COLUMN "creditCardId" TEXT;
 
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM "CreditCard"
+    GROUP BY "creditCardAccountId"
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Cannot backfill card-owned rows while CreditCard.creditCardAccountId has duplicates';
+  END IF;
+END $$;
+
 UPDATE "CreditCardBill" bill
 SET "creditCardId" = card."id"
 FROM "CreditCard" card
@@ -70,10 +82,6 @@ CREATE UNIQUE INDEX "CreditCardLimits_creditCardId_identificationNumber_key" ON 
 CREATE UNIQUE INDEX "CreditCardTransaction_creditCardId_transactionId_key" ON "CreditCardTransaction"("creditCardId", "transactionId");
 CREATE UNIQUE INDEX "CreditCardTransaction_creditCardId_providerDedupeKey_key" ON "CreditCardTransaction"("creditCardId", "providerDedupeKey");
 CREATE UNIQUE INDEX "PaymentMethod_creditCardId_identificationNumber_key" ON "PaymentMethod"("creditCardId", "identificationNumber");
-
-CREATE INDEX "CreditCardBill_creditCardAccountId_idx" ON "CreditCardBill"("creditCardAccountId");
-CREATE INDEX "CreditCardLimits_creditCardAccountId_idx" ON "CreditCardLimits"("creditCardAccountId");
-CREATE INDEX "CreditCardTransaction_creditCardId_idx" ON "CreditCardTransaction"("creditCardId");
 
 ALTER TABLE "CreditCardBill" ADD CONSTRAINT "CreditCardBill_creditCardId_fkey" FOREIGN KEY ("creditCardId") REFERENCES "CreditCard"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "CreditCardLimits" ADD CONSTRAINT "CreditCardLimits_creditCardId_fkey" FOREIGN KEY ("creditCardId") REFERENCES "CreditCard"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

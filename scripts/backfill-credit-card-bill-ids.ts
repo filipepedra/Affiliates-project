@@ -111,6 +111,7 @@ async function main(): Promise<void> {
       ...(cardFilter ? { creditCardAccountId: cardFilter } : {}),
     },
     select: {
+      id: true,
       creditCardAccountId: true,
       consentId: true,
     },
@@ -135,7 +136,7 @@ async function main(): Promise<void> {
 
   for (const card of cards) {
     const billRows = await prisma.creditCardBill.findMany({
-      where: { creditCardAccountId: card.creditCardAccountId },
+      where: { creditCardId: card.id },
       select: { billId: true },
     });
     billsByCard.set(
@@ -146,7 +147,7 @@ async function main(): Promise<void> {
     const earliestNull = await prisma.creditCardTransaction.aggregate({
       where: {
         userId: user.id,
-        creditCardAccountId: card.creditCardAccountId,
+        creditCardId: card.id,
         billId: null,
       },
       _min: { transactionDateTime: true },
@@ -164,7 +165,7 @@ async function main(): Promise<void> {
     const nullCountInRange = await prisma.creditCardTransaction.count({
       where: {
         userId: user.id,
-        creditCardAccountId: card.creditCardAccountId,
+        creditCardId: card.id,
         billId: null,
         transactionDateTime: {
           gte: new Date(`${formatDate(effectiveFrom)}T00:00:00Z`),
@@ -177,7 +178,7 @@ async function main(): Promise<void> {
       ? await prisma.creditCardTransaction.count({
           where: {
             userId: user.id,
-            creditCardAccountId: card.creditCardAccountId,
+            creditCardId: card.id,
             billId: null,
             transactionDateTime: {
               lt: new Date(`${formatDate(effectiveFrom)}T00:00:00Z`),
@@ -238,7 +239,7 @@ async function main(): Promise<void> {
     const nullTransactions = await prisma.creditCardTransaction.findMany({
       where: {
         userId: user.id,
-        creditCardAccountId: card.creditCardAccountId,
+        creditCardId: card.id,
         billId: null,
         transactionDateTime: {
           gte: new Date(`${formatDate(plan.from)}T00:00:00Z`),
@@ -366,6 +367,7 @@ async function main(): Promise<void> {
     if (candidates.length > 0) {
       const result = await reconcileCreditCardBillIds(
         {
+          id: card.id,
           creditCardAccountId: card.creditCardAccountId,
           userId: user.id,
           billIds: billIdsInDb,

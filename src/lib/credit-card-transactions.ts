@@ -66,7 +66,7 @@ export async function updateCreditCardTransactions({
       console.log("❌ User not found in database");
       return new NextResponse("Não autorizado", { status: 401 });
     }
-    console.log("✅ Found user in database:", dbUser.name);
+    console.log("✅ Found user in database");
   } catch (error) {
     console.error("❌ Error fetching user from database:", error);
     return new NextResponse("Database error", { status: 500 });
@@ -129,10 +129,6 @@ export async function updateCreditCardTransactions({
     console.log("🔄 Updating credit card transactions in database...");
     updatedTransactions = await Promise.all(
       apiTransactions.map(async apiTransaction => {
-        console.log(
-          `📝 Processing transaction: ${apiTransaction.transactionId}`
-        );
-
         const creditCardBill = creditCard.bills.find(
           bill => bill.billId === apiTransaction.billId
         );

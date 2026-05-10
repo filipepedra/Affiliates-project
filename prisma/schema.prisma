@@ -112,7 +112,6 @@ model CreditCardBill {
   transactions              CreditCardTransaction[]
 
   @@unique([creditCardId, billId])
-  @@index([creditCardAccountId])
 }
 
 model CreditCardBillFinanceCharge {
@@ -166,7 +165,6 @@ model CreditCardLimits {
   creditCard                    CreditCard @relation(fields: [creditCardId], references: [id])
 
   @@unique([creditCardId, identificationNumber])
-  @@index([creditCardAccountId])
 }
 
 model CreditCardTransaction {
@@ -209,7 +207,6 @@ model CreditCardTransaction {
   @@unique([creditCardId, providerDedupeKey])
   @@index([userId, transactionDateTime])
   @@index([creditCardAccountId, userId, billId, billIdPlaceholder])
-  @@index([creditCardId])
   @@index([creditCardBillId])
 }
 

@@ -327,12 +327,23 @@ export async function GET(
   // Fetch bills from database
   let bills;
   try {
+    const creditCard = await prisma.creditCard.findUnique({
+      where: {
+        userId_creditCardAccountId: {
+          userId: dbUser.id,
+          creditCardAccountId: accountId,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!creditCard) {
+      return new NextResponse("Não autorizado", { status: 401 });
+    }
+
     bills = await prisma.creditCardBill.findMany({
       where: {
-        creditCard: {
-          creditCardAccountId: accountId,
-          userId: dbUser.id,
-        },
+        creditCardId: creditCard.id,
       },
       orderBy: { dueDate: "desc" },
       include: {
