@@ -189,7 +189,7 @@ export async function POST(
 
     const paymentMethods = apiCreditCardDetails.paymentMethod ?? [];
     const syncedPaymentMethods = await syncPaymentMethodsForCard(
-      result.creditCardAccountId,
+      result.id,
       paymentMethods
     );
 

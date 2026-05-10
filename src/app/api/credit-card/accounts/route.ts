@@ -202,7 +202,7 @@ export async function POST(request: Request) {
           // If we have details, update payment methods
           const paymentMethods = creditCardDetails.paymentMethod ?? [];
           const syncedPaymentMethods = await syncPaymentMethodsForCard(
-            result.creditCardAccountId,
+            result.id,
             paymentMethods
           );
 
