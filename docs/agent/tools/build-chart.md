@@ -16,12 +16,12 @@ Payload fields:
 
 - `type`: chart type.
 - `title`: user-facing chart title shown in the chart card.
-- `xAxisKey`: key used for the category axis in every data row. For vertical bar/line charts this is the horizontal axis; for horizontal bar charts this is the vertical axis.
+- `xAxisKey`: key used for the category axis in every data row. For vertical bar/line charts this is the horizontal axis; for horizontal bar charts this is the vertical axis. It must be a safe token matching letters, numbers, `_`, or `-`.
 - `valueFormat`: `currency`, `number`, or `percent`.
 - `orientation` (optional): `vertical` or `horizontal` for `bar` and `stackedBar`. Omit it for the default vertical/column rendering. `horizontal` is rejected for `line` charts.
-- `series`: one or more series descriptors with `key`, `label`, and optional `color`.
+- `series`: one or more series descriptors with `key`, `label`, and optional `color`. Series keys must be safe tokens matching letters, numbers, `_`, or `-`; colors are limited to safe hex/rgb/hsl CSS colors.
 - `defaultPeriodKey`: period selected when the chart is first rendered or rehydrated from history.
-- `periods`: one to three preloaded datasets. Each row must include `xAxisKey` and every series key.
+- `periods`: one to three preloaded datasets. Each period may include up to 50 rows. Each row must include `xAxisKey` and every series key.
 
 ## Guardrails
 
@@ -32,15 +32,17 @@ Payload fields:
 - Use horizontal bar orientation for rankings or category labels that are easier to read on the vertical axis; use the default vertical orientation for traditional column charts.
 - The frontend renders at most one chart per `tool-build_chart` output because the output schema is a single chart object, not an array.
 - The default period must exist in `periods`.
-- Period options are capped at three.
+- Period options are capped at three, and period keys must be unique.
+- Each period dataset is capped at 50 rows so horizontal charts cannot create unbounded chat content or oversized Recharts SVGs.
 - Series values must be numeric in every row so Recharts can render line/bar values predictably.
+- Chart keys and colors are constrained before rendering because they flow into chart CSS custom properties and inline legend markers.
 - Local UI state such as the selected period or hidden series is never persisted.
 
 ## Rendering
 
 `src/components/teller-agent-chart-card.tsx` validates persisted tool output client-side before rendering. Successful `tool-build_chart` parts show the polished chart card instead of the generic tool debug panel. Pending, invalid, or failed tool parts still fall back to the generic tool renderer in `AgentChatPage`.
 
-Period switching and series visibility are local-only interactions over the preloaded payload. They do not call `sendMessage`, `fetch`, or any backend route. Horizontal bar charts are rendered with Recharts `layout="vertical"`, numeric values on the X axis, and the payload category key on the Y axis.
+Period switching and series visibility are local-only interactions over the preloaded payload. They do not call `sendMessage`, `fetch`, or any backend route. When a rehydrated message swaps in a different payload for the same card instance, the component realigns local selected-period and visible-series state to the new payload. Horizontal bar charts are rendered with Recharts `layout="vertical"`, numeric values on the X axis, and the payload category key on the Y axis, with rendered height capped at 640 px.
 
 ## Observability
 

@@ -188,11 +188,11 @@ jest.mock("posthog-js/react", () => ({
 }));
 
 jest.mock("recharts", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react") as typeof import("react");
 
-  const createElement =
-    (testId: string) =>
-    ({
+  const createElement = (testId: string) => {
+    function RechartsMockComponent({
       children,
       data,
       dataKey,
@@ -206,17 +206,24 @@ jest.mock("recharts", () => {
       layout?: string;
       stackId?: string;
       type?: string;
-    }) => (
-      <div
-        data-testid={dataKey ? `${testId}-${dataKey}` : testId}
-        data-axis-type={type}
-        data-chart-data={data ? JSON.stringify(data) : undefined}
-        data-layout={layout}
-        data-stack-id={stackId}
-      >
-        {children}
-      </div>
-    );
+    }) {
+      return (
+        <div
+          data-testid={dataKey ? `${testId}-${dataKey}` : testId}
+          data-axis-type={type}
+          data-chart-data={data ? JSON.stringify(data) : undefined}
+          data-layout={layout}
+          data-stack-id={stackId}
+        >
+          {children}
+        </div>
+      );
+    }
+
+    RechartsMockComponent.displayName = `RechartsMock(${testId})`;
+
+    return RechartsMockComponent;
+  };
 
   return {
     Bar: createElement("chart-series"),
@@ -1961,6 +1968,49 @@ describe("AgentChatPage", () => {
     expect(screen.queryByTestId("chart-primitive-line")).toBeInTheDocument();
     expect(screen.queryByTestId("chart-series-expenses")).toBeInTheDocument();
     expect(screen.queryByText("tool-build_chart")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the generic tool renderer for invalid persisted chart output", async () => {
+    mockResolvedThreadFetch([
+      createChartMessage({
+        ...chartPayload,
+        xAxisKey: "missing_axis",
+      }),
+    ]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByText("tool-build_chart output-available")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-chart-card")
+    ).not.toBeInTheDocument();
+  });
+
+  it("falls back to the generic tool renderer for pending chart tool parts", async () => {
+    mockResolvedThreadFetch([
+      {
+        id: "message-chart-pending",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-build_chart",
+            state: "input-streaming",
+            input: {},
+          },
+        ],
+      },
+    ]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByText("tool-build_chart input-streaming")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-chart-card")
+    ).not.toBeInTheDocument();
   });
 
   it("switches periods from the preloaded datasets without sending or fetching", async () => {

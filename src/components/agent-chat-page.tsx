@@ -284,6 +284,40 @@ function isNonEmptyReasoningPart(part: unknown): part is ReasoningPart {
   );
 }
 
+type TellerAgentToolPartProps = {
+  toolPart: ToolUIPart;
+};
+
+function TellerAgentToolPart({ toolPart }: TellerAgentToolPartProps) {
+  const toolState = toolPart.state || "output-available";
+  const chartPayload = useMemo(
+    () =>
+      toolPart.type === "tool-build_chart" && toolState === "output-available"
+        ? parseTellerAgentChartPayload(toolPart.output)
+        : null,
+    [toolPart.output, toolPart.type, toolState]
+  );
+
+  if (chartPayload) {
+    return <TellerAgentChartCard payload={chartPayload} />;
+  }
+
+  return (
+    <Tool>
+      <ToolHeader
+        type={toolPart.type}
+        state={toolState}
+        title={getTellerAgentToolLabel(toolPart.type)}
+        className="cursor-pointer"
+      />
+      <ToolContent>
+        <ToolInput input={toolPart.input || {}} />
+        <ToolOutput output={toolPart.output} errorText={toolPart.errorText} />
+      </ToolContent>
+    </Tool>
+  );
+}
+
 export function AgentChatPage({
   api,
   isOpen = true,
@@ -1127,39 +1161,11 @@ export function AgentChatPage({
                         }
 
                         if (part.type?.startsWith("tool-")) {
-                          const toolPart = part as ToolUIPart;
-                          const chartPayload =
-                            toolPart.type === "tool-build_chart" &&
-                            (toolPart.state || "output-available") ===
-                              "output-available"
-                              ? parseTellerAgentChartPayload(toolPart.output)
-                              : null;
-
-                          if (chartPayload) {
-                            return (
-                              <TellerAgentChartCard
-                                key={`${message.id}-${index}`}
-                                payload={chartPayload}
-                              />
-                            );
-                          }
-
                           return (
-                            <Tool key={`${message.id}-${index}`}>
-                              <ToolHeader
-                                type={toolPart.type}
-                                state={toolPart.state || "output-available"}
-                                title={getTellerAgentToolLabel(part.type)}
-                                className="cursor-pointer"
-                              />
-                              <ToolContent>
-                                <ToolInput input={toolPart.input || {}} />
-                                <ToolOutput
-                                  output={toolPart.output}
-                                  errorText={toolPart.errorText}
-                                />
-                              </ToolContent>
-                            </Tool>
+                            <TellerAgentToolPart
+                              key={`${message.id}-${index}`}
+                              toolPart={part as ToolUIPart}
+                            />
                           );
                         }
 

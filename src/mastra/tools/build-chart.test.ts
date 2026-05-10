@@ -26,6 +26,17 @@ const basePayload: TellerAgentChartPayload = {
   ],
 };
 
+function getBuildChartError(input: unknown) {
+  try {
+    executeBuildChart(input);
+  } catch (error) {
+    expect(error).toBeInstanceOf(BuildChartToolError);
+    return error as BuildChartToolError;
+  }
+
+  throw new Error("Expected build_chart execution to fail");
+}
+
 describe("build_chart tool", () => {
   beforeEach(() => {
     jest.spyOn(console, "info").mockImplementation(() => undefined);
@@ -157,6 +168,154 @@ describe("build_chart tool", () => {
         ],
       })
     ).toThrow(BuildChartToolError);
+  });
+
+  it("rejects duplicate period keys", () => {
+    const error = getBuildChartError({
+      ...basePayload,
+      periods: [
+        basePayload.periods[0],
+        {
+          ...basePayload.periods[0],
+          label: "3 meses repetido",
+        },
+      ],
+    });
+
+    expect(console.warn).toHaveBeenCalledWith(
+      "[teller-agent][build_chart] validation_failed",
+      expect.objectContaining({ failureCode: "duplicate_period_key" })
+    );
+    expect(error.code).toBe("invalid_chart_payload");
+  });
+
+  it("rejects unsafe chart keys and series colors", () => {
+    getBuildChartError({
+      ...basePayload,
+      xAxisKey: "month);color:red",
+    });
+    getBuildChartError({
+      ...basePayload,
+      series: [{ key: "expenses);color:red", label: "Gastos" }],
+    });
+    getBuildChartError({
+      ...basePayload,
+      series: [
+        {
+          key: "expenses",
+          label: "Gastos",
+          color: "url(https://example.com/tracker)",
+        },
+      ],
+    });
+
+    expect(console.warn).toHaveBeenCalledWith(
+      "[teller-agent][build_chart] validation_failed",
+      expect.objectContaining({ failureCode: "invalid_chart_key" })
+    );
+    expect(console.warn).toHaveBeenCalledWith(
+      "[teller-agent][build_chart] validation_failed",
+      expect.objectContaining({ failureCode: "invalid_series_color" })
+    );
+  });
+
+  it("rejects more than 50 rows in a period", () => {
+    const error = getBuildChartError({
+      ...basePayload,
+      periods: [
+        {
+          ...basePayload.periods[0],
+          data: Array.from({ length: 51 }, (_, index) => ({
+            month: `Mes ${index}`,
+            expenses: index,
+          })),
+        },
+      ],
+    });
+
+    expect(console.warn).toHaveBeenCalledWith(
+      "[teller-agent][build_chart] validation_failed",
+      expect.objectContaining({ failureCode: "too_many_chart_rows" })
+    );
+    expect(error.code).toBe("invalid_chart_payload");
+  });
+
+  it.each([
+    [
+      "duplicate_series_key",
+      {
+        ...basePayload,
+        series: [
+          { key: "expenses", label: "Gastos" },
+          { key: "expenses", label: "Gastos repetidos" },
+        ],
+      },
+    ],
+    [
+      "horizontal_orientation_requires_bar_chart",
+      { ...basePayload, orientation: "horizontal" },
+    ],
+    [
+      "non_numeric_series_value",
+      {
+        ...basePayload,
+        periods: [
+          {
+            ...basePayload.periods[0],
+            data: [{ month: "Jan", expenses: "1200" }],
+          },
+        ],
+      },
+    ],
+    [
+      "missing_x_axis_key",
+      {
+        ...basePayload,
+        periods: [
+          {
+            ...basePayload.periods[0],
+            data: [{ expenses: 1200 }],
+          },
+        ],
+      },
+    ],
+  ])("pins validation failure code %s", (failureCode, input) => {
+    getBuildChartError(input);
+
+    expect(console.warn).toHaveBeenCalledWith(
+      "[teller-agent][build_chart] validation_failed",
+      expect.objectContaining({ failureCode })
+    );
+  });
+
+  it("exposes stable invalid-payload codes and privacy-safe warning metadata", () => {
+    const error = getBuildChartError({
+      ...basePayload,
+      periods: [
+        {
+          key: "last_3_months",
+          label: "3 meses",
+          data: [{ month: "Jan", merchant: "Sensitive merchant" }],
+        },
+      ],
+    });
+
+    expect(error.code).toBe("invalid_chart_payload");
+    expect(error.message).toBe(
+      "Não consegui montar o gráfico porque os dados recebidos não seguem o contrato esperado."
+    );
+    expect(console.warn).toHaveBeenCalledWith(
+      "[teller-agent][build_chart] validation_failed",
+      {
+        chartType: "line",
+        failureCode: "missing_series_key",
+        periodCount: 1,
+        seriesCount: 1,
+      }
+    );
+    expect(
+      JSON.stringify((console.warn as jest.Mock).mock.calls)
+    ).not.toContain("Sensitive merchant");
   });
 
   it("does not require an authenticated request context", async () => {

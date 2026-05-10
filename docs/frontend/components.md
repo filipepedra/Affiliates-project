@@ -141,8 +141,8 @@ import { Layout } from "@/components/layout";
 **Behavior**
 
 - Renders a compact chart card with the payload title, then `line`, `bar`, or `stackedBar` content through the existing shadcn/Recharts chart wrapper.
-- Supports `orientation: "horizontal"` for `bar` and `stackedBar` payloads by using Recharts `layout="vertical"` and swapping the category/value axes.
-- Starts from `defaultPeriodKey` whenever a persisted chart is rehydrated from chat history.
+- Supports `orientation: "horizontal"` for `bar` and `stackedBar` payloads by using Recharts `layout="vertical"`, swapping the category/value axes, and capping the computed chart height.
+- Starts from `defaultPeriodKey` whenever a persisted chart is rehydrated from chat history, and realigns selected-period / visible-series state if a rehydration replaces the payload for an existing card.
 - Keeps period selection and series visibility local to the component; those controls do not send chat messages or call the API.
 - Shows series visibility controls only when the payload has more than one series.
 - Does not render payload description/explanation copy; explanatory text belongs in the surrounding assistant message.

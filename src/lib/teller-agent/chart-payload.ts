@@ -11,6 +11,21 @@ export const TELLER_AGENT_CHART_VALUE_FORMATS = [
   "percent",
 ] as const;
 export const TELLER_AGENT_CHART_MAX_PERIODS = 3;
+export const TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD = 50;
+
+const SAFE_CHART_KEY_PATTERN = /^[a-zA-Z0-9_-]+$/;
+const SAFE_CHART_COLOR_PATTERN =
+  /^(#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgb|hsl)a?\(\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*[\d.]+%?(?:\s*,\s*(?:0|1|0?\.\d+|[\d.]+%))?\s*\))$/;
+
+const chartTokenSchema = z
+  .string()
+  .min(1)
+  .regex(SAFE_CHART_KEY_PATTERN, "invalid_chart_key");
+
+const chartColorSchema = z
+  .string()
+  .min(1)
+  .regex(SAFE_CHART_COLOR_PATTERN, "invalid_series_color");
 
 const chartRenderableValueSchema = z.union([
   z.string(),
@@ -24,15 +39,15 @@ export const tellerAgentChartPayloadSchema = z
   .object({
     type: z.enum(TELLER_AGENT_CHART_TYPES),
     title: z.string().min(1),
-    xAxisKey: z.string().min(1),
+    xAxisKey: chartTokenSchema,
     valueFormat: z.enum(TELLER_AGENT_CHART_VALUE_FORMATS),
     orientation: z.enum(TELLER_AGENT_CHART_ORIENTATIONS).optional(),
     series: z
       .array(
         z.object({
-          key: z.string().min(1),
+          key: chartTokenSchema,
           label: z.string().min(1),
-          color: z.string().min(1).optional(),
+          color: chartColorSchema.optional(),
         })
       )
       .min(1),
@@ -42,14 +57,29 @@ export const tellerAgentChartPayloadSchema = z
         z.object({
           key: z.string().min(1),
           label: z.string().min(1),
-          data: z.array(chartDataRowSchema).min(1),
+          data: z
+            .array(chartDataRowSchema)
+            .min(1)
+            .max(TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD, "too_many_chart_rows"),
         })
       )
       .min(1)
       .max(TELLER_AGENT_CHART_MAX_PERIODS),
   })
   .superRefine((payload, context) => {
-    const periodKeys = new Set(payload.periods.map(period => period.key));
+    const periodKeys = new Set<string>();
+
+    payload.periods.forEach((period, periodIndex) => {
+      if (periodKeys.has(period.key)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["periods", periodIndex, "key"],
+          message: "duplicate_period_key",
+        });
+      }
+
+      periodKeys.add(period.key);
+    });
 
     if (payload.type === "line" && payload.orientation === "horizontal") {
       context.addIssue({

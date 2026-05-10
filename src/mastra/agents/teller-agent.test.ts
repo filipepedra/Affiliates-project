@@ -34,7 +34,7 @@ describe("tellerAgent", () => {
     const tools = await tellerAgent.listTools();
 
     expect(Object.keys(tools).sort()).toEqual(
-      ["get_user_data", ...FIRECRAWL_TOOL_NAMES].sort()
+      ["get_user_data", "build_chart", ...FIRECRAWL_TOOL_NAMES].sort()
     );
   });
 

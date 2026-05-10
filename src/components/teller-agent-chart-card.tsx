@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ChartContainer,
   ChartTooltip,
@@ -30,6 +30,23 @@ const DEFAULT_CHART_COLORS = [
   "hsl(var(--chart-4))",
   "hsl(var(--chart-5))",
 ];
+const HORIZONTAL_BAR_MAX_HEIGHT = 640;
+
+const CURRENCY_BRL_FORMATTER = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  maximumFractionDigits: 2,
+});
+const PERCENT_BR_FORMATTER = new Intl.NumberFormat("pt-BR", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+const DECIMAL_BR_FORMATTER = new Intl.NumberFormat("pt-BR", {
+  maximumFractionDigits: 2,
+});
+const COMPACT_BR_FORMATTER = new Intl.NumberFormat("pt-BR", {
+  maximumFractionDigits: 1,
+});
 
 type TellerAgentChartCardProps = {
   payload: TellerAgentChartPayload;
@@ -45,29 +62,32 @@ function formatChartValue(
   }
 
   if (format === "currency") {
-    return new Intl.NumberFormat("pt-BR", {
-      style: "currency",
-      currency: "BRL",
-      maximumFractionDigits: 2,
-    }).format(value);
+    return CURRENCY_BRL_FORMATTER.format(value);
   }
 
   if (format === "percent") {
-    return new Intl.NumberFormat("pt-BR", {
-      style: "percent",
-      maximumFractionDigits: 1,
-    }).format(value);
+    return PERCENT_BR_FORMATTER.format(value);
   }
 
-  return new Intl.NumberFormat("pt-BR", {
-    maximumFractionDigits: 2,
-  }).format(value);
+  return DECIMAL_BR_FORMATTER.format(value);
 }
 
 function formatCompactNumber(value: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    maximumFractionDigits: 1,
-  }).format(value);
+  return COMPACT_BR_FORMATTER.format(value);
+}
+
+function compactifyAxisValue(value: number) {
+  const absoluteValue = Math.abs(value);
+
+  if (absoluteValue >= 1_000_000) {
+    return `${formatCompactNumber(value / 1_000_000)} mi`;
+  }
+
+  if (absoluteValue >= 1_000) {
+    return `${formatCompactNumber(value / 1_000)} mil`;
+  }
+
+  return formatCompactNumber(value);
 }
 
 function formatAxisValue(
@@ -82,38 +102,11 @@ function formatAxisValue(
     return "0";
   }
 
-  if (format === "currency") {
-    const absoluteValue = Math.abs(value);
-
-    if (absoluteValue >= 1_000_000) {
-      return `${formatCompactNumber(value / 1_000_000)} mi`;
-    }
-
-    if (absoluteValue >= 1_000) {
-      return `${formatCompactNumber(value / 1_000)} mil`;
-    }
-
-    return formatCompactNumber(value);
-  }
-
   if (format === "percent") {
-    return new Intl.NumberFormat("pt-BR", {
-      style: "percent",
-      maximumFractionDigits: 1,
-    }).format(value);
+    return PERCENT_BR_FORMATTER.format(value);
   }
 
-  const absoluteValue = Math.abs(value);
-
-  if (absoluteValue >= 1_000_000) {
-    return `${formatCompactNumber(value / 1_000_000)} mi`;
-  }
-
-  if (absoluteValue >= 1_000) {
-    return `${formatCompactNumber(value / 1_000)} mil`;
-  }
-
-  return formatCompactNumber(value);
+  return compactifyAxisValue(value);
 }
 
 export function parseTellerAgentChartPayload(
@@ -134,6 +127,15 @@ export function TellerAgentChartCard({
   const [visibleSeriesKeys, setVisibleSeriesKeys] = useState(
     () => new Set(payload.series.map(series => series.key))
   );
+
+  useEffect(() => {
+    setSelectedPeriodKey(current =>
+      payload.periods.some(period => period.key === current)
+        ? current
+        : payload.defaultPeriodKey
+    );
+    setVisibleSeriesKeys(new Set(payload.series.map(series => series.key)));
+  }, [payload.defaultPeriodKey, payload.periods, payload.series]);
 
   const selectedPeriod =
     payload.periods.find(period => period.key === selectedPeriodKey) ??
@@ -163,7 +165,10 @@ export function TellerAgentChartCard({
   const isHorizontalBar =
     payload.type !== "line" && payload.orientation === "horizontal";
   const chartMinHeight = isHorizontalBar
-    ? Math.max(256, selectedPeriod.data.length * 40)
+    ? Math.min(
+        HORIZONTAL_BAR_MAX_HEIGHT,
+        Math.max(256, selectedPeriod.data.length * 40)
+      )
     : undefined;
 
   const toggleSeries = (seriesKey: string) => {
@@ -183,13 +188,13 @@ export function TellerAgentChartCard({
   return (
     <div
       className={cn(
-        "my-3 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm",
+        "my-3 overflow-hidden rounded-lg border border-border bg-card shadow-sm",
         className
       )}
       data-testid="teller-agent-chart-card"
     >
-      <div className="border-b border-slate-100 px-4 py-3">
-        <h3 className="text-sm font-semibold text-slate-950">
+      <div className="border-b border-border px-4 py-3">
+        <h3 className="text-sm font-semibold text-card-foreground">
           {payload.title}
         </h3>
       </div>
@@ -198,7 +203,7 @@ export function TellerAgentChartCard({
         {payload.periods.length > 1 ? (
           <div
             aria-label="Selecionar periodo do grafico"
-            className="inline-flex rounded-lg bg-slate-100 p-1"
+            className="inline-flex rounded-lg bg-muted p-1"
             role="group"
           >
             {payload.periods.map(period => (
@@ -206,10 +211,10 @@ export function TellerAgentChartCard({
                 key={period.key}
                 type="button"
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors",
+                  "rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors",
                   selectedPeriod.key === period.key
-                    ? "bg-white text-slate-950 shadow-sm"
-                    : "hover:text-slate-950"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "hover:text-foreground"
                 )}
                 onClick={() => setSelectedPeriodKey(period.key)}
               >
@@ -322,7 +327,7 @@ export function TellerAgentChartCard({
             {payload.series.map((series, index) => (
               <label
                 key={series.key}
-                className="flex items-center gap-2 text-xs font-medium text-slate-600"
+                className="flex items-center gap-2 text-xs font-medium text-muted-foreground"
               >
                 <Checkbox
                   aria-label={`Alternar serie ${series.label}`}
@@ -333,7 +338,7 @@ export function TellerAgentChartCard({
                   aria-hidden="true"
                   className="h-2.5 w-2.5 rounded-[2px]"
                   style={{
-                    background:
+                    backgroundColor:
                       series.color ??
                       DEFAULT_CHART_COLORS[index % DEFAULT_CHART_COLORS.length],
                   }}
