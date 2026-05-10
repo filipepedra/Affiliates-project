@@ -96,7 +96,6 @@ export async function POST(
           console.log(`[${uniqueId}] 📝 Processing bill: ${apiBill.billId}`);
 
           const data = {
-            billId: apiBill.billId,
             // NOTE: The dueDate is a date without time, so we need to set it to 00:00:00
             dueDate: new Date(`${apiBill.dueDate}T00:00:00`),
             billTotalAmount:
@@ -112,15 +111,17 @@ export async function POST(
 
           const result = await prisma.creditCardBill.upsert({
             where: {
-              creditCardAccountId_billId: {
-                creditCardAccountId: creditCard.creditCardAccountId,
+              creditCardId_billId: {
+                creditCardId: creditCard.id,
                 billId: apiBill.billId,
               },
             },
             create: {
+              billId: apiBill.billId,
+              creditCardAccountId: creditCard.creditCardAccountId,
               creditCard: {
                 connect: {
-                  creditCardAccountId: creditCard.creditCardAccountId,
+                  id: creditCard.id,
                 },
               },
               ...data,
@@ -326,12 +327,23 @@ export async function GET(
   // Fetch bills from database
   let bills;
   try {
+    const creditCard = await prisma.creditCard.findUnique({
+      where: {
+        userId_creditCardAccountId: {
+          userId: dbUser.id,
+          creditCardAccountId: accountId,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!creditCard) {
+      return new NextResponse("Não autorizado", { status: 401 });
+    }
+
     bills = await prisma.creditCardBill.findMany({
       where: {
-        creditCard: {
-          creditCardAccountId: accountId,
-          userId: dbUser.id,
-        },
+        creditCardId: creditCard.id,
       },
       orderBy: { dueDate: "desc" },
       include: {

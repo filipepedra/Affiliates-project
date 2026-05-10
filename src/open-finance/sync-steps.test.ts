@@ -1993,6 +1993,7 @@ describe("sync-steps consent updates", () => {
       ],
     });
     prisma.creditCard.upsert.mockResolvedValue({
+      id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
       lastTransactionUpdate: null,
@@ -2057,6 +2058,7 @@ describe("sync-steps consent updates", () => {
     expect(result.creditCards).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
+          id: "card-1",
           creditCardAccountId: "card-1",
           consentId: "consent-new",
         }),
@@ -2087,6 +2089,7 @@ describe("sync-steps consent updates", () => {
       ],
     });
     prisma.creditCard.upsert.mockResolvedValueOnce({
+      id: "card-2",
       creditCardAccountId: "card-2",
       consentId: "consent-new",
       lastTransactionUpdate: null,
@@ -2127,6 +2130,7 @@ describe("sync-steps consent updates", () => {
   it("syncCreditCardDetailsForUser skips refresh for fresh details within 7-day window", async () => {
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-1",
         creditCardAccountId: "card-1",
         consentId: "consent-new",
         detailsSyncedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
@@ -2166,6 +2170,7 @@ describe("sync-steps consent updates", () => {
     expect(result.creditCards).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
+          id: "card-1",
           creditCardAccountId: "card-1",
           consentId: "consent-new",
         }),
@@ -2182,6 +2187,7 @@ describe("sync-steps consent updates", () => {
     );
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-1",
         creditCardAccountId: "card-1",
         consentId: "consent-new",
         detailsSyncedAt: new Date(nowUtcDay - 7 * 24 * 60 * 60 * 1000),
@@ -2207,6 +2213,7 @@ describe("sync-steps consent updates", () => {
       paymentMethod: [],
     });
     prisma.creditCard.upsert.mockResolvedValueOnce({
+      id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
       lastTransactionUpdate: null,
@@ -2240,6 +2247,7 @@ describe("sync-steps consent updates", () => {
   it("syncCreditCardDetailsForUser refreshes when existing detailsSyncedAt is null", async () => {
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-1",
         creditCardAccountId: "card-1",
         consentId: "consent-new",
         detailsSyncedAt: null,
@@ -2265,6 +2273,7 @@ describe("sync-steps consent updates", () => {
       paymentMethod: [],
     });
     prisma.creditCard.upsert.mockResolvedValueOnce({
+      id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
       lastTransactionUpdate: null,
@@ -2298,6 +2307,7 @@ describe("sync-steps consent updates", () => {
   it("syncCreditCardDetailsForUser refreshes when details are stale", async () => {
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-1",
         creditCardAccountId: "card-1",
         consentId: "consent-new",
         detailsSyncedAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
@@ -2323,6 +2333,7 @@ describe("sync-steps consent updates", () => {
       paymentMethod: [],
     });
     prisma.creditCard.upsert.mockResolvedValueOnce({
+      id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
       lastTransactionUpdate: null,
@@ -2356,6 +2367,7 @@ describe("sync-steps consent updates", () => {
   it("syncCreditCardDetailsForUser refreshes when consentId changed even if details are fresh", async () => {
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-1",
         creditCardAccountId: "card-1",
         consentId: "consent-old",
         detailsSyncedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
@@ -2381,6 +2393,7 @@ describe("sync-steps consent updates", () => {
       paymentMethod: [],
     });
     prisma.creditCard.upsert.mockResolvedValueOnce({
+      id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
       lastTransactionUpdate: null,
@@ -2806,6 +2819,7 @@ describe("sync-steps credit card transactions pagination", () => {
 
     const result = await syncCreditCardTransactions([
       {
+        id: "card-1",
         creditCardAccountId: "card-1",
         consentId: "consent-1",
         lastTransactionUpdate: null,
@@ -2841,6 +2855,7 @@ describe("sync-steps credit card transactions pagination", () => {
 
     const result = await syncCreditCardTransactions([
       {
+        id: "card-2",
         creditCardAccountId: "card-2",
         consentId: "consent-2",
         lastTransactionUpdate: null,
@@ -2873,6 +2888,7 @@ describe("sync-steps credit card transactions pagination", () => {
 
     const result = await syncCreditCardTransactions([
       {
+        id: "card-3",
         creditCardAccountId: "card-3",
         consentId: "consent-3",
         lastTransactionUpdate: null,
@@ -2942,6 +2958,7 @@ describe("sync-steps credit card bills", () => {
 
     const result = await syncCreditCardBills([
       {
+        id: "card-1",
         creditCardAccountId: "card-1",
         consentId: "consent-1",
         lastTransactionUpdate: null,
@@ -2972,6 +2989,7 @@ describe("sync-steps credit card bills", () => {
 
     const result = await syncCreditCardBills([
       {
+        id: "card-1",
         creditCardAccountId: "card-1",
         consentId: "consent-1",
         lastTransactionUpdate: null,
@@ -2980,6 +2998,7 @@ describe("sync-steps credit card bills", () => {
         billIds: [],
       },
       {
+        id: "card-2",
         creditCardAccountId: "card-2",
         consentId: "consent-2",
         lastTransactionUpdate: null,
@@ -3022,6 +3041,7 @@ describe("sync-steps credit card bills", () => {
 
     await syncCreditCardBills([
       {
+        id: "card-owner-1",
         creditCardAccountId: "card-owner-1",
         consentId: "consent-1",
         lastTransactionUpdate: null,
@@ -3034,8 +3054,8 @@ describe("sync-steps credit card bills", () => {
     expect(prisma.creditCardBill.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          creditCardAccountId_billId: {
-            creditCardAccountId: "card-owner-1",
+          creditCardId_billId: {
+            creditCardId: "card-owner-1",
             billId: "shared-bill",
           },
         },
@@ -3067,6 +3087,7 @@ describe("sync-steps credit card limits", () => {
     const result = await syncCreditCardLimits(
       [
         {
+          id: "card-owner-1",
           creditCardAccountId: "card-owner-1",
           consentId: "consent-1",
           lastTransactionUpdate: null,
@@ -3090,8 +3111,8 @@ describe("sync-steps credit card limits", () => {
     expect(prisma.creditCardLimits.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          creditCardAccountId_identificationNumber: {
-            creditCardAccountId: "card-owner-1",
+          creditCardId_identificationNumber: {
+            creditCardId: "card-owner-1",
             identificationNumber: "1234",
           },
         },
@@ -3105,6 +3126,17 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     jest.clearAllMocks();
     prisma.creditCardBill.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.create.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: data.transactionId,
+          transactionId: data.transactionId,
+          providerDedupeKey: data.providerDedupeKey,
+          providerTransactionIds: data.providerTransactionIds,
+          billId: data.billId,
+          creditCardBillId: data.creditCardBillId,
+        })
+    );
     prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
     prisma.creditCard.update.mockResolvedValue({});
   });
@@ -3145,6 +3177,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-1",
           creditCardAccountId: "card-1",
           consentId: "consent-1",
           lastTransactionUpdate: null,
@@ -3159,7 +3192,9 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
+
         data: expect.objectContaining({
+
           billPostDate: expectedBillPostDate,
           providerDedupeKey: "tx-1",
           providerTransactionIds: ["tx-1"],
@@ -3173,6 +3208,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       {
         creditCardAccountId: "card-2",
+        creditCardId: "card-2",
         id: "internal-bill-2",
         billId: "bill-2",
       },
@@ -3192,6 +3228,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-2",
           creditCardAccountId: "card-2",
           consentId: "consent-2",
           lastTransactionUpdate: null,
@@ -3211,7 +3248,9 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     );
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
+
         data: expect.objectContaining({
+
           billPostDate: expectedBillPostDate,
           providerDedupeKey: "tx-2",
           providerTransactionIds: ["tx-2"],
@@ -3235,6 +3274,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
 
     const result = await syncCreditCardTransactions([
       {
+        id: "card-3",
         creditCardAccountId: "card-3",
         consentId: "consent-3",
         lastTransactionUpdate: null,
@@ -3248,7 +3288,9 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
+
         data: expect.objectContaining({
+
           billPostDate: expectedBillPostDate,
           providerDedupeKey: "tx-3",
           providerTransactionIds: ["tx-3"],
@@ -3272,6 +3314,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-4",
           creditCardAccountId: "card-4",
           consentId: "consent-4",
           lastTransactionUpdate: null,
@@ -3286,7 +3329,9 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
+
         data: expect.objectContaining({
+
           billPostDate: null,
           providerDedupeKey: "tx-4",
           providerTransactionIds: ["tx-4"],
@@ -3310,6 +3355,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-5",
           creditCardAccountId: "card-5",
           consentId: "consent-5",
           lastTransactionUpdate: null,
@@ -3324,7 +3370,9 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
+
         data: expect.objectContaining({
+
           billPostDate: null,
           providerDedupeKey: "tx-5",
           providerTransactionIds: ["tx-5"],
@@ -3347,6 +3395,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-unresolved",
           creditCardAccountId: "card-unresolved",
           consentId: "consent-unresolved",
           lastTransactionUpdate: null,
@@ -3361,7 +3410,9 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
+
         data: expect.objectContaining({
+
           billId: null,
           creditCardBillId: null,
           billIdPlaceholder: "missing-bill",
@@ -3375,6 +3426,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
   it("stores the internal bill link when the provider billId is resolved", async () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       {
+        creditCardId: "card-resolved",
         creditCardAccountId: "card-resolved",
         id: "internal-bill-resolved",
         billId: "resolved-bill",
@@ -3394,6 +3446,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-resolved",
           creditCardAccountId: "card-resolved",
           consentId: "consent-resolved",
           lastTransactionUpdate: null,
@@ -3408,7 +3461,9 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
+
         data: expect.objectContaining({
+
           billId: "resolved-bill",
           creditCardBillId: "internal-bill-resolved",
           billIdPlaceholder: "resolved-bill",
@@ -3427,7 +3482,17 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     prisma.creditCardTransaction.findMany.mockResolvedValue([]);
     prisma.creditCardTransaction.findUnique.mockResolvedValue(null);
     prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
-    prisma.creditCardTransaction.create.mockResolvedValue({});
+    prisma.creditCardTransaction.create.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: data.transactionId,
+          transactionId: data.transactionId,
+          providerDedupeKey: data.providerDedupeKey,
+          providerTransactionIds: data.providerTransactionIds,
+          billId: data.billId,
+          creditCardBillId: data.creditCardBillId,
+        })
+    );
     prisma.creditCardTransaction.update.mockResolvedValue({});
     prisma.creditCard.update.mockResolvedValue({});
   });
@@ -3454,6 +3519,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
   it("mergesItauAliasWithoutChangingCanonicalTransactionId", async () => {
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-itau",
         creditCardAccountId: "card-itau",
         brandName: "Itaú",
         consent: { organizationName: "Itaú Unibanco" },
@@ -3474,6 +3540,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-itau",
           creditCardAccountId: "card-itau",
           consentId: "consent-itau",
           lastTransactionUpdate: null,
@@ -3508,6 +3575,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       {
         creditCardAccountId: "card-itau",
+        creditCardId: "card-itau",
         id: "internal-bill",
         billId: "20260507",
         dueDate: new Date("2026-05-07T00:00:00Z"),
@@ -3515,6 +3583,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     ]);
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-itau",
         creditCardAccountId: "card-itau",
         brandName: "Itaú",
         consent: { organizationName: "Itaú Unibanco" },
@@ -3545,6 +3614,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-itau",
           creditCardAccountId: "card-itau",
           consentId: "consent-itau",
           lastTransactionUpdate: null,
@@ -3572,6 +3642,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
   it("doesNotMergeNonItauSameAmountTimestampNameRows", async () => {
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-nubank",
         creditCardAccountId: "card-nubank",
         brandName: "Nubank",
         consent: { organizationName: "Nubank" },
@@ -3592,6 +3663,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-nubank",
           creditCardAccountId: "card-nubank",
           consentId: "consent-nubank",
           lastTransactionUpdate: null,
@@ -3627,6 +3699,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
   it("mergesLegacyRowFoundByRawTransactionId", async () => {
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-itau",
         creditCardAccountId: "card-itau",
         brandName: "Itaú",
         consent: { organizationName: "Itaú Unibanco" },
@@ -3656,6 +3729,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-itau",
           creditCardAccountId: "card-itau",
           consentId: "consent-itau",
           lastTransactionUpdate: null,
@@ -3684,6 +3758,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     const uniqueError = { code: "P2002" };
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-itau",
         creditCardAccountId: "card-itau",
         brandName: "Itaú",
         consent: { organizationName: "Itaú Unibanco" },
@@ -3710,6 +3785,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-itau",
           creditCardAccountId: "card-itau",
           consentId: "consent-itau",
           lastTransactionUpdate: null,
@@ -3738,6 +3814,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
   it("doesNotAdvanceCursorWhenOnlyItauAliasIsNew", async () => {
     prisma.creditCard.findMany.mockResolvedValueOnce([
       {
+        id: "card-itau",
         creditCardAccountId: "card-itau",
         brandName: "Itaú",
         consent: { organizationName: "Itaú Unibanco" },
@@ -3767,6 +3844,7 @@ describe("sync-steps credit card transaction provider dedupe", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-itau",
           creditCardAccountId: "card-itau",
           consentId: "consent-itau",
           lastTransactionUpdate: new Date("2026-04-01T00:00:00Z"),
@@ -3809,6 +3887,7 @@ describe("sync-steps credit card bill reconciliation", () => {
     });
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       {
+        creditCardId: "card-1",
         creditCardAccountId: "card-1",
         id: "internal-bill-1",
         billId: "bill-1",
@@ -3826,6 +3905,7 @@ describe("sync-steps credit card bill reconciliation", () => {
 
     const result = await syncCreditCardTransactions([
       {
+        id: "card-1",
         creditCardAccountId: "card-1",
         consentId: "consent-1",
         lastTransactionUpdate: null,
@@ -3840,7 +3920,7 @@ describe("sync-steps credit card bill reconciliation", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           transactionId: { in: ["tx-1"] },
-          creditCardAccountId: "card-1",
+          creditCardId: "card-1",
           userId: "user-1",
           billId: null,
         }),
@@ -3856,12 +3936,14 @@ describe("sync-steps credit card bill reconciliation", () => {
     });
     prisma.creditCardBill.findMany.mockResolvedValueOnce([
       {
+        creditCardId: "card-merge",
         creditCardAccountId: "card-merge",
         id: "internal-bill-memory",
         billId: "bill-memory",
         dueDate: new Date("2026-04-10T00:00:00Z"),
       },
       {
+        creditCardId: "card-merge",
         creditCardAccountId: "card-merge",
         id: "internal-bill-db",
         billId: "bill-db",
@@ -3872,6 +3954,7 @@ describe("sync-steps credit card bill reconciliation", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-merge",
           creditCardAccountId: "card-merge",
           consentId: "consent-merge",
           lastTransactionUpdate: null,
@@ -3936,6 +4019,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
     const result = await reconcileCreditCardBillTransactions(
       [
         {
+          id: "card-10",
           creditCardAccountId: "card-10",
           consentId: "consent-10",
           lastTransactionUpdate: null,
@@ -3952,7 +4036,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           transactionId: { in: ["tx-10"] },
-          creditCardAccountId: "card-10",
+          creditCardId: "card-10",
           userId: "user-10",
           billId: null,
         }),
@@ -3980,6 +4064,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
     await reconcileCreditCardBillTransactions(
       [
         {
+          id: "card-10",
           creditCardAccountId: "card-10",
           consentId: "consent-10",
           lastTransactionUpdate: null,
@@ -4025,6 +4110,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
     const result = await reconcileCreditCardBillTransactions(
       [
         {
+          id: "card-20",
           creditCardAccountId: "card-20",
           consentId: "consent-20",
           lastTransactionUpdate: null,
@@ -4072,6 +4158,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
       const result = await reconcileCreditCardBillTransactions(
         [
           {
+            id: "card-old",
             creditCardAccountId: "card-old",
             consentId: "consent-old",
             lastTransactionUpdate: null,
@@ -4123,6 +4210,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
       await reconcileCreditCardBillTransactions(
         [
           {
+            id: "card-boundary",
             creditCardAccountId: "card-boundary",
             consentId: "consent-boundary",
             lastTransactionUpdate: null,
@@ -4172,6 +4260,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
       await reconcileCreditCardBillTransactions(
         [
           {
+            id: "card-mixed",
             creditCardAccountId: "card-mixed",
             consentId: "consent-mixed",
             lastTransactionUpdate: null,
@@ -4217,6 +4306,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
       const result = await reconcileCreditCardBillTransactions(
         [
           {
+            id: "card-before-boundary",
             creditCardAccountId: "card-before-boundary",
             consentId: "consent-before-boundary",
             lastTransactionUpdate: null,
@@ -4257,6 +4347,7 @@ describe("sync-steps bill-transactions reconciliation", () => {
     const result = await reconcileCreditCardBillTransactions(
       [
         {
+          id: "card-query-limit",
           creditCardAccountId: "card-query-limit",
           consentId: "consent-query-limit",
           lastTransactionUpdate: null,
@@ -4332,6 +4423,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
 
     await syncCreditCardTransactions([
       {
+        id: "card-params",
         creditCardAccountId: "card-params",
         consentId: "consent-params",
         lastTransactionUpdate: null,
@@ -4362,6 +4454,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
 
       await syncCreditCardTransactions([
         {
+          id: "card-brazil-today",
           creditCardAccountId: "card-brazil-today",
           consentId: "consent-brazil-today",
           lastTransactionUpdate: null,
@@ -4396,6 +4489,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
     await syncCreditCardTransactions(
       [
         {
+          id: "card-fallback-params",
           creditCardAccountId: "card-fallback-params",
           consentId: "consent-fallback-params",
           lastTransactionUpdate: null,
@@ -4433,6 +4527,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
     const result = await syncCreditCardTransactions(
       [
         {
+          id: "card-query-limit",
           creditCardAccountId: "card-query-limit",
           consentId: "consent-query-limit",
           lastTransactionUpdate: null,
@@ -4456,7 +4551,9 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
     try {
       prisma.creditCardBill.findMany.mockResolvedValue([
         {
+          creditCardId: "card-old",
           creditCardAccountId: "card-old",
+          id: "internal-bill-old",
           billId: "bill-old",
           dueDate: new Date("2026-02-15T00:00:00Z"),
         },
@@ -4473,6 +4570,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
       await syncCreditCardTransactions(
         [
           {
+            id: "card-old",
             creditCardAccountId: "card-old",
             consentId: "consent-old",
             lastTransactionUpdate: null,
@@ -4504,6 +4602,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
       // 20 days ago — larger than the 6-day freshness window — so a gap exists.
       await syncCreditCardTransactions([
         {
+          id: "card-gap",
           creditCardAccountId: "card-gap",
           consentId: "consent-gap",
           lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
@@ -4534,6 +4633,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
 
       await syncCreditCardTransactions([
         {
+          id: "card-null-update",
           creditCardAccountId: "card-null-update",
           consentId: "consent-null-update",
           lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
@@ -4564,6 +4664,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
 
       await syncCreditCardTransactions([
         {
+          id: "card-boundary",
           creditCardAccountId: "card-boundary",
           consentId: "consent-boundary",
           lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
@@ -4593,6 +4694,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
       // gap = differenceInDays(Apr23, Apr16) = 7 > 6 (freshnessDays) → triggers full sync
       await syncCreditCardTransactions([
         {
+          id: "card-over-boundary",
           creditCardAccountId: "card-over-boundary",
           consentId: "consent-over-boundary",
           lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
@@ -4622,6 +4724,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
 
       await syncCreditCardTransactions([
         {
+          id: "card-fresh-recent",
           creditCardAccountId: "card-fresh-recent",
           consentId: "consent-fresh-recent",
           lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
@@ -4651,6 +4754,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
 
       await syncCreditCardTransactions([
         {
+          id: "card-gap-empty",
           creditCardAccountId: "card-gap-empty",
           consentId: "consent-gap-empty",
           lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
@@ -4690,6 +4794,7 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
 
       const result = await syncCreditCardTransactions([
         {
+          id: "card-mode-check",
           creditCardAccountId: "card-mode-check",
           consentId: "consent-mode-check",
           lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
@@ -4703,5 +4808,224 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe("#912 credit card internal identity", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.$transaction.mockImplementation(
+      async (
+        operations:
+          | Array<Promise<unknown>>
+          | ((tx: typeof prisma) => Promise<unknown> | unknown)
+      ) => {
+        if (typeof operations === "function") {
+          return operations(prisma);
+        }
+        return Promise.all(operations);
+      }
+    );
+    prisma.resource.findMany.mockResolvedValue([]);
+    prisma.creditCard.findMany.mockResolvedValue([]);
+    prisma.paymentMethod.upsert.mockResolvedValue({
+      id: "pm-row-1",
+      identificationNumber: "pm-1",
+      isMultipleCreditCard: false,
+    });
+    prisma.paymentMethod.deleteMany.mockResolvedValue({ count: 0 });
+    prisma.creditCardBill.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
+    prisma.creditCard.update.mockResolvedValue({});
+  });
+
+  it("syncCreditCardDetailsForUser carries internal card id through the credit-card workset and payment methods", async () => {
+    prisma.resource.findMany.mockResolvedValueOnce([
+      {
+        consentId: "consent-card-912",
+        resourceId: "external-card-912",
+        type: "CREDIT_CARD_ACCOUNT",
+        status: "AVAILABLE",
+      },
+    ]);
+    creditCardsApi.getCreditCardById.mockResolvedValueOnce({
+      name: "Card 912",
+      productType: "CREDITO",
+      productAdditionalInfo: null,
+      creditCardNetwork: "VISA",
+      networkAdditionalInfo: null,
+      paymentMethod: [
+        { identificationNumber: "pm-1", isMultipleCreditCard: false },
+      ],
+    });
+    prisma.creditCard.upsert.mockResolvedValueOnce({
+      id: "internal-card-912",
+      creditCardAccountId: "external-card-912",
+      consentId: "consent-card-912",
+      lastTransactionUpdate: null,
+      lastTransactionSync: null,
+      userId: "user-912",
+    });
+
+    const result = await syncCreditCardDetailsForUser(
+      [
+        {
+          consentId: "consent-card-912",
+          permissions: [
+            "CREDIT_CARDS_ACCOUNTS_READ",
+            "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-912"
+    );
+
+    expect(result.creditCards).toEqual([
+      expect.objectContaining({
+        id: "internal-card-912",
+        creditCardAccountId: "external-card-912",
+      }),
+    ]);
+    expect(prisma.paymentMethod.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          creditCardId_identificationNumber: {
+            creditCardId: "internal-card-912",
+            identificationNumber: "pm-1",
+          },
+        },
+        create: expect.objectContaining({ creditCardId: "internal-card-912" }),
+      })
+    );
+  });
+
+  it("syncCreditCardBills and limits key rows by internal creditCardId", async () => {
+    const card = {
+      id: "internal-card-912",
+      creditCardAccountId: "external-card-912",
+      consentId: "consent-card-912",
+      lastTransactionUpdate: null,
+      lastTransactionSync: null,
+      userId: "user-912",
+      billIds: [],
+    };
+    creditCardsApi.getBills.mockResolvedValueOnce([
+      {
+        billId: "provider-bill-1",
+        dueDate: "2026-04-10",
+        billTotalAmount: { amount: "100.00", currency: "BRL" },
+        billMinimumAmount: { amount: "20.00", currency: "BRL" },
+        isInstalment: false,
+      },
+    ]);
+    creditCardsApi.getLimits.mockResolvedValueOnce([
+      {
+        identificationNumber: "limit-1",
+        creditLineLimitType: "LIMITE_CREDITO_TOTAL",
+        consolidationType: "CONSOLIDADO",
+        lineName: "CREDITO_A_VISTA",
+        lineNameAdditionalInfo: null,
+        isLimitFlexible: false,
+        limitAmount: { amount: "1000.00", currency: "BRL" },
+        usedAmount: { amount: "100.00", currency: "BRL" },
+        availableAmount: { amount: "900.00", currency: "BRL" },
+      },
+    ]);
+
+    await syncCreditCardBills([card]);
+    await syncCreditCardLimits(
+      [card],
+      [
+        {
+          consentId: "consent-card-912",
+          permissions: [
+            "CREDIT_CARDS_ACCOUNTS_READ",
+            "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
+          ],
+        },
+      ]
+    );
+
+    expect(prisma.creditCardBill.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          creditCardId_billId: {
+            creditCardId: "internal-card-912",
+            billId: "provider-bill-1",
+          },
+        },
+        create: expect.objectContaining({ creditCardId: "internal-card-912" }),
+      })
+    );
+    expect(prisma.creditCardLimits.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          creditCardId_identificationNumber: {
+            creditCardId: "internal-card-912",
+            identificationNumber: "limit-1",
+          },
+        },
+        create: expect.objectContaining({ creditCardId: "internal-card-912" }),
+      })
+    );
+  });
+
+  it("syncCreditCardTransactions scopes duplicate provider transactionId by internal creditCardId", async () => {
+    creditCardsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [minimalCreditCardTx("shared-provider-tx")],
+        links: {},
+      })
+      .mockResolvedValueOnce({
+        data: [minimalCreditCardTx("shared-provider-tx")],
+        links: {},
+      });
+
+    const result = await syncCreditCardTransactions(
+      [
+        {
+          id: "internal-card-a",
+          creditCardAccountId: "provider-card-a",
+          consentId: "consent-a",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-a",
+          billIds: [],
+        },
+        {
+          id: "internal-card-b",
+          creditCardAccountId: "provider-card-b",
+          consentId: "consent-b",
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+          userId: "user-b",
+          billIds: [],
+        },
+      ],
+      { freshnessDays: 6 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.create).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          creditCardId: "internal-card-a",
+          transactionId: "shared-provider-tx",
+        }),
+      })
+    );
+    expect(prisma.creditCardTransaction.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          creditCardId: "internal-card-b",
+          transactionId: "shared-provider-tx",
+        }),
+      })
+    );
   });
 });

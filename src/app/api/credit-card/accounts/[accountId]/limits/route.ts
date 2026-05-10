@@ -146,12 +146,13 @@ export async function POST(
 
           const result = await prisma.creditCardLimits.upsert({
             where: {
-              creditCardAccountId_identificationNumber: {
-                creditCardAccountId: accountId,
+              creditCardId_identificationNumber: {
+                creditCardId: creditCard.id,
                 identificationNumber: apiLimit.identificationNumber,
               },
             },
             create: {
+              creditCardId: creditCard.id,
               creditCardAccountId: accountId,
               ...data,
             },
@@ -246,12 +247,23 @@ export async function GET(
   // Fetch limits from database
   let limits;
   try {
+    const creditCard = await prisma.creditCard.findUnique({
+      where: {
+        userId_creditCardAccountId: {
+          userId: dbUser.id,
+          creditCardAccountId: accountId,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!creditCard) {
+      return new NextResponse("Não autorizado", { status: 401 });
+    }
+
     limits = await prisma.creditCardLimits.findMany({
       where: {
-        creditCard: {
-          creditCardAccountId: accountId,
-          userId: dbUser.id,
-        },
+        creditCardId: creditCard.id,
       },
       include: {
         creditCard: {

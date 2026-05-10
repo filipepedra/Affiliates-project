@@ -225,7 +225,8 @@ Cursor updates:
   3. Non-retryable failures: other `4xx`/validation-like failures.
   4. Retry profile: up to 3 total attempts (initial + 2 retries) with exponential backoff + jitter (base 300 ms, cap 1,500 ms per inter-attempt delay).
   5. Exhausted retries remain non-fatal at pipeline level: the card increments stage failure and sync continues with the next card.
-- Bills are keyed by `(creditCardAccountId, billId)`, and limits are keyed by `(creditCardAccountId, identificationNumber)`. These Open Finance identifiers are external/provider-scoped values, so duplicate strings can exist for different cards without sharing rows.
+- Credit card Open Finance IDs (`creditCardAccountId`) are user-scoped, not globally unique. Public APIs and UI routes still expose/use these external IDs, but database relations for card-owned rows use internal `CreditCard.id`.
+- Bills are keyed by `(creditCardId, billId)`, limits by `(creditCardId, identificationNumber)`, payment methods by `(creditCardId, identificationNumber)`, and card transactions by `(creditCardId, transactionId)`. These Open Finance identifiers are external/provider-scoped values, so duplicate strings can exist for different users/cards without sharing rows.
 - Bill children (`CreditCardBillFinanceCharge`, `CreditCardBillPayment`) and transaction-to-bill links use the internal `CreditCardBill.id` foreign key. Public API serializers still expose the external `billId` string for compatibility.
 - Bill ID reconciliation also starts here when new bills are created. See `Bill ID reconciliation (cross-stage)`.
 
@@ -244,7 +245,7 @@ Flow:
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
 - Full and fallback-full pagination is fail-fast per card when `links.next` repeats (cyclic pagination): the affected card fails immediately with telemetry context (`pageCount`, repeated URL), while other cards in the same stage run continue.
-- Credit-card persistence uses `CreditCardTransaction.providerDedupeKey` plus the unique index on `(userId, creditCardAccountId, providerDedupeKey)`. For Itaú cards, the key normalizes the observed `02A`/`02F` alias format by ignoring the alias marker and volatile suffix; for other institutions, the key remains the raw provider `transactionId`. `providerTransactionIds` stores all observed aliases. This prevents Itaú from creating two rows for the same card purchase when the same transaction appears first without a bill link and later with a bill link under a different external ID.
+- Credit-card persistence uses `CreditCardTransaction.providerDedupeKey` plus the unique index on `(creditCardId, providerDedupeKey)`. For Itaú cards, the key normalizes the observed `02A`/`02F` alias format by ignoring the alias marker and volatile suffix; for other institutions, the key remains the raw provider `transactionId`. `providerTransactionIds` stores all observed aliases. This prevents Itaú from creating two rows for the same internal card purchase when the same transaction appears first without a bill link and later with a bill link under a different external ID.
 
 Cursor updates:
 
@@ -258,13 +259,13 @@ Cursor updates:
 In Open Finance, the bills endpoint (`/bills`) only returns a bill after it is closed.
 This creates a timing gap: in some institutions, the credit card transactions endpoint (`/credit-cards-accounts/.../transactions`) already returns a `billId` before that bill exists in our local `CreditCardBill` table.
 
-The `billId` column in `CreditCardTransaction` stores the external Open Finance bill identifier. The database relation uses `creditCardBillId -> CreditCardBill.id`, so relation updates are scoped to the matching `creditCardAccountId`.
-Because of that, we keep every provider `billId` signal separately from the internal relation and only set `creditCardBillId` when the bill exists for the same card.
+The `billId` column in `CreditCardTransaction` stores the external Open Finance bill identifier. The database relation uses `creditCardBillId -> CreditCardBill.id`, and transaction ownership uses `creditCardId -> CreditCard.id`, so relation updates are scoped to the internal card row.
+Because of that, we keep every provider `billId` signal separately from the internal relation and only set `creditCardBillId` when the bill exists for the same internal card.
 
 To avoid losing this early signal, we use `billIdPlaceholder`:
 
 - `billIdPlaceholder` stores the API `billId` even when the bill does not yet exist in the bills table.
-- `billId` is set only for a bill that exists for the same `creditCardAccountId`.
+- `billId` is set only for a bill that exists for the same internal `creditCardId`.
 - `creditCardBillId` is the internal nullable relation to the matched `CreditCardBill.id`.
 
 Reconciliation happens through two complementary paths:
@@ -276,8 +277,8 @@ Reconciliation happens through two complementary paths:
    - Using that response, we reconcile by `transactionId` and fill both external `billId` and internal `creditCardBillId` even when `billIdPlaceholder` was null (common in some institutions).
 
 2. Placeholder-based reconciliation (after transaction sync, stage 9):
-   - After syncing transactions, we look for rows with `billId = null` and a known `billIdPlaceholder`.
-   - When the matching bill already exists in `CreditCardBill` for the same card, we promote `billIdPlaceholder` into `billId` and set `creditCardBillId`.
+   - After syncing transactions, we look for rows owned by the internal `creditCardId` with `billId = null` and a known `billIdPlaceholder`.
+   - When the matching bill already exists in `CreditCardBill` for the same internal card, we promote `billIdPlaceholder` into `billId` and set `creditCardBillId`.
 
 This process is idempotent and only updates bill-identification fields, without overwriting other transaction data.
 
@@ -285,6 +286,9 @@ Operational repair helper:
 
 - `npm run db:repair-itau-credit-card-duplicates -- --user <user-id-or-email>` runs a dry-run Itaú-only card duplicate audit and backfill preview. The script detects Itaú via `isItauProvider`, picks the canonical row by preferring bill-linked rows (`billId` / `creditCardBillId`) and then oldest `createdAt`, moves category metadata only when the canonical unified row has no category and the duplicate has one, deletes duplicate card/unified rows only when they have no splits or settlements, counts skipped split/settlement rows in `skippedForManualHandling`, and requests monthly (`granularity=MONTH`) financial snapshot rebuilds with `reason="manual_backfill"` when affected snapshots already exist. Add `--apply --yes` only after reviewing the dry-run JSON.
 - `npm run open-finance:audit-scoped-external-ids -- [--user <user-id-or-email>] [--card <creditCardAccountId>]` runs a dry-run audit for external bill/payment-method/limit ID collisions across cards. Collision detection is global; `--user` and `--card` only restrict which affected cards are printed and reset in `--apply` mode.
+- Before deploying the scoped-ID migration, run `npm run open-finance:audit-scoped-external-ids --` as a dry-run and expect no unresolved collisions. The migration hard-fails if existing card-owned rows cannot be backfilled to internal `CreditCard.id`, so the dry-run must be clean before rollout.
+- The cross-user card identity integration spec (`src/open-finance/credit-card-identity.db.test.ts`) is opt-in and requires `RUN_DB_TESTS=true` plus a reachable `DATABASE_URL`; run it against an isolated database before rollout because default offline Jest runs intentionally skip DB-backed tests.
+- Deploy the scoped-ID migration during a maintenance window when large `CreditCardTransaction` tables may exist, because the backfill and `SET NOT NULL` constraints run inside the migration transaction and can block writes while PostgreSQL updates/validates rows.
 - Add `--apply --yes` only after the scoped-ID migration is deployed; apply mode resets affected card freshness/cursors (`detailsSyncedAt`, `lastTransactionUpdate`, `lastTransactionSync`) so a following `npm run sync:user <id|email>` can rebuild the corrupted card data from Open Finance.
 
 ### Stage 10: unified

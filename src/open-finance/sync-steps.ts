@@ -72,6 +72,7 @@ export type SyncedAccount = {
 };
 
 export type SyncedCreditCard = {
+  id: string;
   creditCardAccountId: string;
   consentId: string;
   lastTransactionUpdate: Date | null;
@@ -1722,6 +1723,7 @@ export async function syncCreditCardDetailsForUser(
   const existingCreditCards = await prisma.creditCard.findMany({
     where: { userId },
     select: {
+      id: true,
       creditCardAccountId: true,
       consentId: true,
       detailsSyncedAt: true,
@@ -1842,10 +1844,7 @@ export async function syncCreditCardDetailsForUser(
               };
             }
             const paymentMethods = cardDetails.paymentMethod ?? [];
-            await syncPaymentMethodsForCard(
-              card.creditCardAccountId,
-              paymentMethods
-            );
+            await syncPaymentMethodsForCard(card.id, paymentMethods);
 
             return {
               ok: true as const,
@@ -1899,6 +1898,7 @@ export async function syncCreditCardDetailsForUser(
         }
 
         creditCards.push({
+          id: card.id,
           creditCardAccountId: card.creditCardAccountId,
           consentId: card.consentId,
           lastTransactionUpdate: card.lastTransactionUpdate,
@@ -1927,7 +1927,7 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
   for (const card of creditCards) {
     try {
       const existingBills = await prisma.creditCardBill.findMany({
-        where: { creditCardAccountId: card.creditCardAccountId },
+        where: { creditCardId: card.id },
         select: { billId: true },
       });
       const existingBillIds = new Set(existingBills.map(bill => bill.billId));
@@ -1942,13 +1942,14 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
         try {
           await prisma.creditCardBill.upsert({
             where: {
-              creditCardAccountId_billId: {
-                creditCardAccountId: card.creditCardAccountId,
+              creditCardId_billId: {
+                creditCardId: card.id,
                 billId: bill.billId,
               },
             },
             create: {
               billId: bill.billId,
+              creditCardId: card.id,
               creditCardAccountId: card.creditCardAccountId,
               dueDate: new Date(bill.dueDate),
               billTotalAmount: parseFloat(bill.billTotalAmount.amount),
@@ -1968,11 +1969,10 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
           });
 
           if (!existingBillIds.has(bill.billId)) {
-            const current =
-              newBillIdsByCard.get(card.creditCardAccountId) ?? [];
+            const current = newBillIdsByCard.get(card.id) ?? [];
             if (!current.includes(bill.billId)) {
               current.push(bill.billId);
-              newBillIdsByCard.set(card.creditCardAccountId, current);
+              newBillIdsByCard.set(card.id, current);
             }
             existingBillIds.add(bill.billId);
           }
@@ -2013,14 +2013,14 @@ export async function reconcileCreditCardBillTransactions(
   const dueDateCutoffUtcDay = getBillDueDateWindowCutoffUtcDay();
 
   for (const card of creditCards) {
-    const queuedBillIds = newBillIdsByCard.get(card.creditCardAccountId) ?? [];
+    const queuedBillIds = newBillIdsByCard.get(card.id) ?? [];
     if (queuedBillIds.length === 0) {
       continue;
     }
 
     const persistedBills = await prisma.creditCardBill.findMany({
       where: {
-        creditCardAccountId: card.creditCardAccountId,
+        creditCardId: card.id,
         billId: { in: queuedBillIds },
       },
       select: { id: true, billId: true, dueDate: true },
@@ -2103,6 +2103,7 @@ export async function reconcileCreditCardBillTransactions(
 
     const result = await reconcileCreditCardBillIds(
       {
+        id: card.id,
         creditCardAccountId: card.creditCardAccountId,
         userId: card.userId,
         billIds,
@@ -2184,12 +2185,13 @@ export async function syncCreditCardLimits(
 
               return prisma.creditCardLimits.upsert({
                 where: {
-                  creditCardAccountId_identificationNumber: {
-                    creditCardAccountId: card.creditCardAccountId,
+                  creditCardId_identificationNumber: {
+                    creditCardId: card.id,
                     identificationNumber: apiLimit.identificationNumber,
                   },
                 },
                 create: {
+                  creditCardId: card.id,
                   creditCardAccountId: card.creditCardAccountId,
                   ...data,
                 },
@@ -2322,6 +2324,7 @@ export async function syncCreditCardTransactions(
   let observedMode: SyncMode | null = null;
 
   type PersistedBillRow = {
+    creditCardId: string;
     creditCardAccountId: string;
     id: string;
     billId: string;
@@ -2332,17 +2335,16 @@ export async function syncCreditCardTransactions(
   const persistedBillsByCard = new Map<string, PersistedBillDueDate[]>();
   const providerNameByCard = new Map<string, string | null>();
   if (creditCards.length > 0) {
-    const creditCardAccountIds = creditCards.map(
-      card => card.creditCardAccountId
-    );
+    const creditCardIds = creditCards.map(card => card.id);
     const [billRows, providerRows] = await Promise.all([
       prisma.creditCardBill.findMany({
         where: {
-          creditCardAccountId: {
-            in: creditCardAccountIds,
+          creditCardId: {
+            in: creditCardIds,
           },
         },
         select: {
+          creditCardId: true,
           creditCardAccountId: true,
           id: true,
           billId: true,
@@ -2351,12 +2353,12 @@ export async function syncCreditCardTransactions(
       }),
       prisma.creditCard.findMany({
         where: {
-          creditCardAccountId: {
-            in: creditCardAccountIds,
+          id: {
+            in: creditCardIds,
           },
         },
         select: {
-          creditCardAccountId: true,
+          id: true,
           brandName: true,
           consent: {
             select: {
@@ -2368,39 +2370,36 @@ export async function syncCreditCardTransactions(
     ]);
     for (const row of providerRows) {
       providerNameByCard.set(
-        row.creditCardAccountId,
+        row.id,
         row.consent.organizationName ?? row.brandName ?? null
       );
     }
+
     const billIdsByCard = new Map<string, string[]>();
     for (const bill of billRows) {
-      const existing = billIdsByCard.get(bill.creditCardAccountId) ?? [];
+      const ownerCardId = bill.creditCardId;
+
+      const existing = billIdsByCard.get(ownerCardId) ?? [];
       existing.push(bill.billId);
-      billIdsByCard.set(bill.creditCardAccountId, existing);
+      billIdsByCard.set(ownerCardId, existing);
 
-      const existingRows =
-        persistedBillRowsByCard.get(bill.creditCardAccountId) ?? [];
+      const existingRows = persistedBillRowsByCard.get(ownerCardId) ?? [];
       existingRows.push(bill);
-      persistedBillRowsByCard.set(bill.creditCardAccountId, existingRows);
+      persistedBillRowsByCard.set(ownerCardId, existingRows);
 
-      const existingBills =
-        persistedBillsByCard.get(bill.creditCardAccountId) ?? [];
+      const existingBills = persistedBillsByCard.get(ownerCardId) ?? [];
       existingBills.push({ billId: bill.billId, dueDate: bill.dueDate });
-      persistedBillsByCard.set(bill.creditCardAccountId, existingBills);
+      persistedBillsByCard.set(ownerCardId, existingBills);
     }
     for (const card of creditCards) {
       card.billIds = Array.from(
-        new Set([
-          ...card.billIds,
-          ...(billIdsByCard.get(card.creditCardAccountId) ?? []),
-        ])
+        new Set([...card.billIds, ...(billIdsByCard.get(card.id) ?? [])])
       );
     }
   }
 
   for (const card of creditCards) {
-    const persistedBillRowsForCard =
-      persistedBillRowsByCard.get(card.creditCardAccountId) ?? [];
+    const persistedBillRowsForCard = persistedBillRowsByCard.get(card.id) ?? [];
     const creditCardBillIdByExternalBillId = new Map(
       persistedBillRowsForCard.map(bill => [bill.billId, bill.id])
     );
@@ -2445,7 +2444,7 @@ export async function syncCreditCardTransactions(
           pageLatest
         );
         const transactionIds = transactions.map(t => t.transactionId);
-        const providerName = providerNameByCard.get(card.creditCardAccountId);
+        const providerName = providerNameByCard.get(card.id);
         const providerDedupeKeys = transactions.map(t =>
           buildCreditCardProviderDedupeKey({
             transactionId: t.transactionId,
@@ -2460,25 +2459,27 @@ export async function syncCreditCardTransactions(
           string,
           ExistingCreditCardTransactionForDedupe
         >();
+        const selectExisting = {
+          id: true,
+          transactionId: true,
+          providerDedupeKey: true,
+          providerTransactionIds: true,
+          billId: true,
+          creditCardBillId: true,
+        } as const;
         if (transactionIds.length > 0) {
-          const selectExisting = {
-            id: true,
-            transactionId: true,
-            providerDedupeKey: true,
-            providerTransactionIds: true,
-            billId: true,
-            creditCardBillId: true,
-          } as const;
           const [existingByTransactionId, existingByProviderKey] =
             await Promise.all([
               prisma.creditCardTransaction.findMany({
-                where: { transactionId: { in: transactionIds } },
+                where: {
+                  creditCardId: card.id,
+                  transactionId: { in: transactionIds },
+                },
                 select: selectExisting,
               }),
               prisma.creditCardTransaction.findMany({
                 where: {
-                  userId: card.userId,
-                  creditCardAccountId: card.creditCardAccountId,
+                  creditCardId: card.id,
                   providerDedupeKey: { in: providerDedupeKeys },
                 },
                 select: selectExisting,
@@ -2586,7 +2587,6 @@ export async function syncCreditCardTransactions(
             : undefined;
           const billIdExists = !!creditCardBillId;
           const baseData = {
-            creditCardAccountId: card.creditCardAccountId,
             identificationNumber: apiTransaction.identificationNumber,
             transactionName: apiTransaction.transactionName,
             amount: parseFloat(apiTransaction.amount.amount),
@@ -2601,7 +2601,6 @@ export async function syncCreditCardTransactions(
             transactionDateTime: new Date(apiTransaction.transactionDateTime),
             creditDebitType:
               apiTransaction.creditDebitType as CreditCardTransactionCreditDebitType,
-            userId: card.userId,
             feeType:
               apiTransaction.feeType as CreditCardTransactionFeeType | null,
             otherCreditsType:
@@ -2615,6 +2614,9 @@ export async function syncCreditCardTransactions(
             billPostDate: parseBillPostDate(apiTransaction.billPostDate),
           };
           const createData = {
+            creditCardId: card.id,
+            creditCardAccountId: card.creditCardAccountId,
+            userId: card.userId,
             ...baseData,
             billId: billIdExists ? apiTransaction.billId : null,
             creditCardBillId: creditCardBillId ?? null,
@@ -2650,20 +2652,13 @@ export async function syncCreditCardTransactions(
                 billIdExists
               );
             } else {
-              await prisma.creditCardTransaction.create({
+              const createdRow = await prisma.creditCardTransaction.create({
                 data: {
                   transactionId: apiTransaction.transactionId,
                   ...createData,
                 },
+                select: selectExisting,
               });
-              const createdRow: ExistingCreditCardTransactionForDedupe = {
-                id: apiTransaction.transactionId,
-                transactionId: apiTransaction.transactionId,
-                providerDedupeKey,
-                providerTransactionIds: [apiTransaction.transactionId],
-                billId: createData.billId,
-                creditCardBillId: createData.creditCardBillId,
-              };
               existingRowsByTransactionId.set(
                 createdRow.transactionId,
                 createdRow
@@ -2686,20 +2681,12 @@ export async function syncCreditCardTransactions(
               );
               const racedRow = await prisma.creditCardTransaction.findUnique({
                 where: {
-                  userId_creditCardAccountId_providerDedupeKey: {
-                    userId: card.userId,
-                    creditCardAccountId: card.creditCardAccountId,
+                  creditCardId_providerDedupeKey: {
+                    creditCardId: card.id,
                     providerDedupeKey,
                   },
                 },
-                select: {
-                  id: true,
-                  transactionId: true,
-                  providerDedupeKey: true,
-                  providerTransactionIds: true,
-                  billId: true,
-                  creditCardBillId: true,
-                },
+                select: selectExisting,
               });
               if (racedRow) {
                 await mergeExistingTransaction(
@@ -2730,7 +2717,7 @@ export async function syncCreditCardTransactions(
           if (currentTransactions.length === 0 && card.billIds.length > 0) {
             const billTransactions = await fetchBillTransactions(
               card,
-              persistedBillsByCard.get(card.creditCardAccountId) ?? []
+              persistedBillsByCard.get(card.id) ?? []
             );
             if (billTransactions.length > 0) {
               await processTransactions(billTransactions);
@@ -2772,7 +2759,7 @@ export async function syncCreditCardTransactions(
         ) {
           const billTransactions = await fetchBillTransactions(
             card,
-            persistedBillsByCard.get(card.creditCardAccountId) ?? []
+            persistedBillsByCard.get(card.id) ?? []
           );
           if (billTransactions.length > 0) {
             await processTransactions(billTransactions);
@@ -2848,7 +2835,7 @@ export async function syncCreditCardTransactions(
           : 0;
 
       await prisma.creditCard.update({
-        where: { creditCardAccountId: card.creditCardAccountId },
+        where: { id: card.id },
         data: {
           lastTransactionSync: new Date(),
           ...((newTransactionsCount > 0 &&
@@ -2867,7 +2854,7 @@ export async function syncCreditCardTransactions(
       const placeholderCandidates = await prisma.creditCardTransaction.findMany(
         {
           where: {
-            creditCardAccountId: card.creditCardAccountId,
+            creditCardId: card.id,
             userId: card.userId,
             billId: null,
             billIdPlaceholder: { in: card.billIds },

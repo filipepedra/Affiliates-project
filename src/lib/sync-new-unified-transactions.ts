@@ -128,7 +128,7 @@ async function findNewCreditCardTransactions(userId: string) {
       c."organizationName"
     FROM "CreditCardTransaction" cct
     INNER JOIN "CreditCard" cc
-      ON cc."creditCardAccountId" = cct."creditCardAccountId"
+      ON cc."id" = cct."creditCardId"
       AND cc."userId" = cct."userId"
     INNER JOIN "Consent" c
       ON c."consentId" = cc."consentId"

@@ -46,12 +46,23 @@ export async function GET(
   // Fetch transactions from database
   let transactions;
   try {
+    const creditCard = await prisma.creditCard.findUnique({
+      where: {
+        userId_creditCardAccountId: {
+          userId: dbUser.id,
+          creditCardAccountId: accountId,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!creditCard) {
+      return new NextResponse("Não autorizado", { status: 401 });
+    }
+
     transactions = await prisma.creditCardTransaction.findMany({
       where: {
-        creditCardAccountId: accountId,
-        creditCard: {
-          userId: dbUser.id,
-        },
+        creditCardId: creditCard.id,
       },
       orderBy: { transactionDateTime: "desc" },
       include: {

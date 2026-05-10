@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
 export type CreditCardBillReconciliationCard = {
+  id: string;
   creditCardAccountId: string;
   userId: string;
   billIds: string[];
@@ -51,7 +52,7 @@ export async function reconcileCreditCardBillIds(
       (
         await prisma.creditCardBill.findMany({
           where: {
-            creditCardAccountId: card.creditCardAccountId,
+            creditCardId: card.id,
             billId: { in: Array.from(new Set(card.billIds)) },
           },
           select: { id: true, billId: true },
@@ -92,7 +93,7 @@ export async function reconcileCreditCardBillIds(
             const result = await tx.creditCardTransaction.updateMany({
               where: {
                 transactionId: { in: transactionBatch },
-                creditCardAccountId: card.creditCardAccountId,
+                creditCardId: card.id,
                 userId: card.userId,
                 billId: null,
               },
@@ -107,7 +108,7 @@ export async function reconcileCreditCardBillIds(
           const placeholderResult = await tx.creditCardTransaction.updateMany({
             where: {
               transactionId: { in: transactionBatch },
-              creditCardAccountId: card.creditCardAccountId,
+              creditCardId: card.id,
               userId: card.userId,
               billIdPlaceholder: null,
             },
@@ -121,12 +122,12 @@ export async function reconcileCreditCardBillIds(
     });
   } catch (error) {
     console.error(
-      `[reconciliation] Failed for card ${card.creditCardAccountId} (user ${card.userId})`,
-      { candidateCount: candidates.length },
+      `[reconciliation] Failed for card ${card.id} (${card.creditCardAccountId}) (user ${card.userId})`,
+      { candidateCount: candidates.length, creditCardId: card.id },
       error
     );
     throw new Error(
-      `Failed to reconcile credit card bill IDs for card ${card.creditCardAccountId}`,
+      `Failed to reconcile credit card bill IDs for internal card ${card.id} (${card.creditCardAccountId})`,
       { cause: error }
     );
   }

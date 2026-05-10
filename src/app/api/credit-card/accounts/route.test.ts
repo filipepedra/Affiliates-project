@@ -73,6 +73,7 @@ describe("POST /api/credit-card/accounts", () => {
       ],
     });
     prisma.creditCard.upsert.mockResolvedValue({
+      id: "card-db-1",
       creditCardAccountId: "card-1",
       consentId: "consent-1",
       brandName: null,
@@ -88,7 +89,7 @@ describe("POST /api/credit-card/accounts", () => {
       id: "pm-db-1",
       identificationNumber: "pm-1",
       isMultipleCreditCard: false,
-      creditCardId: "card-1",
+      creditCardId: "card-db-1",
     });
     prisma.paymentMethod.deleteMany.mockResolvedValue({ count: 0 });
   });
@@ -119,6 +120,26 @@ describe("POST /api/credit-card/accounts", () => {
         }),
         update: expect.objectContaining({
           detailsSyncedAt: expect.any(Date),
+        }),
+      })
+    );
+    expect(prisma.paymentMethod.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          creditCardId_identificationNumber: {
+            creditCardId: "card-db-1",
+            identificationNumber: "pm-1",
+          },
+        },
+        create: expect.objectContaining({
+          creditCardId: "card-db-1",
+        }),
+      })
+    );
+    expect(prisma.paymentMethod.deleteMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          creditCardId: "card-db-1",
         }),
       })
     );

@@ -67,7 +67,7 @@ model Consent {
 
 model CreditCard {
   id                    String                  @id @default(cuid())
-  creditCardAccountId   String                  @unique
+  creditCardAccountId   String
   createdAt             DateTime                @default(now())
   updatedAt             DateTime                @updatedAt
   brandName             String?
@@ -105,12 +105,13 @@ model CreditCardBill {
   billMinimumAmountCurrency String                        @default("BRL")
   isInstalment              Boolean
   creditCardAccountId       String
-  creditCard                CreditCard                    @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  creditCardId              String
+  creditCard                CreditCard                    @relation(fields: [creditCardId], references: [id])
   financeCharges            CreditCardBillFinanceCharge[]
   payments                  CreditCardBillPayment[]
   transactions              CreditCardTransaction[]
 
-  @@unique([creditCardAccountId, billId])
+  @@unique([creditCardId, billId])
 }
 
 model CreditCardBillFinanceCharge {
@@ -160,14 +161,15 @@ model CreditCardLimits {
   customizedLimitAmount         Float?
   customizedLimitAmountCurrency String     @default("BRL")
   creditCardAccountId           String
-  creditCard                    CreditCard @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  creditCardId                  String
+  creditCard                    CreditCard @relation(fields: [creditCardId], references: [id])
 
-  @@unique([creditCardAccountId, identificationNumber])
+  @@unique([creditCardId, identificationNumber])
 }
 
 model CreditCardTransaction {
   id                          String                                 @id @default(cuid())
-  transactionId               String                                 @unique
+  transactionId               String
   providerDedupeKey           String?
   providerTransactionIds      String[]                               @default([])
   createdAt                   DateTime                               @default(now())
@@ -188,6 +190,7 @@ model CreditCardTransaction {
   billPostDate                DateTime?
   payeeMCC                    Int?
   creditCardAccountId         String
+  creditCardId                String
   billId                      String?
   userId                      String
   transactionType             CreditCardTransactionTransactionType
@@ -197,10 +200,11 @@ model CreditCardTransaction {
   billIdPlaceholder           String?
   creditCardBillId            String?
   creditCardBill              CreditCardBill?                        @relation(fields: [creditCardBillId], references: [id])
-  creditCard                  CreditCard                             @relation(fields: [creditCardAccountId], references: [creditCardAccountId])
+  creditCard                  CreditCard                             @relation(fields: [creditCardId], references: [id])
   user                        User                                   @relation(fields: [userId], references: [id])
 
-  @@unique([userId, creditCardAccountId, providerDedupeKey])
+  @@unique([creditCardId, transactionId])
+  @@unique([creditCardId, providerDedupeKey])
   @@index([userId, transactionDateTime])
   @@index([creditCardAccountId, userId, billId, billIdPlaceholder])
   @@index([creditCardBillId])
@@ -211,7 +215,7 @@ model PaymentMethod {
   identificationNumber String
   isMultipleCreditCard Boolean
   creditCardId         String
-  creditCard           CreditCard @relation(fields: [creditCardId], references: [creditCardAccountId])
+  creditCard           CreditCard @relation(fields: [creditCardId], references: [id])
 
   @@unique([creditCardId, identificationNumber])
 }
