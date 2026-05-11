@@ -83,7 +83,8 @@ function redirectToHome(router: ReturnType<typeof useRouter>): void {
 async function verifyBridgeSig(
   handshakeId: string | undefined,
   expectedClerkId: string,
-  bridgeSig: string | undefined
+  bridgeSig: string | undefined,
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (!bridgeSig) {
     return false;
@@ -97,6 +98,7 @@ async function verifyBridgeSig(
         expectedClerkId,
         bridgeSig,
       }),
+      signal,
     });
     if (!response.ok) {
       return false;
@@ -224,6 +226,7 @@ export default function MobileBridgePage() {
   const attemptedKeyRef = useRef<string | null>(null);
   const resolvedRef = useRef(false);
   const verifyInFlightRef = useRef(false);
+  const sigVerifyInFlightRef = useRef(false);
   const ticket = searchParams.get("ticket");
   const handshakeParam = searchParams.get("handshakeId");
   const handshakeId = sanitizeHandshakeId(handshakeParam ?? undefined);
@@ -338,12 +341,24 @@ export default function MobileBridgePage() {
     if (isSignedIn) {
       if (expectedClerkId && userId !== expectedClerkId) {
         void (async () => {
-          const sigValid = await verifyBridgeSig(
-            handshakeId,
-            expectedClerkId,
-            bridgeSig
-          );
+          if (sigVerifyInFlightRef.current || resolvedRef.current) {
+            return;
+          }
+          sigVerifyInFlightRef.current = true;
+          const controller = new AbortController();
+          let sigValid = false;
+          try {
+            sigValid = await withTimeout(
+              verifyBridgeSig(handshakeId, expectedClerkId, bridgeSig, controller.signal),
+              IDENTITY_CHECK_TIMEOUT_MS,
+              "bridge_sig_verify"
+            );
+          } catch {
+            controller.abort();
+            sigValid = false;
+          }
           if (!sigValid) {
+            sigVerifyInFlightRef.current = false;
             console.warn(
               "[MOBILE_BRIDGE_PAGE] Rejected sign-out: invalid bridge signature",
               { handshakeId: handshakeId ?? "none" }

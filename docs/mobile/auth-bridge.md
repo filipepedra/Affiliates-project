@@ -79,9 +79,11 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Recuperacao web na bridge page
 
 - Se `/mobile-bridge` nao recebe `ticket`, ou se o sign-in por `ticket` falha, a pagina entra em estado de recuperacao visual.
-- A rota `POST /api/mobile/session/bridge` inclui `expectedClerkId` no payload e na URL da bridge. Esse id representa a identidade nativa que gerou o ticket.
+- A rota `POST /api/mobile/session/bridge` assina o handshake com HMAC-SHA256 usando `MOBILE_BRIDGE_SIGNING_SECRET` (env var server-only, obrigatório) e inclui `expectedClerkId` e `bridgeSig` na URL da bridge. `bridgeSig` é a prova de que a URL foi emitida pelo servidor — sem ela, a bridge page rejeita qualquer sign-out preventivo.
+  - O payload assinado é `{window_5min}:{handshakeId}:{expectedClerkId}`. O servidor aceita a janela atual e a anterior para tolerar races de virada de janela.
+  - Verificacao de assinatura ocorre via `POST /api/mobile/session/bridge/verify` (endpoint público, com rate-limit por IP de 20 req/60s e validacao de comprimento dos parametros).
 - Depois de `setActive`, `/mobile-bridge` consulta `GET /api/me` e só emite `web.bridge_result success` quando o `user.clerkId` retornado pelo backend corresponde ao `expectedClerkId`.
-- Se já existe sessao web ativa com `userId` diferente de `expectedClerkId`, `/mobile-bridge` faz sign-out preventivo antes de consumir o ticket.
+- Se já existe sessao web ativa com `userId` diferente de `expectedClerkId`, `/mobile-bridge` verifica a assinatura `bridgeSig` antes de fazer sign-out preventivo. Se a assinatura for inválida, emite `ticket_invalid` sem sign-out.
 - Em divergencia de identidade, a ponte falha fechada com `reasonCode=identity_mismatch`, nao renderiza o app autenticado, registra telemetria com hashes/sanitizados e mostra apenas a acao `Tentar novamente`.
 - Quando não há `ticket`, mas o usuário já está autentificado (geralmente porque o OAuth acabou de criar a sessao web), a ponte emite `web.bridge_result` com `success` e redireciona para `/` sem recriar a UI de recuperacao.
 - O estado de recuperacao exibe branding Teller e duas acoes explicitas de login social:
@@ -154,6 +156,7 @@ Usado exclusivamente pela bridge page para verificar a identidade do usuário we
 
 - Para gerar `bridgeUrl` com origem confiavel em producao, configure `APP_BASE_URL` no servidor (ou `NEXT_PUBLIC_APP_URL` como fallback).
 - A rota nao usa cabecalhos encaminhados (`x-forwarded-host`/`x-forwarded-proto`) para montar URL com token.
+- `MOBILE_BRIDGE_SIGNING_SECRET` é obrigatório para operacao da bridge: sem ele, `POST /api/mobile/session/bridge` lança excecao na criacao do ticket. Configure com um valor aleatório de no mínimo 32 caracteres, diferente por ambiente.
 
 ## Regras de parsing e resiliencia
 

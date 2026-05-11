@@ -17,6 +17,10 @@ jest.mock("@clerk/nextjs/server", () => ({
   clerkClient: jest.fn(() => Promise.resolve(mockClerkApi)),
 }));
 
+jest.mock("@/lib/mobile-bridge-signing", () => ({
+  signBridgeHandshake: jest.fn(() => "mock_bridge_sig_43chars_padded0000000000000"),
+}));
+
 describe("POST /api/mobile/session/bridge", () => {
   beforeEach(() => {
     process.env.CLERK_SECRET_KEY = "sk_test_fake";
@@ -190,7 +194,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&bridgeSig=mock_bridge_sig_43chars_padded0000000000000"
     );
     expect(payload.expectedClerkId).toBe("user_123");
   });
@@ -220,7 +224,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&bridgeSig=mock_bridge_sig_43chars_padded0000000000000"
     );
   });
 
@@ -247,7 +251,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&bridgeSig=mock_bridge_sig_43chars_padded0000000000000"
     );
   });
 
@@ -280,7 +284,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&bridgeSig=mock_bridge_sig_43chars_padded0000000000000"
     );
     expect(mockClerkApi.sessions.getSession).toHaveBeenCalledWith("sess_123");
   });
@@ -325,7 +329,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&handshakeId=initial-123-abc"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&bridgeSig=mock_bridge_sig_43chars_padded0000000000000&handshakeId=initial-123-abc"
     );
   });
 
@@ -352,7 +356,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
+      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&bridgeSig=mock_bridge_sig_43chars_padded0000000000000"
     );
   });
 
@@ -382,7 +386,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://192.168.10.55:3000/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
+      "http://192.168.10.55:3000/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&bridgeSig=mock_bridge_sig_43chars_padded0000000000000"
     );
   });
 
@@ -413,7 +417,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
+      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&bridgeSig=mock_bridge_sig_43chars_padded0000000000000"
     );
   });
 
