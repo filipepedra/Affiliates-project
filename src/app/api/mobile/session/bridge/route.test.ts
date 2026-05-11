@@ -18,7 +18,9 @@ jest.mock("@clerk/nextjs/server", () => ({
 }));
 
 jest.mock("@/lib/mobile-bridge-signing", () => ({
-  signBridgeHandshake: jest.fn(() => "mock_bridge_sig_43chars_padded0000000000000"),
+  signBridgeHandshake: jest.fn(
+    () => "mock_bridge_sig_43chars_padded0000000000000"
+  ),
 }));
 
 describe("POST /api/mobile/session/bridge", () => {

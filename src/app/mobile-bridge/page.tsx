@@ -110,7 +110,6 @@ async function verifyBridgeSig(
   }
 }
 
-
 type CurrentIdentity = {
   clerkId: string;
 };
@@ -349,7 +348,12 @@ export default function MobileBridgePage() {
           let sigValid = false;
           try {
             sigValid = await withTimeout(
-              verifyBridgeSig(handshakeId, expectedClerkId, bridgeSig, controller.signal),
+              verifyBridgeSig(
+                handshakeId,
+                expectedClerkId,
+                bridgeSig,
+                controller.signal
+              ),
               IDENTITY_CHECK_TIMEOUT_MS,
               "bridge_sig_verify"
             );
@@ -366,10 +370,13 @@ export default function MobileBridgePage() {
             emitBridgeFailure("ticket_invalid");
             return;
           }
-          console.info("[MOBILE_BRIDGE_PAGE] Signing out residual web session", {
-            handshakeId: handshakeId ?? "none",
-            identityMismatched: true,
-          });
+          console.info(
+            "[MOBILE_BRIDGE_PAGE] Signing out residual web session",
+            {
+              handshakeId: handshakeId ?? "none",
+              identityMismatched: true,
+            }
+          );
           void signOut();
         })();
       } else {

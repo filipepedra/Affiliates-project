@@ -172,7 +172,10 @@ describe("MobileBridgePage", () => {
 
     fetchMock.mockImplementation((url: string) => {
       if (url === "/api/mobile/session/bridge/verify") {
-        return Promise.resolve({ ok: true, json: async () => ({ valid: true }) });
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ valid: true }),
+        });
       }
       return Promise.resolve({
         ok: true,

@@ -42,7 +42,9 @@ describe("bridge round-trip: web emit → native parse → orchestrator", () => 
         ? parsed.payload.reasonCode
         : undefined;
 
-    const failureKind = mapBridgeRouteErrorToFailureKind(reasonCode ?? "unknown");
+    const failureKind = mapBridgeRouteErrorToFailureKind(
+      reasonCode ?? "unknown"
+    );
     expect(failureKind).toBe("identity_mismatch");
   });
 

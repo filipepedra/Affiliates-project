@@ -25,9 +25,7 @@ function getKey(): Promise<CryptoKey> {
   return cachedKey;
 }
 
-export async function hmacForTelemetry(
-  value?: string | null
-): Promise<string> {
+export async function hmacForTelemetry(value?: string | null): Promise<string> {
   const input = value?.trim();
   if (!input) {
     return "none";

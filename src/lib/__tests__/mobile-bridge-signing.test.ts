@@ -1,6 +1,9 @@
 /** @jest-environment node */
 
-import { signBridgeHandshake, verifyBridgeHandshake } from "../mobile-bridge-signing";
+import {
+  signBridgeHandshake,
+  verifyBridgeHandshake,
+} from "../mobile-bridge-signing";
 
 describe("mobile-bridge-signing", () => {
   const SECRET = "test-secret-32-chars-long-enough!!";
@@ -69,7 +72,9 @@ describe("mobile-bridge-signing", () => {
     });
 
     it("returns false for an invalid base64url string", () => {
-      expect(verifyBridgeHandshake("hs-1", "user_abc", "!!!not-base64url!!!")).toBe(false);
+      expect(
+        verifyBridgeHandshake("hs-1", "user_abc", "!!!not-base64url!!!")
+      ).toBe(false);
     });
 
     it("returns false when MOBILE_BRIDGE_SIGNING_SECRET is not set", () => {
@@ -81,7 +86,8 @@ describe("mobile-bridge-signing", () => {
     it("accepts a signature from the previous 5-minute window (boundary tolerance)", () => {
       jest.useFakeTimers();
       const WINDOW_SECONDS = 300;
-      const startOfWindow = Math.floor(Date.now() / 1000 / WINDOW_SECONDS) * WINDOW_SECONDS * 1000;
+      const startOfWindow =
+        Math.floor(Date.now() / 1000 / WINDOW_SECONDS) * WINDOW_SECONDS * 1000;
 
       // Sign at the start of the current window
       jest.setSystemTime(startOfWindow + 1000);
@@ -97,7 +103,8 @@ describe("mobile-bridge-signing", () => {
     it("rejects a signature older than two windows", () => {
       jest.useFakeTimers();
       const WINDOW_SECONDS = 300;
-      const startOfWindow = Math.floor(Date.now() / 1000 / WINDOW_SECONDS) * WINDOW_SECONDS * 1000;
+      const startOfWindow =
+        Math.floor(Date.now() / 1000 / WINDOW_SECONDS) * WINDOW_SECONDS * 1000;
 
       // Sign at the start of current window
       jest.setSystemTime(startOfWindow + 1000);

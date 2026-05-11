@@ -45,7 +45,9 @@ async function main() {
     `[PROD WRITE] About to create split group in PRODUCTION.\n  owner: ${ownerEmail}\n  participant: ${participantEmail}\n  name: ${name}\n  icon: ${icon}\n\nProceeding in 5 seconds — Ctrl+C to abort.`
   );
   await sleep(5000);
-  console.log(`[PROD WRITE] Started at ${new Date().toISOString()} by pid=${process.pid}`);
+  console.log(
+    `[PROD WRITE] Started at ${new Date().toISOString()} by pid=${process.pid}`
+  );
 
   const prisma = new PrismaClient({
     datasources: { db: { url: prodUrl } },
@@ -148,4 +150,3 @@ main().catch(err => {
   console.error(String(err?.message ?? err));
   process.exit(1);
 });
-
