@@ -1,8 +1,11 @@
 import {
   processBillPayments,
-  type BillPaymentProviderScope,
   type UnifiedTransaction as BillPaymentTransaction,
 } from "./bill-payment-identifier";
+import {
+  buildProviderScopeByTransactionId,
+  countProviderScopedBillPayments,
+} from "./bill-payment-provider-scope";
 import { processInvestments } from "./investment-identifier";
 import { prisma } from "./prisma";
 import { categorizeTransactionsBatch } from "./transactions/categorization/transaction-categorization-with-cache";
@@ -11,7 +14,6 @@ import {
   transformAccountTransaction,
   transformCreditCardTransaction,
 } from "./transactions/unified-transactions/unified-transactions";
-import { isItauProvider } from "@/open-finance/credit-card-transaction-dedupe";
 
 type AccountTransactionRow = {
   transactionId: string;
@@ -202,21 +204,16 @@ async function prepareNewUnifiedTransactionsForUser(userId: string) {
   const providerScopeByTransactionId = buildProviderScopeByTransactionId(
     newUnifiedTransactions
   );
-  const itauBillPaymentsBefore = countProviderScopedBillPayments(
-    newUnifiedTransactions,
-    providerScopeByTransactionId
-  );
-
   const transactionsWithBillPayments = processBillPayments(
     newUnifiedTransactions,
     { providerScopeByTransactionId }
   );
 
-  const itauBillPaymentsAfter = countProviderScopedBillPayments(
+  const itauBillPaymentsMarked = countProviderScopedBillPayments(
     transactionsWithBillPayments,
-    providerScopeByTransactionId
+    providerScopeByTransactionId,
+    "itau"
   );
-  const itauBillPaymentsMarked = itauBillPaymentsAfter - itauBillPaymentsBefore;
   if (itauBillPaymentsMarked > 0) {
     console.log("bill_payment_detection_itau_candidates_marked", {
       domain: "bill_payment_detection",
@@ -366,26 +363,4 @@ function normalizeStoredCategory(
   }
 
   return normalizeCategoryForStorage(category);
-}
-
-function buildProviderScopeByTransactionId(
-  transactions: BillPaymentTransaction[]
-): Map<string, BillPaymentProviderScope> {
-  return new Map(
-    transactions.map(transaction => [
-      transaction.transactionId,
-      isItauProvider(transaction.bankName) ? "itau" : "other",
-    ])
-  );
-}
-
-function countProviderScopedBillPayments(
-  transactions: BillPaymentTransaction[],
-  providerScopeByTransactionId: Map<string, BillPaymentProviderScope>
-) {
-  return transactions.filter(
-    transaction =>
-      providerScopeByTransactionId.get(transaction.transactionId) === "itau" &&
-      transaction.isBillPayment
-  ).length;
 }

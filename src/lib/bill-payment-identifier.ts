@@ -2,6 +2,8 @@
  * Utilitário para identificar pagamentos de fatura de cartão de crédito
  */
 
+import { buildBillPaymentProviderScopeKey } from "./bill-payment-provider-scope";
+
 export interface UnifiedTransaction {
   id?: string;
   sourceType: "account" | "credit_card";
@@ -76,7 +78,6 @@ function hasItauCreditCardBillPaymentKeywords(
   const name = normalizeTransactionName(transactionName).toLowerCase();
 
   const patterns = [
-    /\bfatura\b/,
     /pagamento\s+(de\s+)?fatura/,
     /pgto\s+(de\s+)?fatura/,
     /pag(?:to|amento)\s+(de\s+)?cartao/,
@@ -95,6 +96,7 @@ function hasItauAccountBillPaymentKeywords(transactionName: string): boolean {
   const patterns = [
     /deb(?:ito)?\s+aut(?:omatico)?\s+(?:cartao|fatura)/,
     /deb(?:ito)?\s+(?:cartao|fatura)\s+(?:credito|itau|itaucard)/,
+    /pag(?:amento|to)?\s+(?:de\s+)?cartao\s+(?:credito\s+)?(?:itau|itaucard)/,
     /cartao\s+itau(?:card)?/,
     /itaucard\s+(?:fatura|pag(?:to|amento)|debito)/,
     /fatura\s+itau(?:card)?/,
@@ -162,7 +164,7 @@ export function processBillPayments(
     ...transaction,
     isBillPayment: identifyBillPayment(transaction, {
       providerScope: options.providerScopeByTransactionId?.get(
-        transaction.transactionId
+        buildBillPaymentProviderScopeKey(transaction)
       ),
     }),
   }));

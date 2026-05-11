@@ -17,10 +17,10 @@ Prevent credit-card bill-total entries from appearing as expenses, income, or un
 
 ## Evidence collected in code
 
-- Unified pipeline marks bill payments via `processBillPayments` in [`src/lib/sync-new-unified-transactions.ts`](/Users/alexaandrepaiva/worktrees/billing-itau/src/lib/sync-new-unified-transactions.ts) and [`src/lib/sync-unified-transactions.ts`](/Users/alexaandrepaiva/worktrees/billing-itau/src/lib/sync-unified-transactions.ts).
-- Current credit-card bill-payment rule is strict: `sourceType=credit_card AND transactionType=PAGAMENTO AND creditDebitType=CREDITO` in [`src/lib/bill-payment-identifier.ts`](/Users/alexaandrepaiva/worktrees/billing-itau/src/lib/bill-payment-identifier.ts).
+- Unified pipeline marks bill payments via `processBillPayments` in [`src/lib/sync-new-unified-transactions.ts`](../../../src/lib/sync-new-unified-transactions.ts) and [`src/lib/sync-unified-transactions.ts`](../../../src/lib/sync-unified-transactions.ts).
+- Current credit-card bill-payment rule is strict: `sourceType=credit_card AND transactionType=PAGAMENTO AND creditDebitType=CREDITO` in [`src/lib/bill-payment-identifier.ts`](../../../src/lib/bill-payment-identifier.ts).
 - Account-side bill-payment detection depends on name regex only in the same file.
-- Unclassified `CREDITO` card transactions can fall back to `Outros` in [`src/lib/transactions/categorization/credit-card-transaction-categorization.ts`](/Users/alexaandrepaiva/worktrees/billing-itau/src/lib/transactions/categorization/credit-card-transaction-categorization.ts), and non-bill-payment credits are counted as income in [`src/lib/home-financial-summary.ts`](/Users/alexaandrepaiva/worktrees/billing-itau/src/lib/home-financial-summary.ts).
+- Unclassified `CREDITO` card transactions can fall back to `Outros` in [`src/lib/transactions/categorization/credit-card-transaction-categorization.ts`](../../../src/lib/transactions/categorization/credit-card-transaction-categorization.ts), and non-bill-payment credits are counted as income in [`src/lib/home-financial-summary.ts`](../../../src/lib/home-financial-summary.ts).
 
 ## Root-cause hypothesis
 
@@ -64,6 +64,7 @@ Add Itaú-only normalization in the unified preparation path:
   - cross-link with same bill cycle amount signal (optional second-phase hardening).
 
 Output contract:
+
 - Set `isBillPayment=true` for normalized candidates.
 - Preserve raw fields (`transactionType`, `transactionName`) for audit/debug.
 - Never mutate records from non-Itaú providers.
@@ -81,6 +82,7 @@ Continue relying on `isBillPayment=false` query contracts already used by summar
 ### 4) Safe backfill for existing production rows
 
 Create a dry-run/apply script:
+
 - Dry-run: list affected rows grouped by user/month/provider/type.
 - Apply:
   - mark confirmed leaked rows as `isBillPayment=true`;

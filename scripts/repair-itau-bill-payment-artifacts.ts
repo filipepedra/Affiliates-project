@@ -3,13 +3,12 @@ import { Prisma, SnapshotGranularity } from "@prisma/client";
 import { prisma } from "../src/lib/prisma";
 import { identifyBillPayment } from "../src/lib/bill-payment-identifier";
 import { enqueueFinancialSnapshotRebuildNonFatal } from "../src/lib/financial-snapshot/build-snapshot-triggers";
-
-type Args = {
-  apply: boolean;
-  yes: boolean;
-  user?: string;
-  allItauUsers: boolean;
-};
+import {
+  chunkRepairIds,
+  parseRepairBillPaymentArtifactsArgs,
+  summarizeRepairBillPaymentCandidates,
+  validateRepairBillPaymentArtifactsTarget,
+} from "./repair-itau-bill-payment-artifacts-helpers";
 
 type RepairCandidate = {
   id: string;
@@ -40,24 +39,6 @@ type RepairCandidate = {
   amountAbs: number;
 };
 
-function parseArgs(argv: string[]): Args {
-  const args: Args = { apply: false, yes: false, allItauUsers: false };
-  for (let index = 0; index < argv.length; index++) {
-    const value = argv[index];
-    if (value === "--apply") {
-      args.apply = true;
-    } else if (value === "--yes") {
-      args.yes = true;
-    } else if (value === "--all-itau-users") {
-      args.allItauUsers = true;
-    } else if (value === "--user") {
-      args.user = argv[index + 1];
-      index++;
-    }
-  }
-  return args;
-}
-
 async function resolveUser(userArg?: string) {
   if (!userArg) return null;
 
@@ -69,24 +50,6 @@ async function resolveUser(userArg?: string) {
     throw new Error(`User not found: ${userArg}`);
   }
   return user;
-}
-
-function validateTarget(args: Args) {
-  if (args.apply && !args.yes) {
-    throw new Error(
-      "Refusing to apply repair without --yes. Run dry-run first, then add --apply --yes."
-    );
-  }
-  if (args.user && args.allItauUsers) {
-    throw new Error(
-      "Use either --user <email-or-user-id> or --all-itau-users, not both."
-    );
-  }
-  if (!args.user && !args.allItauUsers) {
-    throw new Error(
-      "Missing target. Use --user <email-or-user-id> or --all-itau-users."
-    );
-  }
 }
 
 function userFilter(userId?: string) {
@@ -127,6 +90,7 @@ async function fetchCandidates(userId?: string) {
     INNER JOIN "CreditCardTransaction" cct
       ON cct."userId" = ut."userId"
       AND cct."transactionId" = ut."transactionId"
+      AND cct."creditCardAccountId" = ut."accountId"
     INNER JOIN "CreditCard" cc
       ON cc.id = cct."creditCardId"
       AND cc."userId" = cct."userId"
@@ -208,64 +172,9 @@ async function fetchCandidates(userId?: string) {
   `;
 }
 
-function groupKey(candidate: RepairCandidate) {
-  return [
-    candidate.userId,
-    candidate.monthYear,
-    candidate.sourceType,
-    candidate.creditDebitType,
-  ].join("|");
-}
-
-function summarizeCandidates(candidates: RepairCandidate[]) {
-  const groups = new Map<
-    string,
-    {
-      userId: string;
-      monthYear: string;
-      sourceType: string;
-      creditDebitType: string;
-      count: number;
-      totalAbsoluteAmount: number;
-    }
-  >();
-
-  for (const candidate of candidates) {
-    const key = groupKey(candidate);
-    const existing = groups.get(key) ?? {
-      userId: candidate.userId,
-      monthYear: candidate.monthYear,
-      sourceType: candidate.sourceType,
-      creditDebitType: candidate.creditDebitType,
-      count: 0,
-      totalAbsoluteAmount: 0,
-    };
-    existing.count += 1;
-    existing.totalAbsoluteAmount += Math.abs(candidate.amountAbs);
-    groups.set(key, existing);
-  }
-
-  return Array.from(groups.values())
-    .map(group => ({
-      ...group,
-      totalAbsoluteAmount: Number(group.totalAbsoluteAmount.toFixed(2)),
-    }))
-    .sort(
-      (left, right) =>
-        [
-          left.userId.localeCompare(right.userId),
-          left.monthYear.localeCompare(right.monthYear),
-          left.sourceType.localeCompare(right.sourceType),
-          left.creditDebitType.localeCompare(right.creditDebitType),
-        ].find(result => result !== 0) ?? 0
-    );
-}
-
 async function updateInChunks(ids: string[]) {
   let updated = 0;
-  const chunkSize = 500;
-  for (let index = 0; index < ids.length; index += chunkSize) {
-    const chunk = ids.slice(index, index + chunkSize);
+  for (const chunk of chunkRepairIds(ids)) {
     const result = await prisma.unifiedTransactions.updateMany({
       where: { id: { in: chunk }, isBillPayment: false },
       data: { isBillPayment: true },
@@ -316,8 +225,8 @@ async function requestSnapshotRebuilds(candidates: RepairCandidate[]) {
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
-  validateTarget(args);
+  const args = parseRepairBillPaymentArtifactsArgs(process.argv.slice(2));
+  validateRepairBillPaymentArtifactsTarget(args);
 
   const user = await resolveUser(args.user);
   const candidatesSeen = await fetchCandidates(user?.id);
@@ -361,7 +270,8 @@ async function main() {
         affectedMonths,
         skippedAmbiguous,
         snapshotRebuildsRequested,
-        groupedCandidates: summarizeCandidates(confirmedCandidates),
+        groupedCandidates:
+          summarizeRepairBillPaymentCandidates(confirmedCandidates),
       },
       null,
       2

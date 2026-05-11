@@ -300,6 +300,7 @@ Operational repair helper:
 - Incremental projection selects account and credit-card candidates in the database with `NOT EXISTS` against `UnifiedTransactions` instead of sending large `notIn` exclusion lists from the app.
 - Insert remains protected by the unique key on `(userId, sourceType, transactionId)` plus `createMany({ skipDuplicates: true })`, so concurrent sync attempts stay idempotent.
 - Bill-payment exclusion stays centralized in `src/lib/bill-payment-identifier.ts` through `isBillPayment`. The default detector still applies global rules only; the unified sync path now passes an Itaú provider scope derived from the transaction bank/organization name so Itaú-specific credit-card bill totals and account-side card-payment aliases are marked as bill payments before categorization.
+- `processBillPayments` accepts `providerScopeByTransactionId` using `sourceType:transactionId` composite keys; sync emits the count-only structured log `bill_payment_detection_itau_candidates_marked` when provider-scoped Itaú candidates are marked.
 
 ### Stage 11: categorization-enqueued
 

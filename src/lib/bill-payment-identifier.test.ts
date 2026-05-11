@@ -1,5 +1,6 @@
 import {
   identifyBillPayment,
+  processBillPayments,
   type BillPaymentProviderScope,
   type UnifiedTransaction,
 } from "./bill-payment-identifier";
@@ -85,6 +86,20 @@ describe("identifyBillPayment", () => {
     ).toBe(true);
   });
 
+  it("marks Itaú account PAG CARTAO aliases", () => {
+    expect(
+      identify(
+        {
+          sourceType: "account",
+          transactionName: "PAG CARTAO CREDITO ITAU",
+          creditDebitType: "DEBITO",
+          transactionType: null,
+        },
+        "itau"
+      )
+    ).toBe(true);
+  });
+
   it("does not apply Itaú-specific names to non-Itaú rows", () => {
     expect(
       identify(
@@ -116,6 +131,20 @@ describe("identifyBillPayment", () => {
     }
   );
 
+  it("does not mark generic Itaú CREDITO rows that only mention fatura", () => {
+    expect(
+      identify(
+        {
+          sourceType: "credit_card",
+          transactionName: "AJUSTE REFERENTE FATURA ANTERIOR",
+          creditDebitType: "CREDITO",
+          transactionType: "OUTROS",
+        },
+        "itau"
+      )
+    ).toBe(false);
+  });
+
   it("does not mark Itaú credit-card DEBITO purchases as bill payments", () => {
     expect(
       identify(
@@ -128,5 +157,35 @@ describe("identifyBillPayment", () => {
         "itau"
       )
     ).toBe(false);
+  });
+
+  it("uses source-type scoped provider keys when processing colliding transaction ids", () => {
+    const [accountRow, cardRow] = processBillPayments(
+      [
+        transaction({
+          sourceType: "account",
+          transactionId: "shared-id",
+          transactionName: "DEB AUT CARTAO ITAU",
+          creditDebitType: "DEBITO",
+          transactionType: null,
+        }),
+        transaction({
+          sourceType: "credit_card",
+          transactionId: "shared-id",
+          transactionName: "TOTAL FATURA ITAUCARD",
+          creditDebitType: "CREDITO",
+          transactionType: "OUTROS",
+        }),
+      ],
+      {
+        providerScopeByTransactionId: new Map([
+          ["account:shared-id", "other"],
+          ["credit_card:shared-id", "itau"],
+        ]),
+      }
+    );
+
+    expect(accountRow.isBillPayment).toBe(false);
+    expect(cardRow.isBillPayment).toBe(true);
   });
 });

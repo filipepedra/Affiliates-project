@@ -409,7 +409,7 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
           ...tx,
           isBillPayment:
             options.providerScopeByTransactionId.get(
-              tx.transactionId as string
+              `${tx.sourceType}:${tx.transactionId}`
             ) === "itau",
         }))
     );
@@ -417,9 +417,9 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
     const result = await syncNewUnifiedTransactionsWithoutCategories("user-1");
 
     const [, options] = processBillPayments.mock.calls[0];
-    expect(options.providerScopeByTransactionId.get("tx-itau-card-bill")).toBe(
-      "itau"
-    );
+    expect(
+      options.providerScopeByTransactionId.get("credit_card:tx-itau-card-bill")
+    ).toBe("itau");
     expect(processInvestments).toHaveBeenCalledWith([
       expect.objectContaining({
         transactionId: "tx-itau-card-bill",
