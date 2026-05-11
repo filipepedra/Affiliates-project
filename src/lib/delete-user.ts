@@ -1,30 +1,10 @@
-import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
-import { revokeConsent } from "@/open-finance/api";
 
 export async function deleteUserData(clerkId: string): Promise<void> {
   const user = await prisma.user.findUnique({ where: { clerkId } });
   if (!user) return;
 
   const userId = user.id;
-
-  const consents = await prisma.consent.findMany({
-    where: { userId },
-    select: { consentId: true },
-  });
-
-  await Promise.allSettled(
-    consents.map(async consent => {
-      try {
-        await revokeConsent(consent.consentId);
-      } catch (err) {
-        Sentry.captureException(err, {
-          tags: { feature: "account-deletion", stage: "consent_revocation" },
-          extra: { consentId: consent.consentId, clerkIdHash: clerkId },
-        });
-      }
-    })
-  );
 
   await prisma.$transaction(
     async tx => {

@@ -172,12 +172,11 @@ At the end, it marks the SyncJob as `SUCCESS`.
   - This prevents later stages from continuing to use stale `AVAILABLE` resources for that consent in the same pipeline run.
 - Clerk `user.deleted` webhook (`POST /api/webhooks/clerk`):
   - Triggered when a user deletes their account via the Clerk UserProfile modal.
-  - Before the cascading DB deletion, all active consents are revoked upstream via `revokeConsent` (parallelized with `Promise.allSettled`, best-effort — failures go to Sentry but do not block deletion).
-  - Implemented in `src/lib/delete-user.ts` (`deleteUserData`).
+  - Runs a cascading DB deletion for all user data (consents, resources, accounts, cards, splits, etc.) via `deleteUserData` in `src/lib/delete-user.ts`.
+  - Note: upstream Open Finance consent revocation is not yet performed here — planned for a future PR.
 - Orphan-user cleanup in `POST /api/users/setup`:
   - If the Clerk webhook previously failed, a re-registering user may trigger a `P2002` unique constraint on email or CPF during setup.
   - When detected, `deleteUserData` is called on the orphaned Clerk identity (same email AND CPF must match before deletion) before retrying the upsert.
-  - This path also revokes upstream consents for the orphaned identity.
 
 ### Stages 3-4: accounts-details and accounts-balance
 

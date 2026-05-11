@@ -19,25 +19,15 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: jest.fn(),
     user: { findUnique: jest.fn() },
-    consent: { findMany: jest.fn() },
     splitGroup: { findMany: jest.fn() },
   },
 }));
 
-jest.mock("@/open-finance/api", () => ({
-  revokeConsent: jest.fn(),
-}));
-
-import { revokeConsent } from "@/open-finance/api";
-
 const mockedPrisma = prisma as unknown as {
   $transaction: jest.Mock;
   user: { findUnique: jest.Mock };
-  consent: { findMany: jest.Mock };
   splitGroup: { findMany: jest.Mock };
 };
-
-const mockedRevokeConsent = revokeConsent as jest.Mock;
 
 const mockedSentry = Sentry as unknown as {
   captureException: jest.Mock;
@@ -74,8 +64,6 @@ describe("POST /api/webhooks/clerk", () => {
       id: "user-1",
       email: "user@example.com",
     });
-    mockedPrisma.consent.findMany.mockResolvedValue([]);
-    mockedRevokeConsent.mockResolvedValue(undefined);
   });
 
   afterAll(() => {
@@ -222,8 +210,6 @@ describe("deleteUserData", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedPrisma.user.findUnique.mockResolvedValue(defaultUser);
-    mockedPrisma.consent.findMany.mockResolvedValue([]);
-    mockedRevokeConsent.mockResolvedValue(undefined);
   });
 
   it("returns early when user is not found", async () => {
@@ -232,7 +218,6 @@ describe("deleteUserData", () => {
     await deleteUserData("clerk_nonexistent");
 
     expect(mockedPrisma.$transaction).not.toHaveBeenCalled();
-    expect(mockedRevokeConsent).not.toHaveBeenCalled();
   });
 
   it("deletes all user data in correct order when user exists with no groups", async () => {
@@ -387,62 +372,6 @@ describe("deleteUserData", () => {
         }),
       })
     );
-  });
-
-  it("revokes each consent via Open Finance API before the transaction", async () => {
-    mockedPrisma.consent.findMany.mockResolvedValue([
-      { consentId: "consent-a" },
-      { consentId: "consent-b" },
-    ]);
-    const mockTx = buildMockTx();
-    mockedPrisma.$transaction.mockImplementation(
-      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
-        fn(mockTx)
-    );
-
-    await deleteUserData("clerk_user_1");
-
-    expect(mockedRevokeConsent).toHaveBeenCalledTimes(2);
-    expect(mockedRevokeConsent).toHaveBeenCalledWith("consent-a");
-    expect(mockedRevokeConsent).toHaveBeenCalledWith("consent-b");
-    expect(mockedPrisma.$transaction).toHaveBeenCalled();
-  });
-
-  it("does not call revokeConsent when user has no consents", async () => {
-    mockedPrisma.consent.findMany.mockResolvedValue([]);
-    const mockTx = buildMockTx();
-    mockedPrisma.$transaction.mockImplementation(
-      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
-        fn(mockTx)
-    );
-
-    await deleteUserData("clerk_user_1");
-
-    expect(mockedRevokeConsent).not.toHaveBeenCalled();
-    expect(mockedPrisma.$transaction).toHaveBeenCalled();
-  });
-
-  it("continues with DB deletion when consent revocation fails", async () => {
-    mockedPrisma.consent.findMany.mockResolvedValue([
-      { consentId: "consent-fail" },
-    ]);
-    mockedRevokeConsent.mockRejectedValue(new Error("OF API error"));
-    const mockTx = buildMockTx();
-    mockedPrisma.$transaction.mockImplementation(
-      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
-        fn(mockTx)
-    );
-
-    await deleteUserData("clerk_user_1");
-
-    expect(mockedSentry.captureException).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.objectContaining({
-        tags: expect.objectContaining({ stage: "consent_revocation" }),
-      })
-    );
-    expect(mockedPrisma.$transaction).toHaveBeenCalled();
-    expect(mockTx.user.delete).toHaveBeenCalled();
   });
 
   it("deletes group-related data when user owns groups", async () => {
