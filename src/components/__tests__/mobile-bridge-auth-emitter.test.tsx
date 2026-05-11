@@ -17,7 +17,8 @@ jest.mock("@sentry/nextjs", () => ({
 
 jest.mock("@/lib/mobile-bridge-events", () => ({
   emitWebReady: (...args: unknown[]) => mockEmitWebReady(...args),
-  emitWebAuthState: (...args: unknown[]) => mockEmitWebAuthState(...args),
+  emitWebAuthStateWithIdentity: (...args: unknown[]) =>
+    mockEmitWebAuthState(...args),
 }));
 
 import { useAuth } from "@clerk/nextjs";

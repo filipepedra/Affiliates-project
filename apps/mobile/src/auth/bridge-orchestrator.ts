@@ -26,7 +26,8 @@ export type AuthFailureKind =
   | "network_error"
   | "internal_error"
   | "web_stuck"
-  | "logout_sync_failed";
+  | "logout_sync_failed"
+  | "identity_mismatch";
 
 export type ReauthenticateFailureKind =
   | AuthFailureKind
@@ -237,6 +238,52 @@ export function shouldIgnoreWebAuthStateEvent(params: {
   return params.nowMs - params.previousAt <= dedupeWindowMs;
 }
 
+export type IdentityMatchResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason:
+        | "missing_expected_identity"
+        | "missing_resolved_identity"
+        | "mismatch";
+    };
+
+export function compareBridgeIdentity(params: {
+  expectedClerkId?: string | null;
+  resolvedClerkId?: string | null;
+}): IdentityMatchResult {
+  const expectedClerkId = params.expectedClerkId?.trim();
+  if (!expectedClerkId) {
+    return { ok: false, reason: "missing_expected_identity" };
+  }
+
+  const resolvedClerkId = params.resolvedClerkId?.trim();
+  if (!resolvedClerkId) {
+    return { ok: false, reason: "missing_resolved_identity" };
+  }
+
+  if (expectedClerkId !== resolvedClerkId) {
+    return { ok: false, reason: "mismatch" };
+  }
+
+  return { ok: true };
+}
+
+export function canAcceptAuthenticatedWebState(params: {
+  hasNativeSession: boolean;
+  expectedClerkId?: string | null;
+  resolvedClerkId?: string | null;
+}): IdentityMatchResult {
+  if (!params.hasNativeSession) {
+    return { ok: true };
+  }
+
+  return compareBridgeIdentity({
+    expectedClerkId: params.expectedClerkId,
+    resolvedClerkId: params.resolvedClerkId,
+  });
+}
+
 export type ForegroundRefreshCheck =
   | { shouldRun: true; reason: "stale_session" | "no_previous_sync" }
   | {
@@ -316,6 +363,8 @@ export function mapBridgeRouteErrorToFailureKind(
       return "missing_server_config";
     case "network_error":
       return "network_error";
+    case "identity_mismatch":
+      return "identity_mismatch";
     default:
       return "internal_error";
   }

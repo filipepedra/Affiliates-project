@@ -6,14 +6,14 @@ describe("bridge parser", () => {
       JSON.stringify({
         version: "1.0",
         type: "web.auth_state",
-        payload: { isAuthenticated: true },
+        payload: { isAuthenticated: true, clerkId: "user_123" },
       })
     );
 
     expect(event).toEqual({
       version: "1.0",
       type: "web.auth_state",
-      payload: { isAuthenticated: true },
+      payload: { isAuthenticated: true, clerkId: "user_123" },
     });
   });
 
@@ -42,6 +42,8 @@ describe("bridge parser", () => {
           status: "failed",
           reasonCode: "ticket_expired",
           handshakeId: "initial-123",
+          expectedClerkId: "user_expected",
+          resolvedClerkId: "user_resolved",
         },
       })
     );
@@ -53,6 +55,8 @@ describe("bridge parser", () => {
         status: "failed",
         reasonCode: "ticket_expired",
         handshakeId: "initial-123",
+        expectedClerkId: "user_expected",
+        resolvedClerkId: "user_resolved",
       },
     });
   });
@@ -102,6 +106,8 @@ describe("bridge parser", () => {
         status: "failed",
         reasonCode: undefined,
         handshakeId: undefined,
+        expectedClerkId: undefined,
+        resolvedClerkId: undefined,
       },
     });
   });

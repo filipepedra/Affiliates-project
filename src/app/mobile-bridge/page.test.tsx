@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import MobileBridgePage from "./page";
 import { useSearchParams, useRouter } from "next/navigation";
-import { useAuth, useSignIn } from "@clerk/nextjs";
+import { useAuth, useClerk, useSignIn } from "@clerk/nextjs";
 import { emitWebBridgeResult } from "@/lib/mobile-bridge-events";
 
 jest.mock("next/navigation", () => ({
@@ -19,7 +19,18 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@clerk/nextjs", () => ({
   useAuth: jest.fn(),
+  useClerk: jest.fn(),
   useSignIn: jest.fn(),
+}));
+
+jest.mock("@sentry/nextjs", () => ({
+  withScope: jest.fn((callback: (scope: unknown) => void) =>
+    callback({
+      setTag: jest.fn(),
+      setExtra: jest.fn(),
+    })
+  ),
+  captureMessage: jest.fn(),
 }));
 
 jest.mock("@/lib/mobile-bridge-events", () => ({
@@ -28,12 +39,23 @@ jest.mock("@/lib/mobile-bridge-events", () => ({
 
 describe("MobileBridgePage", () => {
   const replace = jest.fn();
+  const signOut = jest.fn().mockResolvedValue(undefined);
+  const fetchMock = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        user: { clerkId: "user_expected", email: "expected@example.com" },
+      }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
     (useRouter as jest.Mock).mockReturnValue({ replace });
+    (useClerk as jest.Mock).mockReturnValue({ signOut });
     (useAuth as jest.Mock).mockReturnValue({
       isSignedIn: false,
+      userId: null,
     });
   });
 
@@ -57,11 +79,15 @@ describe("MobileBridgePage", () => {
       status: "failed",
       reasonCode: "ticket_missing",
       handshakeId: undefined,
+      expectedClerkId: undefined,
+      resolvedClerkId: undefined,
     });
   });
 
   it("emits success and redirects when ticket sign-in completes", async () => {
-    const params = new URLSearchParams("ticket=t1&handshakeId=hs-1");
+    const params = new URLSearchParams(
+      "ticket=t1&handshakeId=hs-1&expectedClerkId=user_expected"
+    );
     const create = jest.fn().mockResolvedValue({
       status: "complete",
       createdSessionId: "sess_1",
@@ -89,9 +115,118 @@ describe("MobileBridgePage", () => {
       expect(emitWebBridgeResult).toHaveBeenCalledWith({
         status: "success",
         handshakeId: "hs-1",
+        expectedClerkId: "user_expected",
+        resolvedClerkId: "user_expected",
       });
     });
     expect(replace).toHaveBeenCalledWith("/");
+  });
+
+  it("blocks ticket sign-in when backend identity differs from expected", async () => {
+    const params = new URLSearchParams(
+      "ticket=t1&handshakeId=hs-mismatch&expectedClerkId=user_expected"
+    );
+    const create = jest.fn().mockResolvedValue({
+      status: "complete",
+      createdSessionId: "sess_1",
+    });
+    const setActive = jest.fn().mockResolvedValue(undefined);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        user: { clerkId: "user_other", email: "other@example.com" },
+      }),
+    });
+
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: { create },
+      isLoaded: true,
+      setActive,
+    });
+
+    render(<MobileBridgePage />);
+
+    expect(
+      await screen.findByText(
+        "Não foi possível confirmar sua sessão. Toque em tentar novamente."
+      )
+    ).toBeInTheDocument();
+    expect(signOut).toHaveBeenCalled();
+    expect(emitWebBridgeResult).toHaveBeenCalledWith({
+      status: "failed",
+      reasonCode: "identity_mismatch",
+      handshakeId: "hs-mismatch",
+      expectedClerkId: "user_expected",
+      resolvedClerkId: "user_other",
+    });
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("signs out a residual web session before consuming a ticket for another user", async () => {
+    const params = new URLSearchParams(
+      "ticket=t1&handshakeId=hs-residual&expectedClerkId=user_expected"
+    );
+
+    (useAuth as jest.Mock).mockReturnValue({
+      isSignedIn: true,
+      userId: "user_previous",
+    });
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: { create: jest.fn() },
+      isLoaded: true,
+      setActive: jest.fn(),
+    });
+
+    render(<MobileBridgePage />);
+
+    await waitFor(() => {
+      expect(signOut).toHaveBeenCalled();
+    });
+    expect(emitWebBridgeResult).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: "success" })
+    );
+  });
+
+  it("verifies an existing matching web session against the backend before success", async () => {
+    const params = new URLSearchParams(
+      "ticket=t1&handshakeId=hs-existing&expectedClerkId=user_expected"
+    );
+    const create = jest.fn();
+
+    (useAuth as jest.Mock).mockReturnValue({
+      isSignedIn: true,
+      userId: "user_expected",
+    });
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: { create },
+      isLoaded: true,
+      setActive: jest.fn(),
+    });
+
+    render(<MobileBridgePage />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/me",
+        expect.objectContaining({ cache: "no-store" })
+      );
+    });
+    expect(create).not.toHaveBeenCalled();
+    expect(emitWebBridgeResult).toHaveBeenCalledWith({
+      status: "success",
+      handshakeId: "hs-existing",
+      expectedClerkId: "user_expected",
+      resolvedClerkId: "user_expected",
+    });
   });
 
   it("shows OAuth recovery UI and starts Google/Apple redirect flows after bridge failure", async () => {
@@ -212,6 +347,8 @@ describe("MobileBridgePage", () => {
       status: "failed",
       reasonCode: "clerk_unavailable",
       handshakeId: "hs-4",
+      expectedClerkId: undefined,
+      resolvedClerkId: undefined,
     });
 
     jest.useRealTimers();
@@ -249,6 +386,7 @@ describe("MobileBridgePage", () => {
     const params = new URLSearchParams("handshakeId=hs-5");
     (useAuth as jest.Mock).mockReturnValue({
       isSignedIn: true,
+      userId: "user_existing",
     });
     (useSearchParams as jest.Mock).mockReturnValue({
       get: (key: string) => params.get(key),
@@ -265,6 +403,7 @@ describe("MobileBridgePage", () => {
       expect(emitWebBridgeResult).toHaveBeenCalledWith({
         status: "success",
         handshakeId: "hs-5",
+        resolvedClerkId: "user_existing",
       });
     });
     expect(replace).toHaveBeenCalledWith("/");

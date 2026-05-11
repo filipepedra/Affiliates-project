@@ -190,8 +190,9 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
     );
+    expect(payload.expectedClerkId).toBe("user_123");
   });
 
   it("accepts valid token payload returned directly by verifyToken", async () => {
@@ -219,7 +220,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
     );
   });
 
@@ -246,7 +247,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
     );
   });
 
@@ -279,7 +280,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
     );
     expect(mockClerkApi.sessions.getSession).toHaveBeenCalledWith("sess_123");
   });
@@ -324,7 +325,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://localhost/mobile-bridge?ticket=bridge_token&handshakeId=initial-123-abc"
+      "http://localhost/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123&handshakeId=initial-123-abc"
     );
   });
 
@@ -351,7 +352,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token"
+      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
     );
   });
 
@@ -381,7 +382,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "http://192.168.10.55:3000/mobile-bridge?ticket=bridge_token"
+      "http://192.168.10.55:3000/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
     );
   });
 
@@ -412,7 +413,7 @@ describe("POST /api/mobile/session/bridge", () => {
 
     expect(response.status).toBe(200);
     expect(payload.bridgeUrl).toBe(
-      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token"
+      "https://app.useteller.com.br/mobile-bridge?ticket=bridge_token&expectedClerkId=user_123"
     );
   });
 

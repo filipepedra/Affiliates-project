@@ -5,12 +5,15 @@ export type BridgeRouteErrorCode =
   | "invalid_token"
   | "missing_server_config"
   | "internal_error"
+  | "identity_mismatch"
   | "network_error";
 
 export type BridgeTicketResponse =
   | {
       ok: true;
       bridgeUrl: string;
+      expectedClerkId: string;
+      expectedEmail?: string;
     }
   | {
       ok: false;
@@ -68,8 +71,16 @@ export async function requestBridgeTicket({
 
     const bridgeUrl =
       typeof payload.bridgeUrl === "string" ? payload.bridgeUrl : "";
+    const expectedClerkId =
+      typeof payload.expectedClerkId === "string"
+        ? payload.expectedClerkId
+        : "";
+    const expectedEmail =
+      typeof payload.expectedEmail === "string"
+        ? payload.expectedEmail
+        : undefined;
 
-    if (!bridgeUrl) {
+    if (!bridgeUrl || !expectedClerkId) {
       return {
         ok: false,
         errorCode: "internal_error",
@@ -80,6 +91,8 @@ export async function requestBridgeTicket({
     return {
       ok: true,
       bridgeUrl,
+      expectedClerkId,
+      expectedEmail,
     };
   } catch {
     return {

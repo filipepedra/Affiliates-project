@@ -14,6 +14,7 @@ type BridgeResultReasonCode =
   | "ticket_expired"
   | "ticket_incomplete"
   | "clerk_unavailable"
+  | "identity_mismatch"
   | "retry_requested"
   | "reauth_requested"
   | "unknown";
@@ -76,6 +77,20 @@ export function emitWebAuthState(isAuthenticated: boolean): boolean {
   });
 }
 
+export function emitWebAuthStateWithIdentity(params: {
+  isAuthenticated: boolean;
+  clerkId?: string | null;
+}): boolean {
+  return postBridgePayload({
+    version: BRIDGE_PROTOCOL_VERSION,
+    type: "web.auth_state",
+    payload: {
+      isAuthenticated: params.isAuthenticated,
+      clerkId: params.clerkId ?? undefined,
+    },
+  });
+}
+
 export function emitWebLogoutIntent(reason: LogoutReason = "unknown"): boolean {
   return postBridgePayload({
     version: BRIDGE_PROTOCOL_VERSION,
@@ -90,6 +105,8 @@ export function emitWebBridgeResult(params: {
   status: BridgeResultStatus;
   reasonCode?: BridgeResultReasonCode;
   handshakeId?: string;
+  expectedClerkId?: string;
+  resolvedClerkId?: string;
 }): boolean {
   return postBridgePayload({
     version: BRIDGE_PROTOCOL_VERSION,
@@ -98,6 +115,8 @@ export function emitWebBridgeResult(params: {
       status: params.status,
       reasonCode: params.reasonCode,
       handshakeId: params.handshakeId,
+      expectedClerkId: params.expectedClerkId,
+      resolvedClerkId: params.resolvedClerkId,
     },
   });
 }

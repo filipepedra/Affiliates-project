@@ -1,5 +1,6 @@
 import {
   emitWebAuthState,
+  emitWebAuthStateWithIdentity,
   emitWebBridgeResult,
   emitWebOpenFinanceConsentStart,
   emitWebLogoutIntent,
@@ -37,6 +38,29 @@ describe("mobile bridge web emitters", () => {
         version: "1.0",
         type: "web.auth_state",
         payload: { isAuthenticated: true },
+      })
+    );
+  });
+
+  it("posts web.auth_state payload with identity", () => {
+    const postMessage = jest.fn();
+    (
+      window as Window & {
+        ReactNativeWebView?: { postMessage: (message: string) => void };
+      }
+    ).ReactNativeWebView = { postMessage };
+
+    expect(
+      emitWebAuthStateWithIdentity({
+        isAuthenticated: true,
+        clerkId: "user_123",
+      })
+    ).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(
+      JSON.stringify({
+        version: "1.0",
+        type: "web.auth_state",
+        payload: { isAuthenticated: true, clerkId: "user_123" },
       })
     );
   });
@@ -90,6 +114,8 @@ describe("mobile bridge web emitters", () => {
         status: "failed",
         reasonCode: "ticket_expired",
         handshakeId: "hs-1",
+        expectedClerkId: "user_expected",
+        resolvedClerkId: "user_resolved",
       })
     ).toBe(true);
     expect(postMessage).toHaveBeenCalledWith(
@@ -100,6 +126,8 @@ describe("mobile bridge web emitters", () => {
           status: "failed",
           reasonCode: "ticket_expired",
           handshakeId: "hs-1",
+          expectedClerkId: "user_expected",
+          resolvedClerkId: "user_resolved",
         },
       })
     );

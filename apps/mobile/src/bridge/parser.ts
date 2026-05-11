@@ -26,6 +26,7 @@ function isBridgeResultReasonCode(
     value === "ticket_expired" ||
     value === "ticket_incomplete" ||
     value === "clerk_unavailable" ||
+    value === "identity_mismatch" ||
     value === "retry_requested" ||
     value === "reauth_requested" ||
     value === "unknown"
@@ -84,6 +85,10 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
       type: "web.auth_state",
       payload: {
         isAuthenticated: record.payload.isAuthenticated,
+        clerkId:
+          typeof record.payload.clerkId === "string"
+            ? record.payload.clerkId
+            : undefined,
       },
     };
   }
@@ -105,6 +110,14 @@ function parseWebEvent(record: UnknownRecord): BridgeEventFromWeb | null {
         handshakeId:
           typeof record.payload.handshakeId === "string"
             ? record.payload.handshakeId
+            : undefined,
+        expectedClerkId:
+          typeof record.payload.expectedClerkId === "string"
+            ? record.payload.expectedClerkId
+            : undefined,
+        resolvedClerkId:
+          typeof record.payload.resolvedClerkId === "string"
+            ? record.payload.resolvedClerkId
             : undefined,
       },
     };

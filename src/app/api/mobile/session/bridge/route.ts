@@ -296,6 +296,7 @@ export async function POST(request: Request) {
     const origin = buildOrigin(request);
     const bridgeUrl = new URL("/mobile-bridge", origin);
     bridgeUrl.searchParams.set("ticket", signInToken.token);
+    bridgeUrl.searchParams.set("expectedClerkId", userId);
     if (handshakeId) {
       bridgeUrl.searchParams.set("handshakeId", handshakeId);
     }
@@ -303,6 +304,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       bridgeUrl: bridgeUrl.toString(),
       handshakeId,
+      expectedClerkId: userId,
     });
   } catch (error) {
     console.error("[MOBILE_BRIDGE] Unexpected error", error);

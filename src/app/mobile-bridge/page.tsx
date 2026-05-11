@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useSearchParams, useRouter } from "next/navigation";
-import { useAuth, useSignIn } from "@clerk/nextjs";
+import { useAuth, useClerk, useSignIn } from "@clerk/nextjs";
+import * as Sentry from "@sentry/nextjs";
 import { emitWebBridgeResult } from "@/lib/mobile-bridge-events";
 
 type BridgeReasonCode =
@@ -12,6 +13,7 @@ type BridgeReasonCode =
   | "ticket_expired"
   | "ticket_incomplete"
   | "clerk_unavailable"
+  | "identity_mismatch"
   | "retry_requested"
   | "reauth_requested"
   | "unknown";
@@ -26,6 +28,7 @@ type OAuthStrategy = "oauth_google" | "oauth_apple";
 const CLERK_LOAD_TIMEOUT_MS = 8000;
 const BRIDGE_SIGN_IN_TIMEOUT_MS = 15000;
 const HANDSHAKE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
+const CLERK_ID_PATTERN = /^user_[a-zA-Z0-9_-]{1,128}$/;
 function sanitizeHandshakeId(value?: string): string | undefined {
   if (!value) {
     return undefined;
@@ -36,6 +39,15 @@ function sanitizeHandshakeId(value?: string): string | undefined {
   }
 
   return undefined;
+}
+
+function sanitizeExpectedClerkId(value?: string | null): string | undefined {
+  const candidate = value?.trim();
+  if (!candidate) {
+    return undefined;
+  }
+
+  return CLERK_ID_PATTERN.test(candidate) ? candidate : undefined;
 }
 
 async function withTimeout<T>(
@@ -64,6 +76,84 @@ function redirectToHome(router: ReturnType<typeof useRouter>): void {
   window.setTimeout(() => {
     router.replace("/");
   }, 0);
+}
+
+function hashForTelemetry(value?: string | null): string {
+  const input = value?.trim();
+  if (!input) {
+    return "none";
+  }
+
+  let hash = 5381;
+  for (let index = 0; index < input.length; index += 1) {
+    hash = (hash * 33) ^ input.charCodeAt(index);
+  }
+
+  return `h_${(hash >>> 0).toString(16)}`;
+}
+
+type CurrentIdentity = {
+  clerkId: string;
+  email?: string;
+};
+
+async function fetchCurrentIdentity(): Promise<CurrentIdentity> {
+  const response = await fetch("/api/me", {
+    method: "GET",
+    cache: "no-store",
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`identity_check_failed:${response.status}`);
+  }
+
+  const payload = (await response.json()) as {
+    user?: {
+      clerkId?: unknown;
+      email?: unknown;
+    };
+  };
+  const clerkId =
+    typeof payload.user?.clerkId === "string" ? payload.user.clerkId : "";
+  if (!clerkId) {
+    throw new Error("identity_check_missing_clerk_id");
+  }
+
+  return {
+    clerkId,
+    email:
+      typeof payload.user?.email === "string" ? payload.user.email : undefined,
+  };
+}
+
+function captureIdentityMismatch(params: {
+  handshakeId?: string;
+  expectedClerkId?: string;
+  resolvedClerkId?: string;
+  expectedEmail?: string;
+  resolvedEmail?: string;
+}) {
+  Sentry.withScope(scope => {
+    scope.setTag("auth.channel", "mobile_bridge");
+    scope.setTag("bridge.correlation_id", params.handshakeId ?? "none");
+    scope.setTag("env", process.env.NEXT_PUBLIC_APP_ENV ?? "unknown");
+    scope.setTag("route_group", "mobile-bridge");
+    scope.setExtra(
+      "expectedClerkIdHash",
+      hashForTelemetry(params.expectedClerkId)
+    );
+    scope.setExtra(
+      "resolvedClerkIdHash",
+      hashForTelemetry(params.resolvedClerkId)
+    );
+    scope.setExtra("expectedEmailHash", hashForTelemetry(params.expectedEmail));
+    scope.setExtra("resolvedEmailHash", hashForTelemetry(params.resolvedEmail));
+    Sentry.captureMessage("mobile_auth_identity_mismatch", "error");
+  });
 }
 
 function resolveBridgeReasonCode(error: unknown): BridgeReasonCode {
@@ -114,7 +204,8 @@ function resolveBridgeReasonCode(error: unknown): BridgeReasonCode {
 export default function MobileBridgePage() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, userId } = useAuth();
+  const { signOut } = useClerk();
   const { signIn, isLoaded, setActive } = useSignIn();
   const [error, setError] = useState<BridgeErrorState | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -123,6 +214,51 @@ export default function MobileBridgePage() {
   const ticket = searchParams.get("ticket");
   const handshakeParam = searchParams.get("handshakeId");
   const handshakeId = sanitizeHandshakeId(handshakeParam ?? undefined);
+  const expectedClerkId = sanitizeExpectedClerkId(
+    searchParams.get("expectedClerkId")
+  );
+
+  const emitBridgeFailure = useCallback(
+    (reasonCode: BridgeReasonCode) => {
+      emitWebBridgeResult({
+        status: "failed",
+        reasonCode,
+        handshakeId,
+        expectedClerkId,
+        resolvedClerkId: userId ?? undefined,
+      });
+    },
+    [expectedClerkId, handshakeId, userId]
+  );
+
+  const failIdentityMismatch = useCallback(
+    (params: { resolvedClerkId?: string; resolvedEmail?: string }) => {
+      console.warn("[MOBILE_BRIDGE_PAGE] Identity mismatch detected", {
+        handshakeId: handshakeId ?? "none",
+        expectedClerkIdHash: hashForTelemetry(expectedClerkId),
+        resolvedClerkIdHash: hashForTelemetry(params.resolvedClerkId),
+      });
+      captureIdentityMismatch({
+        handshakeId,
+        expectedClerkId,
+        resolvedClerkId: params.resolvedClerkId,
+        resolvedEmail: params.resolvedEmail,
+      });
+      setError({
+        message:
+          "Não foi possível confirmar sua sessão. Toque em tentar novamente.",
+        reasonCode: "identity_mismatch",
+      });
+      emitWebBridgeResult({
+        status: "failed",
+        reasonCode: "identity_mismatch",
+        handshakeId,
+        expectedClerkId,
+        resolvedClerkId: params.resolvedClerkId,
+      });
+    },
+    [expectedClerkId, handshakeId]
+  );
 
   useEffect(() => {
     if (!ticket || error) {
@@ -154,14 +290,6 @@ export default function MobileBridgePage() {
   }, [error, handshakeId, isLoaded, setActive, signIn, ticket]);
 
   useEffect(() => {
-    const emitBridgeFailure = (reasonCode: BridgeReasonCode) => {
-      emitWebBridgeResult({
-        status: "failed",
-        reasonCode,
-        handshakeId,
-      });
-    };
-
     if (!ticket && isSignedIn) {
       if (resolvedRef.current) {
         return;
@@ -171,6 +299,7 @@ export default function MobileBridgePage() {
       emitWebBridgeResult({
         status: "success",
         handshakeId,
+        resolvedClerkId: userId ?? undefined,
       });
       redirectToHome(router);
       return;
@@ -195,12 +324,50 @@ export default function MobileBridgePage() {
     }
 
     if (isSignedIn) {
-      resolvedRef.current = true;
-      emitWebBridgeResult({
-        status: "success",
-        handshakeId,
-      });
-      redirectToHome(router);
+      if (expectedClerkId && userId !== expectedClerkId) {
+        console.info("[MOBILE_BRIDGE_PAGE] Signing out residual web session", {
+          handshakeId: handshakeId ?? "none",
+          expectedClerkIdHash: hashForTelemetry(expectedClerkId),
+          activeClerkIdHash: hashForTelemetry(userId),
+        });
+        void signOut();
+      } else {
+        const verifyExistingSession = async () => {
+          try {
+            const identity = await withTimeout(
+              fetchCurrentIdentity(),
+              BRIDGE_SIGN_IN_TIMEOUT_MS,
+              "identity_check"
+            );
+            if (expectedClerkId && identity.clerkId !== expectedClerkId) {
+              await signOut();
+              failIdentityMismatch({
+                resolvedClerkId: identity.clerkId,
+                resolvedEmail: identity.email,
+              });
+              return;
+            }
+
+            resolvedRef.current = true;
+            emitWebBridgeResult({
+              status: "success",
+              handshakeId,
+              expectedClerkId,
+              resolvedClerkId: identity.clerkId,
+            });
+            redirectToHome(router);
+          } catch (identityError) {
+            const reasonCode = resolveBridgeReasonCode(identityError);
+            setError({
+              message: "Não foi possível autenticar. Tente novamente.",
+              reasonCode,
+            });
+            emitBridgeFailure(reasonCode);
+          }
+        };
+
+        void verifyExistingSession();
+      }
       return;
     }
 
@@ -222,13 +389,30 @@ export default function MobileBridgePage() {
 
         if (result.status === "complete" && result.createdSessionId) {
           await setActive({ session: result.createdSessionId });
+          const identity = await withTimeout(
+            fetchCurrentIdentity(),
+            BRIDGE_SIGN_IN_TIMEOUT_MS,
+            "identity_check"
+          );
+          if (expectedClerkId && identity.clerkId !== expectedClerkId) {
+            await signOut();
+            failIdentityMismatch({
+              resolvedClerkId: identity.clerkId,
+              resolvedEmail: identity.email,
+            });
+            return;
+          }
           resolvedRef.current = true;
           console.info("[MOBILE_BRIDGE_PAGE] Ticket sign-in completed", {
             handshakeId: handshakeId ?? "none",
+            expectedClerkIdHash: hashForTelemetry(expectedClerkId),
+            resolvedClerkIdHash: hashForTelemetry(identity.clerkId),
           });
           emitWebBridgeResult({
             status: "success",
             handshakeId,
+            expectedClerkId,
+            resolvedClerkId: identity.clerkId,
           });
           redirectToHome(router);
           return;
@@ -251,9 +435,58 @@ export default function MobileBridgePage() {
     };
 
     run();
-  }, [handshakeId, isLoaded, isSignedIn, router, setActive, signIn, ticket]);
+  }, [
+    expectedClerkId,
+    emitBridgeFailure,
+    failIdentityMismatch,
+    handshakeId,
+    isLoaded,
+    isSignedIn,
+    router,
+    setActive,
+    signIn,
+    signOut,
+    ticket,
+    userId,
+  ]);
 
   if (error) {
+    const handleRetry = async () => {
+      console.info("[MOBILE_BRIDGE_PAGE] Identity retry requested", {
+        handshakeId: handshakeId ?? "none",
+      });
+      emitBridgeFailure("retry_requested");
+      try {
+        await signOut();
+      } catch {
+        // Native will restart the handshake; local sign-out is best effort.
+      }
+    };
+
+    if (error.reasonCode === "identity_mismatch") {
+      return (
+        <div className="flex min-h-svh items-center justify-center bg-background px-6">
+          <div className="w-full max-w-sm space-y-4 text-center">
+            <Image
+              src="/icons/logo_positivo.svg"
+              alt="Teller"
+              width={180}
+              height={64}
+              className="mx-auto h-12 w-auto"
+            />
+            <p className="text-sm text-destructive">{error.message}</p>
+            <button
+              type="button"
+              onClick={() => void handleRetry()}
+              className="inline-flex w-full items-center justify-center rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     const handleOAuthSignIn = async (strategy: OAuthStrategy) => {
       const provider = strategy === "oauth_google" ? "google" : "apple";
       if (isSubmitting) {
