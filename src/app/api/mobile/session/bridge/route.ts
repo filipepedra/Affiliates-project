@@ -1,6 +1,7 @@
 import { clerkClient, verifyToken } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { asRecord, TELLER_BRIDGE_CLAIM } from "@/lib/clerk-token-utils";
+import { signBridgeHandshake } from "@/lib/mobile-bridge-signing";
 
 export const dynamic = "force-dynamic";
 
@@ -297,15 +298,20 @@ export async function POST(request: Request) {
     const bridgeUrl = new URL("/mobile-bridge", origin);
     bridgeUrl.searchParams.set("ticket", signInToken.token);
     bridgeUrl.searchParams.set("expectedClerkId", userId);
+    const bridgeSig = signBridgeHandshake(handshakeId ?? "", userId);
+    bridgeUrl.searchParams.set("bridgeSig", bridgeSig);
     if (handshakeId) {
       bridgeUrl.searchParams.set("handshakeId", handshakeId);
     }
 
-    return NextResponse.json({
-      bridgeUrl: bridgeUrl.toString(),
-      handshakeId,
-      expectedClerkId: userId,
-    });
+    return NextResponse.json(
+      {
+        bridgeUrl: bridgeUrl.toString(),
+        handshakeId,
+        expectedClerkId: userId,
+      },
+      { headers: { "Referrer-Policy": "no-referrer" } }
+    );
   } catch (error) {
     console.error("[MOBILE_BRIDGE] Unexpected error", error);
     return errorResponse("internal_error", 500);

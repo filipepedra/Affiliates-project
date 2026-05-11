@@ -70,6 +70,7 @@ import {
   captureWrapperError,
 } from "./src/observability/sentry";
 import { logInternal } from "./src/observability/internal-logger";
+import { hmacForTelemetry } from "./src/lib/bridge-telemetry";
 import { colors, spacing, typography } from "./src/theme";
 import GOOGLE_AUTH_ICON from "./assets/auth/google.png";
 import APPLE_AUTH_ICON from "./assets/auth/apple.png";
@@ -188,20 +189,6 @@ function mapWebBridgeReasonToFailureKind(reasonCode?: string): AuthFailureKind {
     default:
       return "internal_error";
   }
-}
-
-function hashForTelemetry(value?: string | null): string {
-  const input = value?.trim();
-  if (!input) {
-    return "none";
-  }
-
-  let hash = 5381;
-  for (let index = 0; index < input.length; index += 1) {
-    hash = (hash * 33) ^ input.charCodeAt(index);
-  }
-
-  return `h_${(hash >>> 0).toString(16)}`;
 }
 
 async function withTimeout<T>(
@@ -1007,11 +994,14 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           expectedClerkId: bridgeResponse.expectedClerkId,
           expectedEmail: bridgeResponse.expectedEmail,
         };
-        logInternal("auth_bridge.identity_expected", {
-          handshakeId,
-          expectedClerkIdHash: hashForTelemetry(bridgeResponse.expectedClerkId),
-          expectedEmailHash: hashForTelemetry(bridgeResponse.expectedEmail),
-        });
+        void hmacForTelemetry(bridgeResponse.expectedClerkId).then(
+          expectedClerkIdHash => {
+            logInternal("auth_bridge.identity_expected", {
+              handshakeId,
+              expectedClerkIdHash,
+            });
+          }
+        );
 
         dispatchBridge({
           type: "SYNC_BRIDGING",
@@ -1430,22 +1420,20 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   );
 
   const captureAndFailIdentityMismatch = useCallback(
-    (params: {
+    async (params: {
       handshakeId?: string;
       expectedClerkId?: string;
       resolvedClerkId?: string;
-      expectedEmail?: string;
-      resolvedEmail?: string;
       reason: string;
     }) => {
-      const expectedClerkIdHash = hashForTelemetry(params.expectedClerkId);
-      const resolvedClerkIdHash = hashForTelemetry(params.resolvedClerkId);
+      const [expectedClerkIdHash, resolvedClerkIdHash] = await Promise.all([
+        hmacForTelemetry(params.expectedClerkId),
+        hmacForTelemetry(params.resolvedClerkId),
+      ]);
       logInternal("auth_bridge.identity_mismatch_detected", {
         handshakeId: params.handshakeId ?? "none",
         expectedClerkIdHash,
         resolvedClerkIdHash,
-        expectedEmailHash: hashForTelemetry(params.expectedEmail),
-        resolvedEmailHash: hashForTelemetry(params.resolvedEmail),
         reason: params.reason,
       });
       captureAuthIdentityMismatch(new Error("mobile_auth_identity_mismatch"), {
@@ -1454,8 +1442,6 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         handshakeId: params.handshakeId,
         expectedClerkIdHash,
         resolvedClerkIdHash,
-        expectedEmailHash: hashForTelemetry(params.expectedEmail),
-        resolvedEmailHash: hashForTelemetry(params.resolvedEmail),
       });
       void forceReauthenticate(
         "identity_mismatch",
@@ -1623,14 +1609,13 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
               resolvedClerkId: event.payload.resolvedClerkId,
             });
             if (!identityMatch.ok) {
-              captureAndFailIdentityMismatch({
+              void captureAndFailIdentityMismatch({
                 handshakeId:
                   event.payload.handshakeId ?? expectedIdentity?.handshakeId,
                 expectedClerkId:
                   event.payload.expectedClerkId ??
                   expectedIdentity?.expectedClerkId,
                 resolvedClerkId: event.payload.resolvedClerkId,
-                expectedEmail: expectedIdentity?.expectedEmail,
                 reason: identityMatch.reason,
               });
               break;
@@ -1697,14 +1682,13 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
 
           if (event.payload.reasonCode === "identity_mismatch") {
             const expectedIdentity = activeBridgeIdentityRef.current;
-            captureAndFailIdentityMismatch({
+            void captureAndFailIdentityMismatch({
               handshakeId:
                 event.payload.handshakeId ?? expectedIdentity?.handshakeId,
               expectedClerkId:
                 event.payload.expectedClerkId ??
                 expectedIdentity?.expectedClerkId,
               resolvedClerkId: event.payload.resolvedClerkId,
-              expectedEmail: expectedIdentity?.expectedEmail,
               reason: "web_bridge_result_identity_mismatch",
             });
             break;
@@ -1782,7 +1766,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
 
           logInternal("bridge.web_auth_state", {
             authenticated: event.payload.isAuthenticated,
-            clerkIdHash: hashForTelemetry(event.payload.clerkId),
+            hasClerkId: Boolean(event.payload.clerkId),
           });
           if (event.payload.isAuthenticated) {
             const expectedIdentity = activeBridgeIdentityRef.current;
@@ -1797,11 +1781,10 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
                 stage: bridgeState.stage,
               });
               if (identityMatch.reason === "mismatch") {
-                captureAndFailIdentityMismatch({
+                void captureAndFailIdentityMismatch({
                   handshakeId: expectedIdentity?.handshakeId,
                   expectedClerkId: expectedIdentity?.expectedClerkId,
                   resolvedClerkId: event.payload.clerkId,
-                  expectedEmail: expectedIdentity?.expectedEmail,
                   reason: "web_auth_state_identity_mismatch",
                 });
               }

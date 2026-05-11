@@ -2,9 +2,14 @@
 
 import { GET } from "./route";
 import { requireUser } from "@/lib/auth-helpers";
+import { isMeRateLimited } from "./rate-limit-state";
 
 jest.mock("@/lib/auth-helpers", () => ({
   requireUser: jest.fn(),
+}));
+
+jest.mock("./rate-limit-state", () => ({
+  isMeRateLimited: jest.fn().mockReturnValue(false),
 }));
 
 describe("GET /api/me", () => {
@@ -50,6 +55,19 @@ describe("GET /api/me", () => {
     await expect(response.json()).resolves.toEqual({
       error: "identity_missing",
     });
+  });
+
+  it("returns 429 when rate limit is exceeded", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      user: { id: "user_db_1", clerkId: "user_clerk_1", email: "x@x.com" },
+      channel: "web_session",
+    });
+    (isMeRateLimited as jest.Mock).mockReturnValueOnce(true);
+
+    const response = await GET(new Request("http://localhost/api/me"));
+
+    expect(response.status).toBe(429);
+    await expect(response.json()).resolves.toEqual({ error: "rate_limited" });
   });
 
   it("returns the auth error from requireUser", async () => {

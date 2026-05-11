@@ -167,8 +167,18 @@ describe("MobileBridgePage", () => {
 
   it("signs out a residual web session before consuming a ticket for another user", async () => {
     const params = new URLSearchParams(
-      "ticket=t1&handshakeId=hs-residual&expectedClerkId=user_expected"
+      "ticket=t1&handshakeId=hs-residual&expectedClerkId=user_expected&bridgeSig=valid_sig"
     );
+
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/mobile/session/bridge/verify") {
+        return Promise.resolve({ ok: true, json: async () => ({ valid: true }) });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ user: { clerkId: "user_expected" } }),
+      });
+    });
 
     (useAuth as jest.Mock).mockReturnValue({
       isSignedIn: true,

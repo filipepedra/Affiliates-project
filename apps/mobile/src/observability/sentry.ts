@@ -25,8 +25,6 @@ type AuthIdentityMismatchContext = {
   handshakeId?: string;
   expectedClerkIdHash: string;
   resolvedClerkIdHash: string;
-  expectedEmailHash?: string;
-  resolvedEmailHash?: string;
 };
 
 type NativeLoginBreadcrumbContext = {
@@ -139,8 +137,6 @@ export function captureAuthIdentityMismatch(
     scope.setTag("route_group", "mobile");
     scope.setExtra("expectedClerkIdHash", context.expectedClerkIdHash);
     scope.setExtra("resolvedClerkIdHash", context.resolvedClerkIdHash);
-    scope.setExtra("expectedEmailHash", context.expectedEmailHash ?? "none");
-    scope.setExtra("resolvedEmailHash", context.resolvedEmailHash ?? "none");
     Sentry.captureException(error);
   });
 
@@ -150,8 +146,6 @@ export function captureAuthIdentityMismatch(
     handshakeId: context.handshakeId ?? "none",
     expectedClerkIdHash: context.expectedClerkIdHash,
     resolvedClerkIdHash: context.resolvedClerkIdHash,
-    expectedEmailHash: context.expectedEmailHash ?? "none",
-    resolvedEmailHash: context.resolvedEmailHash ?? "none",
   });
 }
 

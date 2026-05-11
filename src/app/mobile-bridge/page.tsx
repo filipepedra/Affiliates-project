@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth, useClerk, useSignIn } from "@clerk/nextjs";
 import * as Sentry from "@sentry/nextjs";
 import { emitWebBridgeResult } from "@/lib/mobile-bridge-events";
+import { hmacForTelemetry } from "@/lib/bridge-telemetry";
 
 type BridgeReasonCode =
   | "ticket_missing"
@@ -79,19 +80,34 @@ function redirectToHome(router: ReturnType<typeof useRouter>): void {
   }, 0);
 }
 
-function hashForTelemetry(value?: string | null): string {
-  const input = value?.trim();
-  if (!input) {
-    return "none";
+async function verifyBridgeSig(
+  handshakeId: string | undefined,
+  expectedClerkId: string,
+  bridgeSig: string | undefined
+): Promise<boolean> {
+  if (!bridgeSig) {
+    return false;
   }
-
-  let hash = 5381;
-  for (let index = 0; index < input.length; index += 1) {
-    hash = (hash * 33) ^ input.charCodeAt(index);
+  try {
+    const response = await fetch("/api/mobile/session/bridge/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        handshakeId: handshakeId ?? "",
+        expectedClerkId,
+        bridgeSig,
+      }),
+    });
+    if (!response.ok) {
+      return false;
+    }
+    const payload = (await response.json()) as { valid?: unknown };
+    return payload.valid === true;
+  } catch {
+    return false;
   }
-
-  return `h_${(hash >>> 0).toString(16)}`;
 }
+
 
 type CurrentIdentity = {
   clerkId: string;
@@ -125,24 +141,22 @@ async function fetchCurrentIdentity(): Promise<CurrentIdentity> {
   return { clerkId };
 }
 
-function captureIdentityMismatch(params: {
+async function captureIdentityMismatch(params: {
   handshakeId?: string;
   expectedClerkId?: string;
   resolvedClerkId?: string;
-}) {
+}): Promise<void> {
+  const [expectedClerkIdHash, resolvedClerkIdHash] = await Promise.all([
+    hmacForTelemetry(params.expectedClerkId),
+    hmacForTelemetry(params.resolvedClerkId),
+  ]);
   Sentry.withScope(scope => {
     scope.setTag("auth.channel", "mobile_bridge");
     scope.setTag("bridge.correlation_id", params.handshakeId ?? "none");
     scope.setTag("env", process.env.NEXT_PUBLIC_APP_ENV ?? "unknown");
     scope.setTag("route_group", "mobile-bridge");
-    scope.setExtra(
-      "expectedClerkIdHash",
-      hashForTelemetry(params.expectedClerkId)
-    );
-    scope.setExtra(
-      "resolvedClerkIdHash",
-      hashForTelemetry(params.resolvedClerkId)
-    );
+    scope.setExtra("expectedClerkIdHash", expectedClerkIdHash);
+    scope.setExtra("resolvedClerkIdHash", resolvedClerkIdHash);
     Sentry.captureMessage("mobile_auth_identity_mismatch", "error");
   });
 }
@@ -216,6 +230,7 @@ export default function MobileBridgePage() {
   const expectedClerkId = sanitizeExpectedClerkId(
     searchParams.get("expectedClerkId")
   );
+  const bridgeSig = searchParams.get("bridgeSig") ?? undefined;
 
   const emitBridgeFailure = useCallback(
     (reasonCode: BridgeReasonCode) => {
@@ -234,10 +249,9 @@ export default function MobileBridgePage() {
     (params: { resolvedClerkId?: string }) => {
       console.warn("[MOBILE_BRIDGE_PAGE] Identity mismatch detected", {
         handshakeId: handshakeId ?? "none",
-        expectedClerkIdHash: hashForTelemetry(expectedClerkId),
-        resolvedClerkIdHash: hashForTelemetry(params.resolvedClerkId),
+        identityMismatched: true,
       });
-      captureIdentityMismatch({
+      void captureIdentityMismatch({
         handshakeId,
         expectedClerkId,
         resolvedClerkId: params.resolvedClerkId,
@@ -323,12 +337,26 @@ export default function MobileBridgePage() {
 
     if (isSignedIn) {
       if (expectedClerkId && userId !== expectedClerkId) {
-        console.info("[MOBILE_BRIDGE_PAGE] Signing out residual web session", {
-          handshakeId: handshakeId ?? "none",
-          expectedClerkIdHash: hashForTelemetry(expectedClerkId),
-          activeClerkIdHash: hashForTelemetry(userId),
-        });
-        void signOut();
+        void (async () => {
+          const sigValid = await verifyBridgeSig(
+            handshakeId,
+            expectedClerkId,
+            bridgeSig
+          );
+          if (!sigValid) {
+            console.warn(
+              "[MOBILE_BRIDGE_PAGE] Rejected sign-out: invalid bridge signature",
+              { handshakeId: handshakeId ?? "none" }
+            );
+            emitBridgeFailure("ticket_invalid");
+            return;
+          }
+          console.info("[MOBILE_BRIDGE_PAGE] Signing out residual web session", {
+            handshakeId: handshakeId ?? "none",
+            identityMismatched: true,
+          });
+          void signOut();
+        })();
       } else {
         const verifyExistingSession = async () => {
           if (verifyInFlightRef.current || resolvedRef.current) {
@@ -400,15 +428,13 @@ export default function MobileBridgePage() {
             await signOut();
             failIdentityMismatch({
               resolvedClerkId: identity.clerkId,
-              resolvedEmail: identity.email,
             });
             return;
           }
           resolvedRef.current = true;
           console.info("[MOBILE_BRIDGE_PAGE] Ticket sign-in completed", {
             handshakeId: handshakeId ?? "none",
-            expectedClerkIdHash: hashForTelemetry(expectedClerkId),
-            resolvedClerkIdHash: hashForTelemetry(identity.clerkId),
+            identityVerified: true,
           });
           emitWebBridgeResult({
             status: "success",
