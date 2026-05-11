@@ -54,7 +54,9 @@ jest.mock("./transactions/unified-transactions/unified-transactions", () => ({
     isInstallment: false,
     userId: tx.userId,
     accountId: tx.accountId,
-    bankName: "Banco A",
+    bankName:
+      (tx.account as { organizationName?: string | null } | undefined)
+        ?.organizationName ?? "Banco A",
     sameHolder: false,
     partiePersonType: null,
     partieCnpjCpf: null,
@@ -126,7 +128,12 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
         isInstallment: false,
         userId: tx.userId,
         accountId: tx.creditCardAccountId,
-        bankName: "Banco C",
+        bankName:
+          (
+            tx.creditCard as
+              | { consent?: { organizationName?: string | null } }
+              | undefined
+          )?.consent?.organizationName ?? "Banco C",
         sameHolder: false,
         partiePersonType: null,
         partieCnpjCpf: null,
@@ -278,16 +285,21 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
       userId: "user-1",
     });
     expect(prisma.unifiedTransactions.findMany).not.toHaveBeenCalled();
-    expect(processBillPayments).toHaveBeenCalledWith([
-      expect.objectContaining({
-        sourceType: "account",
-        transactionId: "tx-candidate-account",
-      }),
-      expect.objectContaining({
-        sourceType: "credit_card",
-        transactionId: "tx-candidate-card",
-      }),
-    ]);
+    expect(processBillPayments).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          sourceType: "account",
+          transactionId: "tx-candidate-account",
+        }),
+        expect.objectContaining({
+          sourceType: "credit_card",
+          transactionId: "tx-candidate-card",
+        }),
+      ],
+      {
+        providerScopeByTransactionId: expect.any(Map),
+      }
+    );
     expect(processInvestments).toHaveBeenCalledWith([
       expect.objectContaining({
         sourceType: "account",
@@ -361,6 +373,65 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
     });
     expect(prisma.unifiedTransactions.createMany).not.toHaveBeenCalled();
   });
+
+  it("passes Itaú provider scope into bill-payment processing and excludes marked rows from categorization need", async () => {
+    mockCandidateQueries(
+      [],
+      [
+        {
+          transactionId: "tx-itau-card-bill",
+          transactionName: "TOTAL FATURA ITAUCARD",
+          transactionDateTime: new Date("2026-01-01T00:00:00Z"),
+          billPostDate: null,
+          paymentType: null,
+          otherCreditsType: null,
+          chargeNumber: null,
+          amount: 50,
+          brazilianAmount: 50,
+          currency: "BRL",
+          creditDebitType: "CREDITO",
+          transactionType: "OUTROS",
+          payeeMCC: null,
+          chargeIdentificator: null,
+          feeType: null,
+          userId: "user-1",
+          creditCardAccountId: "card-1",
+          organizationName: "Itaú Unibanco",
+        },
+      ]
+    );
+    processBillPayments.mockImplementationOnce(
+      (
+        transactions: Array<Record<string, unknown>>,
+        options: { providerScopeByTransactionId: Map<string, string> }
+      ) =>
+        transactions.map(tx => ({
+          ...tx,
+          isBillPayment:
+            options.providerScopeByTransactionId.get(
+              tx.transactionId as string
+            ) === "itau",
+        }))
+    );
+
+    const result = await syncNewUnifiedTransactionsWithoutCategories("user-1");
+
+    const [, options] = processBillPayments.mock.calls[0];
+    expect(options.providerScopeByTransactionId.get("tx-itau-card-bill")).toBe(
+      "itau"
+    );
+    expect(processInvestments).toHaveBeenCalledWith([
+      expect.objectContaining({
+        transactionId: "tx-itau-card-bill",
+        isBillPayment: true,
+      }),
+    ]);
+    expect(result).toEqual({
+      totalProcessed: 1,
+      needsCategorization: false,
+      uncategorizedCount: 0,
+    });
+  });
 });
 
 describe("syncNewUnifiedTransactionsForUser", () => {
@@ -388,7 +459,12 @@ describe("syncNewUnifiedTransactionsForUser", () => {
         isInstallment: false,
         userId: tx.userId,
         accountId: tx.creditCardAccountId,
-        bankName: "Banco C",
+        bankName:
+          (
+            tx.creditCard as
+              | { consent?: { organizationName?: string | null } }
+              | undefined
+          )?.consent?.organizationName ?? "Banco C",
         sameHolder: false,
         partiePersonType: null,
         partieCnpjCpf: null,

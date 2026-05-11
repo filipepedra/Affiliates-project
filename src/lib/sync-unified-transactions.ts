@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import {
   processBillPayments,
+  type BillPaymentProviderScope,
   type UnifiedTransaction as BillPaymentTransaction,
 } from "./bill-payment-identifier";
 import { processInvestments } from "./investment-identifier";
@@ -10,6 +11,7 @@ import {
   transformAccountTransaction,
   transformCreditCardTransaction,
 } from "./transactions/unified-transactions/unified-transactions";
+import { isItauProvider } from "@/open-finance/credit-card-transaction-dedupe";
 
 /**
  * Função principal para sincronizar transações unificadas
@@ -94,9 +96,31 @@ export async function syncUnifiedTransactions() {
 
     // 4. Identificar pagamentos de fatura
     console.log("💳 Identificando pagamentos de fatura...");
-    const transactionsWithBillPayments = processBillPayments(
+    const providerScopeByTransactionId = buildProviderScopeByTransactionId(
       unifiedTransactions as BillPaymentTransaction[]
     );
+    const itauBillPaymentsBefore = countProviderScopedBillPayments(
+      unifiedTransactions as BillPaymentTransaction[],
+      providerScopeByTransactionId
+    );
+    const transactionsWithBillPayments = processBillPayments(
+      unifiedTransactions as BillPaymentTransaction[],
+      { providerScopeByTransactionId }
+    );
+    const itauBillPaymentsAfter = countProviderScopedBillPayments(
+      transactionsWithBillPayments,
+      providerScopeByTransactionId
+    );
+    const itauBillPaymentsMarked =
+      itauBillPaymentsAfter - itauBillPaymentsBefore;
+    if (itauBillPaymentsMarked > 0) {
+      console.log("bill_payment_detection_itau_candidates_marked", {
+        domain: "bill_payment_detection",
+        provider_scope: "itau",
+        stage: "sync",
+        count: itauBillPaymentsMarked,
+      });
+    }
 
     // Contar quantos pagamentos de fatura foram identificados
     const identifiedBillPaymentCount = transactionsWithBillPayments.filter(
@@ -237,4 +261,26 @@ function categorizeByStorage(
   }
 
   return normalizeCategoryForStorage(category);
+}
+
+function buildProviderScopeByTransactionId(
+  transactions: BillPaymentTransaction[]
+): Map<string, BillPaymentProviderScope> {
+  return new Map(
+    transactions.map(transaction => [
+      transaction.transactionId,
+      isItauProvider(transaction.bankName) ? "itau" : "other",
+    ])
+  );
+}
+
+function countProviderScopedBillPayments(
+  transactions: BillPaymentTransaction[],
+  providerScopeByTransactionId: Map<string, BillPaymentProviderScope>
+) {
+  return transactions.filter(
+    transaction =>
+      providerScopeByTransactionId.get(transaction.transactionId) === "itau" &&
+      transaction.isBillPayment
+  ).length;
 }

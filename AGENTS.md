@@ -173,6 +173,7 @@ docs/
 │   ├── notifications-whatsapp-delivery.md     # Meta Cloud WhatsApp delivery adapter plus inbound webhook/readiness diagnostics and normalized provider outcomes
 │   ├── open-finance/
 │   │   ├── dcr-dcm-notes.md                   # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
+│   │   ├── itau-credit-card-bill-total-spec.md # Itaú-only root-cause and fix spec for leaked credit-card bill totals in income/expenses
 │   │   ├── open-finance-tokens.md             # Token model (system vs consent), flows, and where it lives in code
 │   │   └── open-finance-transactions.md       # Transaction endpoints, date windows, quotas, and internal usage
 │   ├── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay, and global-account + UserAccountAccess model)
