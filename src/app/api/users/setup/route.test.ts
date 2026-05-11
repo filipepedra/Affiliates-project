@@ -288,10 +288,7 @@ describe("POST /api/users/setup", () => {
       expect(response.status).toBe(200);
       expect(prisma.user.findFirst).toHaveBeenCalledWith({
         where: {
-          OR: [
-            { email: "user@example.com" },
-            { cpf: VALID_CPF_NORMALIZED },
-          ],
+          OR: [{ email: "user@example.com" }, { cpf: VALID_CPF_NORMALIZED }],
         },
       });
       expect(mockedDeleteUserData).toHaveBeenCalledWith("clerk_old");
