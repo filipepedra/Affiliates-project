@@ -1,22 +1,47 @@
 import { POST } from "./route";
 import { currentUser } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { deleteUserData } from "@/lib/delete-user";
 
 jest.mock("@clerk/nextjs/server", () => ({
   currentUser: jest.fn(),
 }));
 
+jest.mock("@prisma/client", () => {
+  class PrismaClientKnownRequestError extends Error {
+    code: string;
+    clientVersion: string;
+    constructor(
+      message: string,
+      { code, clientVersion }: { code: string; clientVersion: string }
+    ) {
+      super(message);
+      this.name = "PrismaClientKnownRequestError";
+      this.code = code;
+      this.clientVersion = clientVersion;
+    }
+  }
+  return { Prisma: { PrismaClientKnownRequestError } };
+});
+
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     user: {
       upsert: jest.fn(),
+      findFirst: jest.fn(),
     },
   },
+}));
+
+jest.mock("@/lib/delete-user", () => ({
+  deleteUserData: jest.fn(),
 }));
 
 jest.mock("@/lib/serializers", () => ({
   serializeUser: (input: unknown) => input,
 }));
+
+const mockedDeleteUserData = deleteUserData as jest.Mock;
 
 describe("POST /api/users/setup", () => {
   beforeEach(() => {
@@ -208,5 +233,93 @@ describe("POST /api/users/setup", () => {
         }),
       })
     );
+  });
+
+  describe("P2002 orphan cleanup", () => {
+    const VALID_CPF = "529.982.247-25";
+    const VALID_CPF_NORMALIZED = "52998224725";
+
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Prisma } = require("@prisma/client") as {
+      Prisma: {
+        PrismaClientKnownRequestError: new (
+          msg: string,
+          opts: { code: string; clientVersion: string }
+        ) => Error & { code: string };
+      };
+    };
+    function makeP2002() {
+      return new Prisma.PrismaClientKnownRequestError(
+        "Unique constraint failed",
+        { code: "P2002", clientVersion: "5.0.0" }
+      );
+    }
+
+    function buildRequest() {
+      return new Request("http://localhost/api/users/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cpf: VALID_CPF }),
+      });
+    }
+
+    it("cleans up orphan and retries upsert when email and cpf both match", async () => {
+      const orphan = {
+        id: "old-id",
+        clerkId: "clerk_old",
+        email: "user@example.com",
+        cpf: VALID_CPF_NORMALIZED,
+      };
+      const newUser = {
+        id: "new-id",
+        clerkId: "clerk_user_1",
+        email: "user@example.com",
+        cpf: VALID_CPF_NORMALIZED,
+      };
+
+      (prisma.user.upsert as jest.Mock)
+        .mockRejectedValueOnce(makeP2002())
+        .mockResolvedValueOnce(newUser);
+      (prisma.user.findFirst as jest.Mock).mockResolvedValue(orphan);
+      mockedDeleteUserData.mockResolvedValue(undefined);
+
+      const response = await POST(buildRequest());
+
+      expect(response.status).toBe(200);
+      expect(prisma.user.findFirst).toHaveBeenCalledWith({
+        where: {
+          OR: [{ email: "user@example.com" }, { cpf: VALID_CPF_NORMALIZED }],
+        },
+      });
+      expect(mockedDeleteUserData).toHaveBeenCalledWith("clerk_old");
+      expect(prisma.user.upsert).toHaveBeenCalledTimes(2);
+    });
+
+    it("returns 500 and skips cleanup when orphan email does not match", async () => {
+      const orphan = {
+        id: "other-id",
+        clerkId: "clerk_other",
+        email: "other@example.com",
+        cpf: VALID_CPF_NORMALIZED,
+      };
+
+      (prisma.user.upsert as jest.Mock).mockRejectedValue(makeP2002());
+      (prisma.user.findFirst as jest.Mock).mockResolvedValue(orphan);
+
+      const response = await POST(buildRequest());
+
+      expect(response.status).toBe(500);
+      expect(mockedDeleteUserData).not.toHaveBeenCalled();
+    });
+
+    it("returns 500 and skips cleanup when no orphan is found", async () => {
+      (prisma.user.upsert as jest.Mock).mockRejectedValue(makeP2002());
+      (prisma.user.findFirst as jest.Mock).mockResolvedValue(null);
+
+      const response = await POST(buildRequest());
+
+      expect(response.status).toBe(500);
+      expect(mockedDeleteUserData).not.toHaveBeenCalled();
+    });
   });
 });

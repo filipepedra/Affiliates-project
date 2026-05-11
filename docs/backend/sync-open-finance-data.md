@@ -170,6 +170,13 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - Mid-pipeline unhealthy consent handling (stages 3/6 detail fetches):
   - When a consent starts failing with unhealthy signals (for example 401/expired token), sync force-rejects that consent and invalidates its resources atomically.
   - This prevents later stages from continuing to use stale `AVAILABLE` resources for that consent in the same pipeline run.
+- Clerk `user.deleted` webhook (`POST /api/webhooks/clerk`):
+  - Triggered when a user deletes their account via the Clerk UserProfile modal.
+  - Runs a cascading DB deletion for all user data (consents, resources, accounts, cards, splits, etc.) via `deleteUserData` in `src/lib/delete-user.ts`.
+  - Note: upstream Open Finance consent revocation is not yet performed here — planned for a future PR.
+- Orphan-user cleanup in `POST /api/users/setup`:
+  - If the Clerk webhook previously failed, a re-registering user may trigger a `P2002` unique constraint on email or CPF during setup.
+  - When detected, `deleteUserData` is called on the orphaned Clerk identity (same email AND CPF must match before deletion) before retrying the upsert.
 
 ### Stages 3-4: accounts-details and accounts-balance
 

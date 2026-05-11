@@ -60,6 +60,10 @@ describe("POST /api/webhooks/clerk", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.CLERK_WEBHOOK_SECRET = "whsec_test_secret";
+    mockedPrisma.user.findUnique.mockResolvedValue({
+      id: "user-1",
+      email: "user@example.com",
+    });
   });
 
   afterAll(() => {
@@ -201,22 +205,19 @@ describe("POST /api/webhooks/clerk", () => {
 });
 
 describe("deleteUserData", () => {
+  const defaultUser = { id: "user-1", email: "user@example.com" };
+
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedPrisma.user.findUnique.mockResolvedValue(defaultUser);
   });
 
   it("returns early when user is not found", async () => {
-    const mockTx = buildMockTx({ userResult: null });
-
-    mockedPrisma.$transaction.mockImplementation(
-      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
-        fn(mockTx)
-    );
+    mockedPrisma.user.findUnique.mockResolvedValue(null);
 
     await deleteUserData("clerk_nonexistent");
 
-    expect(mockTx.user.delete).not.toHaveBeenCalled();
-    expect(mockTx.consent.deleteMany).not.toHaveBeenCalled();
+    expect(mockedPrisma.$transaction).not.toHaveBeenCalled();
   });
 
   it("deletes all user data in correct order when user exists with no groups", async () => {
@@ -406,15 +407,10 @@ describe("deleteUserData", () => {
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 function buildMockTx(opts?: {
-  userResult?: { id: string; email: string } | null;
   ownedGroups?: { id: string }[];
   callOrder?: string[];
 }) {
-  const {
-    userResult = { id: "user-1", email: "user@example.com" },
-    ownedGroups = [],
-    callOrder,
-  } = opts ?? {};
+  const { ownedGroups = [], callOrder } = opts ?? {};
 
   function track(name: string) {
     callOrder?.push(name);
@@ -422,7 +418,6 @@ function buildMockTx(opts?: {
 
   return {
     user: {
-      findUnique: jest.fn().mockResolvedValue(userResult),
       delete: jest.fn().mockImplementation(() => {
         track("user.delete");
       }),
