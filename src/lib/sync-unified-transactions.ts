@@ -3,6 +3,10 @@ import {
   processBillPayments,
   type UnifiedTransaction as BillPaymentTransaction,
 } from "./bill-payment-identifier";
+import {
+  buildProviderScopeByTransactionId,
+  countProviderScopedBillPayments,
+} from "./bill-payment-provider-scope";
 import { processInvestments } from "./investment-identifier";
 import { categorizeTransactionsBatch } from "./transactions/categorization/transaction-categorization-with-cache";
 import { normalizeCategoryForStorage } from "./categories/category-display";
@@ -94,9 +98,33 @@ export async function syncUnifiedTransactions() {
 
     // 4. Identificar pagamentos de fatura
     console.log("💳 Identificando pagamentos de fatura...");
-    const transactionsWithBillPayments = processBillPayments(
+    const providerScopeByTransactionId = buildProviderScopeByTransactionId(
       unifiedTransactions as BillPaymentTransaction[]
     );
+    const itauBillPaymentsBefore = countProviderScopedBillPayments(
+      unifiedTransactions as BillPaymentTransaction[],
+      providerScopeByTransactionId,
+      "itau"
+    );
+    const transactionsWithBillPayments = processBillPayments(
+      unifiedTransactions as BillPaymentTransaction[],
+      { providerScopeByTransactionId }
+    );
+    const itauBillPaymentsAfter = countProviderScopedBillPayments(
+      transactionsWithBillPayments,
+      providerScopeByTransactionId,
+      "itau"
+    );
+    const itauBillPaymentsMarked =
+      itauBillPaymentsAfter - itauBillPaymentsBefore;
+    if (itauBillPaymentsMarked > 0) {
+      console.log("bill_payment_detection_itau_candidates_marked", {
+        domain: "bill_payment_detection",
+        provider_scope: "itau",
+        stage: "sync",
+        count: itauBillPaymentsMarked,
+      });
+    }
 
     // Contar quantos pagamentos de fatura foram identificados
     const identifiedBillPaymentCount = transactionsWithBillPayments.filter(

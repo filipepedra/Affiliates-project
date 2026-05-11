@@ -39,6 +39,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/open-finance/dcr-dcm-notes.md`](./backend/open-finance/dcr-dcm-notes.md) - DCR/DCM notes and ERRO_FLUXO_DCM handling
 - [`backend/open-finance/consent-callback.md`](./backend/open-finance/consent-callback.md) - Consent callback parsing (FAPI fragment mode, hash scrubbing, outcome resolution, awaited best-effort sync, state-only callback key fallback)
 - [`backend/open-finance/itau-callback-root-cause-spec.md`](./backend/open-finance/itau-callback-root-cause-spec.md) - Root cause analysis and fix spec for the Itaú "Falha ao concluir autorização" error (RC-1: fire-and-forget sync, RC-2: missing consentId in FAPI fragment, RC-3: Sentry diagnostics)
+- [`backend/open-finance/itau-credit-card-bill-total-spec.md`](./backend/open-finance/itau-credit-card-bill-total-spec.md) - Root-cause and fix spec for Itaú credit-card bill total leaking into expenses/income (`Outros` + positive balance)
 
 ### Agent
 

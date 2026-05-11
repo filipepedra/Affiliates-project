@@ -1,4 +1,8 @@
 import { processBillPayments } from "./bill-payment-identifier";
+import {
+  buildProviderScopeByTransactionId,
+  countProviderScopedBillPayments,
+} from "./bill-payment-provider-scope";
 import { processInvestments } from "./investment-identifier";
 import { prisma } from "./prisma";
 import { categorizeTransactionsBatch } from "./transactions/categorization/transaction-categorization-with-cache";
@@ -194,9 +198,27 @@ async function prepareNewUnifiedTransactionsForUser(userId: string) {
       .map(transformCreditCardTransaction),
   ];
 
-  const transactionsWithBillPayments = processBillPayments(
+  const providerScopeByTransactionId = buildProviderScopeByTransactionId(
     newUnifiedTransactions
   );
+  const transactionsWithBillPayments = processBillPayments(
+    newUnifiedTransactions,
+    { providerScopeByTransactionId }
+  );
+
+  const itauBillPaymentsMarked = countProviderScopedBillPayments(
+    transactionsWithBillPayments,
+    providerScopeByTransactionId,
+    "itau"
+  );
+  if (itauBillPaymentsMarked > 0) {
+    console.log("bill_payment_detection_itau_candidates_marked", {
+      domain: "bill_payment_detection",
+      provider_scope: "itau",
+      stage: "sync",
+      count: itauBillPaymentsMarked,
+    });
+  }
 
   const processedTransactions = processInvestments(
     transactionsWithBillPayments

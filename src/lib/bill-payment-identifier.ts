@@ -2,6 +2,8 @@
  * Utilitário para identificar pagamentos de fatura de cartão de crédito
  */
 
+import { buildBillPaymentProviderScopeKey } from "./bill-payment-provider-scope";
+
 export interface UnifiedTransaction {
   id?: string;
   sourceType: "account" | "credit_card";
@@ -32,12 +34,22 @@ export interface UnifiedTransaction {
   isBillPayment?: boolean;
 }
 
+export type BillPaymentProviderScope = "itau" | "other";
+
+type BillPaymentOptions = {
+  providerScope?: BillPaymentProviderScope;
+};
+
+type ProcessBillPaymentsOptions = {
+  providerScopeByTransactionId?: Map<string, BillPaymentProviderScope>;
+};
+
 /**
  * Verifica se o nome da transação contém palavras-chave de pagamento de fatura
  * Usa regex para identificar padrões específicos de pagamento de cartão
  */
 function hasBillPaymentKeywords(transactionName: string): boolean {
-  const name = transactionName.toLowerCase();
+  const name = normalizeTransactionName(transactionName).toLowerCase();
 
   const patterns = [
     /pagamento\s+(de\s+)?fatura/,
@@ -52,10 +64,56 @@ function hasBillPaymentKeywords(transactionName: string): boolean {
   return patterns.some(pattern => pattern.test(name));
 }
 
+function normalizeTransactionName(transactionName: string): string {
+  return transactionName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function hasItauCreditCardBillPaymentKeywords(
+  transactionName: string
+): boolean {
+  const name = normalizeTransactionName(transactionName).toLowerCase();
+
+  const patterns = [
+    /pagamento\s+(de\s+)?fatura/,
+    /pgto\s+(de\s+)?fatura/,
+    /pag(?:to|amento)\s+(de\s+)?cartao/,
+    /total\s+(da\s+)?fatura/,
+    /fechamento\s+(da\s+)?fatura/,
+    /fatura\s+(fechada|cartao|itau|itaucard)/,
+    /itaucard\s+(fatura|pagamento|pgto)/,
+    /^pagamento\s+com\s+saldo$/,
+  ];
+
+  return patterns.some(pattern => pattern.test(name));
+}
+
+function hasItauAccountBillPaymentKeywords(transactionName: string): boolean {
+  const name = normalizeTransactionName(transactionName).toLowerCase();
+
+  const patterns = [
+    /deb(?:ito)?\s+aut(?:omatico)?\s+(?:cartao|fatura)/,
+    /deb(?:ito)?\s+(?:cartao|fatura)\s+(?:credito|itau|itaucard)/,
+    /pag(?:amento|to)?\s+(?:de\s+)?cartao\s+(?:credito\s+)?(?:itau|itaucard)/,
+    /cartao\s+itau(?:card)?/,
+    /itaucard\s+(?:fatura|pag(?:to|amento)|debito)/,
+    /fatura\s+itau(?:card)?/,
+    /fatura\s+paga\s+(?:itau|itaucard|uniclass)/,
+  ];
+
+  return patterns.some(pattern => pattern.test(name));
+}
+
 /**
  * Identifica se uma transação é um pagamento de fatura de cartão de crédito
  */
-export function identifyBillPayment(transaction: UnifiedTransaction): boolean {
+export function identifyBillPayment(
+  transaction: UnifiedTransaction,
+  options: BillPaymentOptions = {}
+): boolean {
   // Cenário 1: Transação de cartão de crédito com tipo PAGAMENTO
   if (
     transaction.sourceType === "credit_card" &&
@@ -63,6 +121,24 @@ export function identifyBillPayment(transaction: UnifiedTransaction): boolean {
     transaction.creditDebitType === "CREDITO"
   ) {
     return true;
+  }
+
+  if (options.providerScope === "itau") {
+    if (
+      transaction.sourceType === "credit_card" &&
+      transaction.creditDebitType === "CREDITO" &&
+      hasItauCreditCardBillPaymentKeywords(transaction.transactionName)
+    ) {
+      return true;
+    }
+
+    if (
+      transaction.sourceType === "account" &&
+      transaction.creditDebitType === "DEBITO" &&
+      hasItauAccountBillPaymentKeywords(transaction.transactionName)
+    ) {
+      return true;
+    }
   }
 
   // Cenário 2: Transação de conta com palavras-chave de pagamento de cartão
@@ -83,11 +159,16 @@ export function identifyBillPayment(transaction: UnifiedTransaction): boolean {
  * Esta função deve ser chamada com todas as transações de um usuário para funcionar corretamente
  */
 export function processBillPayments(
-  transactions: UnifiedTransaction[]
+  transactions: UnifiedTransaction[],
+  options: ProcessBillPaymentsOptions = {}
 ): UnifiedTransaction[] {
   return transactions.map(transaction => ({
     ...transaction,
-    isBillPayment: identifyBillPayment(transaction),
+    isBillPayment: identifyBillPayment(transaction, {
+      providerScope: options.providerScopeByTransactionId?.get(
+        buildBillPaymentProviderScopeKey(transaction)
+      ),
+    }),
   }));
 }
 
@@ -96,14 +177,15 @@ export function processBillPayments(
  */
 export function processBillPaymentsBatch(
   transactions: UnifiedTransaction[],
-  batchSize: number = 1000
+  batchSize: number = 1000,
+  options: ProcessBillPaymentsOptions = {}
 ): UnifiedTransaction[] {
   const result: UnifiedTransaction[] = [];
 
   // Processar em lotes para evitar problemas de memória
   for (let i = 0; i < transactions.length; i += batchSize) {
     const batch = transactions.slice(i, i + batchSize);
-    const processedBatch = processBillPayments(batch);
+    const processedBatch = processBillPayments(batch, options);
     result.push(...processedBatch);
   }
 

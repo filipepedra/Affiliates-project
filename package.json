@@ -35,6 +35,7 @@
     "db:status": "tsx scripts/db-utils.ts status",
     "db:backfill-brazilian-amount": "tsx scripts/backfill-brazilian-amount.ts",
     "db:backfill-credit-card-bill-ids": "tsx scripts/backfill-credit-card-bill-ids.ts",
+    "db:repair-itau-bill-payment-artifacts": "tsx scripts/repair-itau-bill-payment-artifacts.ts",
     "db:repair-itau-credit-card-duplicates": "tsx scripts/repair-itau-credit-card-duplicates.ts",
     "open-finance:audit-scoped-external-ids": "tsx scripts/audit-open-finance-scoped-external-ids.ts",
     "mcc:categorize": "tsx scripts/categorize-mcc-codes.ts",
