@@ -67,16 +67,6 @@ export function emitWebReady(page?: string): boolean {
   });
 }
 
-export function emitWebAuthState(isAuthenticated: boolean): boolean {
-  return postBridgePayload({
-    version: BRIDGE_PROTOCOL_VERSION,
-    type: "web.auth_state",
-    payload: {
-      isAuthenticated,
-    },
-  });
-}
-
 export function emitWebAuthStateWithIdentity(params: {
   isAuthenticated: boolean;
   clerkId?: string | null;

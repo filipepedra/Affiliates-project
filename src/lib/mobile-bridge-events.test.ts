@@ -1,5 +1,4 @@
 import {
-  emitWebAuthState,
   emitWebAuthStateWithIdentity,
   emitWebBridgeResult,
   emitWebOpenFinanceConsentStart,
@@ -21,25 +20,7 @@ describe("mobile bridge web emitters", () => {
     (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView =
       undefined;
 
-    expect(emitWebAuthState(true)).toBe(false);
-  });
-
-  it("posts web.auth_state payload", () => {
-    const postMessage = jest.fn();
-    (
-      window as Window & {
-        ReactNativeWebView?: { postMessage: (message: string) => void };
-      }
-    ).ReactNativeWebView = { postMessage };
-
-    expect(emitWebAuthState(true)).toBe(true);
-    expect(postMessage).toHaveBeenCalledWith(
-      JSON.stringify({
-        version: "1.0",
-        type: "web.auth_state",
-        payload: { isAuthenticated: true },
-      })
-    );
+    expect(emitWebAuthStateWithIdentity({ isAuthenticated: true })).toBe(false);
   });
 
   it("posts web.auth_state payload with identity", () => {

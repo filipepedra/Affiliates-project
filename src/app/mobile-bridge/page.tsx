@@ -27,6 +27,7 @@ type OAuthStrategy = "oauth_google" | "oauth_apple";
 
 const CLERK_LOAD_TIMEOUT_MS = 8000;
 const BRIDGE_SIGN_IN_TIMEOUT_MS = 15000;
+const IDENTITY_CHECK_TIMEOUT_MS = 10000;
 const HANDSHAKE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
 const CLERK_ID_PATTERN = /^user_[a-zA-Z0-9_-]{1,128}$/;
 function sanitizeHandshakeId(value?: string): string | undefined {
@@ -94,7 +95,6 @@ function hashForTelemetry(value?: string | null): string {
 
 type CurrentIdentity = {
   clerkId: string;
-  email?: string;
 };
 
 async function fetchCurrentIdentity(): Promise<CurrentIdentity> {
@@ -114,7 +114,6 @@ async function fetchCurrentIdentity(): Promise<CurrentIdentity> {
   const payload = (await response.json()) as {
     user?: {
       clerkId?: unknown;
-      email?: unknown;
     };
   };
   const clerkId =
@@ -123,19 +122,13 @@ async function fetchCurrentIdentity(): Promise<CurrentIdentity> {
     throw new Error("identity_check_missing_clerk_id");
   }
 
-  return {
-    clerkId,
-    email:
-      typeof payload.user?.email === "string" ? payload.user.email : undefined,
-  };
+  return { clerkId };
 }
 
 function captureIdentityMismatch(params: {
   handshakeId?: string;
   expectedClerkId?: string;
   resolvedClerkId?: string;
-  expectedEmail?: string;
-  resolvedEmail?: string;
 }) {
   Sentry.withScope(scope => {
     scope.setTag("auth.channel", "mobile_bridge");
@@ -150,8 +143,6 @@ function captureIdentityMismatch(params: {
       "resolvedClerkIdHash",
       hashForTelemetry(params.resolvedClerkId)
     );
-    scope.setExtra("expectedEmailHash", hashForTelemetry(params.expectedEmail));
-    scope.setExtra("resolvedEmailHash", hashForTelemetry(params.resolvedEmail));
     Sentry.captureMessage("mobile_auth_identity_mismatch", "error");
   });
 }
@@ -169,6 +160,13 @@ function resolveBridgeReasonCode(error: unknown): BridgeReasonCode {
       (message.includes("invalid") || message.includes("malformed"))
     ) {
       return "ticket_invalid";
+    }
+
+    if (
+      message.startsWith("identity_check_failed:") ||
+      message === "identity_check_missing_clerk_id"
+    ) {
+      return "clerk_unavailable";
     }
 
     if (message.includes("network") || message.includes("timeout")) {
@@ -211,6 +209,7 @@ export default function MobileBridgePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const attemptedKeyRef = useRef<string | null>(null);
   const resolvedRef = useRef(false);
+  const verifyInFlightRef = useRef(false);
   const ticket = searchParams.get("ticket");
   const handshakeParam = searchParams.get("handshakeId");
   const handshakeId = sanitizeHandshakeId(handshakeParam ?? undefined);
@@ -232,7 +231,7 @@ export default function MobileBridgePage() {
   );
 
   const failIdentityMismatch = useCallback(
-    (params: { resolvedClerkId?: string; resolvedEmail?: string }) => {
+    (params: { resolvedClerkId?: string }) => {
       console.warn("[MOBILE_BRIDGE_PAGE] Identity mismatch detected", {
         handshakeId: handshakeId ?? "none",
         expectedClerkIdHash: hashForTelemetry(expectedClerkId),
@@ -242,7 +241,6 @@ export default function MobileBridgePage() {
         handshakeId,
         expectedClerkId,
         resolvedClerkId: params.resolvedClerkId,
-        resolvedEmail: params.resolvedEmail,
       });
       setError({
         message:
@@ -333,17 +331,20 @@ export default function MobileBridgePage() {
         void signOut();
       } else {
         const verifyExistingSession = async () => {
+          if (verifyInFlightRef.current || resolvedRef.current) {
+            return;
+          }
+          verifyInFlightRef.current = true;
           try {
             const identity = await withTimeout(
               fetchCurrentIdentity(),
-              BRIDGE_SIGN_IN_TIMEOUT_MS,
+              IDENTITY_CHECK_TIMEOUT_MS,
               "identity_check"
             );
             if (expectedClerkId && identity.clerkId !== expectedClerkId) {
               await signOut();
               failIdentityMismatch({
                 resolvedClerkId: identity.clerkId,
-                resolvedEmail: identity.email,
               });
               return;
             }
@@ -357,6 +358,7 @@ export default function MobileBridgePage() {
             });
             redirectToHome(router);
           } catch (identityError) {
+            verifyInFlightRef.current = false;
             const reasonCode = resolveBridgeReasonCode(identityError);
             setError({
               message: "Não foi possível autenticar. Tente novamente.",

@@ -29,14 +29,26 @@ describe("GET /api/me", () => {
     expect(response.status).toBe(200);
     expect(payload).toEqual({
       user: {
-        id: "user_db_1",
         clerkId: "user_clerk_1",
-        email: "reviewuseteller@gmail.com",
       },
     });
     expect(requireUser).toHaveBeenCalledWith({
       request,
       routeGroup: "me",
+    });
+  });
+
+  it("returns 500 when clerkId is missing", async () => {
+    (requireUser as jest.Mock).mockResolvedValue({
+      user: { id: "user_db_1", clerkId: null, email: "x@x.com" },
+      channel: "web_session",
+    });
+
+    const response = await GET(new Request("http://localhost/api/me"));
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      error: "identity_missing",
     });
   });
 

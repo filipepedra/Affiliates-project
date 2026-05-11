@@ -10,10 +10,21 @@ function requireArg(flag: string) {
   return String(process.argv[idx + 1]);
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 async function main() {
   const prodUrl = process.env.PROD_DATABASE_URL;
   if (!prodUrl) {
     throw new Error("PROD_DATABASE_URL is missing (expected in .env or env).");
+  }
+
+  if (!process.argv.includes("--i-understand-this-writes-to-prod")) {
+    console.error(
+      "Safety flag required: add --i-understand-this-writes-to-prod to confirm you intend to write to the production database."
+    );
+    process.exit(2);
   }
 
   const name = requireArg("--name");
@@ -25,10 +36,16 @@ async function main() {
     // Keep the usage short and deterministic for operational runs.
     // Note: do not print any env var values (safety).
     console.error(
-      "Usage: tsx scripts/create-prod-split-group.ts --name <name> --icon <icon> --owner-email <email> --participant-email <email>"
+      "Usage: tsx scripts/create-prod-split-group.ts --name <name> --icon <icon> --owner-email <email> --participant-email <email> --i-understand-this-writes-to-prod"
     );
     process.exit(2);
   }
+
+  console.warn(
+    `[PROD WRITE] About to create split group in PRODUCTION.\n  owner: ${ownerEmail}\n  participant: ${participantEmail}\n  name: ${name}\n  icon: ${icon}\n\nProceeding in 5 seconds — Ctrl+C to abort.`
+  );
+  await sleep(5000);
+  console.log(`[PROD WRITE] Started at ${new Date().toISOString()} by pid=${process.pid}`);
 
   const prisma = new PrismaClient({
     datasources: { db: { url: prodUrl } },

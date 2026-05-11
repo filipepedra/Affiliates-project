@@ -140,6 +140,16 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - Objetivo: evitar reprocessamento no relay web quando o callback e reaberto no navegador.
 - O dedupe web nao substitui o dedupe mobile (AsyncStorage); as duas camadas sao complementares.
 
+## Endpoint GET /api/me
+
+Usado exclusivamente pela bridge page para verificar a identidade do usuário web depois do `setActive`.
+
+- **Auth:** requer sessão web ativa (cookie Clerk). Retorna `401` sem sessão.
+- **Resposta (200):** `{ user: { clerkId: string } }` — apenas `clerkId` é retornado; nenhum campo PII adicional é exposto.
+- **Resposta (500):** `{ error: "identity_missing" }` — `clerkId` ausente ou nulo após autenticação (indica estado Clerk inconsistente).
+- **Timeout no cliente:** a bridge page usa `IDENTITY_CHECK_TIMEOUT_MS = 10 000 ms` (menor que o `BRIDGE_SIGN_IN_TIMEOUT_MS = 15 000 ms`), pois é uma requisição same-origin sem round-trip externo.
+- **Implementação:** `src/app/api/me/route.ts` via `requireUser({ routeGroup: "me" })`.
+
 ## URL base confiavel da ponte
 
 - Para gerar `bridgeUrl` com origem confiavel em producao, configure `APP_BASE_URL` no servidor (ou `NEXT_PUBLIC_APP_URL` como fallback).

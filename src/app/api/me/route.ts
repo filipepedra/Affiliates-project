@@ -10,11 +10,14 @@ export async function GET(request: Request) {
     return authResult.error;
   }
 
+  const clerkId = authResult.user.clerkId;
+  if (!clerkId) {
+    return NextResponse.json({ error: "identity_missing" }, { status: 500 });
+  }
+
   return NextResponse.json({
     user: {
-      id: authResult.user.id,
-      clerkId: authResult.user.clerkId,
-      email: authResult.user.email,
+      clerkId,
     },
   });
 }
