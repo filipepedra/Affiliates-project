@@ -1,7 +1,4 @@
-import {
-  processBillPayments,
-  type UnifiedTransaction as BillPaymentTransaction,
-} from "./bill-payment-identifier";
+import { processBillPayments } from "./bill-payment-identifier";
 import {
   buildProviderScopeByTransactionId,
   countProviderScopedBillPayments,
