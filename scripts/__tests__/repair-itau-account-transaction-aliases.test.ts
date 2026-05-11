@@ -3,7 +3,9 @@ import {
   pickCanonical,
 } from "../repair-itau-account-transaction-aliases";
 
-function buildRow(overrides: Record<string, unknown> = {}) {
+type RepairRow = Parameters<typeof findDuplicatePairs>[0][number];
+
+function buildRow(overrides: Record<string, unknown> = {}): RepairRow {
   const createdAt =
     (overrides.createdAt as Date) ?? new Date("2026-05-04T10:00:00.000Z");
   const transactionDateTime =
@@ -42,7 +44,7 @@ function buildRow(overrides: Record<string, unknown> = {}) {
       ],
       _count: { userAccesses: 1 },
     },
-  } as any;
+  } as RepairRow;
 }
 
 describe("repair Itaú account transaction aliases helpers", () => {
