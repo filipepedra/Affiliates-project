@@ -1,10 +1,12 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { serializeUser } from "@/lib/serializers";
 import { getHttpsImageUrlOrNull } from "@/lib/user-image-url";
 import { optionalMonthStartDaySchema } from "@/lib/validations/user";
 import { isValidCpf, normalizeCpf } from "@/lib/validations/cpf";
+import { deleteUserData } from "@/app/api/webhooks/clerk/route";
 
 export async function POST(request: Request) {
   try {
@@ -63,17 +65,36 @@ export async function POST(request: Request) {
       }),
     };
 
-    // Use upsert to find or create the user
-    const upsertedUser = await prisma.user.upsert({
-      where: {
-        clerkId: user.id,
-      },
+    const upsertArgs = {
+      where: { clerkId: user.id },
       update: data,
-      create: {
-        ...data,
-        clerkId: user.id,
-      },
-    });
+      create: { ...data, clerkId: user.id },
+    };
+
+    let upsertedUser;
+    try {
+      upsertedUser = await prisma.user.upsert(upsertArgs);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        // Webhook may have failed previously — orphaned user with same email/CPF
+        const orphan = await prisma.user.findUnique({
+          where: { email: data.email },
+        });
+        if (orphan) {
+          console.warn("[USERS_SETUP] Orphaned user found, cleaning up", {
+            clerkId: user.id,
+            orphanClerkId: orphan.clerkId,
+          });
+          await deleteUserData(orphan.clerkId);
+        }
+        upsertedUser = await prisma.user.upsert(upsertArgs);
+      } else {
+        throw error;
+      }
+    }
 
     return NextResponse.json(serializeUser(upsertedUser));
   } catch (error) {

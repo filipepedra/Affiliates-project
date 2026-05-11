@@ -3,6 +3,7 @@ import { Webhook } from "svix";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { revokeConsent } from "@/open-finance/api";
 
 function getWebhookSecret(): string {
   const secret = process.env.CLERK_WEBHOOK_SECRET?.trim();
@@ -31,13 +32,29 @@ function isUserDeletedEvent(
 }
 
 export async function deleteUserData(clerkId: string): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { clerkId } });
+  if (!user) return;
+
+  const userId = user.id;
+
+  const consents = await prisma.consent.findMany({
+    where: { userId },
+    select: { consentId: true },
+  });
+
+  for (const consent of consents) {
+    try {
+      await revokeConsent(consent.consentId);
+    } catch (err) {
+      Sentry.captureException(err, {
+        tags: { feature: "account-deletion", stage: "consent_revocation" },
+        extra: { consentId: consent.consentId },
+      });
+    }
+  }
+
   await prisma.$transaction(
     async tx => {
-      const user = await tx.user.findUnique({ where: { clerkId } });
-      if (!user) return;
-
-      const userId = user.id;
-
       const ownedGroups = await tx.splitGroup.findMany({
         where: { createdByUserId: userId },
         select: { id: true },
