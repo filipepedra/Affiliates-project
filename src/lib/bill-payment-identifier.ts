@@ -85,6 +85,7 @@ function hasItauCreditCardBillPaymentKeywords(
     /fechamento\s+(da\s+)?fatura/,
     /fatura\s+(fechada|cartao|itau|itaucard)/,
     /itaucard\s+(fatura|pagamento|pgto)/,
+    /^pagamento\s+com\s+saldo$/,
   ];
 
   return patterns.some(pattern => pattern.test(name));
@@ -100,6 +101,7 @@ function hasItauAccountBillPaymentKeywords(transactionName: string): boolean {
     /cartao\s+itau(?:card)?/,
     /itaucard\s+(?:fatura|pag(?:to|amento)|debito)/,
     /fatura\s+itau(?:card)?/,
+    /fatura\s+paga\s+(?:itau|itaucard|uniclass)/,
   ];
 
   return patterns.some(pattern => pattern.test(name));

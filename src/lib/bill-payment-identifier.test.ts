@@ -100,6 +100,37 @@ describe("identifyBillPayment", () => {
     ).toBe(true);
   });
 
+  it.each(["FATURA PAGA ITAU PLATINU", "FATURA PAGA UNICLASS MUL"])(
+    "marks Itaú production account debit alias %s",
+    transactionName => {
+      expect(
+        identify(
+          {
+            sourceType: "account",
+            transactionName,
+            creditDebitType: "DEBITO",
+            transactionType: null,
+          },
+          "itau"
+        )
+      ).toBe(true);
+    }
+  );
+
+  it("marks Itaú credit-card CREDITO payment balance artifacts", () => {
+    expect(
+      identify(
+        {
+          sourceType: "credit_card",
+          transactionName: "PAGAMENTO COM SALDO",
+          creditDebitType: "CREDITO",
+          transactionType: "OUTROS",
+        },
+        "itau"
+      )
+    ).toBe(true);
+  });
+
   it("does not apply Itaú-specific names to non-Itaú rows", () => {
     expect(
       identify(

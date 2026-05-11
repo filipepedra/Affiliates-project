@@ -109,6 +109,7 @@ async function fetchCandidates(userId?: string) {
         ut."transactionName" ILIKE '%fatura%'
         OR ut."transactionName" ILIKE '%pgto%'
         OR ut."transactionName" ILIKE '%pagamento%'
+        OR ut."transactionName" ILIKE '%saldo%'
         OR ut."transactionName" ILIKE '%itaucard%'
       )
       ${userFilter(userId)}
