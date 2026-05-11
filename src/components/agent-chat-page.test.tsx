@@ -1828,6 +1828,76 @@ describe("AgentChatPage", () => {
     );
   });
 
+  it("closes the quick actions menu when the new thread starts showing progress", async () => {
+    let resolveCreateThread: (value: MockFetchResponse) => void = () => {
+      throw new Error("Expected pending create thread request");
+    };
+    let resolveHydration: (value: MockFetchResponse) => void = () => {
+      throw new Error("Expected pending hydration request");
+    };
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    (global.fetch as jest.Mock)
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveCreateThread = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveHydration = resolve;
+          })
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Abrir ações rápidas" })
+    );
+    expect(screen.getByTestId("quick-actions-popover")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Nova conversa/i }));
+
+    expect(screen.getByTestId("quick-actions-popover")).toBeInTheDocument();
+    expect((global.fetch as jest.Mock).mock.calls[2]?.[0]).toBe(
+      "/api/teller-agent/threads"
+    );
+
+    await act(async () => {
+      resolveCreateThread({
+        ok: true,
+        json: async () => ({
+          thread: { ...mockThread, id: "thread-new" },
+        }),
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("quick-actions-popover")
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("teller-agent-progress")).toHaveTextContent(
+        "Iniciando"
+      );
+    });
+
+    await act(async () => {
+      resolveHydration({
+        ok: true,
+        json: async () => [],
+      });
+    });
+  });
+
   it("lists history and hydrates the selected conversation", async () => {
     global.fetch = jest
       .fn()

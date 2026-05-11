@@ -21,6 +21,10 @@ type UseTellerAgentThreadLifecycleOptions = {
   isOpen: boolean;
 };
 
+type ActivateThreadOptions = {
+  showBootstrappingWhileHydrating?: boolean;
+};
+
 /**
  * Public facade for the Teller Agent chat runtime. Smaller hooks own the API
  * wrapper and stream-recovery polling, while this facade coordinates thread
@@ -177,13 +181,14 @@ export function useTellerAgentThreadLifecycle({
     async (
       threadId: string,
       signal?: AbortSignal,
-      prefetchedMessages?: UIMessage[]
+      prefetchedMessages?: UIMessage[],
+      options: ActivateThreadOptions = {}
     ) => {
       readyThreadIdRef.current = null;
       activeThreadIdRef.current = threadId;
       setReadyThreadId(null);
       setActiveThreadId(threadId);
-      setIsBootstrapping(false);
+      setIsBootstrapping(Boolean(options.showBootstrappingWhileHydrating));
       messagesRef.current = [];
       setMessages([]);
       const nextMessages =
@@ -196,9 +201,16 @@ export function useTellerAgentThreadLifecycle({
         setReadyThreadId(threadId);
       }
 
-      if (activeThreadIdRef.current === threadId && nextMessages.length === 0) {
-        await bootstrapThread(threadId, signal);
+      if (activeThreadIdRef.current !== threadId) {
+        return;
       }
+
+      if (nextMessages.length === 0) {
+        await bootstrapThread(threadId, signal);
+        return;
+      }
+
+      setIsBootstrapping(false);
     },
     [bootstrapThread, hydrateThreadMessages, setMessages]
   );
@@ -319,7 +331,11 @@ export function useTellerAgentThreadLifecycle({
       }
 
       setIsHistoryOpen(false);
-      await activateThread(thread.id);
+      void activateThread(thread.id, undefined, undefined, {
+        showBootstrappingWhileHydrating: true,
+      }).catch(error => {
+        failThreadOperation("Failed to activate thread", error);
+      });
       return true;
     } catch (error) {
       failThreadOperation("Failed to create thread", error);
