@@ -1,4 +1,11 @@
-const SALT = process.env.NEXT_PUBLIC_BRIDGE_HASH_SALT ?? "default";
+// This salt is intentionally public (NEXT_PUBLIC_) — it is an obfuscation aid,
+// not a cryptographic secret. The hash it produces is a privacy convenience to
+// avoid logging raw Clerk IDs in Sentry breadcrumbs; it does NOT provide
+// anonymization guarantees. The Sentry project's data-scrubbing rules are the
+// primary PII defense. Configure scrubbing for fields: expectedClerkIdHash,
+// resolvedClerkIdHash (Settings → Security → Data Scrubbing in Sentry).
+const SALT =
+  process.env.NEXT_PUBLIC_BRIDGE_HASH_OBFUSCATION_SALT ?? "obfuscation-default";
 
 // Lazily initialized — avoids module-level failures in environments where
 // TextEncoder / crypto.subtle are not yet available at import time.

@@ -1,4 +1,7 @@
-const SALT = process.env.EXPO_PUBLIC_BRIDGE_HASH_SALT ?? "default";
+// This salt is intentionally public (EXPO_PUBLIC_) — it is an obfuscation aid,
+// not a cryptographic secret. See src/lib/bridge-telemetry.ts for full rationale.
+const SALT =
+  process.env.EXPO_PUBLIC_BRIDGE_HASH_OBFUSCATION_SALT ?? "obfuscation-default";
 
 // Lazily initialized — avoids module-level failures in environments where
 // TextEncoder / crypto.subtle are not yet available at import time.

@@ -194,7 +194,7 @@ Usado exclusivamente pela bridge page para verificar a identidade do usuário we
 - Sentry (web — cold start): `web_app_stuck_after_bridge` (error) quando `BridgeTimeoutGuard` dispara; `clerk_slow_init_in_webview` (warning) quando Clerk demora mais de 3 s para inicializar dentro do WebView. Ambos incluem `elapsedMs`/`waitedMs` e são gated por `window.ReactNativeWebView`.
 - PostHog (web): `mobile_bridge_dashboard_mounted` no primeiro render bem-sucedido do dashboard após o bridge (gated por `window.ReactNativeWebView`). Permite confirmar em produção que a navegação SPA pós-bridge está resolvendo corretamente.
 - Sentry (mobile): falhas do handshake/logout e recovery com tags `platform`, `auth_stage`, `failure_kind`; falhas de login nativo incluem `provider` (`google` ou `apple`) quando aplicavel.
-  - Mismatch de identidade captura `mobile_auth_identity_mismatch` com tags `auth.channel=mobile_bridge`, `bridge.correlation_id`, `env`, `route_group` e extras seguros `expectedClerkIdHash`, `resolvedClerkIdHash`, `expectedEmailHash`, `resolvedEmailHash`.
+  - Mismatch de identidade captura `mobile_auth_identity_mismatch` com tags `auth.channel=mobile_bridge`, `bridge.correlation_id`, `env`, `route_group` e extras `expectedClerkIdHash`, `resolvedClerkIdHash`. Esses hashes sao ofuscacao (salt publico via `NEXT_PUBLIC_BRIDGE_HASH_OBFUSCATION_SALT`/`EXPO_PUBLIC_BRIDGE_HASH_OBFUSCATION_SALT`), nao anonimizacao criptografica — configurar data-scrubbing no Sentry para esses campos e a defesa primaria contra PII (Settings → Security → Data Scrubbing).
   - Consent callback (#519): erros de parse/shape/deep-link/resume com tags obrigatorias:
     - `flow=open_finance_consent`
     - `channel=mobile`
