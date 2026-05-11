@@ -90,6 +90,34 @@ describe("admin Teller Agent conversations helper", () => {
     ]);
   });
 
+  it("extracts tool invocation names, parameters, and results", () => {
+    const content = {
+      parts: [
+        {
+          type: "tool-invocation",
+          toolInvocation: {
+            toolName: "get_user_data",
+            toolCallId: "call-1",
+            state: "result",
+            args: { question: "gastos" },
+            result: { rows: 2 },
+          },
+        },
+      ],
+    };
+
+    expect(extractDisplayableMastraMessageParts(content)).toEqual([
+      {
+        type: "tool-get_user_data",
+        state: "output-available",
+        toolCallId: "call-1",
+        input: { question: "gastos" },
+        output: { rows: 2 },
+        errorText: undefined,
+      },
+    ]);
+  });
+
   it("returns latest user preview and message counts", async () => {
     queryMock
       .mockResolvedValueOnce([

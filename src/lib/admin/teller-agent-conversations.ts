@@ -221,6 +221,10 @@ function normalizeMastraMessagePart(
       : [];
   }
 
+  if (type === "tool-invocation") {
+    return readToolInvocationPart(record);
+  }
+
   if (type.startsWith("tool-")) {
     return [
       {
@@ -234,10 +238,6 @@ function normalizeMastraMessagePart(
           typeof record.errorText === "string" ? record.errorText : undefined,
       },
     ];
-  }
-
-  if (type === "tool-invocation") {
-    return readToolInvocationPart(record);
   }
 
   if (record.parts) {
