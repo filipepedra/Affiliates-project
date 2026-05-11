@@ -6,7 +6,7 @@ import { serializeUser } from "@/lib/serializers";
 import { getHttpsImageUrlOrNull } from "@/lib/user-image-url";
 import { optionalMonthStartDaySchema } from "@/lib/validations/user";
 import { isValidCpf, normalizeCpf } from "@/lib/validations/cpf";
-import { deleteUserData } from "@/app/api/webhooks/clerk/route";
+import { deleteUserData } from "@/lib/delete-user";
 
 export async function POST(request: Request) {
   try {
@@ -54,8 +54,9 @@ export async function POST(request: Request) {
 
     const imageUrl = getHttpsImageUrlOrNull(user.imageUrl);
     const imageUrlSyncedAt = imageUrl ? new Date() : null;
+    const email = user.emailAddresses[0].emailAddress;
     const data = {
-      email: user.emailAddresses[0].emailAddress,
+      email,
       name: user.fullName,
       imageUrl,
       imageUrlSyncedAt,
@@ -79,18 +80,22 @@ export async function POST(request: Request) {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === "P2002"
       ) {
-        // Webhook may have failed previously — orphaned user with same email/CPF
-        const orphan = await prisma.user.findUnique({
-          where: { email: data.email },
+        // Webhook may have failed previously — orphaned user with same email or CPF.
+        // Query by the conflicting field (email OR cpf) and verify both match
+        // before destroying, to avoid wiping the wrong account.
+        const orphan = await prisma.user.findFirst({
+          where: { OR: [{ email }, { cpf: normalizedCpf }] },
         });
-        if (orphan) {
+        if (orphan && orphan.email === email && orphan.cpf === normalizedCpf) {
           console.warn("[USERS_SETUP] Orphaned user found, cleaning up", {
             clerkId: user.id,
             orphanClerkId: orphan.clerkId,
           });
           await deleteUserData(orphan.clerkId);
+          upsertedUser = await prisma.user.upsert(upsertArgs);
+        } else {
+          throw error;
         }
-        upsertedUser = await prisma.user.upsert(upsertArgs);
       } else {
         throw error;
       }
