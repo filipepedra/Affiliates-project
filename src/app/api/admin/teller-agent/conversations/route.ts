@@ -23,6 +23,7 @@ const querySchema = z.object({
     )
     .default(90),
   search: z.string().optional().default(""),
+  userId: z.string().optional().default(""),
   threadId: z.string().optional().default(""),
 });
 
@@ -40,6 +41,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     page: searchParams.get("page") ?? undefined,
     periodDays: searchParams.get("periodDays") ?? undefined,
     search: searchParams.get("search") ?? undefined,
+    userId: searchParams.get("userId") ?? undefined,
     threadId: searchParams.get("threadId") ?? undefined,
   });
 
@@ -58,6 +60,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       page: parsed.data.page,
       periodDays: parsed.data.periodDays as AdminTellerAgentPeriodDays,
       search: parsed.data.search,
+      userId: parsed.data.userId,
       threadId: parsed.data.threadId,
     });
 
@@ -83,6 +86,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           periodDays: parsed.data.periodDays,
           page: parsed.data.page,
           hasSearch: Boolean(parsed.data.search),
+          hasUserId: Boolean(parsed.data.userId),
           hasThreadId: Boolean(parsed.data.threadId),
         },
       },

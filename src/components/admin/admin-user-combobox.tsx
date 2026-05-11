@@ -17,6 +17,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 interface AdminUserComboboxProps {
   users: SerializedAdminUser[];
@@ -30,6 +31,7 @@ interface AdminUserComboboxProps {
   isSearchingUsers: boolean;
   searchError: Error | null;
   showSearchEmptyState: boolean;
+  triggerClassName?: string;
 }
 
 function formatUserLabel(user: SerializedAdminUser) {
@@ -45,6 +47,7 @@ export function AdminUserCombobox({
   isSearchingUsers,
   searchError,
   showSearchEmptyState,
+  triggerClassName,
 }: AdminUserComboboxProps) {
   const [open, setOpen] = useState(false);
 
@@ -64,7 +67,7 @@ export function AdminUserCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="w-full justify-between font-normal"
+          className={cn("w-full justify-between font-normal", triggerClassName)}
           disabled={users.length === 0 && !selectedUser}
         >
           <span className="truncate">

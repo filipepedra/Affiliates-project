@@ -10,6 +10,7 @@ export interface AdminTellerAgentConversationListParams {
   page?: number;
   periodDays?: AdminTellerAgentPeriodDays;
   search?: string;
+  userId?: string;
   threadId?: string;
 }
 
@@ -76,6 +77,7 @@ export interface AdminTellerAgentConversationListResult {
   filters: {
     periodDays: AdminTellerAgentPeriodDays;
     search: string;
+    userId: string;
     threadId: string;
   };
 }
@@ -166,7 +168,7 @@ function readToolInvocationPart(
   return [
     {
       type: `tool-${toolName}`,
-      state: state === "result" ? "output-available" : state ?? undefined,
+      state: state === "result" ? "output-available" : (state ?? undefined),
       toolCallId:
         typeof invocation.toolCallId === "string"
           ? invocation.toolCallId
@@ -270,6 +272,7 @@ export async function listAdminTellerAgentConversations(
   const periodDays = params.periodDays ?? 90;
   const offset = (page - 1) * ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE;
   const search = params.search?.trim() ?? "";
+  const userId = params.userId?.trim() ?? "";
   const threadId = params.threadId?.trim() ?? "";
   const activitySince = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000);
 
@@ -285,6 +288,11 @@ export async function listAdminTellerAgentConversations(
     clauses.push(
       `(u.name ILIKE $${values.length} OR u.email ILIKE $${values.length})`
     );
+  }
+
+  if (userId) {
+    values.push(userId);
+    clauses.push(`u.id = $${values.length}`);
   }
 
   if (threadId) {
@@ -382,7 +390,7 @@ export async function listAdminTellerAgentConversations(
         Math.ceil(total / ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE)
       ),
     },
-    filters: { periodDays, search, threadId },
+    filters: { periodDays, search, userId, threadId },
   };
 }
 

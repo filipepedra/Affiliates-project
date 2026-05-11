@@ -32,7 +32,7 @@ describe("GET /api/admin/teller-agent/conversations", () => {
     listMock.mockResolvedValue({
       conversations: [],
       pagination: { page: 1, pageSize: 50, total: 0, totalPages: 1 },
-      filters: { periodDays: 90, search: "", threadId: "" },
+      filters: { periodDays: 90, search: "", userId: "", threadId: "" },
     });
   });
 
@@ -62,15 +62,16 @@ describe("GET /api/admin/teller-agent/conversations", () => {
       page: 1,
       periodDays: 90,
       search: "",
+      userId: "",
       threadId: "",
     });
     expect(body.data.pagination.pageSize).toBe(50);
   });
 
-  it("passes period, user search, thread ID, and pagination filters", async () => {
+  it("passes period, user search, selected user ID, thread ID, and pagination filters", async () => {
     await GET(
       request(
-        "http://localhost/api/admin/teller-agent/conversations?page=2&periodDays=7&search=ana&threadId=thread-1"
+        "http://localhost/api/admin/teller-agent/conversations?page=2&periodDays=7&search=ana&userId=user-1&threadId=thread-1"
       )
     );
 
@@ -78,6 +79,7 @@ describe("GET /api/admin/teller-agent/conversations", () => {
       page: 2,
       periodDays: 7,
       search: "ana",
+      userId: "user-1",
       threadId: "thread-1",
     });
   });

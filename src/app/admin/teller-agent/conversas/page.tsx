@@ -19,10 +19,11 @@ import {
   ToolInput,
   ToolOutput,
 } from "@/components/ai-elements/tool";
+import { AdminUserCombobox } from "@/components/admin/admin-user-combobox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -34,6 +35,7 @@ import {
   useAdminTellerAgentConversationDetail,
   useAdminTellerAgentConversations,
 } from "@/hooks/use-admin-teller-agent-conversations";
+import { useAdminUserSelection } from "@/hooks/use-admin-user-selection";
 import type {
   AdminTellerAgentConversationMessagePart,
   AdminTellerAgentPeriodDays,
@@ -43,6 +45,8 @@ import { cn } from "@/lib/utils";
 import type { ToolUIPart } from "ai";
 
 const PERIOD_OPTIONS: AdminTellerAgentPeriodDays[] = [7, 30, 90];
+const FILTER_CONTROL_CLASSNAME =
+  "h-10 rounded-lg bg-background px-4 text-sm shadow-sm md:text-sm";
 const TOOL_STATES = new Set<ToolUIPart["state"]>([
   "approval-requested",
   "approval-responded",
@@ -82,13 +86,26 @@ export default function AdminTellerAgentConversationsPage() {
   const selectedThreadId = searchParams.get("threadId") ?? "";
   const [page, setPage] = useState(1);
   const [periodDays, setPeriodDays] = useState<AdminTellerAgentPeriodDays>(90);
-  const [search, setSearch] = useState("");
   const [threadIdFilter, setThreadIdFilter] = useState("");
+  const {
+    visibleUsers,
+    selectedUserId,
+    selectedUser,
+    searchValue,
+    setSearchValue,
+    setSelectedUserId,
+    isInitialLoading,
+    isSearchingUsers,
+    showSearchEmptyState,
+    initialLoadError,
+    searchError,
+    invalidUrlUserMessage,
+  } = useAdminUserSelection();
 
   const listQuery = useAdminTellerAgentConversations({
     page,
     periodDays,
-    search,
+    userId: selectedUserId,
     threadId: threadIdFilter,
   });
   const detailQuery = useAdminTellerAgentConversationDetail(selectedThreadId);
@@ -102,15 +119,36 @@ export default function AdminTellerAgentConversationsPage() {
   );
 
   useEffect(() => {
-    if (selectedThreadId || listQuery.isLoading || conversations.length === 0) {
+    if (listQuery.isLoading || listQuery.isError) {
+      return;
+    }
+
+    const selectedThreadIsVisible = conversations.some(
+      item => item.threadId === selectedThreadId
+    );
+
+    if (selectedThreadId && selectedThreadIsVisible) {
       return;
     }
 
     const params = new URLSearchParams(searchParams.toString());
+
+    if (conversations.length === 0) {
+      if (!selectedThreadId) {
+        return;
+      }
+
+      params.delete("threadId");
+      const query = params.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname);
+      return;
+    }
+
     params.set("threadId", conversations[0].threadId);
     router.replace(`${pathname}?${params.toString()}`);
   }, [
     conversations,
+    listQuery.isError,
     listQuery.isLoading,
     pathname,
     router,
@@ -125,123 +163,138 @@ export default function AdminTellerAgentConversationsPage() {
   };
 
   const resetPage = () => setPage(1);
+  const selectUser: Parameters<
+    typeof AdminUserCombobox
+  >[0]["setSelectedUserId"] = (nextUserId, nextUser) => {
+    setSelectedUserId(nextUserId, nextUser);
+    resetPage();
+  };
 
   return (
     <div className="container mx-auto p-4 lg:p-8">
-      <div className="mb-6 space-y-2">
+      <div className="mb-12">
         <h1 className="text-3xl font-bold">Teller Agent Conversas</h1>
-        <p className="text-sm text-muted-foreground">
-          Visualização administrativa somente leitura das conversas atuais do
-          Teller Agent.
-        </p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[420px_minmax(0,1fr)]">
-        <Card className="lg:h-[calc(100vh-180px)] lg:overflow-hidden">
-          <CardHeader className="space-y-4">
-            <CardTitle>Conversas</CardTitle>
+        <Card className="flex flex-col lg:h-[calc(100vh-180px)] lg:overflow-hidden">
+          <CardHeader className="shrink-0">
             <div className="grid gap-3">
-              <div className="grid gap-2">
-                <Label htmlFor="periodDays">Período</Label>
-                <Select
-                  value={String(periodDays)}
-                  onValueChange={value => {
-                    setPeriodDays(Number(value) as AdminTellerAgentPeriodDays);
-                    resetPage();
-                  }}
+              <Select
+                value={String(periodDays)}
+                onValueChange={value => {
+                  setPeriodDays(Number(value) as AdminTellerAgentPeriodDays);
+                  resetPage();
+                }}
+              >
+                <SelectTrigger
+                  id="periodDays"
+                  className={FILTER_CONTROL_CLASSNAME}
                 >
-                  <SelectTrigger id="periodDays">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PERIOD_OPTIONS.map(days => (
-                      <SelectItem key={days} value={String(days)}>
-                        Últimos {days} dias
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PERIOD_OPTIONS.map(days => (
+                    <SelectItem key={days} value={String(days)}>
+                      Últimos {days} dias
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <div className="grid gap-2">
-                <Label htmlFor="search">Usuário</Label>
-                <Input
-                  id="search"
-                  placeholder="Nome ou e-mail"
-                  value={search}
-                  onChange={event => {
-                    setSearch(event.target.value);
-                    resetPage();
-                  }}
-                />
+                {isInitialLoading ? (
+                  <Skeleton className="h-9 w-full" />
+                ) : initialLoadError ? (
+                  <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                    Não foi possível carregar a lista de usuários.
+                  </p>
+                ) : (
+                  <AdminUserCombobox
+                    users={visibleUsers}
+                    selectedUser={selectedUser}
+                    setSelectedUserId={selectUser}
+                    searchValue={searchValue}
+                    setSearchValue={setSearchValue}
+                    isSearchingUsers={isSearchingUsers}
+                    showSearchEmptyState={showSearchEmptyState}
+                    searchError={searchError}
+                    triggerClassName={FILTER_CONTROL_CLASSNAME}
+                  />
+                )}
+                {invalidUrlUserMessage ? (
+                  <p className="text-sm text-destructive">
+                    {invalidUrlUserMessage}
+                  </p>
+                ) : null}
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="threadIdFilter">Filtrar por thread ID</Label>
-                <Input
-                  id="threadIdFilter"
-                  placeholder="thread_..."
-                  value={threadIdFilter}
-                  onChange={event => {
-                    setThreadIdFilter(event.target.value);
-                    resetPage();
-                  }}
-                />
-              </div>
+              <Input
+                id="threadIdFilter"
+                placeholder="thread id"
+                className={FILTER_CONTROL_CLASSNAME}
+                value={threadIdFilter}
+                onChange={event => {
+                  setThreadIdFilter(event.target.value);
+                  resetPage();
+                }}
+              />
             </div>
           </CardHeader>
-          <CardContent className="flex h-full flex-col gap-3 lg:max-h-[calc(100%-230px)]">
-            {listQuery.isLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Carregando conversas...
-              </p>
-            ) : listQuery.isError ? (
-              <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-                Não consegui carregar as conversas.
-              </p>
-            ) : conversations.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Nenhuma conversa encontrada para os filtros selecionados.
-              </p>
-            ) : (
-              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-                {conversations.map(conversation => (
-                  <button
-                    key={conversation.threadId}
-                    type="button"
-                    onClick={() => selectThread(conversation.threadId)}
-                    className={cn(
-                      "w-full rounded-lg border p-3 text-left transition hover:bg-muted",
-                      conversation.threadId === selectedThreadId &&
-                        "border-primary bg-primary/5"
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate font-medium">
-                          {conversation.title}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {conversation.userName ?? "Sem nome"} ·{" "}
-                          {conversation.userEmail}
-                        </p>
+          <CardContent className="flex min-h-0 flex-1 flex-col border-t p-0">
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-6">
+              {listQuery.isLoading ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  Carregando conversas...
+                </p>
+              ) : listQuery.isError ? (
+                <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                  Não consegui carregar as conversas.
+                </p>
+              ) : conversations.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  Nenhuma conversa encontrada para os filtros selecionados.
+                </p>
+              ) : (
+                <div className="space-y-2 pr-1">
+                  {conversations.map(conversation => (
+                    <button
+                      key={conversation.threadId}
+                      type="button"
+                      onClick={() => selectThread(conversation.threadId)}
+                      className={cn(
+                        "w-full rounded-lg border p-3 text-left transition hover:bg-muted",
+                        conversation.threadId === selectedThreadId &&
+                          "border-primary bg-primary/5"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">
+                            {conversation.title}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {conversation.userName ?? "Sem nome"} ·{" "}
+                            {conversation.userEmail}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {conversation.userMessageCount}/
+                          {conversation.messageCount}
+                        </span>
                       </div>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {conversation.userMessageCount}/
-                        {conversation.messageCount}
-                      </span>
-                    </div>
-                    <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">
-                      {conversation.lastUserMessagePreview ??
-                        "Sem mensagens do usuário."}
-                    </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {formatDateTime(conversation.latestActivityAt)}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            )}
+                      <p className="mt-4 line-clamp-2 text-sm text-muted-foreground">
+                        {conversation.lastUserMessagePreview ??
+                          "Sem mensagens do usuário."}
+                      </p>
+                      <p className="mt-5 text-xs font-medium text-muted-foreground">
+                        {formatDateTime(conversation.latestActivityAt)}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
-            <div className="flex items-center justify-between border-t pt-3 text-sm text-muted-foreground">
+            <div className="flex shrink-0 items-center justify-between border-t px-6 py-4 text-sm text-muted-foreground">
               <span>
                 Página {pagination?.page ?? page} de{" "}
                 {pagination?.totalPages ?? 1}

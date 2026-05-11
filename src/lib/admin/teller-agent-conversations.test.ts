@@ -32,6 +32,22 @@ describe("admin Teller Agent conversations helper", () => {
     expect(queryMock.mock.calls[0][2]).toBe(50);
   });
 
+  it("filters list queries by exact user ID when provided", async () => {
+    queryMock.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 0n }]);
+
+    await listAdminTellerAgentConversations({ userId: "user-1" });
+
+    const listSql = queryMock.mock.calls[0][0] as string;
+    expect(listSql).toContain("u.id = $2");
+    expect(listSql).toContain("LIMIT $3 OFFSET $4");
+    expect(queryMock.mock.calls[0].slice(1)).toEqual([
+      expect.any(Date),
+      "user-1",
+      50,
+      0,
+    ]);
+  });
+
   it("parses plain text and Mastra JSON text content", () => {
     expect(extractDisplayableMastraMessageText("olá")).toBe("olá");
     expect(

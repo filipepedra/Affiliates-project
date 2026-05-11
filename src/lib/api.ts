@@ -121,6 +121,7 @@ export const getAdminTellerAgentConversations = async (params?: {
   page?: number;
   periodDays?: AdminTellerAgentPeriodDays;
   search?: string;
+  userId?: string;
   threadId?: string;
 }) => {
   const response = await api.get<AdminTellerAgentConversationsResponse>(
@@ -130,6 +131,7 @@ export const getAdminTellerAgentConversations = async (params?: {
         page: params?.page,
         periodDays: params?.periodDays,
         search: params?.search,
+        userId: params?.userId,
         threadId: params?.threadId,
       })
     )

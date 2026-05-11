@@ -49,6 +49,7 @@ Query parameters:
 - `page`: positive integer, default `1`.
 - `periodDays`: `7`, `30`, or `90`, default `90`.
 - `search`: optional case-insensitive user name/email search.
+- `userId`: optional exact user ID filter, used by the admin user combobox.
 - `threadId`: optional exact thread ID filter for the list.
 
 The endpoint returns up to 50 rows per page. Each row includes thread ID, user ID, user name/email, title with `Nova conversa` fallback, timestamps, total message count, user message count, and latest user-message preview.
@@ -78,10 +79,10 @@ Tool input/output payloads and reasoning text are returned only inside the admin
 
 The page uses a desktop-first split view:
 
-- Left pane: filters and paginated conversation list.
+- Left pane: period selector, admin user combobox matching `/admin/financas`, optional thread ID filter, and paginated conversation list.
 - Right pane: selected read-only conversation detail.
 
-On first load without `threadId`, the page selects the most recent list item and updates the URL with `?threadId=<id>`. Clicking another list item replaces the URL and loads that detail. The UI renders messages, reasoning blocks, and expandable tool history cards with the same display components, centered transcript width, spacing, and user bubble shape used by the Teller Agent drawer, but it does not render composer, send button, quick actions, or extra per-message metadata.
+On first load without `threadId`, the page selects the most recent list item and updates the URL with `?threadId=<id>`. Selecting a user in the combobox filters the list by exact `userId`; if the previous `threadId` is no longer visible, the page switches to the first visible conversation or clears the thread selection when none match. Clicking another list item replaces the URL and loads that detail. The UI renders messages, reasoning blocks, and expandable tool history cards with the same display components, centered transcript width, spacing, and user bubble shape used by the Teller Agent drawer, but it does not render composer, send button, quick actions, or extra per-message metadata.
 
 ## Validation steps
 

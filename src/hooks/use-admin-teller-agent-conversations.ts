@@ -9,6 +9,7 @@ interface UseAdminTellerAgentConversationsOptions {
   page?: number;
   periodDays?: AdminTellerAgentPeriodDays;
   search?: string;
+  userId?: string;
   threadId?: string;
   enabled?: boolean;
 }
@@ -17,6 +18,7 @@ export function useAdminTellerAgentConversations({
   page = 1,
   periodDays = 90,
   search = "",
+  userId = "",
   threadId = "",
   enabled = true,
 }: UseAdminTellerAgentConversationsOptions = {}) {
@@ -28,6 +30,7 @@ export function useAdminTellerAgentConversations({
       page,
       periodDays,
       search,
+      userId,
       threadId,
     ],
     enabled,
@@ -36,6 +39,7 @@ export function useAdminTellerAgentConversations({
         page,
         periodDays,
         search,
+        userId,
         threadId,
       }),
   });
