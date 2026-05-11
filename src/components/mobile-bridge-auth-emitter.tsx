@@ -3,13 +3,16 @@
 import { useAuth } from "@clerk/nextjs";
 import * as Sentry from "@sentry/nextjs";
 import { useEffect, useRef } from "react";
-import { emitWebAuthState, emitWebReady } from "@/lib/mobile-bridge-events";
+import {
+  emitWebAuthStateWithIdentity,
+  emitWebReady,
+} from "@/lib/mobile-bridge-events";
 import { SENTRY_CLERK_SLOW_INIT } from "@/lib/mobile-bridge-observability";
 
 const CLERK_SLOW_INIT_THRESHOLD_MS = 3_000;
 
 export function MobileBridgeAuthEmitter() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
   const mountedAtRef = useRef(Date.now());
   const hasReportedSlowInitRef = useRef(false);
 
@@ -41,8 +44,11 @@ export function MobileBridgeAuthEmitter() {
       }
     }
 
-    emitWebAuthState(Boolean(isSignedIn));
-  }, [isLoaded, isSignedIn]);
+    emitWebAuthStateWithIdentity({
+      isAuthenticated: Boolean(isSignedIn),
+      clerkId: userId,
+    });
+  }, [isLoaded, isSignedIn, userId]);
 
   return null;
 }

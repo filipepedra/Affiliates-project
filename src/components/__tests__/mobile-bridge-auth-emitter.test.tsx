@@ -17,13 +17,14 @@ jest.mock("@sentry/nextjs", () => ({
 
 jest.mock("@/lib/mobile-bridge-events", () => ({
   emitWebReady: (...args: unknown[]) => mockEmitWebReady(...args),
-  emitWebAuthState: (...args: unknown[]) => mockEmitWebAuthState(...args),
+  emitWebAuthStateWithIdentity: (...args: unknown[]) =>
+    mockEmitWebAuthState(...args),
 }));
 
 import { useAuth } from "@clerk/nextjs";
 const mockUseAuth = useAuth as jest.Mock;
 
-describe("MobileBridgeAuthEmitter — clerk_slow_init_in_webview", () => {
+describe("MobileBridgeAuthEmitter", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     mockCaptureMessage.mockClear();
@@ -35,6 +36,35 @@ describe("MobileBridgeAuthEmitter — clerk_slow_init_in_webview", () => {
   afterEach(() => {
     jest.useRealTimers();
     delete (window as { ReactNativeWebView?: unknown }).ReactNativeWebView;
+  });
+
+  it("emits web.ready on mount and auth state when Clerk is loaded", () => {
+    mockUseAuth.mockReturnValue({
+      isLoaded: true,
+      isSignedIn: true,
+      userId: "user_123",
+    });
+
+    render(<MobileBridgeAuthEmitter />);
+
+    expect(mockEmitWebReady).toHaveBeenCalledWith("/");
+    expect(mockEmitWebAuthState).toHaveBeenCalledWith({
+      isAuthenticated: true,
+      clerkId: "user_123",
+    });
+  });
+
+  it("does not emit auth state before Clerk loads", () => {
+    mockUseAuth.mockReturnValue({
+      isLoaded: false,
+      isSignedIn: false,
+      userId: null,
+    });
+
+    render(<MobileBridgeAuthEmitter />);
+
+    expect(mockEmitWebReady).toHaveBeenCalled();
+    expect(mockEmitWebAuthState).not.toHaveBeenCalled();
   });
 
   it("captures clerk_slow_init_in_webview when isLoaded takes over 3s inside WebView", () => {

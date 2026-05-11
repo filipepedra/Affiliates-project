@@ -8,6 +8,7 @@ export type BridgeResultReasonCode =
   | "ticket_expired"
   | "ticket_incomplete"
   | "clerk_unavailable"
+  | "identity_mismatch"
   | "retry_requested"
   | "reauth_requested"
   | "unknown";
@@ -27,6 +28,8 @@ export type BridgeEventFromWeb =
         status: BridgeResultStatus;
         reasonCode?: BridgeResultReasonCode;
         handshakeId?: string;
+        expectedClerkId?: string;
+        resolvedClerkId?: string;
       };
     }
   | {
@@ -34,6 +37,7 @@ export type BridgeEventFromWeb =
       type: "web.auth_state";
       payload: {
         isAuthenticated: boolean;
+        clerkId?: string;
       };
     }
   | {

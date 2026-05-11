@@ -19,6 +19,14 @@ type AuthBridgeSentryContext = {
   provider?: "google" | "apple";
 };
 
+type AuthIdentityMismatchContext = {
+  platform: string;
+  profile: string;
+  handshakeId?: string;
+  expectedClerkIdHash: string;
+  resolvedClerkIdHash: string;
+};
+
 type NativeLoginBreadcrumbContext = {
   provider: "google" | "apple";
   profile: string;
@@ -115,6 +123,29 @@ export function captureAuthBridgeError(
     failureKind: context.failureKind,
     handshakeId: context.handshakeId ?? "none",
     provider: context.provider ?? "none",
+  });
+}
+
+export function captureAuthIdentityMismatch(
+  error: unknown,
+  context: AuthIdentityMismatchContext
+): void {
+  Sentry.withScope(scope => {
+    scope.setTag("auth.channel", "mobile_bridge");
+    scope.setTag("bridge.correlation_id", context.handshakeId ?? "none");
+    scope.setTag("env", context.profile);
+    scope.setTag("route_group", "mobile");
+    scope.setExtra("expectedClerkIdHash", context.expectedClerkIdHash);
+    scope.setExtra("resolvedClerkIdHash", context.resolvedClerkIdHash);
+    Sentry.captureException(error);
+  });
+
+  logInternalError("sentry.capture_auth_identity_mismatch", {
+    platform: context.platform,
+    profile: context.profile,
+    handshakeId: context.handshakeId ?? "none",
+    expectedClerkIdHash: context.expectedClerkIdHash,
+    resolvedClerkIdHash: context.resolvedClerkIdHash,
   });
 }
 

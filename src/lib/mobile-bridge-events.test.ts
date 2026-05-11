@@ -1,5 +1,5 @@
 import {
-  emitWebAuthState,
+  emitWebAuthStateWithIdentity,
   emitWebBridgeResult,
   emitWebOpenFinanceConsentStart,
   emitWebLogoutIntent,
@@ -20,10 +20,10 @@ describe("mobile bridge web emitters", () => {
     (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView =
       undefined;
 
-    expect(emitWebAuthState(true)).toBe(false);
+    expect(emitWebAuthStateWithIdentity({ isAuthenticated: true })).toBe(false);
   });
 
-  it("posts web.auth_state payload", () => {
+  it("posts web.auth_state payload with identity", () => {
     const postMessage = jest.fn();
     (
       window as Window & {
@@ -31,12 +31,17 @@ describe("mobile bridge web emitters", () => {
       }
     ).ReactNativeWebView = { postMessage };
 
-    expect(emitWebAuthState(true)).toBe(true);
+    expect(
+      emitWebAuthStateWithIdentity({
+        isAuthenticated: true,
+        clerkId: "user_123",
+      })
+    ).toBe(true);
     expect(postMessage).toHaveBeenCalledWith(
       JSON.stringify({
         version: "1.0",
         type: "web.auth_state",
-        payload: { isAuthenticated: true },
+        payload: { isAuthenticated: true, clerkId: "user_123" },
       })
     );
   });
@@ -90,6 +95,8 @@ describe("mobile bridge web emitters", () => {
         status: "failed",
         reasonCode: "ticket_expired",
         handshakeId: "hs-1",
+        expectedClerkId: "user_expected",
+        resolvedClerkId: "user_resolved",
       })
     ).toBe(true);
     expect(postMessage).toHaveBeenCalledWith(
@@ -100,6 +107,8 @@ describe("mobile bridge web emitters", () => {
           status: "failed",
           reasonCode: "ticket_expired",
           handshakeId: "hs-1",
+          expectedClerkId: "user_expected",
+          resolvedClerkId: "user_resolved",
         },
       })
     );

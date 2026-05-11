@@ -79,6 +79,12 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Recuperacao web na bridge page
 
 - Se `/mobile-bridge` nao recebe `ticket`, ou se o sign-in por `ticket` falha, a pagina entra em estado de recuperacao visual.
+- A rota `POST /api/mobile/session/bridge` assina o handshake com HMAC-SHA256 usando `MOBILE_BRIDGE_SIGNING_SECRET` (env var server-only, obrigatório) e inclui `expectedClerkId` e `bridgeSig` na URL da bridge. `bridgeSig` é a prova de que a URL foi emitida pelo servidor — sem ela, a bridge page rejeita qualquer sign-out preventivo.
+  - O payload assinado é `{window_5min}:{handshakeId}:{expectedClerkId}`. O servidor aceita a janela atual e a anterior para tolerar races de virada de janela.
+  - Verificacao de assinatura ocorre via `POST /api/mobile/session/bridge/verify` (endpoint público, com rate-limit por IP de 20 req/60s e validacao de comprimento dos parametros).
+- Depois de `setActive`, `/mobile-bridge` consulta `GET /api/me` e só emite `web.bridge_result success` quando o `user.clerkId` retornado pelo backend corresponde ao `expectedClerkId`.
+- Se já existe sessao web ativa com `userId` diferente de `expectedClerkId`, `/mobile-bridge` verifica a assinatura `bridgeSig` antes de fazer sign-out preventivo. Se a assinatura for inválida, emite `ticket_invalid` sem sign-out.
+- Em divergencia de identidade, a ponte falha fechada com `reasonCode=identity_mismatch`, nao renderiza o app autenticado, registra telemetria com hashes/sanitizados e mostra apenas a acao `Tentar novamente`.
 - Quando não há `ticket`, mas o usuário já está autentificado (geralmente porque o OAuth acabou de criar a sessao web), a ponte emite `web.bridge_result` com `success` e redireciona para `/` sem recriar a UI de recuperacao.
 - O estado de recuperacao exibe branding Teller e duas acoes explicitas de login social:
   - `Entrar com Google` -> `oauth_google`
@@ -91,6 +97,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 
 - Ao voltar para foreground (`AppState -> active`), o app executa `refresh_check_started` e decide se precisa re-bridge com base em `lastSyncedAt` (janela minima de 60s), mas ignora refresh quando a web ja reportou estado autenticado estavel.
 - Se a web publica `web.auth_state=false` enquanto a sessao nativa ainda existe, o app marca `session_desync_detected` e dispara rebridge automatico.
+- Se a web publica `web.auth_state=true` durante uma sessao nativa, o app só considera o estado sincronizado quando o evento traz `clerkId` compatível com a identidade esperada do handshake. Sem identidade resolvida, o app aguarda `web.bridge_result`; com mismatch, força reautenticacao.
 - Rebridge de recuperacao usa retry limitado com backoff exponencial:
   - tentativas maximas: 2 retries apos a primeira falha;
   - backoff: 1200ms, 2400ms (cap 8000ms).
@@ -135,10 +142,21 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - Objetivo: evitar reprocessamento no relay web quando o callback e reaberto no navegador.
 - O dedupe web nao substitui o dedupe mobile (AsyncStorage); as duas camadas sao complementares.
 
+## Endpoint GET /api/me
+
+Usado exclusivamente pela bridge page para verificar a identidade do usuário web depois do `setActive`.
+
+- **Auth:** requer sessão web ativa (cookie Clerk). Retorna `401` sem sessão.
+- **Resposta (200):** `{ user: { clerkId: string } }` — apenas `clerkId` é retornado; nenhum campo PII adicional é exposto.
+- **Resposta (500):** `{ error: "identity_missing" }` — `clerkId` ausente ou nulo após autenticação (indica estado Clerk inconsistente).
+- **Timeout no cliente:** a bridge page usa `IDENTITY_CHECK_TIMEOUT_MS = 10 000 ms` (menor que o `BRIDGE_SIGN_IN_TIMEOUT_MS = 15 000 ms`), pois é uma requisição same-origin sem round-trip externo.
+- **Implementação:** `src/app/api/me/route.ts` via `requireUser({ routeGroup: "me" })`.
+
 ## URL base confiavel da ponte
 
 - Para gerar `bridgeUrl` com origem confiavel em producao, configure `APP_BASE_URL` no servidor (ou `NEXT_PUBLIC_APP_URL` como fallback).
 - A rota nao usa cabecalhos encaminhados (`x-forwarded-host`/`x-forwarded-proto`) para montar URL com token.
+- `MOBILE_BRIDGE_SIGNING_SECRET` é obrigatório para operacao da bridge: sem ele, `POST /api/mobile/session/bridge` lança excecao na criacao do ticket. Configure com um valor aleatório de no mínimo 32 caracteres, diferente por ambiente.
 
 ## Regras de parsing e resiliencia
 
@@ -170,12 +188,13 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Observabilidade
 
 - Logs internos (mobile): `init`, `native_login_started`, `native_login_success`, `native_login_cancelled`, `native_login_failed`, `ticket_requested`, `bridge_navigation`, `web_authenticated`, `logout_sync_started`, `logout_sync_done`, `logout_sync_failed`, `refresh_check_started`, `refresh_check_skipped`, `session_desync_detected`, `recovery_retry_scheduled`, `recovery_success`, `recovery_terminal_failure`. Os eventos de login nativo incluem `provider` (`google` ou `apple`).
-  - Logs adicionais do fluxo unificado: `auth_bridge.app_open_auth_attempt`, `auth_bridge.auth_success_latency`, `auth_bridge.web_event_timeout` e `auth_bridge.login_required_transition`.
+  - Logs adicionais do fluxo unificado: `auth_bridge.app_open_auth_attempt`, `auth_bridge.auth_success_latency`, `auth_bridge.web_event_timeout`, `auth_bridge.login_required_transition`, `auth_bridge.identity_expected`, `auth_bridge.identity_mismatch_detected` e `auth_bridge.web_auth_state_waiting_for_identity`.
 - Logs internos (consent flow #519): `consent_start`, `deep_link_opened`, `callback_received`, `resume_started`, `resume_deduped`, `resume_completed`, `resume_failed`.
   - Incluir somente: `callbackKeyHash` e metadados de rota sanitizados (`pathname` + chaves de query), sem payload sensivel.
 - Sentry (web — cold start): `web_app_stuck_after_bridge` (error) quando `BridgeTimeoutGuard` dispara; `clerk_slow_init_in_webview` (warning) quando Clerk demora mais de 3 s para inicializar dentro do WebView. Ambos incluem `elapsedMs`/`waitedMs` e são gated por `window.ReactNativeWebView`.
 - PostHog (web): `mobile_bridge_dashboard_mounted` no primeiro render bem-sucedido do dashboard após o bridge (gated por `window.ReactNativeWebView`). Permite confirmar em produção que a navegação SPA pós-bridge está resolvendo corretamente.
 - Sentry (mobile): falhas do handshake/logout e recovery com tags `platform`, `auth_stage`, `failure_kind`; falhas de login nativo incluem `provider` (`google` ou `apple`) quando aplicavel.
+  - Mismatch de identidade captura `mobile_auth_identity_mismatch` com tags `auth.channel=mobile_bridge`, `bridge.correlation_id`, `env`, `route_group` e extras `expectedClerkIdHash`, `resolvedClerkIdHash`. Esses hashes sao ofuscacao (salt publico via `NEXT_PUBLIC_BRIDGE_HASH_OBFUSCATION_SALT`/`EXPO_PUBLIC_BRIDGE_HASH_OBFUSCATION_SALT`), nao anonimizacao criptografica — configurar data-scrubbing no Sentry para esses campos e a defesa primaria contra PII (Settings → Security → Data Scrubbing).
   - Consent callback (#519): erros de parse/shape/deep-link/resume com tags obrigatorias:
     - `flow=open_finance_consent`
     - `channel=mobile`

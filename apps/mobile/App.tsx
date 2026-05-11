@@ -36,7 +36,9 @@ import {
   BRIDGE_AUTH_EVENT_DEDUPE_WINDOW_MS,
   BRIDGE_FOREGROUND_REFRESH_MIN_INTERVAL_MS,
   bridgeAuthSyncReducer,
+  canAcceptAuthenticatedWebState,
   canStartBridgeSync,
+  compareBridgeIdentity,
   getRecoveryRetryDecision,
   initialBridgeAuthSyncState,
   isRecoveryTrigger,
@@ -48,9 +50,7 @@ import {
   type AuthSyncTrigger,
   type ReauthenticateFailureKind,
 } from "./src/auth/bridge-orchestrator";
-import {
-  recoverFromWebAppStuck,
-} from "./src/auth/web-stuck-recovery";
+import { recoverFromWebAppStuck } from "./src/auth/web-stuck-recovery";
 import { requestBridgeTicket } from "./src/auth/bridge-api";
 import { type NativeSignInResult } from "./src/auth/native-sign-in";
 import {
@@ -64,11 +64,13 @@ import {
 } from "./src/webview/web-app-container";
 import {
   captureAuthBridgeError,
+  captureAuthIdentityMismatch,
   captureOpenFinanceConsentError,
   capturePrivacyPolicyError,
   captureWrapperError,
 } from "./src/observability/sentry";
 import { logInternal } from "./src/observability/internal-logger";
+import { hmacForTelemetry } from "./src/lib/bridge-telemetry";
 import { colors, spacing, typography } from "./src/theme";
 import GOOGLE_AUTH_ICON from "./assets/auth/google.png";
 import APPLE_AUTH_ICON from "./assets/auth/apple.png";
@@ -182,6 +184,8 @@ function mapWebBridgeReasonToFailureKind(reasonCode?: string): AuthFailureKind {
       return "auth_denied";
     case "clerk_unavailable":
       return "network_error";
+    case "identity_mismatch":
+      return "identity_mismatch";
     default:
       return "internal_error";
   }
@@ -278,146 +282,144 @@ function NativeSignInScreen({
         <View style={styles.nativeSignInHeader}>
           <Text style={styles.nativeSignInLogoText}>Teller</Text>
         </View>
-          <View style={styles.nativeSignInFooter}>
-            <Text style={styles.nativeSignInTitle}>
-              {MOBILE_COPY.states.signInTitle}
-            </Text>
-            <Text style={styles.nativeSignInSubtitle}>
-              {MOBILE_COPY.states.signInSubtitle}
-            </Text>
-            {errorMessage ? (
-              <Text style={styles.signInErrorText}>{errorMessage}</Text>
-            ) : null}
-            {errorMessage && diagnostic ? (
-              <View style={styles.signInDiagnosticBox}>
-                <Text style={styles.signInDiagnosticTitle}>
-                  {MOBILE_COPY.errors.nativeSignInDiagnosticTitle}
-                </Text>
-                <Text style={styles.signInDiagnosticText}>
-                  {`debugId: ${diagnostic.debugId}`}
-                </Text>
-                {shouldShowDetailedDiagnostic ? (
-                  <>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`errorClass: ${diagnostic.errorClass}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`profile: ${diagnostic.profile}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`runtimeProfile: ${runtimeProfile}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`runtimeWebAppHost: ${runtimeWebAppHost}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`runtimeBundleId: ${runtimeBundleId}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`runtimeScheme: ${runtimeScheme}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`clerkInstanceHost: ${runtimeClerkInstanceHost}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`selectedRedirectUrl: ${runtimeSelectedRedirectUrl}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`publishableKeyPrefix: ${runtimePublishableKeyPrefix}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`nativeRedirectMode: ${runtimeNativeRedirectMode}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`redirectCandidateIndex: ${diagnostic.redirectCandidateIndex}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`redirectUrl: ${diagnostic.redirectUrl}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`clerkErrorCode: ${diagnostic.clerkErrorCode}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`authSessionType: ${diagnostic.authSessionType}`}
-                    </Text>
-                    <Text style={styles.signInDiagnosticText}>
-                      {`message: ${diagnostic.message}`}
-                    </Text>
-                    {diagnostic.redirectUrlCandidates.map(
-                      (candidate, index) => (
-                        <Text
-                          key={`candidate-${index + 1}-${candidate}`}
-                          style={styles.signInDiagnosticText}
-                        >
-                          {`candidate[${index + 1}]: ${candidate}`}
-                        </Text>
-                      )
-                    )}
-                  </>
-                ) : (
-                  <Text style={styles.signInDiagnosticText}>
-                    Use esse codigo de suporte ao falar com a equipe.
-                  </Text>
-                )}
-              </View>
-            ) : null}
-            <View style={styles.nativeSignInButtonsGroup}>
-              <Pressable
-                disabled={isSubmitting}
-                onPress={() => onSignIn("google")}
-                style={[
-                  styles.nativeSignInButtonBase,
-                  styles.nativeSignInGoogleButton,
-                  isSubmitting ? styles.disabledButton : undefined,
-                ]}
-              >
-                <View style={styles.nativeSignInButtonContent}>
-                  <Image
-                    source={GOOGLE_AUTH_ICON}
-                    style={styles.nativeSignInIcon}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.nativeSignInGoogleButtonText}>
-                    {isSubmitting && submittingProvider === "google"
-                      ? MOBILE_COPY.states.loading
-                      : MOBILE_COPY.actions.signInWithGoogle}
-                  </Text>
-                </View>
-              </Pressable>
-              <Pressable
-                disabled={isSubmitting}
-                onPress={() => onSignIn("apple")}
-                style={[
-                  styles.nativeSignInButtonBase,
-                  styles.nativeSignInAppleButton,
-                  isSubmitting ? styles.disabledButton : undefined,
-                ]}
-              >
-                <View style={styles.nativeSignInButtonContent}>
-                  <Image
-                    source={APPLE_AUTH_ICON}
-                    style={styles.nativeSignInIcon}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.nativeSignInAppleButtonText}>
-                    {isSubmitting && submittingProvider === "apple"
-                      ? MOBILE_COPY.states.loading
-                      : MOBILE_COPY.actions.signInWithApple}
-                  </Text>
-                </View>
-              </Pressable>
-            </View>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={MOBILE_COPY.actions.viewPrivacyPolicy}
-              hitSlop={10}
-              onPress={handleOpenPrivacyPolicy}
-            >
-              <Text style={styles.nativeSignInPrivacyLink}>
-                {MOBILE_COPY.actions.viewPrivacyPolicy}
+        <View style={styles.nativeSignInFooter}>
+          <Text style={styles.nativeSignInTitle}>
+            {MOBILE_COPY.states.signInTitle}
+          </Text>
+          <Text style={styles.nativeSignInSubtitle}>
+            {MOBILE_COPY.states.signInSubtitle}
+          </Text>
+          {errorMessage ? (
+            <Text style={styles.signInErrorText}>{errorMessage}</Text>
+          ) : null}
+          {errorMessage && diagnostic ? (
+            <View style={styles.signInDiagnosticBox}>
+              <Text style={styles.signInDiagnosticTitle}>
+                {MOBILE_COPY.errors.nativeSignInDiagnosticTitle}
               </Text>
+              <Text style={styles.signInDiagnosticText}>
+                {`debugId: ${diagnostic.debugId}`}
+              </Text>
+              {shouldShowDetailedDiagnostic ? (
+                <>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`errorClass: ${diagnostic.errorClass}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`profile: ${diagnostic.profile}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`runtimeProfile: ${runtimeProfile}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`runtimeWebAppHost: ${runtimeWebAppHost}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`runtimeBundleId: ${runtimeBundleId}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`runtimeScheme: ${runtimeScheme}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`clerkInstanceHost: ${runtimeClerkInstanceHost}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`selectedRedirectUrl: ${runtimeSelectedRedirectUrl}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`publishableKeyPrefix: ${runtimePublishableKeyPrefix}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`nativeRedirectMode: ${runtimeNativeRedirectMode}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`redirectCandidateIndex: ${diagnostic.redirectCandidateIndex}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`redirectUrl: ${diagnostic.redirectUrl}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`clerkErrorCode: ${diagnostic.clerkErrorCode}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`authSessionType: ${diagnostic.authSessionType}`}
+                  </Text>
+                  <Text style={styles.signInDiagnosticText}>
+                    {`message: ${diagnostic.message}`}
+                  </Text>
+                  {diagnostic.redirectUrlCandidates.map((candidate, index) => (
+                    <Text
+                      key={`candidate-${index + 1}-${candidate}`}
+                      style={styles.signInDiagnosticText}
+                    >
+                      {`candidate[${index + 1}]: ${candidate}`}
+                    </Text>
+                  ))}
+                </>
+              ) : (
+                <Text style={styles.signInDiagnosticText}>
+                  Use esse codigo de suporte ao falar com a equipe.
+                </Text>
+              )}
+            </View>
+          ) : null}
+          <View style={styles.nativeSignInButtonsGroup}>
+            <Pressable
+              disabled={isSubmitting}
+              onPress={() => onSignIn("google")}
+              style={[
+                styles.nativeSignInButtonBase,
+                styles.nativeSignInGoogleButton,
+                isSubmitting ? styles.disabledButton : undefined,
+              ]}
+            >
+              <View style={styles.nativeSignInButtonContent}>
+                <Image
+                  source={GOOGLE_AUTH_ICON}
+                  style={styles.nativeSignInIcon}
+                  resizeMode="contain"
+                />
+                <Text style={styles.nativeSignInGoogleButtonText}>
+                  {isSubmitting && submittingProvider === "google"
+                    ? MOBILE_COPY.states.loading
+                    : MOBILE_COPY.actions.signInWithGoogle}
+                </Text>
+              </View>
+            </Pressable>
+            <Pressable
+              disabled={isSubmitting}
+              onPress={() => onSignIn("apple")}
+              style={[
+                styles.nativeSignInButtonBase,
+                styles.nativeSignInAppleButton,
+                isSubmitting ? styles.disabledButton : undefined,
+              ]}
+            >
+              <View style={styles.nativeSignInButtonContent}>
+                <Image
+                  source={APPLE_AUTH_ICON}
+                  style={styles.nativeSignInIcon}
+                  resizeMode="contain"
+                />
+                <Text style={styles.nativeSignInAppleButtonText}>
+                  {isSubmitting && submittingProvider === "apple"
+                    ? MOBILE_COPY.states.loading
+                    : MOBILE_COPY.actions.signInWithApple}
+                </Text>
+              </View>
             </Pressable>
           </View>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={MOBILE_COPY.actions.viewPrivacyPolicy}
+            hitSlop={10}
+            onPress={handleOpenPrivacyPolicy}
+          >
+            <Text style={styles.nativeSignInPrivacyLink}>
+              {MOBILE_COPY.actions.viewPrivacyPolicy}
+            </Text>
+          </Pressable>
+        </View>
       </>
     </SafeAreaView>
   );
@@ -503,6 +505,11 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     at: null,
   });
   const lastSuccessfulBridgeResultHandshakeRef = useRef<string | null>(null);
+  const activeBridgeIdentityRef = useRef<{
+    handshakeId: string;
+    expectedClerkId: string;
+    expectedEmail?: string;
+  } | null>(null);
   const webStuckRecoveryInFlightRef = useRef(false);
   const lastAppStateRef = useRef<AppStateStatus>(AppState.currentState);
   const initialHandshakeRequestedRef = useRef(false);
@@ -593,6 +600,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       clearRecoveryRetryTimer();
       clearBridgeWebEventTimer();
       lastSuccessfulBridgeResultHandshakeRef.current = null;
+      activeBridgeIdentityRef.current = null;
       webStuckRecoveryInFlightRef.current = false;
       lastWebAuthStateRef.current = {
         isAuthenticated: null,
@@ -727,6 +735,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       recoveryRetryAttemptRef.current = 0;
       bridgeInFlightRef.current = false;
       webStuckRecoveryInFlightRef.current = false;
+      activeBridgeIdentityRef.current = null;
       logInternal("auth_bridge.reauth_requested", {
         failureKind,
         reason,
@@ -834,6 +843,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     ) => {
       bridgeInFlightRef.current = false;
       clearBridgeWebEventTimer();
+      activeBridgeIdentityRef.current = null;
       setWebAppUrl("");
       dispatchBridge({
         type: "SYNC_FAILED",
@@ -857,7 +867,10 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         }
       );
       if (shouldForceLoginRequiredAfterFailure(trigger)) {
-        void forceReauthenticate(failureKind, `terminal_failure:${failureKind}`);
+        void forceReauthenticate(
+          failureKind,
+          `terminal_failure:${failureKind}`
+        );
         return;
       }
 
@@ -975,6 +988,20 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           );
           return;
         }
+
+        activeBridgeIdentityRef.current = {
+          handshakeId,
+          expectedClerkId: bridgeResponse.expectedClerkId,
+          expectedEmail: bridgeResponse.expectedEmail,
+        };
+        void hmacForTelemetry(bridgeResponse.expectedClerkId).then(
+          expectedClerkIdHash => {
+            logInternal("auth_bridge.identity_expected", {
+              handshakeId,
+              expectedClerkIdHash,
+            });
+          }
+        );
 
         dispatchBridge({
           type: "SYNC_BRIDGING",
@@ -1392,6 +1419,38 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     [runtimeConfig]
   );
 
+  const captureAndFailIdentityMismatch = useCallback(
+    async (params: {
+      handshakeId?: string;
+      expectedClerkId?: string;
+      resolvedClerkId?: string;
+      reason: string;
+    }) => {
+      const [expectedClerkIdHash, resolvedClerkIdHash] = await Promise.all([
+        hmacForTelemetry(params.expectedClerkId),
+        hmacForTelemetry(params.resolvedClerkId),
+      ]);
+      logInternal("auth_bridge.identity_mismatch_detected", {
+        handshakeId: params.handshakeId ?? "none",
+        expectedClerkIdHash,
+        resolvedClerkIdHash,
+        reason: params.reason,
+      });
+      captureAuthIdentityMismatch(new Error("mobile_auth_identity_mismatch"), {
+        platform: Platform.OS,
+        profile: runtimeConfig.ok ? runtimeConfig.profile : "unknown",
+        handshakeId: params.handshakeId,
+        expectedClerkIdHash,
+        resolvedClerkIdHash,
+      });
+      void forceReauthenticate(
+        "identity_mismatch",
+        `identity_mismatch:${params.reason}`
+      );
+    },
+    [forceReauthenticate, runtimeConfig]
+  );
+
   useEffect(() => {
     if (!runtimeConfig.ok) {
       return;
@@ -1542,6 +1601,26 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           });
 
           if (event.payload.status === "success") {
+            const expectedIdentity = activeBridgeIdentityRef.current;
+            const identityMatch = compareBridgeIdentity({
+              expectedClerkId:
+                event.payload.expectedClerkId ??
+                expectedIdentity?.expectedClerkId,
+              resolvedClerkId: event.payload.resolvedClerkId,
+            });
+            if (!identityMatch.ok) {
+              void captureAndFailIdentityMismatch({
+                handshakeId:
+                  event.payload.handshakeId ?? expectedIdentity?.handshakeId,
+                expectedClerkId:
+                  event.payload.expectedClerkId ??
+                  expectedIdentity?.expectedClerkId,
+                resolvedClerkId: event.payload.resolvedClerkId,
+                reason: identityMatch.reason,
+              });
+              break;
+            }
+
             webStuckRecoveryInFlightRef.current = false;
             bridgeInFlightRef.current = false;
             recoveryRetryAttemptRef.current = 0;
@@ -1551,6 +1630,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
               lastSuccessfulBridgeResultHandshakeRef.current =
                 event.payload.handshakeId;
             }
+            activeBridgeIdentityRef.current = null;
             dispatchBridge({
               type: "SYNC_COMPLETED",
               trigger: bridgeState.lastTrigger ?? "initial",
@@ -1597,6 +1677,20 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
               "bridge_reauth_requested",
               "web_bridge_result_reauth_requested"
             );
+            break;
+          }
+
+          if (event.payload.reasonCode === "identity_mismatch") {
+            const expectedIdentity = activeBridgeIdentityRef.current;
+            void captureAndFailIdentityMismatch({
+              handshakeId:
+                event.payload.handshakeId ?? expectedIdentity?.handshakeId,
+              expectedClerkId:
+                event.payload.expectedClerkId ??
+                expectedIdentity?.expectedClerkId,
+              resolvedClerkId: event.payload.resolvedClerkId,
+              reason: "web_bridge_result_identity_mismatch",
+            });
             break;
           }
 
@@ -1672,13 +1766,37 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
 
           logInternal("bridge.web_auth_state", {
             authenticated: event.payload.isAuthenticated,
+            hasClerkId: Boolean(event.payload.clerkId),
           });
           if (event.payload.isAuthenticated) {
+            const expectedIdentity = activeBridgeIdentityRef.current;
+            const identityMatch = canAcceptAuthenticatedWebState({
+              hasNativeSession: nativeAuth.hasNativeSession,
+              expectedClerkId: expectedIdentity?.expectedClerkId,
+              resolvedClerkId: event.payload.clerkId,
+            });
+            if (!identityMatch.ok) {
+              logInternal("auth_bridge.web_auth_state_waiting_for_identity", {
+                reason: identityMatch.reason,
+                stage: bridgeState.stage,
+              });
+              if (identityMatch.reason === "mismatch") {
+                void captureAndFailIdentityMismatch({
+                  handshakeId: expectedIdentity?.handshakeId,
+                  expectedClerkId: expectedIdentity?.expectedClerkId,
+                  resolvedClerkId: event.payload.clerkId,
+                  reason: "web_auth_state_identity_mismatch",
+                });
+              }
+              break;
+            }
+
             webStuckRecoveryInFlightRef.current = false;
             bridgeInFlightRef.current = false;
             recoveryRetryAttemptRef.current = 0;
             clearRecoveryRetryTimer();
             clearBridgeWebEventTimer();
+            activeBridgeIdentityRef.current = null;
             dispatchBridge({
               type: "SYNC_COMPLETED",
               trigger: bridgeState.lastTrigger ?? "initial",
@@ -1734,6 +1852,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       bridgeState.inFlight,
       bridgeState.lastTrigger,
       bridgeState.stage,
+      captureAndFailIdentityMismatch,
       failBridgeSync,
       forceReauthenticate,
       nativeAuth,

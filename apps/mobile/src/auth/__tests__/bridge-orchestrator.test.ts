@@ -2,7 +2,9 @@ import {
   BRIDGE_RECOVERY_BASE_BACKOFF_MS,
   BRIDGE_RECOVERY_MAX_BACKOFF_MS,
   bridgeAuthSyncReducer,
+  canAcceptAuthenticatedWebState,
   canStartBridgeSync,
+  compareBridgeIdentity,
   computeRecoveryBackoffMs,
   getRecoveryRetryDecision,
   initialBridgeAuthSyncState,
@@ -135,9 +137,46 @@ describe("bridge auth orchestrator", () => {
     expect(mapBridgeRouteErrorToFailureKind("network_error")).toBe(
       "network_error"
     );
+    expect(mapBridgeRouteErrorToFailureKind("identity_mismatch")).toBe(
+      "identity_mismatch"
+    );
     expect(mapBridgeRouteErrorToFailureKind("unknown_code")).toBe(
       "internal_error"
     );
+  });
+
+  it("blocks bridge completion when identity mismatches", () => {
+    expect(
+      compareBridgeIdentity({
+        expectedClerkId: "user_review",
+        resolvedClerkId: "user_paiva",
+      })
+    ).toEqual({ ok: false, reason: "mismatch" });
+  });
+
+  it("allows bridge completion when identity matches", () => {
+    expect(
+      compareBridgeIdentity({
+        expectedClerkId: "user_review",
+        resolvedClerkId: "user_review",
+      })
+    ).toEqual({ ok: true });
+  });
+
+  it("requires identity on authenticated web state while native session exists", () => {
+    expect(
+      canAcceptAuthenticatedWebState({
+        hasNativeSession: true,
+        expectedClerkId: "user_review",
+        resolvedClerkId: undefined,
+      })
+    ).toEqual({ ok: false, reason: "missing_resolved_identity" });
+
+    expect(
+      canAcceptAuthenticatedWebState({
+        hasNativeSession: false,
+      })
+    ).toEqual({ ok: true });
   });
 
   it("identifies recovery triggers", () => {
