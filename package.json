@@ -71,7 +71,8 @@
     "notifications:execute-weekly-digest-e2e": "tsx scripts/notifications/execute-weekly-digest-e2e.ts",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "inngest:dev": "inngest-cli dev"
+    "inngest:dev": "inngest-cli dev",
+    "db:repair-itau-account-transaction-aliases": "tsx scripts/repair-itau-account-transaction-aliases.ts"
   },
   "dependencies": {
     "@ai-sdk/react": "^3.0.170",
