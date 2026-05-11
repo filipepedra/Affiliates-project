@@ -1,7 +1,9 @@
 "use client";
 
+import type { ChatStatus, UIMessage } from "ai";
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   type TouchEvent,
@@ -9,9 +11,13 @@ import {
 } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
 
+const ACTIVE_SCROLL_DURATION_MS = 350;
+const TOUCH_SCROLL_ESCAPE_DELTA_PX = 4;
+const WHEEL_SCROLL_ESCAPE_DELTA_Y = 0;
+
 type UseStickToBottomGesturesOptions = {
-  messages: unknown[];
-  status: string;
+  messages: UIMessage[];
+  status: ChatStatus;
 };
 
 export function useStickToBottomGestures({
@@ -25,6 +31,18 @@ export function useStickToBottomGestures({
   const scrollConversationToBottom = conversationStickToBottom.scrollToBottom;
   const shouldStickToBottomAfterSendRef = useRef(false);
   const lastConversationTouchYRef = useRef<number | null>(null);
+  const triggerScrollFrameRef = useRef<number | null>(null);
+
+  const cancelPendingTriggerScroll = useCallback(() => {
+    if (triggerScrollFrameRef.current === null) {
+      return;
+    }
+
+    window.cancelAnimationFrame(triggerScrollFrameRef.current);
+    triggerScrollFrameRef.current = null;
+  }, []);
+
+  useEffect(() => cancelPendingTriggerScroll, [cancelPendingTriggerScroll]);
 
   useLayoutEffect(() => {
     if (!shouldStickToBottomAfterSendRef.current) {
@@ -35,7 +53,7 @@ export function useStickToBottomGestures({
     const scrollResult = scrollConversationToBottom({
       animation,
       ignoreEscapes: true,
-      duration: status === "ready" ? undefined : 350,
+      duration: status === "ready" ? undefined : ACTIVE_SCROLL_DURATION_MS,
     });
 
     void Promise.resolve(scrollResult).catch(() => undefined);
@@ -59,12 +77,16 @@ export function useStickToBottomGestures({
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [messages, scrollConversationToBottom, status]);
+  }, [messages.length, scrollConversationToBottom, status]);
 
   const triggerSendScroll = useCallback(() => {
     shouldStickToBottomAfterSendRef.current = true;
 
-    window.requestAnimationFrame(() => {
+    cancelPendingTriggerScroll();
+
+    triggerScrollFrameRef.current = window.requestAnimationFrame(() => {
+      triggerScrollFrameRef.current = null;
+
       if (!shouldStickToBottomAfterSendRef.current) {
         return;
       }
@@ -73,15 +95,15 @@ export function useStickToBottomGestures({
         scrollConversationToBottom({
           animation: "instant",
           ignoreEscapes: true,
-          duration: 350,
+          duration: ACTIVE_SCROLL_DURATION_MS,
         })
       ).catch(() => undefined);
     });
-  }, [scrollConversationToBottom]);
+  }, [cancelPendingTriggerScroll, scrollConversationToBottom]);
 
   const handleConversationWheel = useCallback(
     (event: WheelEvent<HTMLDivElement>) => {
-      if (event.deltaY < 0) {
+      if (event.deltaY < WHEEL_SCROLL_ESCAPE_DELTA_Y) {
         shouldStickToBottomAfterSendRef.current = false;
       }
     },
@@ -104,7 +126,10 @@ export function useStickToBottomGestures({
         return;
       }
 
-      if (nextTouchY > lastConversationTouchYRef.current + 4) {
+      if (
+        nextTouchY >
+        lastConversationTouchYRef.current + TOUCH_SCROLL_ESCAPE_DELTA_PX
+      ) {
         shouldStickToBottomAfterSendRef.current = false;
       }
 
