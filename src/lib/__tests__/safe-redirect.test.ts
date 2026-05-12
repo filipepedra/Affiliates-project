@@ -31,6 +31,17 @@ describe("sanitizeInternalRedirectPath", () => {
     );
   });
 
+  it("returns fallback for inputs containing ASCII control characters", () => {
+    expect(sanitizeInternalRedirectPath("/\tfoo", fallback)).toBe(fallback);
+    expect(sanitizeInternalRedirectPath("/\r\n//evil.example", fallback)).toBe(
+      fallback
+    );
+    expect(sanitizeInternalRedirectPath("/\x00//evil.example", fallback)).toBe(
+      fallback
+    );
+    expect(sanitizeInternalRedirectPath("/foo\t/bar", fallback)).toBe(fallback);
+  });
+
   it("returns fallback for absolute URLs with a scheme", () => {
     expect(
       sanitizeInternalRedirectPath("https://evil.example", fallback)

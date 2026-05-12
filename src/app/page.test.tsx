@@ -14,6 +14,10 @@ const mockUseCurrentUser = jest.fn();
 const mockUseConsents = jest.fn();
 const mockUseAccounts = jest.fn();
 const mockCapture = jest.fn();
+const mockUseAuth = jest.fn<
+  { isLoaded: boolean; isSignedIn: boolean },
+  []
+>();
 
 const routerMock = { push: pushMock, replace: replaceMock };
 const searchParamsMock = { get: getSearchParamMock };
@@ -28,7 +32,7 @@ jest.mock("@/hoc/withAuth", () => ({
 }));
 
 jest.mock("@clerk/nextjs", () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true }),
+  useAuth: () => mockUseAuth(),
 }));
 
 jest.mock("posthog-js/react", () => ({
@@ -102,6 +106,8 @@ describe("DashboardPage", () => {
     delete (window as { ReactNativeWebView?: unknown }).ReactNativeWebView;
     getSearchParamMock.mockReset();
     getSearchParamMock.mockReturnValue(null);
+    mockUseAuth.mockReset();
+    mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: true });
 
     mockUseCurrentUser.mockReturnValue({
       user: { cpf: "12345678900" },
@@ -337,5 +343,42 @@ describe("DashboardPage", () => {
     render(<DashboardPage />);
 
     expect(replaceMock).not.toHaveBeenCalledWith("/welcome");
+  });
+
+  it("does not redirect to /welcome when Clerk is not yet loaded", () => {
+    mockUseAuth.mockReturnValue({ isLoaded: false, isSignedIn: false });
+    mockUseCurrentUser.mockReturnValue({
+      user: { cpf: null },
+      isFetched: true,
+      isLoading: false,
+    });
+
+    render(<DashboardPage />);
+
+    expect(replaceMock).not.toHaveBeenCalledWith("/welcome");
+  });
+
+  it("does not redirect to /welcome when user is signed out (lets withAuth handle it)", () => {
+    mockUseAuth.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUseCurrentUser.mockReturnValue({
+      user: { cpf: null },
+      isFetched: true,
+      isLoading: false,
+    });
+
+    render(<DashboardPage />);
+
+    expect(replaceMock).not.toHaveBeenCalledWith("/welcome");
+  });
+
+  it("strips unknown error query params from the URL without toasting", async () => {
+    getSearchParamMock.mockReturnValue("phishing-message");
+
+    render(<DashboardPage />);
+
+    await waitFor(() => {
+      expect(replaceMock).toHaveBeenCalledWith("/");
+    });
+    expect(mockToast).not.toHaveBeenCalled();
   });
 });

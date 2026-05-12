@@ -139,4 +139,34 @@ describe("withAuth", () => {
     expect(screen.getByText("Protected content")).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
   });
+
+  it("redirects exactly once after Clerk transitions from loading to signed-out", () => {
+    mockUseUser.mockReturnValue({ isLoaded: false, isSignedIn: false });
+    mockUsePathname.mockReturnValue("/foo");
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    const { rerender } = render(<Protected />);
+    expect(replaceMock).not.toHaveBeenCalled();
+
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    rerender(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).toHaveBeenCalledWith("/sign-up?redirectUrl=%2Ffoo");
+  });
+
+  it("does not redirect when transitioning signed-out to signed-in mid-mount", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUsePathname.mockReturnValue("/foo");
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    const { rerender } = render(<Protected />);
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: true });
+    rerender(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Protected content")).toBeInTheDocument();
+  });
 });

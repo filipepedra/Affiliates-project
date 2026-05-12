@@ -55,8 +55,7 @@ function DashboardPage() {
     const error = searchParams?.get("error");
     if (!error) return;
     const config = URL_ERROR_TOASTS[error];
-    if (!config) return;
-    toast({ ...config, variant: "destructive" });
+    if (config) toast({ ...config, variant: "destructive" });
     router.replace("/");
   }, [searchParams, toast, router]);
 
