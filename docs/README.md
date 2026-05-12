@@ -131,7 +131,8 @@ const classifier = await accountClassifier(identifier.summary, creditDebitType);
 1. Install dependencies: `npm install`
 2. Set up environment variables in `.env.local`
 3. Run database migrations: `npx prisma migrate dev`
-4. Start development server: `npm run dev`
+4. Start Next.js development server: `npm run dev`
+5. Start Mastra Studio when working on the Teller Agent: `npm run mastra`
 
 ### Key Environment Variables
 

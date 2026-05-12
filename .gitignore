@@ -18,6 +18,9 @@
 /.next/
 /out/
 
+# mastra dev/studio build output
+/.mastra/
+
 # production
 /build
 

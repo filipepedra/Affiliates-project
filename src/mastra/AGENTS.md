@@ -13,7 +13,7 @@ This is a **Mastra** project written in TypeScript. Mastra is a framework for bu
 ## Commands
 
 ```bash
-npm run dev # Start Mastra Studio at localhost:4111 (long-running, use a separate terminal)
+npm run mastra # Start Mastra Studio at localhost:4111 (long-running, use a separate terminal)
 npm run build # Build a production-ready server
 ```
 
