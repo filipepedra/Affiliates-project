@@ -30,10 +30,20 @@ import { emitWebLogoutIntent } from "@/lib/mobile-bridge-events";
 // bypassed for this single identity so reviewers can exercise the delete
 // flow without receiving the OTP email. Keep this string in sync with the
 // reviewer credentials documented in the App Store submission notes.
-// SECURITY: the match also requires the email to be Clerk-verified — see
-// `isReviewBypass` below. The check is client-side so it is best-effort; a
-// stricter server-side gate (or pinning to a Clerk userId) is tracked as
-// future work in the PR #1010 review feedback.
+//
+// SECURITY notes:
+// - The match also requires `primaryEmailAddress.verification.status ===
+//   "verified"` (see `isReviewBypass` below). Email-only would be trivially
+//   spoofable; requiring Clerk's own verification raises the bar to
+//   "attacker controls the inbox", which is outside our threat model.
+// - We intentionally key on the email string rather than a Clerk `userId`.
+//   The reviewer account is created and deleted multiple times across
+//   App Review cycles, so the `userId` rotates while the email stays fixed
+//   — pinning to `userId` would require re-provisioning an env var every
+//   cycle.
+// - Clerk enforces email uniqueness, so the only way to "claim" this email
+//   on our instance is to register + verify it before the reviewer does.
+//   Mitigate by proactively keeping the reviewer account provisioned.
 const REVIEW_BYPASS_EMAIL = "reviewuseteller@gmail.com";
 
 // Defense-in-depth throttle on the "Reenviar código" button. Clerk also

@@ -43,11 +43,14 @@ Para evitar exclusão acidental ou abuso de sessão comprometida (CWE-620 / CWE-
 
 Para o email **`reviewuseteller@gmail.com`** o fluxo OTP é **ignorado**: o passo `verify` não é alcançado e o pipeline `user.delete()` → `signOut()` → `emitWebLogoutIntent("user")` → redirect roda direto a partir do botão "Excluir Conta" do passo `warn` (que muda o label para `Excluir Conta` quando a conta de bypass é detectada). A descrição do drawer também muda para "Conta de revisão detectada — a exclusão será feita sem código de verificação." Esse atalho existe exclusivamente para os reviewers de Apple/Google poderem exercitar a operação sem precisar acessar a inbox da conta. A string com o email vive em `REVIEW_BYPASS_EMAIL` (`src/app/gerenciar-conta/page.tsx`); manter sincronizada com as credenciais documentadas na submissão da App Store.
 
-**Hardening do bypass**: a comparação só passa se o `verification.status` do `primaryEmailAddress` for `"verified"` no objeto da sessão Clerk. Como o check ainda é client-side, é defesa-em-profundidade e não substitui o gate ideal (env var `NEXT_PUBLIC_REVIEW_USER_ID` apontando para o Clerk `userId` real do reviewer); esse hardening adicional está rastreado no feedback do PR #1010.
+**Hardening do bypass**: a comparação só passa se o `verification.status` do `primaryEmailAddress` for `"verified"` no objeto da sessão Clerk. Email puro seria trivialmente spoofável; exigir o status de verificação da Clerk eleva a barra para "atacante controla o inbox", o que está fora do modelo de ameaça.
+
+Por que **não** pinar a um `userId` (alternativa considerada e rejeitada): a conta de revisão é criada e excluída a cada ciclo de App Review para exercitar justamente o fluxo de delete, então o `userId` da Clerk rotaciona enquanto o email permanece fixo. Pinar a `userId` exigiria re-provisionar uma env var a cada submissão. Clerk impõe unicidade de email na instância — manter a conta de revisão proativamente provisionada elimina a janela em que outro usuário poderia "reivindicar" esse email.
 
 ### Limite de tentativas (CWE-307)
 
 Após **`MAX_OTP_ATTEMPTS = 5`** tentativas inválidas, `handleConfirmDelete` reseta o drawer para o passo `warn`, limpa o `emailAddressId` cacheado (forçando um `startVerification` fresco no próximo "Continuar") e exibe o toast **"Muitas tentativas"**. Defesa-em-profundidade — o Clerk continua sendo o limite real do lado servidor.
+
 - Lista completa dos `aria-label` da página, para referência em testes/leitores de tela:
   - Botão de entrada: `Excluir conta — abrir confirmação`.
   - Avançar para verificação: `Excluir conta — continuar`.
@@ -64,7 +67,7 @@ Toda a interação com a API experimental fica encapsulada em `src/lib/clerk-rev
 
 `requestVerificationCode()`:
 
-1. **Primeira chamada**: `startEmailCodeReverification(session, user.primaryEmailAddress.id)` — cria o desafio de reverificação e devolve o `emailAddressId` do fator `email_code` que casa com o email primário (fallback: primeiro fator `email_code` retornado). Esse id é cacheado em um `useRef` para que reenvios não rodem `startVerification` novamente.
+1. **Primeira chamada**: `startEmailCodeReverification(session, user.primaryEmailAddress.id)` — cria o desafio de reverificação e devolve o `emailAddressId` do fator `email_code` que casa com o email primário. Se o id preferido foi passado e o Clerk **não** devolver um fator correspondente, o wrapper **lança** (em vez de mandar o OTP pra um email secundário enquanto a UI mostra o primário). Esse id é cacheado em um `useRef` para que reenvios não rodem `startVerification` novamente.
 2. `prepareEmailCodeReverification(session, emailAddressId)` — envia o código por email.
 3. **Reenvio** (botão "Reenviar código"): reutiliza o `emailAddressId` cacheado e chama apenas `prepareEmailCodeReverification`, evitando duplicar `startVerification`.
 4. Em falha: toast `"Não foi possível enviar o código"` + Sentry com tags `component="gerenciar-conta"` e `phase="reverification_prepare"`. O drawer permanece em `warn`.
