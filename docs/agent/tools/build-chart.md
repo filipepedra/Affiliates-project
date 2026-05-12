@@ -16,12 +16,12 @@ Payload fields:
 
 - `type`: chart type.
 - `title`: user-facing chart title shown in the chart card.
-- `xAxisKey`: key used for the category axis in every data row. For vertical bar/line charts this is the horizontal axis; for horizontal bar charts this is the vertical axis. It must be a safe token matching letters, numbers, `_`, or `-`.
+- `xAxisKey`: key used for the category axis in every data row. For vertical bar/line charts this is the horizontal axis; for horizontal bar charts this is the vertical axis. The model-facing schema requires the fixed key `x`.
 - `valueFormat`: `currency`, `number`, or `percent`.
 - `orientation` (optional): `vertical` or `horizontal` for `bar` and `stackedBar`. Omit it for the default vertical/column rendering. `horizontal` is rejected for `line` charts.
-- `series`: one or more series descriptors with `key`, `label`, and optional `color`. Series keys must be safe tokens matching letters, numbers, `_`, or `-`; colors are limited to safe hex/rgb/hsl CSS colors.
+- `series`: one or more series descriptors with `key`, `label`, and optional `color`. The model-facing schema accepts `value`, `value2`, `value3`, `value4`, and `value5` as series keys; colors are limited to safe hex/rgb/hsl CSS colors.
 - `defaultPeriodKey`: period selected when the chart is first rendered or rehydrated from history.
-- `periods`: one to three preloaded datasets. Each period may include up to 50 rows. Each row must include `xAxisKey` and every series key.
+- `periods`: one to three preloaded datasets. Each period may include up to 50 rows. Each row must include `x` and every selected series key (`value`, `value2`, etc.).
 
 ## Guardrails
 
@@ -36,6 +36,7 @@ Payload fields:
 - Each period dataset is capped at 50 rows so horizontal charts cannot create unbounded chat content or oversized Recharts SVGs.
 - Series values must be numeric in every row so Recharts can render line/bar values predictably.
 - Chart keys and colors are constrained before rendering because they flow into chart CSS custom properties and inline legend markers.
+- The runtime tool schema avoids JSON Schema `additionalProperties` subschemas for Anthropic compatibility after the Mastra runtime bump, so generated chart rows should use only the fixed `x` / `value*` keys above.
 - Local UI state such as the selected period or hidden series is never persisted.
 
 ## Rendering

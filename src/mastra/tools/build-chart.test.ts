@@ -320,7 +320,24 @@ describe("build_chart tool", () => {
 
   it("does not require an authenticated request context", async () => {
     await expect(
-      buildChartTool.execute?.(basePayload, {} as never)
+      buildChartTool.execute?.(
+        {
+          ...basePayload,
+          xAxisKey: "x",
+          series: [{ key: "value", label: "Gastos" }],
+          periods: [
+            {
+              key: "last_3_months",
+              label: "3 meses",
+              data: [
+                { x: "Jan", value: 1200 },
+                { x: "Fev", value: 980 },
+              ],
+            },
+          ],
+        },
+        {} as never
+      )
     ).resolves.toMatchObject({
       type: "line",
       defaultPeriodKey: "last_3_months",

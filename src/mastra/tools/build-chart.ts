@@ -1,8 +1,140 @@
 import { createTool } from "@mastra/core/tools";
+import type { JSONSchema7 } from "json-schema";
 import {
+  TELLER_AGENT_CHART_MAX_PERIODS,
+  TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD,
+  TELLER_AGENT_CHART_ORIENTATIONS,
+  TELLER_AGENT_CHART_TYPES,
+  TELLER_AGENT_CHART_VALUE_FORMATS,
   tellerAgentChartPayloadSchema,
   type TellerAgentChartPayload,
 } from "@/lib/teller-agent/chart-payload";
+
+const chartXAxisKey = "x";
+const chartSeriesKeys = ["value", "value2", "value3", "value4", "value5"];
+const chartTokenSchemaDescription =
+  "Use the fixed model-facing chart keys only: xAxisKey must be 'x', and series keys must be value, value2, value3, value4, or value5.";
+
+const chartDataRowModelSchema: JSONSchema7 = {
+  type: "object",
+  description:
+    "A flat chart row. Put the x-axis label/value in x, and numeric series values in value, value2, value3, value4, or value5 according to series[].key.",
+  properties: {
+    x: {
+      type: ["string", "number", "boolean"],
+    },
+    value: {
+      type: "number",
+    },
+    value2: {
+      type: "number",
+    },
+    value3: {
+      type: "number",
+    },
+    value4: {
+      type: "number",
+    },
+    value5: {
+      type: "number",
+    },
+  },
+  required: ["x", "value"],
+  additionalProperties: false,
+};
+
+const buildChartToolInputSchema: JSONSchema7 = {
+  type: "object",
+  properties: {
+    type: {
+      type: "string",
+      enum: [...TELLER_AGENT_CHART_TYPES],
+    },
+    title: {
+      type: "string",
+      minLength: 1,
+    },
+    xAxisKey: {
+      type: "string",
+      enum: [chartXAxisKey],
+      description: chartTokenSchemaDescription,
+    },
+    valueFormat: {
+      type: "string",
+      enum: [...TELLER_AGENT_CHART_VALUE_FORMATS],
+    },
+    orientation: {
+      type: "string",
+      enum: [...TELLER_AGENT_CHART_ORIENTATIONS],
+    },
+    series: {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        properties: {
+          key: {
+            type: "string",
+            enum: chartSeriesKeys,
+            description: chartTokenSchemaDescription,
+          },
+          label: {
+            type: "string",
+            minLength: 1,
+          },
+          color: {
+            type: "string",
+            minLength: 1,
+            description: "Optional CSS hex, rgb, rgba, hsl, or hsla color.",
+          },
+        },
+        required: ["key", "label"],
+        additionalProperties: false,
+      },
+    },
+    defaultPeriodKey: {
+      type: "string",
+      minLength: 1,
+    },
+    periods: {
+      type: "array",
+      minItems: 1,
+      maxItems: TELLER_AGENT_CHART_MAX_PERIODS,
+      items: {
+        type: "object",
+        properties: {
+          key: {
+            type: "string",
+            minLength: 1,
+          },
+          label: {
+            type: "string",
+            minLength: 1,
+          },
+          data: {
+            type: "array",
+            minItems: 1,
+            maxItems: TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD,
+            items: chartDataRowModelSchema,
+          },
+        },
+        required: ["key", "label", "data"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: [
+    "type",
+    "title",
+    "xAxisKey",
+    "valueFormat",
+    "series",
+    "defaultPeriodKey",
+    "periods",
+  ],
+  additionalProperties: false,
+  $schema: "http://json-schema.org/draft-07/schema#",
+};
 
 export type BuildChartToolErrorCode = "invalid_chart_payload";
 
@@ -84,7 +216,7 @@ export const buildChartTool = createTool({
   id: "build_chart",
   description:
     "Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado.",
-  inputSchema: tellerAgentChartPayloadSchema,
+  inputSchema: buildChartToolInputSchema,
   outputSchema: tellerAgentChartPayloadSchema,
   strict: true,
   toModelOutput: output => output,
