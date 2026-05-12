@@ -1,6 +1,5 @@
 import { createTool } from "@mastra/core/tools";
 import {
-  buildChartToolInputSchema,
   tellerAgentChartPayloadSchema,
   type TellerAgentChartPayload,
 } from "@/lib/teller-agent/chart-payload";
@@ -84,8 +83,8 @@ export function executeBuildChart(input: unknown): TellerAgentChartPayload {
 export const buildChartTool = createTool({
   id: "build_chart",
   description:
-    "Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado.",
-  inputSchema: buildChartToolInputSchema,
+    'Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado. Use o formato fixo: {"type":"bar","title":"Gastos por categoria","xAxisLabel":"Categoria","valueFormat":"currency","series":[{"key":"expenses","label":"Gastos"}],"defaultPeriodKey":"current_month","periods":[{"key":"current_month","label":"Mês atual","data":[{"x":"Mercado","values":[{"key":"expenses","value":1200}]}]}]}. Cada row usa x para o eixo de categorias/tempo e values[].key deve referenciar series[].key.',
+  inputSchema: tellerAgentChartPayloadSchema,
   outputSchema: tellerAgentChartPayloadSchema,
   strict: true,
   toModelOutput: output => output,

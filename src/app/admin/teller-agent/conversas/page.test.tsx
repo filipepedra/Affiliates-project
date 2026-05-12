@@ -268,7 +268,7 @@ describe("AdminTellerAgentConversationsPage", () => {
                 output: {
                   type: "line",
                   title: "Gastos por mês",
-                  xAxisKey: "month",
+                  xAxisLabel: "Mês",
                   valueFormat: "currency",
                   series: [{ key: "expenses", label: "Gastos" }],
                   defaultPeriodKey: "3m",
@@ -276,7 +276,12 @@ describe("AdminTellerAgentConversationsPage", () => {
                     {
                       key: "3m",
                       label: "3 meses",
-                      data: [{ month: "Jan", expenses: 120 }],
+                      data: [
+                        {
+                          x: "Jan",
+                          values: [{ key: "expenses", value: 120 }],
+                        },
+                      ],
                     },
                   ],
                 },

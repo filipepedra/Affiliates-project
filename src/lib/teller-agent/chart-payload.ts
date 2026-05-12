@@ -1,4 +1,3 @@
-import type { JSONSchema7 } from "json-schema";
 import { z } from "zod";
 
 export const TELLER_AGENT_CHART_TYPES = ["line", "bar", "stackedBar"] as const;
@@ -14,14 +13,7 @@ export const TELLER_AGENT_CHART_VALUE_FORMATS = [
 export const TELLER_AGENT_CHART_MAX_PERIODS = 3;
 export const TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD = 50;
 export const TELLER_AGENT_CHART_MAX_SERIES = 5;
-export const TELLER_AGENT_CHART_MODEL_X_AXIS_KEY = "x";
-export const TELLER_AGENT_CHART_MODEL_SERIES_KEYS = [
-  "value",
-  "value2",
-  "value3",
-  "value4",
-  "value5",
-] as const;
+export const TELLER_AGENT_CHART_INTERNAL_X_KEY = "__x";
 
 const SAFE_CHART_KEY_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const SAFE_CHART_COLOR_PATTERN =
@@ -43,164 +35,61 @@ const chartRenderableValueSchema = z.union([
   z.boolean(),
 ]);
 
-const chartDataRowSchema = z.record(z.string(), chartRenderableValueSchema);
+const chartNumericValueSchema = z
+  .number({ invalid_type_error: "non_numeric_series_value" })
+  .finite("non_numeric_series_value");
 
-const chartTokenSchemaDescription =
-  "Use the fixed model-facing chart keys only: xAxisKey must be 'x', and series keys must be value, value2, value3, value4, or value5.";
+const chartSeriesSchema = z
+  .object({
+    key: chartTokenSchema,
+    label: z.string().min(1),
+    color: chartColorSchema.optional(),
+  })
+  .strict();
 
-const chartDataRowModelSchema: JSONSchema7 = {
-  type: "object",
-  description:
-    "A flat chart row. Put the x-axis label/value in x, and numeric series values in value, value2, value3, value4, or value5 according to series[].key.",
-  properties: {
-    x: {
-      type: ["string", "number", "boolean"],
-    },
-    value: {
-      type: "number",
-    },
-    value2: {
-      type: "number",
-    },
-    value3: {
-      type: "number",
-    },
-    value4: {
-      type: "number",
-    },
-    value5: {
-      type: "number",
-    },
-  },
-  required: ["x"],
-  additionalProperties: false,
-};
+const chartDataValueSchema = z
+  .object({
+    key: chartTokenSchema,
+    value: chartNumericValueSchema,
+  })
+  .strict();
 
-export const buildChartToolInputSchema: JSONSchema7 = {
-  type: "object",
-  properties: {
-    type: {
-      type: "string",
-      enum: [...TELLER_AGENT_CHART_TYPES],
-    },
-    title: {
-      type: "string",
-      minLength: 1,
-    },
-    xAxisKey: {
-      type: "string",
-      enum: [TELLER_AGENT_CHART_MODEL_X_AXIS_KEY],
-      description: chartTokenSchemaDescription,
-    },
-    valueFormat: {
-      type: "string",
-      enum: [...TELLER_AGENT_CHART_VALUE_FORMATS],
-    },
-    orientation: {
-      type: "string",
-      enum: [...TELLER_AGENT_CHART_ORIENTATIONS],
-    },
-    series: {
-      type: "array",
-      minItems: 1,
-      maxItems: TELLER_AGENT_CHART_MAX_SERIES,
-      items: {
-        type: "object",
-        properties: {
-          key: {
-            type: "string",
-            enum: [...TELLER_AGENT_CHART_MODEL_SERIES_KEYS],
-            description: chartTokenSchemaDescription,
-          },
-          label: {
-            type: "string",
-            minLength: 1,
-          },
-          color: {
-            type: "string",
-            minLength: 1,
-            description: "Optional CSS hex, rgb, rgba, hsl, or hsla color.",
-          },
-        },
-        required: ["key", "label"],
-        additionalProperties: false,
-      },
-    },
-    defaultPeriodKey: {
-      type: "string",
-      minLength: 1,
-    },
-    periods: {
-      type: "array",
-      minItems: 1,
-      maxItems: TELLER_AGENT_CHART_MAX_PERIODS,
-      items: {
-        type: "object",
-        properties: {
-          key: {
-            type: "string",
-            minLength: 1,
-          },
-          label: {
-            type: "string",
-            minLength: 1,
-          },
-          data: {
-            type: "array",
-            minItems: 1,
-            maxItems: TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD,
-            items: chartDataRowModelSchema,
-          },
-        },
-        required: ["key", "label", "data"],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: [
-    "type",
-    "title",
-    "xAxisKey",
-    "valueFormat",
-    "series",
-    "defaultPeriodKey",
-    "periods",
-  ],
-  additionalProperties: false,
-};
+const chartDataRowSchema = z
+  .object({
+    x: chartRenderableValueSchema,
+    values: z.array(chartDataValueSchema).min(1),
+  })
+  .strict();
+
+const chartPeriodSchema = z
+  .object({
+    key: z.string().min(1),
+    label: z.string().min(1),
+    data: z
+      .array(chartDataRowSchema)
+      .min(1)
+      .max(TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD, "too_many_chart_rows"),
+  })
+  .strict();
 
 export const tellerAgentChartPayloadSchema = z
   .object({
     type: z.enum(TELLER_AGENT_CHART_TYPES),
     title: z.string().min(1),
-    xAxisKey: chartTokenSchema,
+    xAxisLabel: z.string().min(1),
     valueFormat: z.enum(TELLER_AGENT_CHART_VALUE_FORMATS),
     orientation: z.enum(TELLER_AGENT_CHART_ORIENTATIONS).optional(),
     series: z
-      .array(
-        z.object({
-          key: chartTokenSchema,
-          label: z.string().min(1),
-          color: chartColorSchema.optional(),
-        })
-      )
+      .array(chartSeriesSchema)
       .min(1)
       .max(TELLER_AGENT_CHART_MAX_SERIES, "too_many_chart_series"),
     defaultPeriodKey: z.string().min(1),
     periods: z
-      .array(
-        z.object({
-          key: z.string().min(1),
-          label: z.string().min(1),
-          data: z
-            .array(chartDataRowSchema)
-            .min(1)
-            .max(TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD, "too_many_chart_rows"),
-        })
-      )
+      .array(chartPeriodSchema)
       .min(1)
       .max(TELLER_AGENT_CHART_MAX_PERIODS),
   })
+  .strict()
   .superRefine((payload, context) => {
     const periodKeys = new Set<string>();
 
@@ -235,6 +124,14 @@ export const tellerAgentChartPayloadSchema = z
     const seriesKeys = new Set<string>();
 
     payload.series.forEach((series, seriesIndex) => {
+      if (series.key === TELLER_AGENT_CHART_INTERNAL_X_KEY) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["series", seriesIndex, "key"],
+          message: "reserved_series_key",
+        });
+      }
+
       if (seriesKeys.has(series.key)) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
@@ -248,30 +145,50 @@ export const tellerAgentChartPayloadSchema = z
 
     payload.periods.forEach((period, periodIndex) => {
       period.data.forEach((row, rowIndex) => {
-        if (!(payload.xAxisKey in row)) {
-          context.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["periods", periodIndex, "data", rowIndex, payload.xAxisKey],
-            message: "missing_x_axis_key",
-          });
-        }
+        const rowValueKeys = new Set<string>();
 
-        payload.series.forEach(series => {
-          if (!(series.key in row)) {
+        row.values.forEach((rowValue, valueIndex) => {
+          if (rowValueKeys.has(rowValue.key)) {
             context.addIssue({
               code: z.ZodIssueCode.custom,
-              path: ["periods", periodIndex, "data", rowIndex, series.key],
-              message: "missing_series_key",
+              path: [
+                "periods",
+                periodIndex,
+                "data",
+                rowIndex,
+                "values",
+                valueIndex,
+                "key",
+              ],
+              message: "duplicate_series_value_key",
             });
-
-            return;
           }
 
-          if (typeof row[series.key] !== "number") {
+          rowValueKeys.add(rowValue.key);
+
+          if (!seriesKeys.has(rowValue.key)) {
             context.addIssue({
               code: z.ZodIssueCode.custom,
-              path: ["periods", periodIndex, "data", rowIndex, series.key],
-              message: "non_numeric_series_value",
+              path: [
+                "periods",
+                periodIndex,
+                "data",
+                rowIndex,
+                "values",
+                valueIndex,
+                "key",
+              ],
+              message: "unknown_series_value_key",
+            });
+          }
+        });
+
+        payload.series.forEach(series => {
+          if (!rowValueKeys.has(series.key)) {
+            context.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["periods", periodIndex, "data", rowIndex, "values"],
+              message: "missing_series_value_key",
             });
           }
         });

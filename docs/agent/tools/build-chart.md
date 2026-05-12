@@ -16,12 +16,43 @@ Payload fields:
 
 - `type`: chart type.
 - `title`: user-facing chart title shown in the chart card.
-- `xAxisKey`: key used for the category axis in every data row. For vertical bar/line charts this is the horizontal axis; for horizontal bar charts this is the vertical axis. The model-facing schema requires the fixed key `x`.
+- `xAxisLabel`: semantic label for the category/time axis. This replaces the old `xAxisKey` field; the model no longer chooses a dynamic data-row key for the axis.
 - `valueFormat`: `currency`, `number`, or `percent`.
 - `orientation` (optional): `vertical` or `horizontal` for `bar` and `stackedBar`. Omit it for the default vertical/column rendering. `horizontal` is rejected for `line` charts.
-- `series`: one or more series descriptors with `key`, `label`, and optional `color`. The model-facing schema accepts `value`, `value2`, `value3`, `value4`, and `value5` as series keys; colors are limited to safe hex/rgb/hsl CSS colors.
+- `series`: one to five series descriptors with `key`, `label`, and optional `color`. Series keys must be safe tokens matching letters, numbers, `_`, or `-`; colors are limited to safe hex/rgb/hsl CSS colors. The frontend-reserved series key `__x` is rejected.
 - `defaultPeriodKey`: period selected when the chart is first rendered or rehydrated from history.
-- `periods`: one to three preloaded datasets. Each period may include up to 50 rows. Each row must include `x` and every selected series key (`value`, `value2`, etc.).
+- `periods`: one to three preloaded datasets. Each period may include up to 50 rows.
+- `periods[].data[]`: fixed row objects with `x` and `values` only. `x` is the category/time value shown on the axis. `values` contains one numeric value for every declared `series[].key`.
+
+Example:
+
+```json
+{
+  "type": "bar",
+  "title": "Gastos por categoria",
+  "xAxisLabel": "Categoria",
+  "valueFormat": "currency",
+  "orientation": "horizontal",
+  "series": [{ "key": "expenses", "label": "Gastos" }],
+  "defaultPeriodKey": "current_month",
+  "periods": [
+    {
+      "key": "current_month",
+      "label": "Mês atual",
+      "data": [
+        { "x": "Mercado", "values": [{ "key": "expenses", "value": 1250.5 }] },
+        { "x": "Transporte", "values": [{ "key": "expenses", "value": 420 }] }
+      ]
+    }
+  ]
+}
+```
+
+## Why fixed rows are required
+
+Dynamic object rows are forbidden. The previous contract used `xAxisKey` plus arbitrary row objects such as `{ "month": "Jan", "expenses": 1200 }`, implemented with `z.record(...)`. That generated a tool JSON schema with object-valued `additionalProperties`, which Anthropic rejects before answering any message because all tools are sent with every request.
+
+The current `{ x, values }` row shape keeps the schema provider-safe and makes payloads easier for the model to generate reliably. Legacy dynamic-row payloads are not supported; invalid old persisted `tool-build_chart` outputs fall back to the generic tool renderer instead of rendering a chart card.
 
 ## Guardrails
 
@@ -34,18 +65,18 @@ Payload fields:
 - The default period must exist in `periods`.
 - Period options are capped at three, and period keys must be unique.
 - Each period dataset is capped at 50 rows so horizontal charts cannot create unbounded chat content or oversized Recharts SVGs.
-- Series values must be numeric in every row so Recharts can render line/bar values predictably.
-- The model-facing JSON Schema is the strict tool-input boundary for generated charts: it only accepts the fixed `x` / `value*` key vocabulary before the runtime validator runs.
-- The runtime Zod validator remains more permissive for legacy/persisted payloads, but chart keys and colors are still constrained before rendering because they flow into chart CSS custom properties and inline legend markers.
-- The model-facing JSON Schema and runtime Zod schema are colocated in `src/lib/teller-agent/chart-payload.ts` so shared limits stay synchronized.
-- The runtime tool schema avoids JSON Schema `additionalProperties` subschemas for Anthropic compatibility after the Mastra runtime bump, so generated chart rows should use only the fixed `x` / `value*` keys above.
+- Payloads are capped at five series.
+- Every row must include exactly one numeric value for each declared series key, with no duplicate or unknown `values[].key` entries.
+- Chart keys and colors are constrained before rendering because they flow into chart CSS custom properties and inline legend markers.
 - Local UI state such as the selected period or hidden series is never persisted.
 
 ## Rendering
 
-`src/components/teller-agent-chart-card.tsx` validates persisted tool output client-side before rendering. Successful `tool-build_chart` parts show the polished chart card instead of the generic tool debug panel. Pending, invalid, or failed tool parts still fall back to the generic tool renderer in `AgentChatPage`.
+`src/components/teller-agent-chart-card.tsx` validates persisted tool output client-side before rendering. Successful `tool-build_chart` parts show the polished chart card instead of the generic tool debug panel. Pending, invalid, failed, or legacy dynamic-row tool parts still fall back to the generic tool renderer in `AgentChatPage`.
 
-Period switching and series visibility are local-only interactions over the preloaded payload. They do not call `sendMessage`, `fetch`, or any backend route. When a rehydrated message swaps in a different payload for the same card instance, the component realigns local selected-period and visible-series state to the new payload. Horizontal bar charts are rendered with Recharts `layout="vertical"`, numeric values on the X axis, and the payload category key on the Y axis, with rendered height capped at 640 px.
+Before handing data to Recharts, the frontend adapts each fixed row into an internal rendering row: `{ "__x": row.x, [seriesKey]: value }`. The internal `__x` key is reserved for the axis and cannot be used as a series key. `xAxisLabel` is metadata for the semantic payload contract; it is not currently rendered as a visible axis label.
+
+Period switching and series visibility are local-only interactions over the preloaded payload. They do not call `sendMessage`, `fetch`, or any backend route. When a rehydrated message swaps in a different payload for the same card instance, the component realigns local selected-period and visible-series state to the new payload. Horizontal bar charts are rendered with Recharts `layout="vertical"`, numeric values on the X axis, and the internal `__x` category key on the Y axis, with rendered height capped at 640 px.
 
 ## Observability
 
