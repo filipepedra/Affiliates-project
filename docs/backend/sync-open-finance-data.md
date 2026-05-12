@@ -172,8 +172,9 @@ At the end, it marks the SyncJob as `SUCCESS`.
   - This prevents later stages from continuing to use stale `AVAILABLE` resources for that consent in the same pipeline run.
 - Clerk `user.deleted` webhook (`POST /api/webhooks/clerk`):
   - Triggered when a user deletes their account via the Clerk UserProfile modal.
+  - Before the cascading DB deletion, all `AUTHORISED` consents are revoked in the Open Finance API in parallel (`Promise.allSettled`) and the token cache entry for each is cleared via `openFinanceTokenManager.cleanup(consentId)`.
+  - Revocation is best-effort: failures are logged and captured to Sentry (`failure_class: consent_revocation_failed`) but do not block the local data deletion.
   - Runs a cascading DB deletion for all user data (consents, resources, accounts, cards, splits, etc.) via `deleteUserData` in `src/lib/delete-user.ts`.
-  - Note: upstream Open Finance consent revocation is not yet performed here — planned for a future PR.
 - Orphan-user cleanup in `POST /api/users/setup`:
   - If the Clerk webhook previously failed, a re-registering user may trigger a `P2002` unique constraint on email or CPF during setup.
   - When detected, `deleteUserData` is called on the orphaned Clerk identity (same email AND CPF must match before deletion) before retrying the upsert.

@@ -20,6 +20,19 @@ jest.mock("@/lib/prisma", () => ({
     $transaction: jest.fn(),
     user: { findUnique: jest.fn() },
     splitGroup: { findMany: jest.fn() },
+    consent: { findMany: jest.fn() },
+  },
+}));
+
+const mockRevokeConsent = jest.fn();
+jest.mock("@/open-finance/api", () => ({
+  revokeConsent: (...args: unknown[]) => mockRevokeConsent(...args),
+}));
+
+const mockTokenManagerCleanup = jest.fn();
+jest.mock("@/open-finance/openFinanceTokenManager", () => ({
+  openFinanceTokenManager: {
+    cleanup: (...args: unknown[]) => mockTokenManagerCleanup(...args),
   },
 }));
 
@@ -27,6 +40,7 @@ const mockedPrisma = prisma as unknown as {
   $transaction: jest.Mock;
   user: { findUnique: jest.Mock };
   splitGroup: { findMany: jest.Mock };
+  consent: { findMany: jest.Mock };
 };
 
 const mockedSentry = Sentry as unknown as {
@@ -64,6 +78,9 @@ describe("POST /api/webhooks/clerk", () => {
       id: "user-1",
       email: "user@example.com",
     });
+    mockedPrisma.consent.findMany.mockResolvedValue([]);
+    mockRevokeConsent.mockResolvedValue(undefined);
+    mockTokenManagerCleanup.mockReturnValue(undefined);
   });
 
   afterAll(() => {
@@ -210,6 +227,9 @@ describe("deleteUserData", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedPrisma.user.findUnique.mockResolvedValue(defaultUser);
+    mockedPrisma.consent.findMany.mockResolvedValue([]);
+    mockRevokeConsent.mockResolvedValue(undefined);
+    mockTokenManagerCleanup.mockReturnValue(undefined);
   });
 
   it("returns early when user is not found", async () => {
@@ -353,6 +373,131 @@ describe("deleteUserData", () => {
     expect(mockTx.resource.deleteMany).toHaveBeenCalledWith({
       where: { consent: { userId: "user-1" } },
     });
+  });
+
+  it("revokes each AUTHORISED consent before the DB transaction", async () => {
+    mockedPrisma.consent.findMany.mockResolvedValue([
+      { consentId: "consent-A" },
+      { consentId: "consent-B" },
+    ]);
+    const mockTx = buildMockTx();
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockedPrisma.consent.findMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", status: "AUTHORISED" },
+      select: { consentId: true },
+    });
+    expect(mockRevokeConsent).toHaveBeenCalledWith("consent-A");
+    expect(mockRevokeConsent).toHaveBeenCalledWith("consent-B");
+    expect(mockTokenManagerCleanup).toHaveBeenCalledWith("consent-A");
+    expect(mockTokenManagerCleanup).toHaveBeenCalledWith("consent-B");
+    // Transaction must still run
+    expect(mockedPrisma.$transaction).toHaveBeenCalled();
+  });
+
+  it("does not call revokeConsent when user has no AUTHORISED consents", async () => {
+    mockedPrisma.consent.findMany.mockResolvedValue([]);
+    const mockTx = buildMockTx();
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockRevokeConsent).not.toHaveBeenCalled();
+    expect(mockTokenManagerCleanup).not.toHaveBeenCalled();
+    expect(mockedPrisma.$transaction).toHaveBeenCalled();
+  });
+
+  it("proceeds with DB deletion even when consent revocation fails", async () => {
+    mockedPrisma.consent.findMany.mockResolvedValue([
+      { consentId: "consent-fail" },
+    ]);
+    mockRevokeConsent.mockRejectedValue(new Error("OF_API_ERROR"));
+    const mockTx = buildMockTx();
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await expect(deleteUserData("clerk_user_1")).resolves.toBeUndefined();
+    expect(mockedPrisma.$transaction).toHaveBeenCalled();
+  });
+
+  it("continues revoking remaining consents when one revocation fails", async () => {
+    mockedPrisma.consent.findMany.mockResolvedValue([
+      { consentId: "consent-A" },
+      { consentId: "consent-B" },
+    ]);
+    mockRevokeConsent.mockImplementation((id: string) =>
+      id === "consent-A"
+        ? Promise.reject(new Error("OF_API_ERROR"))
+        : Promise.resolve()
+    );
+    const mockTx = buildMockTx();
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockRevokeConsent).toHaveBeenCalledWith("consent-A");
+    expect(mockRevokeConsent).toHaveBeenCalledWith("consent-B");
+    expect(mockTokenManagerCleanup).toHaveBeenCalledWith("consent-A");
+    expect(mockTokenManagerCleanup).toHaveBeenCalledWith("consent-B");
+    expect(mockedPrisma.$transaction).toHaveBeenCalled();
+  });
+
+  it("runs cleanup for a consent even when its revocation throws", async () => {
+    mockedPrisma.consent.findMany.mockResolvedValue([
+      { consentId: "consent-fail" },
+    ]);
+    mockRevokeConsent.mockRejectedValue(new Error("OF_API_ERROR"));
+    const mockTx = buildMockTx();
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockTokenManagerCleanup).toHaveBeenCalledWith("consent-fail");
+  });
+
+  it("completes all revocations before starting the DB transaction", async () => {
+    const callOrder: string[] = [];
+    mockedPrisma.consent.findMany.mockResolvedValue([
+      { consentId: "consent-A" },
+    ]);
+    mockRevokeConsent.mockImplementation(async () => {
+      callOrder.push("revokeConsent");
+    });
+    mockTokenManagerCleanup.mockImplementation(() => {
+      callOrder.push("cleanup");
+    });
+    const mockTx = buildMockTx({ callOrder });
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) => {
+        callOrder.push("transaction");
+        return fn(mockTx);
+      }
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(callOrder.indexOf("revokeConsent")).toBeLessThan(
+      callOrder.indexOf("transaction")
+    );
+    expect(callOrder.indexOf("cleanup")).toBeLessThan(
+      callOrder.indexOf("transaction")
+    );
   });
 
   it("includes user.email in splitGroupInvitation filter", async () => {
