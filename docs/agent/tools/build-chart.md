@@ -37,6 +37,7 @@ Payload fields:
 - Series values must be numeric in every row so Recharts can render line/bar values predictably.
 - The model-facing JSON Schema is the strict tool-input boundary for generated charts: it only accepts the fixed `x` / `value*` key vocabulary before the runtime validator runs.
 - The runtime Zod validator remains more permissive for legacy/persisted payloads, but chart keys and colors are still constrained before rendering because they flow into chart CSS custom properties and inline legend markers.
+- The model-facing JSON Schema and runtime Zod schema are colocated in `src/lib/teller-agent/chart-payload.ts` so shared limits stay synchronized.
 - The runtime tool schema avoids JSON Schema `additionalProperties` subschemas for Anthropic compatibility after the Mastra runtime bump, so generated chart rows should use only the fixed `x` / `value*` keys above.
 - Local UI state such as the selected period or hidden series is never persisted.
 

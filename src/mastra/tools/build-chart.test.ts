@@ -4,10 +4,12 @@ import Ajv from "ajv";
 import {
   buildChartTool,
   BuildChartToolError,
-  buildChartToolInputSchema,
   executeBuildChart,
 } from "./build-chart";
-import type { TellerAgentChartPayload } from "@/lib/teller-agent/chart-payload";
+import {
+  buildChartToolInputSchema,
+  type TellerAgentChartPayload,
+} from "@/lib/teller-agent/chart-payload";
 
 const basePayload: TellerAgentChartPayload = {
   type: "line",
