@@ -1,3 +1,5 @@
+import * as Sentry from "@sentry/nextjs";
+import { ConsentStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { revokeConsent } from "@/open-finance/api";
 import { openFinanceTokenManager } from "@/open-finance/openFinanceTokenManager";
@@ -11,30 +13,32 @@ export async function deleteUserData(clerkId: string): Promise<void> {
   // Revoke active consents in the Open Finance API before deleting from DB.
   // This prevents the sync pipeline from re-discovering them via CPF lookup
   // when the user creates a new account with the same CPF.
-  // Best-effort: revocation failures are logged but do not block data deletion.
+  // Best-effort: revocation failures are captured but do not block data deletion.
   const consentsToRevoke = await prisma.consent.findMany({
-    where: { userId, status: "AUTHORISED" },
+    where: { userId, status: ConsentStatus.AUTHORISED },
     select: { consentId: true },
   });
 
-  for (const { consentId } of consentsToRevoke) {
-    try {
-      await revokeConsent(consentId);
-    } catch (err) {
-      console.warn("delete_user_consent_revocation_failed", {
-        consentId,
-        error: String(err),
-      });
-    }
-    try {
+  await Promise.allSettled(
+    consentsToRevoke.map(async ({ consentId }) => {
+      try {
+        await revokeConsent(consentId);
+      } catch (err) {
+        console.warn("delete_user_consent_revocation_failed", {
+          consentId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        Sentry.captureException(err, {
+          tags: {
+            feature: "account-deletion",
+            failure_class: "consent_revocation_failed",
+          },
+          extra: { consentId },
+        });
+      }
       openFinanceTokenManager.cleanup(consentId);
-    } catch (err) {
-      console.warn("delete_user_token_cache_cleanup_failed", {
-        consentId,
-        error: String(err),
-      });
-    }
-  }
+    })
+  );
 
   await prisma.$transaction(
     async tx => {

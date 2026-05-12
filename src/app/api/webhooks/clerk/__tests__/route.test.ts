@@ -430,6 +430,76 @@ describe("deleteUserData", () => {
     expect(mockedPrisma.$transaction).toHaveBeenCalled();
   });
 
+  it("continues revoking remaining consents when one revocation fails", async () => {
+    mockedPrisma.consent.findMany.mockResolvedValue([
+      { consentId: "consent-A" },
+      { consentId: "consent-B" },
+    ]);
+    mockRevokeConsent.mockImplementation((id: string) =>
+      id === "consent-A"
+        ? Promise.reject(new Error("OF_API_ERROR"))
+        : Promise.resolve()
+    );
+    const mockTx = buildMockTx();
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockRevokeConsent).toHaveBeenCalledWith("consent-A");
+    expect(mockRevokeConsent).toHaveBeenCalledWith("consent-B");
+    expect(mockTokenManagerCleanup).toHaveBeenCalledWith("consent-A");
+    expect(mockTokenManagerCleanup).toHaveBeenCalledWith("consent-B");
+    expect(mockedPrisma.$transaction).toHaveBeenCalled();
+  });
+
+  it("runs cleanup for a consent even when its revocation throws", async () => {
+    mockedPrisma.consent.findMany.mockResolvedValue([
+      { consentId: "consent-fail" },
+    ]);
+    mockRevokeConsent.mockRejectedValue(new Error("OF_API_ERROR"));
+    const mockTx = buildMockTx();
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) =>
+        fn(mockTx)
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(mockTokenManagerCleanup).toHaveBeenCalledWith("consent-fail");
+  });
+
+  it("completes all revocations before starting the DB transaction", async () => {
+    const callOrder: string[] = [];
+    mockedPrisma.consent.findMany.mockResolvedValue([
+      { consentId: "consent-A" },
+    ]);
+    mockRevokeConsent.mockImplementation(async () => {
+      callOrder.push("revokeConsent");
+    });
+    mockTokenManagerCleanup.mockImplementation(() => {
+      callOrder.push("cleanup");
+    });
+    const mockTx = buildMockTx({ callOrder });
+    mockedPrisma.$transaction.mockImplementation(
+      async (fn: (tx: ReturnType<typeof buildMockTx>) => Promise<void>) => {
+        callOrder.push("transaction");
+        return fn(mockTx);
+      }
+    );
+
+    await deleteUserData("clerk_user_1");
+
+    expect(callOrder.indexOf("revokeConsent")).toBeLessThan(
+      callOrder.indexOf("transaction")
+    );
+    expect(callOrder.indexOf("cleanup")).toBeLessThan(
+      callOrder.indexOf("transaction")
+    );
+  });
+
   it("includes user.email in splitGroupInvitation filter", async () => {
     const mockTx = buildMockTx();
 
