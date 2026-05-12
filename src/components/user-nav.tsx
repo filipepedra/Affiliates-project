@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useUser, useClerk } from "@clerk/nextjs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,12 +34,16 @@ const createDefaultSaveState = (): DrawerSaveState => ({
 });
 
 export function UserNav() {
-  const { user } = useUser();
-  const { signOut, openUserProfile } = useClerk();
+  const { isLoaded, user } = useUser();
+  const { signOut } = useClerk();
   const router = useRouter();
   const [showMonthStartSettings, setShowMonthStartSettings] = useState(false);
   const [monthStartSaveState, setMonthStartSaveState] =
     useState<DrawerSaveState>(createDefaultSaveState);
+
+  if (!isLoaded) {
+    return <Skeleton className="h-8 w-8 rounded-full" aria-label="Perfil" />;
+  }
 
   if (!user) return null;
 
@@ -48,7 +53,7 @@ export function UserNav() {
   };
 
   const handleManageAccount = () => {
-    openUserProfile();
+    router.push("/gerenciar-conta");
   };
 
   const handleOpenFinance = () => {

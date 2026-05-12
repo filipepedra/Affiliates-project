@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth, useClerk, useSignIn } from "@clerk/nextjs";
 import * as Sentry from "@sentry/nextjs";
+import { AUTH_MARKETING_COPY } from "@/lib/auth-copy";
 import { emitWebBridgeResult } from "@/lib/mobile-bridge-events";
 import { hmacForTelemetry } from "@/lib/bridge-telemetry";
 
@@ -80,6 +81,12 @@ function redirectToHome(router: ReturnType<typeof useRouter>): void {
   }, 0);
 }
 
+function redirectToWelcome(router: ReturnType<typeof useRouter>): void {
+  window.setTimeout(() => {
+    router.replace("/welcome");
+  }, 0);
+}
+
 async function verifyBridgeSig(
   handshakeId: string | undefined,
   expectedClerkId: string,
@@ -125,6 +132,22 @@ async function fetchCurrentIdentity(): Promise<CurrentIdentity> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      try {
+        const body = (await response.json()) as { error?: unknown };
+        if (typeof body.error === "string" && body.error === "unknown_user") {
+          throw new Error("identity_check_unknown_user");
+        }
+      } catch (parseError) {
+        if (
+          parseError instanceof Error &&
+          parseError.message === "identity_check_unknown_user"
+        ) {
+          throw parseError;
+        }
+        // body wasn't JSON — fall through to generic failure
+      }
+    }
     throw new Error(`identity_check_failed:${response.status}`);
   }
 
@@ -140,6 +163,12 @@ async function fetchCurrentIdentity(): Promise<CurrentIdentity> {
   }
 
   return { clerkId };
+}
+
+function isUnknownUserError(error: unknown): boolean {
+  return (
+    error instanceof Error && error.message === "identity_check_unknown_user"
+  );
 }
 
 async function captureIdentityMismatch(params: {
@@ -160,6 +189,41 @@ async function captureIdentityMismatch(params: {
     scope.setExtra("resolvedClerkIdHash", resolvedClerkIdHash);
     Sentry.captureMessage("mobile_auth_identity_mismatch", "error");
   });
+}
+
+function isAlreadySignedInError(error: unknown): boolean {
+  const messageMatches = (value: unknown): boolean =>
+    typeof value === "string" && /already\s+signed\s+in/i.test(value);
+
+  if (error instanceof Error && messageMatches(error.message)) {
+    return true;
+  }
+
+  if (
+    error &&
+    typeof error === "object" &&
+    "errors" in error &&
+    Array.isArray((error as { errors?: unknown[] }).errors)
+  ) {
+    const errors = (error as { errors: Array<Record<string, unknown>> }).errors;
+    return errors.some(entry => {
+      const code = typeof entry.code === "string" ? entry.code : "";
+      if (
+        code === "session_exists" ||
+        code === "already_signed_in" ||
+        code === "client_state_invalid"
+      ) {
+        return true;
+      }
+      return (
+        messageMatches(entry.message) ||
+        messageMatches(entry.longMessage) ||
+        messageMatches(entry.long_message)
+      );
+    });
+  }
+
+  return false;
 }
 
 function resolveBridgeReasonCode(error: unknown): BridgeReasonCode {
@@ -408,6 +472,22 @@ export default function MobileBridgePage() {
             });
             redirectToHome(router);
           } catch (identityError) {
+            if (isUnknownUserError(identityError)) {
+              resolvedRef.current = true;
+              console.info(
+                "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user, redirecting to /welcome",
+                { handshakeId: handshakeId ?? "none" }
+              );
+              emitWebBridgeResult({
+                status: "success",
+                reasonCode: "needs_setup",
+                handshakeId,
+                expectedClerkId,
+                resolvedClerkId: userId ?? undefined,
+              });
+              redirectToWelcome(router);
+              return;
+            }
             verifyInFlightRef.current = false;
             const reasonCode = resolveBridgeReasonCode(identityError);
             setError({
@@ -474,6 +554,77 @@ export default function MobileBridgePage() {
         });
         emitBridgeFailure("ticket_incomplete");
       } catch (err) {
+        if (isUnknownUserError(err)) {
+          resolvedRef.current = true;
+          console.info(
+            "[MOBILE_BRIDGE_PAGE] Authenticated identity lacks DB user, redirecting to /welcome",
+            { handshakeId: handshakeId ?? "none" }
+          );
+          emitWebBridgeResult({
+            status: "success",
+            reasonCode: "needs_setup",
+            handshakeId,
+            expectedClerkId,
+            resolvedClerkId: userId ?? undefined,
+          });
+          redirectToWelcome(router);
+          return;
+        }
+        if (isAlreadySignedInError(err)) {
+          console.info(
+            "[MOBILE_BRIDGE_PAGE] Ticket sign-in skipped: existing session detected",
+            { handshakeId: handshakeId ?? "none" }
+          );
+          try {
+            const identity = await withTimeout(
+              fetchCurrentIdentity(),
+              IDENTITY_CHECK_TIMEOUT_MS,
+              "identity_check"
+            );
+            if (expectedClerkId && identity.clerkId !== expectedClerkId) {
+              await signOut();
+              failIdentityMismatch({ resolvedClerkId: identity.clerkId });
+              return;
+            }
+            resolvedRef.current = true;
+            emitWebBridgeResult({
+              status: "success",
+              handshakeId,
+              expectedClerkId,
+              resolvedClerkId: identity.clerkId,
+            });
+            redirectToHome(router);
+            return;
+          } catch (identityError) {
+            if (isUnknownUserError(identityError)) {
+              resolvedRef.current = true;
+              console.info(
+                "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user after ticket race, redirecting to /welcome",
+                { handshakeId: handshakeId ?? "none" }
+              );
+              emitWebBridgeResult({
+                status: "success",
+                reasonCode: "needs_setup",
+                handshakeId,
+                expectedClerkId,
+                resolvedClerkId: userId ?? undefined,
+              });
+              redirectToWelcome(router);
+              return;
+            }
+            const reasonCode = resolveBridgeReasonCode(identityError);
+            console.error(
+              "[MOBILE_BRIDGE_PAGE] Identity verification failed after existing session",
+              identityError
+            );
+            setError({
+              message: "Não foi possível autenticar. Tente novamente.",
+              reasonCode,
+            });
+            emitBridgeFailure(reasonCode);
+            return;
+          }
+        }
         console.error("[MOBILE_BRIDGE_PAGE] Ticket sign-in failed", err);
         const reasonCode = resolveBridgeReasonCode(err);
         setError({
@@ -489,6 +640,7 @@ export default function MobileBridgePage() {
     expectedClerkId,
     emitBridgeFailure,
     failIdentityMismatch,
+    bridgeSig,
     handshakeId,
     isLoaded,
     isSignedIn,
@@ -612,11 +764,10 @@ export default function MobileBridgePage() {
           <div className="mx-auto w-full max-w-sm space-y-5 text-center">
             <div className="space-y-2">
               <h1 className="text-3xl font-semibold leading-tight text-foreground">
-                O Primeiro app de finanças inteligente
+                {AUTH_MARKETING_COPY.title}
               </h1>
               <p className="text-sm text-muted-foreground">
-                Organize suas finanças em apenas um aplicativo, sem planilha e
-                sem estresse.
+                {AUTH_MARKETING_COPY.subtitle}
               </p>
             </div>
             <p className="text-sm text-destructive">{error.message}</p>

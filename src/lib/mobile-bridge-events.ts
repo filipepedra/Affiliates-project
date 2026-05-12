@@ -17,6 +17,7 @@ type BridgeResultReasonCode =
   | "identity_mismatch"
   | "retry_requested"
   | "reauth_requested"
+  | "needs_setup"
   | "unknown";
 type ConsentCorrelationMetadata = {
   consentId?: string;

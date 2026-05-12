@@ -5,7 +5,7 @@ import { BankAccountsOverview } from "@/components/bank-accounts-overview";
 import { EmptyState } from "@/components/empty-state";
 import { withAuth } from "@/hoc/withAuth";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Skeleton } from "@/components/ui/skeleton";
+import { HomeLoadingSkeleton } from "@/components/home-loading-skeleton";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { useConsents } from "@/hooks/use-consents";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -76,19 +76,7 @@ function DashboardPage() {
     (homeConsentState.state === "ready" && isLoadingAccounts);
 
   if (shouldShowLoadingSkeleton) {
-    return (
-      <Layout>
-        <div className="space-y-6">
-          <Skeleton className="h-[120px] w-full" />
-          <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-            <Skeleton className="h-[200px]" />
-            <Skeleton className="h-[200px]" />
-            <Skeleton className="h-[200px]" />
-          </div>
-          <Skeleton className="h-[400px]" />
-        </div>
-      </Layout>
-    );
+    return <HomeLoadingSkeleton />;
   }
 
   const isPrincipalEmptyState =

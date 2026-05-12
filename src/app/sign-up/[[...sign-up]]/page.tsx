@@ -1,6 +1,7 @@
 "use client";
 
 import { Logo } from "@/components/logo";
+import { AUTH_MARKETING_COPY } from "@/lib/auth-copy";
 import { SignUp } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
 
@@ -13,6 +14,14 @@ export default function SignUpPage() {
       <div className="max-w-md w-full px-6 py-8">
         <div className="flex justify-center mb-8">
           <Logo linkToHome={false} size="large" />
+        </div>
+        <div className="mb-6 space-y-2 text-center">
+          <h1 className="text-2xl font-semibold leading-tight text-gray-900 dark:text-white">
+            {AUTH_MARKETING_COPY.title}
+          </h1>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            {AUTH_MARKETING_COPY.subtitle}
+          </p>
         </div>
 
         <SignUp

@@ -473,4 +473,5 @@ describe("useNativeAuthBridgeClient", () => {
       outcome: "failed",
     });
   });
+
 });

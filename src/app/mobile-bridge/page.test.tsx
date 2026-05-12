@@ -260,12 +260,12 @@ describe("MobileBridgePage", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: "O Primeiro app de finanças inteligente",
+        name: "O único agente de IA que cuida das suas finanças por você",
       })
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Organize suas finanças em apenas um aplicativo, sem planilha e sem estresse."
+        "Organize seu dinheiro de um jeito simples e natural — sem planilhas, sem esforço e com resultado de verdade."
       )
     ).toBeInTheDocument();
     expect(
@@ -393,6 +393,49 @@ describe("MobileBridgePage", () => {
     await waitFor(() => {
       expect(create).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("redirects to /welcome with needs_setup when ticket sign-in succeeds but DB user is missing", async () => {
+    const params = new URLSearchParams(
+      "ticket=t-welcome&handshakeId=hs-welcome&expectedClerkId=user_new"
+    );
+    const create = jest.fn().mockResolvedValue({
+      status: "complete",
+      createdSessionId: "sess_welcome",
+    });
+    const setActive = jest.fn().mockResolvedValue(undefined);
+
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: "unknown_user" }),
+    });
+
+    (useAuth as jest.Mock).mockReturnValue({
+      isSignedIn: false,
+      userId: "user_new",
+    });
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: { create },
+      isLoaded: true,
+      setActive,
+    });
+
+    render(<MobileBridgePage />);
+
+    await waitFor(() => {
+      expect(emitWebBridgeResult).toHaveBeenCalledWith({
+        status: "success",
+        reasonCode: "needs_setup",
+        handshakeId: "hs-welcome",
+        expectedClerkId: "user_new",
+        resolvedClerkId: "user_new",
+      });
+    });
+    expect(replace).toHaveBeenCalledWith("/welcome");
   });
 
   it("emits success and redirects when user is already signed in without ticket", async () => {

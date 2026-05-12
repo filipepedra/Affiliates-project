@@ -130,7 +130,7 @@ describe("DashboardPage", () => {
 
     render(<DashboardPage />);
 
-    expect(screen.getAllByTestId("skeleton")).not.toHaveLength(0);
+    expect(screen.getByTestId("home-loading-spinner")).toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalledWith("/conectar-banco");
   });
 

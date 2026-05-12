@@ -3,7 +3,7 @@
 import { useUser } from "@clerk/nextjs";
 import { redirect, usePathname, useSearchParams } from "next/navigation";
 import { ComponentType } from "react";
-import { Spinner } from "@/components/ui/spinner";
+import { HomeLoadingSkeleton } from "@/components/home-loading-skeleton";
 
 export function withAuth<P extends object>(WrappedComponent: ComponentType<P>) {
   return function ProtectedRoute(props: P) {
@@ -13,7 +13,7 @@ export function withAuth<P extends object>(WrappedComponent: ComponentType<P>) {
 
     // Show loading state while Clerk is loading
     if (!isLoaded) {
-      return <Spinner fullscreen size="lg" />;
+      return <HomeLoadingSkeleton />;
     }
 
     // Redirect to sign-up if not authenticated
