@@ -483,7 +483,12 @@ export default function MobileBridgePage() {
                 reasonCode: "needs_setup",
                 handshakeId,
                 expectedClerkId,
-                resolvedClerkId: userId ?? undefined,
+                // useAuth().userId may not have re-rendered yet after the
+                // very recent setActive/sign-in; fall back to the
+                // expectedClerkId baked into the signed bridge URL. For the
+                // needs_setup branch, the native side bypasses the identity
+                // compare anyway since /welcome will provision the row.
+                resolvedClerkId: userId ?? expectedClerkId ?? undefined,
               });
               redirectToWelcome(router);
               return;
@@ -565,7 +570,11 @@ export default function MobileBridgePage() {
             reasonCode: "needs_setup",
             handshakeId,
             expectedClerkId,
-            resolvedClerkId: userId ?? undefined,
+            // useAuth().userId may not have re-rendered yet after the very
+            // recent setActive; fall back to the expectedClerkId baked into
+            // the signed bridge URL. For needs_setup, the native side
+            // bypasses the identity compare anyway.
+            resolvedClerkId: userId ?? expectedClerkId ?? undefined,
           });
           redirectToWelcome(router);
           return;
@@ -624,7 +633,12 @@ export default function MobileBridgePage() {
                 reasonCode: "needs_setup",
                 handshakeId,
                 expectedClerkId,
-                resolvedClerkId: userId ?? undefined,
+                // useAuth().userId may not have re-rendered yet after the
+                // very recent setActive/sign-in; fall back to the
+                // expectedClerkId baked into the signed bridge URL. For the
+                // needs_setup branch, the native side bypasses the identity
+                // compare anyway since /welcome will provision the row.
+                resolvedClerkId: userId ?? expectedClerkId ?? undefined,
               });
               redirectToWelcome(router);
               return;

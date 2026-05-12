@@ -443,6 +443,51 @@ describe("MobileBridgePage", () => {
     expect(replace).toHaveBeenCalledWith("/welcome");
   });
 
+  it("falls back to expectedClerkId as resolvedClerkId for needs_setup when useAuth().userId is null", async () => {
+    const params = new URLSearchParams(
+      "ticket=t-welcome2&handshakeId=hs-welcome2&expectedClerkId=user_fresh"
+    );
+    const create = jest.fn().mockResolvedValue({
+      status: "complete",
+      createdSessionId: "sess_welcome2",
+    });
+    const setActive = jest.fn().mockResolvedValue(undefined);
+
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: "unknown_user" }),
+    });
+
+    // Simulates the moment right after setActive() where Clerk session is
+    // active but useAuth() hasn't re-rendered yet, so userId stays null.
+    (useAuth as jest.Mock).mockReturnValue({
+      isSignedIn: false,
+      userId: null,
+    });
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: { create },
+      isLoaded: true,
+      setActive,
+    });
+
+    render(<MobileBridgePage />);
+
+    await waitFor(() => {
+      expect(emitWebBridgeResult).toHaveBeenCalledWith({
+        status: "success",
+        reasonCode: "needs_setup",
+        handshakeId: "hs-welcome2",
+        expectedClerkId: "user_fresh",
+        resolvedClerkId: "user_fresh",
+      });
+    });
+    expect(replace).toHaveBeenCalledWith("/welcome");
+  });
+
   it("emits success and redirects when user is already signed in without ticket", async () => {
     const params = new URLSearchParams("handshakeId=hs-5");
     (useAuth as jest.Mock).mockReturnValue({
