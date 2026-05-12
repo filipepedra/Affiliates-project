@@ -410,9 +410,27 @@ jest.mock("@/components/ui/scroll-area", () => {
   return { ScrollArea };
 });
 
+jest.mock("@/hooks/use-user-chat-tool-debug-mode", () => {
+  const actual = jest.requireActual("@/hooks/use-user-chat-tool-debug-mode");
+
+  return {
+    ...actual,
+    useUserChatToolDebugMode: jest.fn(() => "summary"),
+  };
+});
+
+import {
+  getUserChatToolDebugModeForHostname,
+  useUserChatToolDebugMode,
+} from "@/hooks/use-user-chat-tool-debug-mode";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import type { TellerAgentChartPayload } from "@/lib/teller-agent/chart-payload";
 import { AgentChatPage } from "./agent-chat-page";
+
+const mockUseUserChatToolDebugMode =
+  useUserChatToolDebugMode as jest.MockedFunction<
+    typeof useUserChatToolDebugMode
+  >;
 
 const chartPayload: TellerAgentChartPayload = {
   type: "line",
@@ -484,6 +502,7 @@ describe("AgentChatPage", () => {
     mockChatError = undefined;
     mockChatStatus = "ready";
     mockInitialMessages = [];
+    mockUseUserChatToolDebugMode.mockReturnValue("summary");
     mockResolvedThreadFetch();
   });
 
@@ -1461,7 +1480,52 @@ describe("AgentChatPage", () => {
     });
   });
 
-  it("renders real Tool parts as non-expandable summaries without payloads", async () => {
+  it("keeps user chat tool debug in full mode for local hostnames", () => {
+    expect(getUserChatToolDebugModeForHostname("localhost")).toBe("full");
+    expect(getUserChatToolDebugModeForHostname("127.0.0.1")).toBe("full");
+    expect(getUserChatToolDebugModeForHostname("::1")).toBe("full");
+  });
+
+  it("keeps user chat tool debug in summary mode for non-local hostnames and fallbacks", () => {
+    expect(getUserChatToolDebugModeForHostname("app.example.test")).toBe(
+      "summary"
+    );
+    expect(getUserChatToolDebugModeForHostname(undefined)).toBe("summary");
+    expect(getUserChatToolDebugModeForHostname(null)).toBe("summary");
+  });
+
+  it("renders real Tool parts as expandable debug cards with payloads on local user chat", async () => {
+    mockUseUserChatToolDebugMode.mockReturnValue("full");
+    mockInitialMessages = [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-get_user_data",
+            state: "output-available",
+            toolCallId: "tool-1",
+            input: { query: "SELECT 1" },
+            output: { rows: 1 },
+          },
+        ],
+      },
+    ];
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      screen.getByText("tool-get_user_data output-available")
+    ).toBeInTheDocument();
+    expect(screen.getByText(JSON.stringify({ rows: 1 }))).toBeInTheDocument();
+    expect(
+      screen.getByText(JSON.stringify({ query: "SELECT 1" }))
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("tool-chevron")).toBeInTheDocument();
+  });
+
+  it("renders real Tool parts as non-expandable summaries without payloads on non-local user chat", async () => {
+    mockUseUserChatToolDebugMode.mockReturnValue("summary");
     mockInitialMessages = [
       {
         id: "a1",

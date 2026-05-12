@@ -49,6 +49,7 @@ import { TellerAgentTranscript } from "@/components/teller-agent-transcript";
 import { Textarea } from "@/components/ui/textarea";
 import { useStickToBottomGestures } from "@/hooks/use-stick-to-bottom-gestures";
 import { useTellerAgentThreadLifecycle } from "@/hooks/use-teller-agent-thread-lifecycle";
+import { useUserChatToolDebugMode } from "@/hooks/use-user-chat-tool-debug-mode";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { cn } from "@/lib/utils";
 
@@ -154,6 +155,7 @@ export function AgentChatPage({
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const posthog = usePostHog();
+  const toolDebugMode = useUserChatToolDebugMode();
   const {
     activeThreadId,
     threads,
@@ -438,7 +440,7 @@ export function AgentChatPage({
                 <ConversationContent>
                   <TellerAgentTranscript
                     messages={messages}
-                    toolDebugMode="summary"
+                    toolDebugMode={toolDebugMode}
                   />
                   <div className={isEmptyBootstrap ? "mt-6" : undefined}>
                     <TellerAgentStreamingIndicator label={indicatorLabel} />
