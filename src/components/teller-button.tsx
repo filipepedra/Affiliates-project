@@ -9,14 +9,7 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 const AgentChatPage = dynamic(
   () =>
     import("@/components/agent-chat-page").then(module => module.AgentChatPage),
-  {
-    loading: () => (
-      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        Carregando Teller...
-      </div>
-    ),
-    ssr: false,
-  }
+  { ssr: false }
 );
 
 interface TellerButtonProps {
