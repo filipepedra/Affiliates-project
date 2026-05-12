@@ -56,9 +56,12 @@ function sanitizeExpectedClerkId(value?: string | null): string | undefined {
 function createLinkedAbortController(root: AbortSignal): AbortController {
   const ctrl = new AbortController();
   if (root.aborted) {
-    ctrl.abort();
+    ctrl.abort(root.reason);
   } else {
-    root.addEventListener("abort", () => ctrl.abort(), { once: true });
+    root.addEventListener("abort", () => ctrl.abort(root.reason), {
+      once: true,
+      signal: ctrl.signal,
+    });
   }
   return ctrl;
 }
@@ -509,9 +512,12 @@ export default function MobileBridgePage() {
             sigValid = false;
           } finally {
             controller.abort();
+            sigVerifyInFlightRef.current = false;
+          }
+          if (rootController.signal.aborted) {
+            return;
           }
           if (!sigValid) {
-            sigVerifyInFlightRef.current = false;
             console.warn(
               "[MOBILE_BRIDGE_PAGE] Rejected sign-out: invalid bridge signature",
               { handshakeId: handshakeId ?? "none" }
@@ -550,12 +556,15 @@ export default function MobileBridgePage() {
             });
           } finally {
             controller.abort();
+            verifyInFlightRef.current = false;
+          }
+          if (rootController.signal.aborted) {
+            return;
           }
           if (resolution.status === "resolved") {
             resolvedRef.current = true;
             return;
           }
-          verifyInFlightRef.current = false;
           setError({
             message: "Não foi possível autenticar. Tente novamente.",
             reasonCode: resolution.reasonCode,
@@ -601,6 +610,9 @@ export default function MobileBridgePage() {
           } finally {
             identityController.abort();
           }
+          if (rootController.signal.aborted) {
+            return;
+          }
           if (expectedClerkId && identity.clerkId !== expectedClerkId) {
             await signOut();
             failIdentityMismatch({
@@ -623,12 +635,18 @@ export default function MobileBridgePage() {
           return;
         }
 
+        if (rootController.signal.aborted) {
+          return;
+        }
         setError({
           message: "Não foi possível autenticar. Tente novamente.",
           reasonCode: "ticket_incomplete",
         });
         emitBridgeFailure("ticket_incomplete");
       } catch (err) {
+        if (rootController.signal.aborted) {
+          return;
+        }
         if (isUnknownUserError(err)) {
           resolvedRef.current = true;
           emitNeedsSetupAndRedirect({
@@ -681,6 +699,9 @@ export default function MobileBridgePage() {
             });
           } finally {
             raceController.abort();
+          }
+          if (rootController.signal.aborted) {
+            return;
           }
           if (resolution.status === "resolved") {
             resolvedRef.current = true;

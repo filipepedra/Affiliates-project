@@ -62,6 +62,7 @@ describe("MobileBridgePage", () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
+    jest.useRealTimers();
   });
 
   it("emits failed result when ticket is missing", async () => {
@@ -698,8 +699,10 @@ describe("MobileBridgePage", () => {
       "ticket=t-abort&handshakeId=hs-abort&expectedClerkId=user_expected"
     );
     let capturedSignal: AbortSignal | undefined;
-    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
-      capturedSignal = init?.signal ?? undefined;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/me") {
+        capturedSignal = init?.signal ?? undefined;
+      }
       // Never resolves — simulates a stalled backend.
       return new Promise(() => {});
     });
@@ -731,6 +734,42 @@ describe("MobileBridgePage", () => {
     expect(capturedSignal?.aborted).toBe(true);
 
     jest.useRealTimers();
+  });
+
+  it("aborts the /api/me fetch when the component unmounts mid-request", async () => {
+    const params = new URLSearchParams(
+      "ticket=t-unmount&handshakeId=hs-unmount&expectedClerkId=user_expected"
+    );
+    let capturedSignal: AbortSignal | undefined;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/api/me") {
+        capturedSignal = init?.signal ?? undefined;
+      }
+      return new Promise(() => {});
+    });
+
+    (useAuth as jest.Mock).mockReturnValue({
+      isSignedIn: true,
+      userId: "user_expected",
+    });
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: { create: jest.fn() },
+      isLoaded: true,
+      setActive: jest.fn(),
+    });
+
+    const rendered = render(<MobileBridgePage />);
+    await waitFor(() => {
+      expect(capturedSignal).toBeDefined();
+    });
+    expect(capturedSignal?.aborted).toBe(false);
+
+    rendered.unmount();
+
+    expect(capturedSignal?.aborted).toBe(true);
   });
 
   it("emits success and redirects when user is already signed in without ticket", async () => {
