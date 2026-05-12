@@ -88,6 +88,10 @@ function normalizeText(text: string): string {
  * - "nu invest", "c6 invest", "next invest" - produtos de investimento específicos
  * - "rendimento", "dividendo", "juros" - retornos de investimento
  * - "portabilidade", "transferencia" - movimentações entre investimentos
+ * - "corretagem" - taxas/operações de corretora (ex: COR CORRETAGEM B, COR CORRETAGEM B3)
+ * - "operacoes b3", "cor b3" - operações na bolsa B3 (ex: COR OPERACOES B3)
+ * - "itaucor" - corretora Itaú (ex: COR ITAUCOR COMPRA TD, COR ITAUCOR LIQUIDACAO)
+ * - "operacoes em bolsa" - operações em bolsa de valores (ex: OPERACOES EM BOLSA PR ...)
  */
 const INVESTMENT_REGEX = new RegExp(
   [
@@ -136,8 +140,12 @@ const INVESTMENT_REGEX = new RegExp(
     // Movimentações entre investimentos
     "\\bportabilidade\\b|\\btransferencia\\b.*\\binvestimento\\b|\\binvestimento\\b.*\\btransferencia\\b",
 
-    // Bolsa de valores e corretagem (padrões Itaú: COR CORRETAGEM B3, COR OPERACOES B3, COR ITAUCOR*, OPERAÇÕES EM BOLSA)
-    "\\bcorretagem\\b|\\bb3\\b|\\bitaucor\\b|\\bbolsa\\b",
+    // Bolsa de valores e corretagem (padrões Itaú normalizados)
+    // "corretagem" cobre: cor corretagem b, cor corretagem b3
+    // "(?:operacoes|cor) b3" cobre: cor operacoes b3 (requer contexto para evitar falsos positivos)
+    // "itaucor" cobre: cor itaucor compra td, cor itaucor liquidacao
+    // "operacoes em bolsa" cobre: operacoes em bolsa pr ... (mais específico que bolsa isolado)
+    "\\bcorretagem\\b|\\b(?:operacoes|cor)\\s+b3\\b|\\bitaucor\\b|\\boperacoes\\s+em\\s+bolsa\\b",
 
     // Termos específicos do Open Finance
     "resgate_aplic_financeira|aplic_financeira|aplicacao_financeira",
@@ -196,9 +204,6 @@ const FALSE_POSITIVE_REGEX = new RegExp(
     "\\bmarket\\b",
     "\\bsupermercado\\b",
     "\\brestaurante\\b",
-
-    // Bolsa Família e outros programas sociais (não são bolsa de valores)
-    "\\bbolsa\\s+(familia|escola|de\\s+estudos|auxilio)\\b",
 
     // Transferências para pessoas/empresas (nomes próprios)
     // Bloqueamos transferências onde há 1-3 palavras entre "para/de/from" e keywords
@@ -412,6 +417,14 @@ export function testInvestmentRegex(): void {
     "Acao da Petrobras",
     "Acoes preferencias",
     "Transferencia de investimento",
+
+    // Padrões Itaú (issue #986) — forma normalizada
+    "COR CORRETAGEM B",
+    "COR CORRETAGEM B3",
+    "COR ITAUCOR COMPRA TD",
+    "COR OPERACOES B3",
+    "COR ITAUCOR LIQUIDACAO",
+    "OPERAÇÕES EM BOLSA PR 13/01/2026 NOTA Nº 127767520",
   ];
 
   // Casos que NÃO devem ser identificados como investimento (falsos positivos)
@@ -449,6 +462,12 @@ export function testInvestmentRegex(): void {
     "Atraso no pagamento",
     "Compra em loja",
     "Pagamento na farmácia",
+
+    // Programas sociais com "bolsa" — não devem ser investimento
+    "Bolsa Familia Caixa",
+    "Pagamento Bolsa de Estudos",
+    "Recebimento Bolsa Atleta",
+    "Bolsa Permanencia CAPES",
   ];
 
   console.log("🧪 Testando regex de investimentos:");

@@ -440,7 +440,7 @@ describe("Investment Identifier", () => {
       ).toBe(true);
     });
 
-    it("should NOT identify Bolsa Familia as investment", () => {
+    it("should NOT identify Bolsa Familia as investment (DEBITO)", () => {
       expect(
         identifyInvestment({
           ...baseTransaction,
@@ -450,7 +450,7 @@ describe("Investment Identifier", () => {
       ).toBe(false);
     });
 
-    it("should NOT identify Bolsa de Estudos as investment", () => {
+    it("should NOT identify Bolsa de Estudos as investment (DEBITO)", () => {
       expect(
         identifyInvestment({
           ...baseTransaction,
@@ -460,11 +460,44 @@ describe("Investment Identifier", () => {
       ).toBe(false);
     });
 
-    it("should NOT identify Bolsa Escola as investment", () => {
+    it("should NOT identify Bolsa Escola as investment (DEBITO)", () => {
       expect(
         identifyInvestment({
           ...baseTransaction,
           transactionName: "Recebimento Bolsa Escola",
+          isInvestment: false,
+        })
+      ).toBe(false);
+    });
+
+    it("should NOT identify Bolsa Atleta as investment (CREDITO)", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          creditDebitType: "CREDITO",
+          transactionName: "Recebimento Bolsa Atleta",
+          isInvestment: false,
+        })
+      ).toBe(false);
+    });
+
+    it("should identify CREDITO Resgate COR ITAUCOR as investment", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          creditDebitType: "CREDITO",
+          transactionName: "Resgate COR ITAUCOR",
+          isInvestment: false,
+        })
+      ).toBe(true);
+    });
+
+    it("should NOT identify bare COR CORRETAGEM B3 as CREDITO investment (no withdrawal keyword)", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          creditDebitType: "CREDITO",
+          transactionName: "COR CORRETAGEM B3",
           isInvestment: false,
         })
       ).toBe(false);
