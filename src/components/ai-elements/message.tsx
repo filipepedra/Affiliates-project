@@ -25,7 +25,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Streamdown } from "streamdown";
+import { defaultUrlTransform, Streamdown, type UrlTransform } from "streamdown";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -319,6 +319,21 @@ export const MessageBranchPage = ({
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
 const streamdownPlugins = { cjk, code, math, mermaid };
+const allowedLinkPrefixes = ["https://", "http://", "mailto:"];
+const allowedImagePrefixes = ["https://"];
+const messageUrlTransform: UrlTransform = (url, key, node) => {
+  const prefixes = key === "src" ? allowedImagePrefixes : allowedLinkPrefixes;
+  const normalizedUrl = url.toLowerCase();
+
+  if (
+    (key === "href" || key === "src") &&
+    !prefixes.some(prefix => normalizedUrl.startsWith(prefix))
+  ) {
+    return null;
+  }
+
+  return defaultUrlTransform(url, key, node);
+};
 
 export const MessageResponse = memo(
   ({ className, ...props }: MessageResponseProps) => (
@@ -327,8 +342,9 @@ export const MessageResponse = memo(
         "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
         className
       )}
-      plugins={streamdownPlugins}
       {...props}
+      plugins={streamdownPlugins}
+      urlTransform={messageUrlTransform}
     />
   ),
   (prevProps, nextProps) =>

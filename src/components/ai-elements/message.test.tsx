@@ -5,14 +5,8 @@ jest.mock("@streamdown/mermaid", () => ({ mermaid: {} }), { virtual: true });
 jest.mock(
   "streamdown",
   () => ({
-    Streamdown: ({ children }: { children: string }) => {
-      const text = String(children);
-      const safeText = text
-        .replace(/<script[\s\S]*?<\/script>/gi, "")
-        .replace(/on\w+=['\"][^'\"]*['\"]/gi, "")
-        .replace(/javascript:/gi, "");
-      return <div>{safeText}</div>;
-    },
+    defaultUrlTransform: (url: string) => url,
+    Streamdown: ({ children }: { children: string }) => <div>{children}</div>,
   }),
   { virtual: true }
 );

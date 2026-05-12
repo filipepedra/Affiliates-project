@@ -631,7 +631,7 @@ model User {
 }
 
 model AdminTellerAgentConversationAccessAudit {
-  id                   String   @id @default(cuid())
+  id                   String   @id @default(uuid())
   adminUserId          String
   targetUserId         String
   threadId             String
@@ -639,6 +639,9 @@ model AdminTellerAgentConversationAccessAudit {
   messageLimit         Int
   returnedMessageCount Int
   hasMore              Boolean
+  ipAddress            String?
+  userAgent            String?
+  requestId            String?
   createdAt            DateTime @default(now())
   admin                User     @relation("AdminTellerAgentConversationAccessAdmin", fields: [adminUserId], references: [id], onDelete: Restrict)
   target               User     @relation("AdminTellerAgentConversationAccessTarget", fields: [targetUserId], references: [id], onDelete: Restrict)

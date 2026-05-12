@@ -7,6 +7,9 @@ CREATE TABLE "admin_teller_agent_conversation_access_audits" (
     "messageLimit" INTEGER NOT NULL,
     "returnedMessageCount" INTEGER NOT NULL,
     "hasMore" BOOLEAN NOT NULL,
+    "ipAddress" TEXT,
+    "userAgent" TEXT,
+    "requestId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "admin_teller_agent_conversation_access_audits_pkey" PRIMARY KEY ("id")

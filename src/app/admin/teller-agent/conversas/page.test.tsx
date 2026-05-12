@@ -166,6 +166,17 @@ describe("AdminTellerAgentConversationsPage", () => {
     });
   });
 
+  it("preserves a deep-linked thread when it is outside the current list page", async () => {
+    searchParams = new URLSearchParams("threadId=historical-thread");
+
+    render(<AdminTellerAgentConversationsPage />);
+
+    await waitFor(() => {
+      expect(detailHookMock).toHaveBeenCalledWith("historical-thread");
+    });
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
   it("reloads filters and renders read-only markdown messages without send controls", () => {
     searchParams = new URLSearchParams("threadId=thread-1");
     detailHookMock.mockReturnValue({

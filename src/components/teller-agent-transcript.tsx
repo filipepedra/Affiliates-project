@@ -103,21 +103,31 @@ function TellerAgentTranscriptToolPart({
 
   const isFullDebug = toolDebugMode === "full";
 
+  if (!isFullDebug) {
+    return (
+      <div className="not-prose mb-4 w-full rounded-md border">
+        <ToolHeader
+          type={toolPart.type as ToolUIPart["type"]}
+          state={toolState}
+          title={getTellerAgentToolLabel(toolPart.type)}
+          isInteractive={false}
+        />
+      </div>
+    );
+  }
+
   return (
     <Tool>
       <ToolHeader
         type={toolPart.type as ToolUIPart["type"]}
         state={toolState}
         title={getTellerAgentToolLabel(toolPart.type)}
-        isInteractive={isFullDebug}
-        className={isFullDebug ? "cursor-pointer" : undefined}
+        className="cursor-pointer"
       />
-      {isFullDebug ? (
-        <ToolContent>
-          <ToolInput input={toolPart.input || {}} />
-          <ToolOutput output={toolPart.output} errorText={toolPart.errorText} />
-        </ToolContent>
-      ) : null}
+      <ToolContent>
+        <ToolInput input={toolPart.input || {}} />
+        <ToolOutput output={toolPart.output} errorText={toolPart.errorText} />
+      </ToolContent>
     </Tool>
   );
 }

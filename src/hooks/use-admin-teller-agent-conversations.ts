@@ -3,7 +3,29 @@ import {
   getAdminTellerAgentConversationDetail,
   getAdminTellerAgentConversations,
 } from "@/lib/api";
-import type { AdminTellerAgentPeriodDays } from "@/lib/admin/teller-agent-conversations.types";
+import {
+  ADMIN_TELLER_AGENT_CONVERSATION_DEFAULT_MESSAGE_LIMIT,
+  type AdminTellerAgentConversationDetail,
+  type AdminTellerAgentPeriodDays,
+} from "@/lib/admin/teller-agent-conversations.types";
+
+const ADMIN_TELLER_AGENT_QUERY_STALE_TIME_MS = 30_000;
+const ADMIN_TELLER_AGENT_DETAIL_MAX_PAGES = 5;
+
+function selectAdminTellerAgentConversationDetail(data: {
+  pages: AdminTellerAgentConversationDetail[];
+}) {
+  const latestPage = data.pages[0];
+  const olderPages = data.pages.slice(1).reverse();
+  return {
+    ...latestPage,
+    messages: [
+      ...olderPages.flatMap(page => page.messages),
+      ...latestPage.messages,
+    ],
+    pagination: data.pages[data.pages.length - 1].pagination,
+  };
+}
 
 interface UseAdminTellerAgentConversationsOptions {
   page?: number;
@@ -42,6 +64,7 @@ export function useAdminTellerAgentConversations({
         userId,
         threadId,
       }),
+    staleTime: ADMIN_TELLER_AGENT_QUERY_STALE_TIME_MS,
   });
 }
 
@@ -55,7 +78,7 @@ export function useAdminTellerAgentConversationDetail(
       "teller-agent",
       "conversation",
       threadId ?? "",
-      options.limit ?? 200,
+      options.limit ?? ADMIN_TELLER_AGENT_CONVERSATION_DEFAULT_MESSAGE_LIMIT,
     ],
     enabled: Boolean(threadId) && (options.enabled ?? true),
     initialPageParam: undefined as string | undefined,
@@ -68,18 +91,9 @@ export function useAdminTellerAgentConversationDetail(
       lastPage.pagination.hasMore
         ? (lastPage.pagination.nextBeforeMessageId ?? undefined)
         : undefined,
-    select: data => {
-      const latestPage = data.pages[0];
-      const olderPages = data.pages.slice(1).reverse();
-      return {
-        ...latestPage,
-        messages: [
-          ...olderPages.flatMap(page => page.messages),
-          ...latestPage.messages,
-        ],
-        pagination: data.pages[data.pages.length - 1].pagination,
-      };
-    },
+    maxPages: ADMIN_TELLER_AGENT_DETAIL_MAX_PAGES,
+    select: selectAdminTellerAgentConversationDetail,
+    staleTime: ADMIN_TELLER_AGENT_QUERY_STALE_TIME_MS,
   });
 
   return {

@@ -6,7 +6,8 @@ import {
   TELLER_AGENT_RESOURCE_PREFIX,
 } from "@/lib/teller-agent/memory-constants";
 import {
-  ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT,
+  ADMIN_TELLER_AGENT_CONVERSATION_DEFAULT_MESSAGE_LIMIT,
+  ADMIN_TELLER_AGENT_CONVERSATION_MAX_MESSAGE_LIMIT,
   ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE,
   type AdminTellerAgentConversationDetail,
   type AdminTellerAgentConversationDetailParams,
@@ -17,7 +18,8 @@ import {
 } from "./teller-agent-conversations.types";
 
 export {
-  ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT,
+  ADMIN_TELLER_AGENT_CONVERSATION_DEFAULT_MESSAGE_LIMIT,
+  ADMIN_TELLER_AGENT_CONVERSATION_MAX_MESSAGE_LIMIT,
   ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE,
   ADMIN_TELLER_AGENT_PERIOD_DAYS,
   type AdminTellerAgentConversationDetail,
@@ -59,6 +61,11 @@ type MessageRow = {
   id: string;
   role: string;
   content: unknown;
+  createdAt: Date | string;
+};
+
+type MessageCursorRow = {
+  id: string;
   createdAt: Date | string;
 };
 
@@ -156,6 +163,9 @@ function sanitizeAdminToolPart(
     ...part,
     input:
       part.input === undefined ? undefined : redactAdminToolPayload(part.input),
+    // Completed chart outputs are preserved intentionally so the admin transcript
+    // can render the same aggregate chart visualization users saw; all generic
+    // tool payloads remain structurally redacted.
     output:
       part.output === undefined || part.type === "tool-build_chart"
         ? part.output
@@ -288,12 +298,16 @@ export function extractDisplayableMastraMessageText(content: unknown): string {
 }
 
 function joinClauses(clauses: Prisma.Sql[]) {
-  return clauses.reduce((sql, clause, index) =>
-    index === 0 ? clause : Prisma.sql`${sql} AND ${clause}`
+  return clauses.reduce(
+    (sql, clause) => Prisma.sql`${sql} AND ${clause}`,
+    Prisma.sql`TRUE`
   );
 }
 
 function mapMessageRow(message: MessageRow) {
+  // Admin-only transcripts preserve user/assistant narrative text so support can
+  // inspect the conversation as experienced by the user; raw tool payloads are
+  // sanitized separately below.
   const parts = extractDisplayableMastraMessageParts(message.content).map(
     sanitizeAdminToolPart
   );
@@ -432,8 +446,11 @@ export async function getAdminTellerAgentConversationDetail(
   params: AdminTellerAgentConversationDetailParams = {}
 ): Promise<AdminTellerAgentConversationDetail | null> {
   const limit = Math.min(
-    Math.max(params.limit ?? ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT, 1),
-    ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT
+    Math.max(
+      params.limit ?? ADMIN_TELLER_AGENT_CONVERSATION_DEFAULT_MESSAGE_LIMIT,
+      1
+    ),
+    ADMIN_TELLER_AGENT_CONVERSATION_MAX_MESSAGE_LIMIT
   );
 
   const [thread] = await prisma.$queryRaw<DetailThreadRow[]>(Prisma.sql`
@@ -458,15 +475,18 @@ export async function getAdminTellerAgentConversationDetail(
   }
 
   const beforeMessageId = params.beforeMessageId?.trim();
-  const cursorClause = beforeMessageId
-    ? Prisma.sql`AND ("createdAt", id) < (
+  const [cursor] = beforeMessageId
+    ? await prisma.$queryRaw<MessageCursorRow[]>(Prisma.sql`
         SELECT "createdAt", id
         FROM mastra_messages
         WHERE id = ${beforeMessageId}
           AND thread_id = ${threadId}
           AND "resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || ${thread.userId}
         LIMIT 1
-      )`
+      `)
+    : [];
+  const cursorClause = cursor
+    ? Prisma.sql`AND ("createdAt", id) < (${cursor.createdAt}, ${cursor.id})`
     : Prisma.empty;
 
   const rows = await prisma.$queryRaw<MessageRow[]>(Prisma.sql`
@@ -514,6 +534,9 @@ export async function recordAdminTellerAgentConversationAccessAudit(params: {
   messageLimit: number;
   returnedMessageCount: number;
   hasMore: boolean;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  requestId?: string | null;
 }) {
   await prisma.$executeRaw(Prisma.sql`
     INSERT INTO admin_teller_agent_conversation_access_audits (
@@ -525,6 +548,9 @@ export async function recordAdminTellerAgentConversationAccessAudit(params: {
       "messageLimit",
       "returnedMessageCount",
       "hasMore",
+      "ipAddress",
+      "userAgent",
+      "requestId",
       "createdAt"
     ) VALUES (
       ${randomUUID()},
@@ -535,6 +561,9 @@ export async function recordAdminTellerAgentConversationAccessAudit(params: {
       ${params.messageLimit},
       ${params.returnedMessageCount},
       ${params.hasMore},
+      ${params.ipAddress ?? null},
+      ${params.userAgent ?? null},
+      ${params.requestId ?? null},
       NOW()
     )
   `);

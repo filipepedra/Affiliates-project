@@ -20,10 +20,14 @@ import {
 } from "@/hooks/use-admin-teller-agent-conversations";
 import { useAdminUserSelection } from "@/hooks/use-admin-user-selection";
 import { TellerAgentTranscript } from "@/components/teller-agent-transcript";
-import type { AdminTellerAgentPeriodDays } from "@/lib/admin/teller-agent-conversations.types";
+import type {
+  AdminTellerAgentConversationListItem,
+  AdminTellerAgentPeriodDays,
+} from "@/lib/admin/teller-agent-conversations.types";
 import { cn } from "@/lib/utils";
 
 const PERIOD_OPTIONS: AdminTellerAgentPeriodDays[] = [7, 30, 90];
+const EMPTY_CONVERSATIONS: AdminTellerAgentConversationListItem[] = [];
 const FILTER_CONTROL_CLASSNAME =
   "h-10 rounded-lg bg-background px-4 text-sm shadow-sm md:text-sm";
 function formatDateTime(value: string) {
@@ -66,7 +70,7 @@ export default function AdminTellerAgentConversationsPage() {
   });
   const detailQuery = useAdminTellerAgentConversationDetail(selectedThreadId);
 
-  const conversations = listQuery.data?.conversations ?? [];
+  const conversations = listQuery.data?.conversations ?? EMPTY_CONVERSATIONS;
   const pagination = listQuery.data?.pagination;
 
   const selectedConversation = useMemo(
@@ -79,27 +83,15 @@ export default function AdminTellerAgentConversationsPage() {
       return;
     }
 
-    const selectedThreadIsVisible = conversations.some(
-      item => item.threadId === selectedThreadId
-    );
+    if (selectedThreadId) {
+      return;
+    }
 
-    if (selectedThreadId && selectedThreadIsVisible) {
+    if (conversations.length === 0) {
       return;
     }
 
     const params = new URLSearchParams(searchParams.toString());
-
-    if (conversations.length === 0) {
-      if (!selectedThreadId) {
-        return;
-      }
-
-      params.delete("threadId");
-      const query = params.toString();
-      router.replace(query ? `${pathname}?${query}` : pathname);
-      return;
-    }
-
     params.set("threadId", conversations[0].threadId);
     router.replace(`${pathname}?${params.toString()}`);
   }, [

@@ -295,7 +295,7 @@ export async function createUserThread(params: {
   );
 
   const thread = await params.memory.createThread({
-    threadId: `teller-agent:${params.userId}:${randomUUID()}`,
+    threadId: `${TELLER_AGENT_LEGACY_THREAD_PREFIX}${params.userId}:${randomUUID()}`,
     resourceId: params.resourceId,
     metadata: {
       active: true,

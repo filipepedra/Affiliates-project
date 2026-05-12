@@ -14,6 +14,8 @@ jest.mock("@/lib/admin/utils", () => ({
 }));
 
 jest.mock("@/lib/admin/teller-agent-conversations", () => ({
+  ADMIN_TELLER_AGENT_CONVERSATION_DEFAULT_MESSAGE_LIMIT: 50,
+  ADMIN_TELLER_AGENT_CONVERSATION_MAX_MESSAGE_LIMIT: 200,
   getAdminTellerAgentConversationDetail: jest.fn(),
   recordAdminTellerAgentConversationAccessAudit: jest.fn(),
 }));
@@ -62,7 +64,7 @@ describe("GET /api/admin/teller-agent/conversations/[threadId]", () => {
       title: "Nova conversa",
       createdAt: "2026-05-01T10:00:00.000Z",
       updatedAt: "2026-05-01T10:01:00.000Z",
-      pagination: { limit: 200, hasMore: false, nextBeforeMessageId: null },
+      pagination: { limit: 50, hasMore: false, nextBeforeMessageId: null },
       messages: [
         {
           id: "m1",
@@ -85,16 +87,19 @@ describe("GET /api/admin/teller-agent/conversations/[threadId]", () => {
     expect(response.status).toBe(200);
     expect(detailMock).toHaveBeenCalledWith("thread-1", {
       beforeMessageId: undefined,
-      limit: 200,
+      limit: 50,
     });
     expect(auditMock).toHaveBeenCalledWith({
       adminUserId: "admin-1",
       targetUserId: "user-1",
       threadId: "thread-1",
       beforeMessageId: undefined,
-      messageLimit: 200,
+      messageLimit: 50,
       returnedMessageCount: 2,
       hasMore: false,
+      ipAddress: null,
+      userAgent: null,
+      requestId: null,
     });
     expect(
       body.data.messages.map((message: { text: string }) => message.text)
@@ -150,7 +155,13 @@ describe("GET /api/admin/teller-agent/conversations/[threadId]", () => {
       limit: 50,
     });
     expect(auditMock).toHaveBeenCalledWith(
-      expect.objectContaining({ beforeMessageId: "m-10", messageLimit: 50 })
+      expect.objectContaining({
+        beforeMessageId: "m-10",
+        messageLimit: 50,
+        ipAddress: null,
+        userAgent: null,
+        requestId: null,
+      })
     );
   });
 
@@ -165,7 +176,7 @@ describe("GET /api/admin/teller-agent/conversations/[threadId]", () => {
       createdAt: "2026-05-01T10:00:00.000Z",
       updatedAt: "2026-05-01T10:01:00.000Z",
       messages: [],
-      pagination: { limit: 200, hasMore: false, nextBeforeMessageId: null },
+      pagination: { limit: 50, hasMore: false, nextBeforeMessageId: null },
     });
     auditMock.mockRejectedValue(error);
 
@@ -176,7 +187,16 @@ describe("GET /api/admin/teller-agent/conversations/[threadId]", () => {
     expect(body.error).toBe(
       "Não consegui carregar a conversa da Teller agora."
     );
-    expect(captureMock).toHaveBeenCalledWith(error, expect.any(Object));
+    expect(captureMock).toHaveBeenCalledWith(
+      error,
+      expect.objectContaining({
+        sentry: expect.objectContaining({
+          tags: {
+            "api.failure_code": "admin_teller_agent_conversation_audit_failure",
+          },
+        }),
+      })
+    );
   });
 
   it("captures failures and returns a Portuguese 500 response", async () => {

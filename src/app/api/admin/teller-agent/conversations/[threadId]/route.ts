@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/utils";
 import {
+  ADMIN_TELLER_AGENT_CONVERSATION_DEFAULT_MESSAGE_LIMIT,
+  ADMIN_TELLER_AGENT_CONVERSATION_MAX_MESSAGE_LIMIT,
   getAdminTellerAgentConversationDetail,
   recordAdminTellerAgentConversationAccessAudit,
 } from "@/lib/admin/teller-agent-conversations";
@@ -15,8 +17,24 @@ const routeParamsSchema = z.object({
 
 const searchParamsSchema = z.object({
   beforeMessageId: z.string().min(1).max(256).optional(),
-  limit: z.coerce.number().int().positive().max(200).default(200),
+  limit: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(ADMIN_TELLER_AGENT_CONVERSATION_MAX_MESSAGE_LIMIT)
+    .default(ADMIN_TELLER_AGENT_CONVERSATION_DEFAULT_MESSAGE_LIMIT),
 });
+
+function getClientIpAddress(request: NextRequest) {
+  const forwardedFor = request.headers.get("x-forwarded-for")?.split(",")[0];
+  return forwardedFor?.trim() || request.headers.get("x-real-ip");
+}
+
+function getRequestId(request: NextRequest) {
+  return (
+    request.headers.get("x-request-id") ?? request.headers.get("x-vercel-id")
+  );
+}
 
 export async function GET(
   request: NextRequest,
@@ -75,15 +93,49 @@ export async function GET(
       );
     }
 
-    await recordAdminTellerAgentConversationAccessAudit({
-      adminUserId: adminResult.admin.id,
-      targetUserId: conversation.userId,
-      threadId: conversation.threadId,
-      beforeMessageId,
-      messageLimit: conversation.pagination.limit,
-      returnedMessageCount: conversation.messages.length,
-      hasMore: conversation.pagination.hasMore,
-    });
+    try {
+      // Fail closed: admins should not view privileged conversation details when
+      // the immutable access-audit row cannot be persisted for repudiation review.
+      await recordAdminTellerAgentConversationAccessAudit({
+        adminUserId: adminResult.admin.id,
+        targetUserId: conversation.userId,
+        threadId: conversation.threadId,
+        beforeMessageId,
+        messageLimit: conversation.pagination.limit,
+        returnedMessageCount: conversation.messages.length,
+        hasMore: conversation.pagination.hasMore,
+        ipAddress: getClientIpAddress(request),
+        userAgent: request.headers.get("user-agent"),
+        requestId: getRequestId(request),
+      });
+    } catch (auditError) {
+      console.error("Error recording admin Teller Agent audit row", {
+        adminUserId: adminResult.admin.id,
+        threadId,
+      });
+
+      void captureServerException(auditError, {
+        source: "api-route",
+        feature: "admin-teller-agent-conversations",
+        route: "admin/teller-agent/conversations/[threadId]",
+        functionName: "GET",
+        userId: adminResult.admin.id,
+        sentry: {
+          tags: {
+            "api.failure_code": "admin_teller_agent_conversation_audit_failure",
+          },
+          extra: { threadId },
+        },
+      });
+
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Não consegui carregar a conversa da Teller agora.",
+        },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({ success: true, data: conversation });
   } catch (error) {

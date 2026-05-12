@@ -11,9 +11,10 @@ import { captureServerException } from "@/lib/telemetry/server-exception";
 export const dynamic = "force-dynamic";
 
 const MAX_FILTER_LENGTH = 256;
+const MAX_PAGE = 1_000;
 
 const querySchema = z.object({
-  page: z.coerce.number().int().positive().default(1),
+  page: z.coerce.number().int().positive().max(MAX_PAGE).default(1),
   periodDays: z.coerce
     .number()
     .refine(

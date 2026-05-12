@@ -302,7 +302,7 @@ describe("admin Teller Agent conversations helper", () => {
       "thread-1",
       "teller-agent-chat:",
       "user-1",
-      201,
+      51,
     ]);
   });
 
@@ -401,6 +401,12 @@ describe("admin Teller Agent conversations helper", () => {
       ])
       .mockResolvedValueOnce([
         {
+          id: "m3",
+          createdAt: new Date("2026-05-01T10:02:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
           id: "m-old-extra",
           role: "user",
           content: "extra",
@@ -435,6 +441,139 @@ describe("admin Teller Agent conversations helper", () => {
       'SELECT "createdAt", id'
     );
     expect(sqlValues(queryMock.mock.calls[1][0])).toContain("m3");
+    expect(sqlText(queryMock.mock.calls[2][0])).toContain(
+      'AND ("createdAt", id) < (?, ?)'
+    );
+  });
+
+  it("falls back to the latest detail page when the message cursor is stale", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "user",
+          content: "Oi",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1", {
+      beforeMessageId: "stale-cursor",
+      limit: 50,
+    });
+
+    expect(result?.messages.map(message => message.id)).toEqual(["m1"]);
+    expect(sqlValues(queryMock.mock.calls[1][0])).toContain("stale-cursor");
+    expect(sqlText(queryMock.mock.calls[2][0])).not.toContain(
+      'AND ("createdAt", id) <'
+    );
+  });
+
+  it("preserves completed chart outputs but redacts tool errors in admin detail", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: { accountId: "acc-1" },
+                output: { title: "Gastos", series: [{ label: "Cartão" }] },
+              },
+              {
+                type: "tool-get_user_data",
+                state: "output-error",
+                errorText: "Saldo da conta 123 falhou",
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts).toEqual([
+      {
+        type: "tool-build_chart",
+        state: "output-available",
+        toolCallId: undefined,
+        input: {
+          redacted: true,
+          reason:
+            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+          summary: { type: "object", keys: ["accountId"] },
+        },
+        output: { title: "Gastos", series: [{ label: "Cartão" }] },
+        errorText: undefined,
+      },
+      {
+        type: "tool-get_user_data",
+        state: "output-error",
+        toolCallId: undefined,
+        input: undefined,
+        output: undefined,
+        errorText: JSON.stringify({
+          redacted: true,
+          reason:
+            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+          summary: { type: "string", stringLength: 25 },
+        }),
+      },
+    ]);
+  });
+
+  it("truncates long previews at the deterministic boundary", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: "Ana",
+          userEmail: "ana@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+          latestActivityAt: new Date("2026-05-01T10:02:00.000Z"),
+          messageCount: 1n,
+          userMessageCount: 1n,
+          lastUserMessageContent: "x".repeat(181),
+        },
+      ])
+      .mockResolvedValueOnce([{ total: 1n }]);
+
+    const result = await listAdminTellerAgentConversations();
+
+    expect(result.conversations[0].lastUserMessagePreview).toHaveLength(180);
+    expect(result.conversations[0].lastUserMessagePreview).toBe(
+      `${"x".repeat(177)}...`
+    );
   });
 
   it("records immutable admin conversation access audits with parameterized SQL", async () => {
@@ -463,6 +602,9 @@ describe("admin Teller Agent conversations helper", () => {
       50,
       10,
       true,
+      null,
+      null,
+      null,
     ]);
   });
 });

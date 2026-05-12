@@ -196,6 +196,57 @@ describe("TellerAgentTranscript", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("renders generic tool errors in full mode", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-error",
+                errorText: "Falha redigida",
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Falha redigida")).toBeInTheDocument();
+  });
+
+  it("falls back to generic tool rendering for invalid completed chart payloads", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { title: "sem campos obrigatórios" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("tool-build_chart output-available")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-chart-card")
+    ).not.toBeInTheDocument();
+  });
+
   it("falls back to generic tool rendering for pending chart tools", () => {
     render(
       <TellerAgentTranscript

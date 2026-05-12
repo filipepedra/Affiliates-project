@@ -1,3 +1,5 @@
+import { TextEncoder } from "util";
+import { createElement } from "react";
 import { renderHook, waitFor } from "@testing-library/react";
 import {
   getUserChatToolDebugModeForHostname,
@@ -17,10 +19,20 @@ describe("useUserChatToolDebugMode", () => {
     expect(getUserChatToolDebugModeForHostname(undefined)).toBe("summary");
   });
 
-  it("starts from a safe supported mode and resolves the browser hostname mode", async () => {
-    const { result } = renderHook(() => useUserChatToolDebugMode());
+  it("starts from the SSR-safe summary mode", () => {
+    Object.defineProperty(globalThis, "TextEncoder", {
+      configurable: true,
+      value: TextEncoder,
+    });
+    const { renderToString } =
+      jest.requireActual<typeof import("react-dom/server")>("react-dom/server");
+    const Probe = () => createElement("span", null, useUserChatToolDebugMode());
 
-    expect(["summary", "full"]).toContain(result.current);
+    expect(renderToString(createElement(Probe))).toContain(">summary</span>");
+  });
+
+  it("resolves the browser hostname mode", async () => {
+    const { result } = renderHook(() => useUserChatToolDebugMode());
 
     await waitFor(() =>
       expect(result.current).toBe(
