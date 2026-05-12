@@ -281,7 +281,7 @@ describe("DashboardPage", () => {
     );
   });
 
-  it("redirects to /welcome only once when fetched user has no CPF", () => {
+  it("redirects to /welcome only once when fetched user has no CPF and shows skeleton", () => {
     mockUseCurrentUser.mockReturnValue({
       user: { cpf: null },
       isFetched: true,
@@ -292,8 +292,21 @@ describe("DashboardPage", () => {
     rerender(<DashboardPage />);
     rerender(<DashboardPage />);
 
-    expect(pushMock).toHaveBeenCalledTimes(1);
-    expect(pushMock).toHaveBeenCalledWith("/welcome");
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).toHaveBeenCalledWith("/welcome");
+    expect(screen.getByTestId("home-loading-spinner")).toBeInTheDocument();
+  });
+
+  it("redirects to /welcome when user object itself is null", () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: null,
+      isFetched: true,
+      isLoading: false,
+    });
+
+    render(<DashboardPage />);
+
+    expect(replaceMock).toHaveBeenCalledWith("/welcome");
   });
 
   it("does not redirect to /welcome when CPF becomes available after mount", () => {
@@ -311,7 +324,7 @@ describe("DashboardPage", () => {
     });
     rerender(<DashboardPage />);
 
-    expect(pushMock).not.toHaveBeenCalledWith("/welcome");
+    expect(replaceMock).not.toHaveBeenCalledWith("/welcome");
   });
 
   it("does not redirect to /welcome before user is fetched", () => {
@@ -323,6 +336,6 @@ describe("DashboardPage", () => {
 
     render(<DashboardPage />);
 
-    expect(pushMock).not.toHaveBeenCalledWith("/welcome");
+    expect(replaceMock).not.toHaveBeenCalledWith("/welcome");
   });
 });

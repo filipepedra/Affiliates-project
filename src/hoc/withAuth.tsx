@@ -12,19 +12,20 @@ export function withAuth<P extends object>(WrappedComponent: ComponentType<P>) {
     const searchParams = useSearchParams();
     const router = useRouter();
 
+    const searchParamsString = searchParams?.toString() ?? "";
     const redirectTarget = useMemo(() => {
       if (
         pathname &&
         !pathname.startsWith("/sign-in") &&
         !pathname.startsWith("/sign-up")
       ) {
-        const fullUrl = searchParams.toString()
-          ? `${pathname}?${searchParams.toString()}`
+        const fullUrl = searchParamsString
+          ? `${pathname}?${searchParamsString}`
           : pathname;
         return `/sign-up?redirectUrl=${encodeURIComponent(fullUrl)}`;
       }
       return "/sign-up";
-    }, [pathname, searchParams]);
+    }, [pathname, searchParamsString]);
 
     useEffect(() => {
       if (!isLoaded) return;

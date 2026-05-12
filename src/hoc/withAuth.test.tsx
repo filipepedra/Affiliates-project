@@ -58,6 +58,7 @@ describe("withAuth", () => {
     expect(replaceMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).toHaveBeenCalledWith("/sign-up?redirectUrl=%2Ffoo");
     expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
+    expect(screen.getByTestId("home-loading-skeleton")).toBeInTheDocument();
   });
 
   it("includes search params in the encoded redirectUrl", () => {
@@ -82,6 +83,37 @@ describe("withAuth", () => {
 
     expect(replaceMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).toHaveBeenCalledWith("/sign-up");
+  });
+
+  it("redirects to /sign-up without redirectUrl when on a nested sign-up route", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUsePathname.mockReturnValue("/sign-up/verify");
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    render(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledWith("/sign-up");
+  });
+
+  it("redirects to /sign-up without redirectUrl when pathname is null", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUsePathname.mockReturnValue(null as unknown as string);
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    render(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledWith("/sign-up");
+  });
+
+  it("falls back to empty search params when useSearchParams returns null", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUsePathname.mockReturnValue("/foo");
+    mockUseSearchParams.mockReturnValue(null as unknown as URLSearchParams);
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    render(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledWith("/sign-up?redirectUrl=%2Ffoo");
   });
 
   it("redirects to /sign-up without redirectUrl when already on a sign-in route", () => {

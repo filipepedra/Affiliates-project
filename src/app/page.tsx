@@ -32,9 +32,11 @@ function DashboardPage() {
     [consents, isLoadingConsents]
   );
 
+  const needsCpfRedirect = isFetched && !user?.cpf;
+
   // Verificar se há parâmetros de erro na URL (redirecionamento do middleware admin)
   useEffect(() => {
-    const error = searchParams.get("error");
+    const error = searchParams?.get("error");
     if (error === "access-denied") {
       toast({
         title: "Acesso Negado",
@@ -64,16 +66,16 @@ function DashboardPage() {
   }, [isLoaded, isSignedIn, posthog]);
 
   useEffect(() => {
-    if (!isFetched) return;
-    if (user?.cpf) return;
-    router.push("/welcome");
-  }, [isFetched, user?.cpf, router]);
+    if (!isLoaded || !isSignedIn) return;
+    if (!needsCpfRedirect) return;
+    router.replace("/welcome");
+  }, [isLoaded, isSignedIn, needsCpfRedirect, router]);
 
   // Sync now handled by the global sync job; the dashboard only reads cached data.
 
   const shouldShowLoadingSkeleton =
     isLoading ||
-    (isFetched && !user?.cpf) ||
+    needsCpfRedirect ||
     homeConsentState.state === "loading" ||
     (homeConsentState.state === "ready" && isLoadingAccounts);
 
