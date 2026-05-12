@@ -16,6 +16,9 @@ export default function GlobalError({
 
   return (
     <html lang="pt-BR">
+      <head>
+        <style>{`button:focus-visible { outline: 2px solid #000; outline-offset: 2px; }`}</style>
+      </head>
       <body
         style={{
           display: "flex",
@@ -26,7 +29,12 @@ export default function GlobalError({
           gap: "16px",
           padding: "24px",
           textAlign: "center",
-          fontFamily: "sans-serif",
+          // Explicit colors needed: global-error renders outside the root layout, so
+          // Tailwind/theme tokens and CSS variables are not available here.
+          fontFamily:
+            "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+          backgroundColor: "#fff",
+          color: "#000",
         }}
       >
         <p style={{ fontSize: "18px", fontWeight: 500, margin: 0 }}>
@@ -37,6 +45,7 @@ export default function GlobalError({
         </p>
         <div style={{ display: "flex", gap: "12px" }}>
           <button
+            type="button"
             onClick={reset}
             style={{
               padding: "8px 16px",
@@ -51,7 +60,15 @@ export default function GlobalError({
             Tentar novamente
           </button>
           <button
-            onClick={() => (window.location.href = "/sign-in")}
+            type="button"
+            // window.location.replace keeps the error page out of browser history;
+            // window.location is used instead of router.push because the Next router
+            // context may be broken when this boundary fires.
+            // Redirects to the public app entry point so deleted-account users
+            // land on sign-up rather than an internal route they can't access.
+            onClick={() =>
+              window.location.replace("https://app.useteller.com.br/sign-up")
+            }
             style={{
               padding: "8px 16px",
               borderRadius: "6px",
@@ -62,7 +79,7 @@ export default function GlobalError({
               fontSize: "14px",
             }}
           >
-            Voltar ao início
+            Ir para o Teller
           </button>
         </div>
       </body>
