@@ -11,8 +11,6 @@
   ],
   "scripts": {
     "dev": "next dev",
-    "dev:small": "NODE_OPTIONS=\"--max-old-space-size=3072\" next dev",
-    "dev:clean": "rm -rf .next && npm run dev:small",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
