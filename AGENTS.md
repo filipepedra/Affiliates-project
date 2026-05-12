@@ -189,6 +189,7 @@ docs/
 │   └── sync-open-finance-progress-bar.md      # Frontend sync bar stages vs backend stages and progress projection
 ├── mobile/
 │   ├── auth-bridge.md                          # Bridge contract for native auth handshake (#517) plus dual-channel backend auth compatibility (#518)
+│   ├── local-emulation-runbook.md              # Reproducible worktree setup for iOS simulator emulation (env, prebuild, pod install, pinned versions, troubleshooting)
 │   ├── expo-webview-foundation.md              # Expo shell baseline for profiles, runtime guard, and resilient WebView (#511)
 │   └── native-login-local-debug.md             # Local iOS runbook for native login debugging (release, deeplink, logs)
 ```
