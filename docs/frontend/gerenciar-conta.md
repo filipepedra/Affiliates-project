@@ -36,7 +36,12 @@ Para evitar exclusão acidental ou abuso de sessão comprometida (CWE-620 / CWE-
 - Sticky footer:
   - **Cancelar** — fecha o drawer e reseta estado. Continua habilitado enquanto o código está sendo enviado (`isSendingCode`); só é desabilitado durante `user.delete()` em curso.
   - **Excluir Conta** (`aria-label="Excluir conta — confirmar"`) — chama `handleConfirmDelete`. Desabilitado enquanto o input do código estiver vazio.
-- Botão **Reenviar código** (`<button type="button">`, não um link) abaixo do input.
+- Botão **Reenviar código** (`<button type="button">`, não um link) abaixo do input. Após cada envio bem-sucedido o botão entra em cooldown de **30 s** com o label `Reenviar (00:SS)` decrementando a cada segundo. Quando o cooldown chega a zero o label volta a `Reenviar código` e o botão se reabilita.
+- Mensagem inline `Código Reenviado` (`role="status"`) aparece por 3 s após cada reenvio bem-sucedido.
+
+### Bypass para conta de revisão de loja (App Review)
+
+Para o email **`reviewuseteller@gmail.com`** o fluxo OTP é **ignorado**: o passo `verify` não é alcançado e o pipeline `user.delete()` → `signOut()` → `emitWebLogoutIntent("user")` → redirect roda direto a partir do botão "Excluir Conta" do passo `warn` (que muda o label para `Excluir Conta` quando a conta de bypass é detectada). A descrição do drawer também muda para "Conta de revisão detectada — a exclusão será feita sem código de verificação." Esse atalho existe exclusivamente para os reviewers de Apple/Google poderem exercitar a operação sem precisar acessar a inbox da conta. A string com o email vive em `REVIEW_BYPASS_EMAIL` (`src/app/gerenciar-conta/page.tsx`); manter sincronizada com as credenciais documentadas na submissão da App Store.
 - Lista completa dos `aria-label` da página, para referência em testes/leitores de tela:
   - Botão de entrada: `Excluir conta — abrir confirmação`.
   - Avançar para verificação: `Excluir conta — continuar`.

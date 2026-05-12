@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useClerk, useSession, useUser } from "@clerk/nextjs";
 import * as Sentry from "@sentry/nextjs";
@@ -26,6 +26,18 @@ import {
 } from "@/lib/clerk-reverification";
 import { emitWebLogoutIntent } from "@/lib/mobile-bridge-events";
 
+// Account used by Apple/Google App Review reviewers. Step-up auth is
+// bypassed for this single identity so reviewers can exercise the delete
+// flow without receiving the OTP email. Keep this string in sync with the
+// reviewer credentials documented in the App Store submission notes.
+const REVIEW_BYPASS_EMAIL = "reviewuseteller@gmail.com";
+
+// Defense-in-depth throttle on the "Reenviar código" button. Clerk also
+// enforces server-side rate limits; this only governs the UI.
+// Exported so tests can override the duration without coupling to wall-clock
+// behavior of fake timers.
+export const RESEND_COOLDOWN_SECONDS = 30;
+
 function isMobileWebView(): boolean {
   if (typeof window === "undefined") {
     return false;
@@ -33,6 +45,11 @@ function isMobileWebView(): boolean {
   return Boolean(
     (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView
   );
+}
+
+function formatCooldown(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  return `00:${String(safe).padStart(2, "0")}`;
 }
 
 type DeleteStep = "warn" | "verify";
@@ -50,10 +67,31 @@ function GerenciarContaPage() {
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [isSendingCode, setIsSendingCode] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendNotice, setResendNotice] = useState(false);
 
   // Cache the emailAddressId resolved by the first startVerification call so
   // that subsequent resends only re-run prepareFirstFactorVerification.
   const cachedEmailAddressIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const id = window.setTimeout(() => {
+      setResendCooldown(c => Math.max(0, c - 1));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    if (!resendNotice) return;
+    const id = window.setTimeout(() => setResendNotice(false), 3000);
+    return () => window.clearTimeout(id);
+  }, [resendNotice]);
+
+  const primaryEmail = user?.primaryEmailAddress?.emailAddress ?? "seu email";
+  const isReviewBypass =
+    user?.primaryEmailAddress?.emailAddress?.toLowerCase() ===
+    REVIEW_BYPASS_EMAIL;
 
   const resetDrawerState = () => {
     setStep("warn");
@@ -61,6 +99,8 @@ function GerenciarContaPage() {
     setVerifyError(null);
     setIsSendingCode(false);
     setIsDeleting(false);
+    setResendCooldown(0);
+    setResendNotice(false);
     cachedEmailAddressIdRef.current = null;
   };
 
@@ -75,82 +115,11 @@ function GerenciarContaPage() {
     openUserProfile();
   };
 
-  // Triggers Clerk session step-up. On first call: startVerification +
-  // prepare. On subsequent calls (resend): prepare only, reusing the cached
-  // emailAddressId. Returns true on success; on failure shows toast + Sentry.
-  const requestVerificationCode = async (): Promise<boolean> => {
-    if (!session || !user) return false;
-    setIsSendingCode(true);
-    setVerifyError(null);
-    try {
-      let emailAddressId = cachedEmailAddressIdRef.current;
-      if (!emailAddressId) {
-        const result = await startEmailCodeReverification(
-          session,
-          user.primaryEmailAddress?.id
-        );
-        emailAddressId = result.emailAddressId;
-        cachedEmailAddressIdRef.current = emailAddressId;
-      }
-      await prepareEmailCodeReverification(session, emailAddressId);
-      return true;
-    } catch (error) {
-      Sentry.captureException(error, {
-        tags: {
-          component: "gerenciar-conta",
-          phase: "reverification_prepare",
-        },
-      });
-      console.error("[GERENCIAR_CONTA] reverification prepare failed", error);
-      toast({
-        title: "Não foi possível enviar o código",
-        description:
-          "Tente novamente em instantes. Se persistir, fale com o suporte.",
-      });
-      return false;
-    } finally {
-      setIsSendingCode(false);
-    }
-  };
-
-  const handleStartVerification = async () => {
-    const ok = await requestVerificationCode();
-    if (ok) {
-      setStep("verify");
-    }
-  };
-
-  const handleResendCode = async () => {
-    await requestVerificationCode();
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!user || !session || isDeleting) return;
-    setVerifyError(null);
-    setIsDeleting(true);
-    try {
-      const { complete } = await attemptEmailCodeReverification(
-        session,
-        code.trim()
-      );
-      if (!complete) {
-        setVerifyError("Código inválido. Tente novamente.");
-        setIsDeleting(false);
-        return;
-      }
-    } catch (error) {
-      Sentry.captureException(error, {
-        tags: {
-          component: "gerenciar-conta",
-          phase: "reverification_attempt",
-        },
-      });
-      console.error("[GERENCIAR_CONTA] reverification attempt failed", error);
-      setVerifyError("Código inválido. Tente novamente.");
-      setIsDeleting(false);
-      return;
-    }
-
+  // Runs `user.delete()` + signOut + bridge logout + redirect. Shared between
+  // the post-reverification path and the App Review bypass. Resets local state
+  // and shows a toast on failure.
+  const runDeletePipeline = async () => {
+    if (!user) return;
     try {
       // user.delete() triggers the Clerk `user.deleted` webhook handled at
       // src/app/api/webhooks/clerk/route.ts which invokes deleteUserData()
@@ -187,7 +156,104 @@ function GerenciarContaPage() {
     }
   };
 
-  const primaryEmail = user?.primaryEmailAddress?.emailAddress ?? "seu email";
+  // Triggers Clerk session step-up. On first call: startVerification +
+  // prepare. On subsequent calls (resend): prepare only, reusing the cached
+  // emailAddressId. Returns true on success; on failure shows toast + Sentry.
+  const requestVerificationCode = async (options: {
+    isResend: boolean;
+  }): Promise<boolean> => {
+    if (!session || !user) return false;
+    setIsSendingCode(true);
+    setVerifyError(null);
+    try {
+      let emailAddressId = cachedEmailAddressIdRef.current;
+      if (!emailAddressId) {
+        const result = await startEmailCodeReverification(
+          session,
+          user.primaryEmailAddress?.id
+        );
+        emailAddressId = result.emailAddressId;
+        cachedEmailAddressIdRef.current = emailAddressId;
+      }
+      await prepareEmailCodeReverification(session, emailAddressId);
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
+      if (options.isResend) {
+        setResendNotice(true);
+      }
+      return true;
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          component: "gerenciar-conta",
+          phase: "reverification_prepare",
+        },
+      });
+      console.error("[GERENCIAR_CONTA] reverification prepare failed", error);
+      toast({
+        title: "Não foi possível enviar o código",
+        description:
+          "Tente novamente em instantes. Se persistir, fale com o suporte.",
+      });
+      return false;
+    } finally {
+      setIsSendingCode(false);
+    }
+  };
+
+  const handleStartVerification = async () => {
+    if (!user) return;
+    if (isReviewBypass) {
+      // App Review reviewer account: skip OTP entirely.
+      setIsDeleting(true);
+      await runDeletePipeline();
+      return;
+    }
+    const ok = await requestVerificationCode({ isResend: false });
+    if (ok) {
+      setStep("verify");
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (resendCooldown > 0) return;
+    await requestVerificationCode({ isResend: true });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!user || !session || isDeleting) return;
+    setVerifyError(null);
+    setIsDeleting(true);
+    try {
+      const { complete } = await attemptEmailCodeReverification(
+        session,
+        code.trim()
+      );
+      if (!complete) {
+        setVerifyError("Código inválido. Tente novamente.");
+        setIsDeleting(false);
+        return;
+      }
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          component: "gerenciar-conta",
+          phase: "reverification_attempt",
+        },
+      });
+      console.error("[GERENCIAR_CONTA] reverification attempt failed", error);
+      setVerifyError("Código inválido. Tente novamente.");
+      setIsDeleting(false);
+      return;
+    }
+
+    await runDeletePipeline();
+  };
+
+  const resendLabel =
+    resendCooldown > 0
+      ? `Reenviar (${formatCooldown(resendCooldown)})`
+      : "Reenviar código";
+  const isResendDisabled = isSendingCode || isDeleting || resendCooldown > 0;
 
   return (
     <Layout showTellerButton={false}>
@@ -235,7 +301,13 @@ function GerenciarContaPage() {
                   disabled={isSendingCode || isDeleting}
                   aria-label="Excluir conta — continuar"
                 >
-                  {isSendingCode ? <Spinner size="sm" /> : "Continuar"}
+                  {isSendingCode || isDeleting ? (
+                    <Spinner size="sm" />
+                  ) : isReviewBypass ? (
+                    "Excluir Conta"
+                  ) : (
+                    "Continuar"
+                  )}
                 </Button>
               </div>
             ) : (
@@ -270,8 +342,10 @@ function GerenciarContaPage() {
               <DrawerDescription className="px-6 text-sm text-muted-foreground">
                 Esta ação é irreversível. Todos os seus dados — contas
                 conectadas, transações, categorias, grupos de divisão e
-                histórico — serão removidos permanentemente. Para continuar,
-                vamos enviar um código de verificação para o seu email.
+                histórico — serão removidos permanentemente.
+                {isReviewBypass
+                  ? " Conta de revisão detectada — a exclusão será feita sem código de verificação."
+                  : " Para continuar, vamos enviar um código de verificação para o seu email."}
               </DrawerDescription>
             ) : (
               <DrawerDescription className="px-6 text-sm text-muted-foreground">
@@ -302,13 +376,18 @@ function GerenciarContaPage() {
                   {verifyError}
                 </p>
               )}
+              {resendNotice && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  Código Reenviado
+                </p>
+              )}
               <button
                 type="button"
                 className="self-start text-sm text-muted-foreground underline disabled:opacity-50"
                 onClick={handleResendCode}
-                disabled={isSendingCode || isDeleting}
+                disabled={isResendDisabled}
               >
-                Reenviar código
+                {resendLabel}
               </button>
             </div>
           )}

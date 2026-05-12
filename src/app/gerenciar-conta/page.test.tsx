@@ -1,6 +1,12 @@
 import "@testing-library/jest-dom";
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import GerenciarContaPage from "./page";
@@ -19,6 +25,9 @@ const mockAttemptFirstFactor = jest.fn();
 const PRIMARY_EMAIL = "user@example.com";
 const PRIMARY_EMAIL_ID = "idn_primary_email";
 const EMAIL_ADDRESS_ID = "idn_email_1";
+const REVIEW_BYPASS_EMAIL = "reviewuseteller@gmail.com";
+
+let currentPrimaryEmail = PRIMARY_EMAIL;
 
 jest.mock("@/hoc/withAuth", () => ({
   withAuth: <P,>(Component: React.ComponentType<P>) => Component,
@@ -92,7 +101,7 @@ jest.mock("@clerk/nextjs", () => ({
       delete: mockUserDelete,
       primaryEmailAddress: {
         id: PRIMARY_EMAIL_ID,
-        emailAddress: PRIMARY_EMAIL,
+        emailAddress: currentPrimaryEmail,
       },
     },
   }),
@@ -137,9 +146,35 @@ async function reachVerifyStep() {
   );
 }
 
+// Variant that works under fake timers — flushes microtasks via
+// advanceTimersByTimeAsync(0) instead of waitFor (which uses setTimeout and
+// would never resolve with fake timers). The 0ms advance still drains the
+// microtask queue between async steps.
+async function reachVerifyStepFakeTimers() {
+  openDrawer();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Excluir conta — continuar" })
+  );
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(0);
+  });
+}
+
+// Tick fake timers one second at a time so chained setTimeouts (scheduled
+// recursively by the cooldown effect) each have a chance to fire and React
+// can commit the resulting state update before the next tick is scheduled.
+async function advanceCooldown(seconds: number) {
+  for (let i = 0; i < seconds; i++) {
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1000);
+    });
+  }
+}
+
 describe("GerenciarContaPage", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
+    currentPrimaryEmail = PRIMARY_EMAIL;
     mockUserDelete.mockResolvedValue(undefined);
     mockSignOut.mockResolvedValue(undefined);
     mockStartVerification.mockResolvedValue({
@@ -392,34 +427,50 @@ describe("GerenciarContaPage", () => {
   });
 
   it("resends the code by calling prepareFirstFactor again without re-running startVerification", async () => {
-    render(<GerenciarContaPage />);
+    jest.useFakeTimers();
+    try {
+      render(<GerenciarContaPage />);
+      await reachVerifyStepFakeTimers();
+      expect(mockStartVerification).toHaveBeenCalledTimes(1);
+      expect(mockPrepareFirstFactor).toHaveBeenCalledTimes(1);
 
-    await reachVerifyStep();
-    expect(mockStartVerification).toHaveBeenCalledTimes(1);
-    expect(mockPrepareFirstFactor).toHaveBeenCalledTimes(1);
+      await advanceCooldown(30);
 
-    fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+      fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
-    await waitFor(() =>
-      expect(mockPrepareFirstFactor).toHaveBeenCalledTimes(2)
-    );
-    expect(mockStartVerification).toHaveBeenCalledTimes(1);
+      expect(mockPrepareFirstFactor).toHaveBeenCalledTimes(2);
+      expect(mockStartVerification).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("shows a toast when the resend call fails", async () => {
-    render(<GerenciarContaPage />);
+    jest.useFakeTimers();
+    try {
+      render(<GerenciarContaPage />);
+      await reachVerifyStepFakeTimers();
 
-    await reachVerifyStep();
-    mockPrepareFirstFactor.mockRejectedValueOnce(new Error("network"));
+      await advanceCooldown(30);
 
-    fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+      mockPrepareFirstFactor.mockRejectedValueOnce(new Error("network"));
+      fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
 
-    await waitFor(() =>
       expect(mockToast).toHaveBeenCalledWith(
         expect.objectContaining({ title: "Não foi possível enviar o código" })
-      )
-    );
-    expect(mockUserDelete).not.toHaveBeenCalled();
+      );
+      expect(mockUserDelete).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("does not call user.delete when the user cancels from the verify step", async () => {
@@ -431,6 +482,65 @@ describe("GerenciarContaPage", () => {
 
     expect(mockUserDelete).not.toHaveBeenCalled();
     expect(screen.queryByTestId("drawer")).not.toBeInTheDocument();
+  });
+
+  it("disables the resend button with a 30s countdown after a successful prepare", async () => {
+    jest.useFakeTimers();
+    try {
+      render(<GerenciarContaPage />);
+      await reachVerifyStepFakeTimers();
+
+      const resendButton = screen.getByRole("button", { name: /^Reenviar/ });
+      expect(resendButton).toBeDisabled();
+      expect(resendButton).toHaveTextContent("Reenviar (00:30)");
+
+      await advanceCooldown(1);
+      expect(resendButton).toHaveTextContent("Reenviar (00:29)");
+
+      await advanceCooldown(29);
+      expect(resendButton).toHaveTextContent("Reenviar código");
+      expect(resendButton).not.toBeDisabled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("shows the 'Código Reenviado' notice after a successful resend", async () => {
+    jest.useFakeTimers();
+    try {
+      render(<GerenciarContaPage />);
+      await reachVerifyStepFakeTimers();
+
+      await advanceCooldown(30);
+
+      fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(mockPrepareFirstFactor).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("status")).toHaveTextContent("Código Reenviado");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("bypasses the OTP flow when the primary email is the App Review account", async () => {
+    currentPrimaryEmail = REVIEW_BYPASS_EMAIL;
+
+    render(<GerenciarContaPage />);
+
+    openDrawer();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Excluir conta — continuar" })
+    );
+
+    await waitFor(() => expect(mockUserDelete).toHaveBeenCalledTimes(1));
+    expect(mockStartVerification).not.toHaveBeenCalled();
+    expect(mockPrepareFirstFactor).not.toHaveBeenCalled();
+    expect(mockAttemptFirstFactor).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/sign-up"));
   });
 
   it("shows a toast and keeps the user on the page when user.delete fails", async () => {
