@@ -27,6 +27,17 @@ export interface AdminTellerAgentConversationListItem {
   lastUserMessagePreview: string | null;
 }
 
+export interface AdminTellerAgentConversationDetailParams {
+  beforeMessageId?: string;
+  limit?: number;
+}
+
+export interface AdminTellerAgentConversationDetailPagination {
+  limit: number;
+  hasMore: boolean;
+  nextBeforeMessageId: string | null;
+}
+
 export interface AdminTellerAgentConversationDetail {
   threadId: string;
   userId: string;
@@ -36,6 +47,18 @@ export interface AdminTellerAgentConversationDetail {
   createdAt: string;
   updatedAt: string;
   messages: AdminTellerAgentConversationMessage[];
+  pagination: AdminTellerAgentConversationDetailPagination;
+}
+
+export interface AdminTellerAgentRedactedPayloadSummary {
+  redacted: true;
+  reason: string;
+  summary: {
+    type: string;
+    keys?: string[];
+    itemCount?: number;
+    stringLength?: number;
+  };
 }
 
 export type AdminTellerAgentConversationMessagePart =

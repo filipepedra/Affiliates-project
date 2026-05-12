@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import AdminTellerAgentConversationsPage from "./page";
 import {
   useAdminTellerAgentConversationDetail,
@@ -165,6 +171,7 @@ describe("AdminTellerAgentConversationsPage", () => {
     detailHookMock.mockReturnValue({
       data: {
         ...listData.conversations[0],
+        pagination: { limit: 200, hasMore: false, nextBeforeMessageId: null },
         messages: [
           {
             id: "m1",
@@ -185,8 +192,18 @@ describe("AdminTellerAgentConversationsPage", () => {
               {
                 type: "tool-firecrawl_search",
                 state: "output-available",
-                input: { query: "Selic" },
-                output: { ok: true },
+                input: {
+                  redacted: true,
+                  reason:
+                    "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+                  summary: { type: "object", keys: ["query"] },
+                },
+                output: {
+                  redacted: true,
+                  reason:
+                    "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+                  summary: { type: "object", keys: ["ok"] },
+                },
               },
               { type: "text", text: "Olá, Ana" },
             ],
@@ -209,12 +226,9 @@ describe("AdminTellerAgentConversationsPage", () => {
     expect(
       messages.getByText("web_search output-available")
     ).toBeInTheDocument();
-    expect(
-      messages.getByText(JSON.stringify({ query: "Selic" }))
-    ).toBeInTheDocument();
-    expect(
-      messages.getByText(JSON.stringify({ ok: true }))
-    ).toBeInTheDocument();
+    expect(messages.getAllByText(/redacted/)).toHaveLength(2);
+    expect(messages.getByText(/"keys":\["query"\]/)).toBeInTheDocument();
+    expect(messages.getByText(/"keys":\["ok"\]/)).toBeInTheDocument();
     expect(messages.getByText("Olá, Ana")).toBeInTheDocument();
     expect(messages.getByTestId("tool-chevron")).toBeInTheDocument();
     expect(
@@ -230,6 +244,7 @@ describe("AdminTellerAgentConversationsPage", () => {
     detailHookMock.mockReturnValue({
       data: {
         ...listData.conversations[0],
+        pagination: { limit: 200, hasMore: false, nextBeforeMessageId: null },
         messages: [
           {
             id: "m-chart",
@@ -272,5 +287,36 @@ describe("AdminTellerAgentConversationsPage", () => {
     expect(
       messages.queryByText("tool-build_chart output-available")
     ).not.toBeInTheDocument();
+  });
+
+  it("renders a load older messages button when detail pagination has more", () => {
+    const loadOlderMessages = jest.fn();
+    searchParams = new URLSearchParams("threadId=thread-1");
+    detailHookMock.mockReturnValue({
+      data: {
+        ...listData.conversations[0],
+        pagination: { limit: 200, hasMore: true, nextBeforeMessageId: "m1" },
+        messages: [
+          {
+            id: "m1",
+            role: "user",
+            text: "Mensagem recente",
+            createdAt: "2026-05-01T10:00:00.000Z",
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+      isLoadingOlderMessages: false,
+      loadOlderMessages,
+    });
+
+    render(<AdminTellerAgentConversationsPage />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Carregar mensagens anteriores" })
+    );
+
+    expect(loadOlderMessages).toHaveBeenCalledTimes(1);
   });
 });

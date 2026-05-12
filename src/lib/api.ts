@@ -146,10 +146,19 @@ interface AdminTellerAgentConversationDetailResponse {
 }
 
 export const getAdminTellerAgentConversationDetail = async (
-  threadId: string
+  threadId: string,
+  params?: { beforeMessageId?: string; limit?: number }
 ) => {
+  const query = buildQueryString({
+    beforeMessageId: params?.beforeMessageId,
+    limit: params?.limit,
+  });
+
   const response = await api.get<AdminTellerAgentConversationDetailResponse>(
-    `/admin/teller-agent/conversations/${encodeURIComponent(threadId)}`
+    buildAdminEndpoint(
+      `/admin/teller-agent/conversations/${encodeURIComponent(threadId)}`,
+      query
+    )
   );
 
   return response.data.data;

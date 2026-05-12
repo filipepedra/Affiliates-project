@@ -2,7 +2,7 @@
 
 ## Overview
 
-The admin conversation viewer is a read-only screen for reviewing current-format Teller Agent conversations. It is available at `/admin/teller-agent/conversas` and is backed by admin-only APIs that read Mastra PostgreSQL storage tables directly through server-side helpers. The feature renders the same shared Teller Agent transcript components as the user chat for text, reasoning, tool summaries, and chart cards, while keeping admin-only full tool debug visibility for input, output, and errors. SQL, raw Mastra payloads, and composer controls are not rendered. It is designed for operational support and debugging without creating an admin reply surface.
+The admin conversation viewer is a read-only screen for reviewing current-format Teller Agent conversations. It is available at `/admin/teller-agent/conversas` and is backed by admin-only APIs that read Mastra PostgreSQL storage tables directly through server-side helpers. The feature renders the same shared Teller Agent transcript components as the user chat for text, reasoning, redacted tool summaries, and chart cards. Generic tool payloads are redacted in admin detail API responses; valid `tool-build_chart` output is preserved so chart cards continue to render. SQL, raw Mastra payloads, and composer controls are not rendered. It is designed for operational support and debugging without creating an admin reply surface.
 
 ## Diagram
 
@@ -28,7 +28,7 @@ flowchart LR
   - `GET /api/admin/teller-agent/conversations`
   - `GET /api/admin/teller-agent/conversations/[threadId]`
 - Both API routes call `requireAdmin()` before querying data.
-- The client route also sits under the existing `/admin` layout, so non-admin users receive the current admin redirect/denial behavior.
+- The `/admin` layout performs server-side `requireAdmin()` gating and redirects unauthorized users to `/`, while API routes keep their own `requireAdmin()` checks.
 
 ## Data scope
 
@@ -58,20 +58,27 @@ Invalid filters, including string filters longer than 256 characters, return a P
 
 ### `GET /api/admin/teller-agent/conversations/[threadId]`
 
+Query parameters:
+
+- `beforeMessageId`: optional message cursor, max 256 characters. When present, the endpoint returns messages older than that message.
+- `limit`: positive integer, max `200`, default `200`. The server fetches `limit + 1` internally to compute pagination.
+
 The endpoint validates that the thread belongs to the current-format Teller Agent scope. Missing, legacy, or out-of-scope threads return a safe Portuguese `404` without leaking content.
 
-The response includes conversation metadata and up to the latest 200 user/assistant messages, returned in chronological order, with:
+The response includes conversation metadata, chronological user/assistant messages, and `pagination: { limit, hasMore, nextBeforeMessageId }`. Initial loads return the latest messages in chronological order. Older-page loads use `beforeMessageId`; the UI prepends older pages and keeps the transcript chronological. Each message includes:
 
 - `role`: `user` or `assistant` only.
 - `text`: displayable text extracted from plain text or Mastra JSON text parts.
 - `parts`: displayable text, `reasoning`, and `tool-*` parts needed to render the same reasoning and tool history shown in the user chat.
 - `createdAt`: message timestamp.
 
-Tool input/output payloads and reasoning text are returned only inside the admin-only detail endpoint so the read-only UI can mirror the user's chat history and expose full debugging details; they must not be logged. Messages whose normalized `parts` are empty are dropped from the detail response, so the returned message count can be lower than the list `messageCount`. User chat uses the same transcript renderer and enables full generic-tool debug only when the browser hostname is exactly `localhost`, `127.0.0.1`, or `::1`. On any non-local hostname, and during server/pre-hydration fallback, user chat uses non-expandable tool summaries, so generic tool input/output payloads are not visible in the user-chat DOM. `tool-build_chart` output is parsed by the shared chart renderer in both contexts and both debug modes: valid completed chart payloads render as `TellerAgentChartCard`, while pending or invalid chart tools fall back to the generic tool card behavior for that context.
+Reasoning text is returned only inside the admin-only detail endpoint so the read-only UI can mirror the user's chat history; it must not be logged. Generic tool input, output, and error payloads are not returned raw. They are replaced with deterministic redaction summary objects containing `redacted: true`, a safe reason string, and structural metadata such as type, object key names, array item counts, or string length. The summaries never include raw object values, array rows, SQL strings, emails, CPF, tokens, or detailed financial payloads. `tool-build_chart` input is redacted like other tool inputs, while valid completed chart output is preserved for the shared chart renderer. Messages whose normalized `parts` are empty are dropped from the detail response, so the returned message count can be lower than the list `messageCount`. User chat uses the same transcript renderer and enables full generic-tool debug only when the browser hostname is exactly `localhost`, `127.0.0.1`, or `::1`. On any non-local hostname, and during server/pre-hydration fallback, user chat uses non-expandable tool summaries, so generic tool input/output payloads are not visible in the user-chat DOM. `tool-build_chart` output is parsed by the shared chart renderer in both contexts and both debug modes: valid completed chart payloads render as `TellerAgentChartCard`, while pending or invalid chart tools fall back to the generic tool card behavior for that context.
+
+Successful detail responses persist an immutable row in `admin_teller_agent_conversation_access_audits` with admin user ID, target user ID, thread ID, optional cursor, requested message limit, returned message count, `hasMore`, and timestamp. Audit persistence failures are treated as request failures: the route captures/logs safely and returns a Portuguese `500` without leaking conversation content.
 
 ## Privacy and logging rules
 
-- Do not log message content, SQL, raw Mastra payloads, tool inputs/outputs, or user financial details.
+- Do not log message content, SQL, raw Mastra payloads, raw tool inputs/outputs, or user financial details.
 - Sentry captures unexpected API failures with route, admin user ID, thread ID when present, failure class, and safe filter/result metadata only.
 - Internal logs remain concise and operational; they should identify the failing admin route without including conversation content.
 
@@ -82,7 +89,7 @@ The page uses a desktop-first split view:
 - Left pane: period selector, admin user combobox matching `/admin/financas`, optional name/email search, optional thread ID filter, and paginated conversation list.
 - Right pane: selected read-only conversation detail.
 
-On first load without `threadId`, the page selects the most recent list item and updates the URL with `?threadId=<id>`. Selecting a user in the combobox filters the list by exact `userId`; if the previous `threadId` is no longer visible, the page switches to the first visible conversation or clears the thread selection when none match. Clicking another list item replaces the URL and loads that detail. The UI renders messages, reasoning blocks, shared chart cards, and expandable tool history cards with the same display components, centered transcript width, spacing, and user bubble shape used by the Teller Agent drawer, but it does not render composer, send button, quick actions, or extra per-message metadata. The admin viewer always passes full tool debug mode, so generic tool cards remain expandable regardless of hostname. The Teller Agent drawer chooses its transcript tool mode from the browser hostname: local hostnames (`localhost`, `127.0.0.1`, `::1`) show expandable generic tool cards with debug payloads, while non-local hostnames use `summary` tool mode where cards still appear but have no chevron, cannot be expanded, and do not render input/output payloads.
+On first load without `threadId`, the page selects the most recent list item and updates the URL with `?threadId=<id>`. Selecting a user in the combobox filters the list by exact `userId`; if the previous `threadId` is no longer visible, the page switches to the first visible conversation or clears the thread selection when none match. Clicking another list item replaces the URL and loads that detail. When the detail response has `pagination.hasMore`, a `Carregar mensagens anteriores` button appears above the transcript; clicking it fetches the next older page and prepends those messages while preserving chronological order. The UI renders messages, reasoning blocks, shared chart cards, and expandable tool history cards with the same display components, centered transcript width, spacing, and user bubble shape used by the Teller Agent drawer, but it does not render composer, send button, quick actions, or extra per-message metadata. The admin viewer always passes full tool debug mode, so generic tool cards remain expandable regardless of hostname, but generic payload content is the server-provided redaction summary rather than raw payloads. The Teller Agent drawer chooses its transcript tool mode from the browser hostname: local hostnames (`localhost`, `127.0.0.1`, `::1`) show expandable generic tool cards with debug payloads, while non-local hostnames use `summary` tool mode where cards still appear but have no chevron, cannot be expanded, and do not render input/output payloads.
 
 ## Validation steps
 
@@ -90,5 +97,5 @@ On first load without `threadId`, the page selects the most recent list item and
 2. Run `npx tsc --noEmit`.
 3. Start the app with `npm run dev`.
 4. Log in as an admin and open `http://localhost:3000/admin`; confirm the `Teller Agent Conversas` entry appears.
-5. Open `http://localhost:3000/admin/teller-agent/conversas`; confirm auto-selection, URL `threadId`, list filters, pagination, chronological read-only messages, reasoning blocks, shared chart cards for completed `tool-build_chart` output, expandable generic tool history cards with input/output debug details, and absence of send/composer controls.
+5. Open `http://localhost:3000/admin/teller-agent/conversas`; confirm auto-selection, URL `threadId`, list filters, list pagination, chronological read-only messages, older-message pagination button when available, reasoning blocks, shared chart cards for completed `tool-build_chart` output, expandable generic tool history cards with redacted payload summaries, and absence of send/composer controls.
 6. Log in as a non-admin and confirm the existing admin access denial/redirect behavior prevents conversation data access.

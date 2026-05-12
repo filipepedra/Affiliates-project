@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/utils";
-import { getAdminTellerAgentConversationDetail } from "@/lib/admin/teller-agent-conversations";
+import {
+  getAdminTellerAgentConversationDetail,
+  recordAdminTellerAgentConversationAccessAudit,
+} from "@/lib/admin/teller-agent-conversations";
 import { captureServerException } from "@/lib/telemetry/server-exception";
 
 export const dynamic = "force-dynamic";
@@ -10,8 +13,13 @@ const routeParamsSchema = z.object({
   threadId: z.string().min(1).max(256),
 });
 
+const searchParamsSchema = z.object({
+  beforeMessageId: z.string().min(1).max(256).optional(),
+  limit: z.coerce.number().int().positive().max(200).default(200),
+});
+
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ threadId: string }> | { threadId: string } }
 ): Promise<NextResponse> {
   const adminResult = await requireAdmin();
@@ -34,10 +42,28 @@ export async function GET(
     );
   }
 
+  const parsedSearchParams = searchParamsSchema.safeParse(
+    Object.fromEntries(request.nextUrl.searchParams.entries())
+  );
+
+  if (!parsedSearchParams.success) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Parâmetros de paginação inválidos.",
+      },
+      { status: 400 }
+    );
+  }
+
   const { threadId } = parsedParams.data;
+  const { beforeMessageId, limit } = parsedSearchParams.data;
 
   try {
-    const conversation = await getAdminTellerAgentConversationDetail(threadId);
+    const conversation = await getAdminTellerAgentConversationDetail(threadId, {
+      beforeMessageId,
+      limit,
+    });
 
     if (!conversation) {
       return NextResponse.json(
@@ -48,6 +74,16 @@ export async function GET(
         { status: 404 }
       );
     }
+
+    await recordAdminTellerAgentConversationAccessAudit({
+      adminUserId: adminResult.admin.id,
+      targetUserId: conversation.userId,
+      threadId: conversation.threadId,
+      beforeMessageId,
+      messageLimit: conversation.pagination.limit,
+      returnedMessageCount: conversation.messages.length,
+      hasMore: conversation.pagination.hasMore,
+    });
 
     return NextResponse.json({ success: true, data: conversation });
   } catch (error) {

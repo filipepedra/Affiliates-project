@@ -1,3 +1,5 @@
+import { randomUUID } from "crypto";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   TELLER_AGENT_LEGACY_THREAD_PREFIX,
@@ -7,9 +9,11 @@ import {
   ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT,
   ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE,
   type AdminTellerAgentConversationDetail,
+  type AdminTellerAgentConversationDetailParams,
   type AdminTellerAgentConversationListParams,
   type AdminTellerAgentConversationListResult,
   type AdminTellerAgentConversationMessagePart,
+  type AdminTellerAgentRedactedPayloadSummary,
 } from "./teller-agent-conversations.types";
 
 export {
@@ -17,12 +21,14 @@ export {
   ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE,
   ADMIN_TELLER_AGENT_PERIOD_DAYS,
   type AdminTellerAgentConversationDetail,
+  type AdminTellerAgentConversationDetailParams,
   type AdminTellerAgentConversationListItem,
   type AdminTellerAgentConversationListParams,
   type AdminTellerAgentConversationListResult,
   type AdminTellerAgentConversationMessage,
   type AdminTellerAgentConversationMessagePart,
   type AdminTellerAgentPeriodDays,
+  type AdminTellerAgentRedactedPayloadSummary,
 } from "./teller-agent-conversations.types";
 
 type ConversationRow = {
@@ -90,6 +96,75 @@ function tryParseJson(value: string) {
 
 function parseMastraContent(content: unknown) {
   return typeof content === "string" ? tryParseJson(content) : content;
+}
+
+function summarizePayloadStructure(
+  value: unknown
+): AdminTellerAgentRedactedPayloadSummary["summary"] {
+  if (Array.isArray(value)) {
+    return { type: "array", itemCount: value.length };
+  }
+
+  if (value === null) {
+    return { type: "null" };
+  }
+
+  if (typeof value === "object") {
+    return {
+      type: "object",
+      keys: Object.keys(value as Record<string, unknown>).sort(),
+    };
+  }
+
+  if (typeof value === "string") {
+    return { type: "string", stringLength: value.length };
+  }
+
+  return { type: typeof value };
+}
+
+function redactAdminToolPayload(
+  value: unknown
+): AdminTellerAgentRedactedPayloadSummary {
+  return {
+    redacted: true,
+    reason:
+      "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+    summary: summarizePayloadStructure(value),
+  };
+}
+
+type AdminTellerAgentToolMessagePart = Extract<
+  AdminTellerAgentConversationMessagePart,
+  { type: `tool-${string}` }
+>;
+
+function isAdminToolPart(
+  part: AdminTellerAgentConversationMessagePart
+): part is AdminTellerAgentToolMessagePart {
+  return part.type.startsWith("tool-");
+}
+
+function sanitizeAdminToolPart(
+  part: AdminTellerAgentConversationMessagePart
+): AdminTellerAgentConversationMessagePart {
+  if (!isAdminToolPart(part)) {
+    return part;
+  }
+
+  return {
+    ...part,
+    input:
+      part.input === undefined ? undefined : redactAdminToolPayload(part.input),
+    output:
+      part.output === undefined || part.type === "tool-build_chart"
+        ? part.output
+        : redactAdminToolPayload(part.output),
+    errorText:
+      part.errorText === undefined
+        ? undefined
+        : JSON.stringify(redactAdminToolPayload(part.errorText)),
+  };
 }
 
 function readToolInvocationPart(
@@ -212,6 +287,31 @@ export function extractDisplayableMastraMessageText(content: unknown): string {
     .trim();
 }
 
+function joinClauses(clauses: Prisma.Sql[]) {
+  return clauses.reduce((sql, clause, index) =>
+    index === 0 ? clause : Prisma.sql`${sql} AND ${clause}`
+  );
+}
+
+function mapMessageRow(message: MessageRow) {
+  const parts = extractDisplayableMastraMessageParts(message.content).map(
+    sanitizeAdminToolPart
+  );
+  const text = parts
+    .flatMap(part => (part.type === "text" ? [part.text] : []))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return {
+    id: message.id,
+    role: message.role as "user" | "assistant",
+    text,
+    parts,
+    createdAt: toIsoString(message.createdAt),
+  };
+}
+
 export async function listAdminTellerAgentConversations(
   params: AdminTellerAgentConversationListParams = {}
 ): Promise<AdminTellerAgentConversationListResult> {
@@ -223,88 +323,71 @@ export async function listAdminTellerAgentConversations(
   const threadId = params.threadId?.trim() ?? "";
   const activitySince = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000);
 
-  const values: unknown[] = [
-    activitySince,
-    TELLER_AGENT_RESOURCE_PREFIX,
-    TELLER_AGENT_LEGACY_THREAD_PREFIX,
-  ];
-  const clauses = [
-    `t."resourceId" = $2 || u.id`,
-    `t.id <> $3 || u.id`,
-    `(ma."latestActivityAt" >= $1 OR (ma."latestActivityAt" IS NULL AND t."updatedAt" >= $1))`,
+  const clauses: Prisma.Sql[] = [
+    Prisma.sql`t."resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || u.id`,
+    Prisma.sql`t.id <> ${TELLER_AGENT_LEGACY_THREAD_PREFIX} || u.id`,
+    Prisma.sql`(ma."latestActivityAt" >= ${activitySince} OR (ma."latestActivityAt" IS NULL AND t."updatedAt" >= ${activitySince}))`,
   ];
 
   if (search) {
-    values.push(`%${escapeLikePattern(search)}%`);
+    const searchPattern = `%${escapeLikePattern(search)}%`;
     clauses.push(
-      `(u.name ILIKE $${values.length} ESCAPE '\\' OR u.email ILIKE $${values.length} ESCAPE '\\')`
+      Prisma.sql`(u.name ILIKE ${searchPattern} ESCAPE '\\' OR u.email ILIKE ${searchPattern} ESCAPE '\\')`
     );
   }
 
   if (userId) {
-    values.push(userId);
-    clauses.push(`u.id = $${values.length}`);
+    clauses.push(Prisma.sql`u.id = ${userId}`);
   }
 
   if (threadId) {
-    values.push(threadId);
-    clauses.push(`t.id = $${values.length}`);
+    clauses.push(Prisma.sql`t.id = ${threadId}`);
   }
 
-  const where = clauses.join(" AND ");
-  const countValues = [...values];
-  values.push(ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE, offset);
-  const limitParam = values.length - 1;
-  const offsetParam = values.length;
+  const where = joinClauses(clauses);
 
   const [rows, countRows] = await Promise.all([
-    prisma.$queryRawUnsafe<ConversationRow[]>(
-      `
+    prisma.$queryRaw<ConversationRow[]>(Prisma.sql`
+      SELECT
+        t.id AS "threadId",
+        u.id AS "userId",
+        u.name AS "userName",
+        u.email AS "userEmail",
+        t.title,
+        t."createdAt",
+        t."updatedAt",
+        COALESCE(ma."latestActivityAt", t."updatedAt") AS "latestActivityAt",
+        COALESCE(ma."messageCount", 0) AS "messageCount",
+        COALESCE(ma."userMessageCount", 0) AS "userMessageCount",
+        ma."lastUserMessageContent"
+      FROM mastra_threads t
+      JOIN "User" u ON t."resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || u.id
+      LEFT JOIN LATERAL (
         SELECT
-          t.id AS "threadId",
-          u.id AS "userId",
-          u.name AS "userName",
-          u.email AS "userEmail",
-          t.title,
-          t."createdAt",
-          t."updatedAt",
-          COALESCE(ma."latestActivityAt", t."updatedAt") AS "latestActivityAt",
-          COALESCE(ma."messageCount", 0) AS "messageCount",
-          COALESCE(ma."userMessageCount", 0) AS "userMessageCount",
-          ma."lastUserMessageContent"
-        FROM mastra_threads t
-        JOIN "User" u ON t."resourceId" = $2 || u.id
-        LEFT JOIN LATERAL (
-          SELECT
-            MAX(m."createdAt") AS "latestActivityAt",
-            COUNT(*) AS "messageCount",
-            COUNT(*) FILTER (WHERE m.role = 'user') AS "userMessageCount",
-            (ARRAY_AGG(m.content ORDER BY m."createdAt" DESC, m.id DESC) FILTER (WHERE m.role = 'user'))[1] AS "lastUserMessageContent"
-          FROM mastra_messages m
-          WHERE m.thread_id = t.id
-            AND m."resourceId" = $2 || u.id
-        ) ma ON TRUE
-        WHERE ${where}
-        ORDER BY COALESCE(ma."latestActivityAt", t."updatedAt") DESC, t.id ASC
-        LIMIT $${limitParam} OFFSET $${offsetParam}
-      `,
-      ...values
-    ),
-    prisma.$queryRawUnsafe<Array<{ total: bigint | number | string }>>(
-      `
-        SELECT COUNT(*) AS total
-        FROM mastra_threads t
-        JOIN "User" u ON t."resourceId" = $2 || u.id
-        LEFT JOIN LATERAL (
-          SELECT MAX(m."createdAt") AS "latestActivityAt"
-          FROM mastra_messages m
-          WHERE m.thread_id = t.id
-            AND m."resourceId" = $2 || u.id
-        ) ma ON TRUE
-        WHERE ${where}
-      `,
-      ...countValues
-    ),
+          MAX(m."createdAt") AS "latestActivityAt",
+          COUNT(*) AS "messageCount",
+          COUNT(*) FILTER (WHERE m.role = 'user') AS "userMessageCount",
+          (ARRAY_AGG(m.content ORDER BY m."createdAt" DESC, m.id DESC) FILTER (WHERE m.role = 'user'))[1] AS "lastUserMessageContent"
+        FROM mastra_messages m
+        WHERE m.thread_id = t.id
+          AND m."resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || u.id
+      ) ma ON TRUE
+      WHERE ${where}
+      ORDER BY COALESCE(ma."latestActivityAt", t."updatedAt") DESC, t.id ASC
+      LIMIT ${ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE} OFFSET ${offset}
+    `),
+    prisma.$queryRaw<Array<{ total: bigint | number | string }>>(Prisma.sql`
+      SELECT COUNT(*) AS total
+      FROM mastra_threads t
+      JOIN "User" u ON t."resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || u.id
+      LEFT JOIN LATERAL (
+        SELECT MAX(m."createdAt") AS "latestActivityAt"
+        FROM mastra_messages m
+        WHERE m.thread_id = t.id
+          AND m."resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || u.id
+      ) ma ON TRUE
+      WHERE ${where}
+    `),
   ]);
 
   const total = toNumber(countRows[0]?.total ?? 0);
@@ -345,53 +428,66 @@ export async function listAdminTellerAgentConversations(
 }
 
 export async function getAdminTellerAgentConversationDetail(
-  threadId: string
+  threadId: string,
+  params: AdminTellerAgentConversationDetailParams = {}
 ): Promise<AdminTellerAgentConversationDetail | null> {
-  const [thread] = await prisma.$queryRawUnsafe<DetailThreadRow[]>(
-    `
-      SELECT
-        t.id AS "threadId",
-        u.id AS "userId",
-        u.name AS "userName",
-        u.email AS "userEmail",
-        t.title,
-        t."createdAt",
-        t."updatedAt"
-      FROM mastra_threads t
-      JOIN "User" u ON t."resourceId" = $2 || u.id
-      WHERE t.id = $1
-        AND t."resourceId" = $2 || u.id
-        AND t.id <> $3 || u.id
-      LIMIT 1
-    `,
-    threadId,
-    TELLER_AGENT_RESOURCE_PREFIX,
-    TELLER_AGENT_LEGACY_THREAD_PREFIX
+  const limit = Math.min(
+    Math.max(params.limit ?? ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT, 1),
+    ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT
   );
+
+  const [thread] = await prisma.$queryRaw<DetailThreadRow[]>(Prisma.sql`
+    SELECT
+      t.id AS "threadId",
+      u.id AS "userId",
+      u.name AS "userName",
+      u.email AS "userEmail",
+      t.title,
+      t."createdAt",
+      t."updatedAt"
+    FROM mastra_threads t
+    JOIN "User" u ON t."resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || u.id
+    WHERE t.id = ${threadId}
+      AND t."resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || u.id
+      AND t.id <> ${TELLER_AGENT_LEGACY_THREAD_PREFIX} || u.id
+    LIMIT 1
+  `);
 
   if (!thread) {
     return null;
   }
 
-  const messages = await prisma.$queryRawUnsafe<MessageRow[]>(
-    `
-      SELECT id, role, content, "createdAt"
-      FROM (
-        SELECT id, role, content, "createdAt"
+  const beforeMessageId = params.beforeMessageId?.trim();
+  const cursorClause = beforeMessageId
+    ? Prisma.sql`AND ("createdAt", id) < (
+        SELECT "createdAt", id
         FROM mastra_messages
-        WHERE thread_id = $1
-          AND "resourceId" = $3 || $2
-          AND role IN ('user', 'assistant')
-        ORDER BY "createdAt" DESC, id DESC
-        LIMIT $4
-      ) recent_messages
-      ORDER BY "createdAt" ASC, id ASC
-    `,
-    threadId,
-    thread.userId,
-    TELLER_AGENT_RESOURCE_PREFIX,
-    ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT
-  );
+        WHERE id = ${beforeMessageId}
+          AND thread_id = ${threadId}
+          AND "resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || ${thread.userId}
+        LIMIT 1
+      )`
+    : Prisma.empty;
+
+  const rows = await prisma.$queryRaw<MessageRow[]>(Prisma.sql`
+    SELECT id, role, content, "createdAt"
+    FROM (
+      SELECT id, role, content, "createdAt"
+      FROM mastra_messages
+      WHERE thread_id = ${threadId}
+        AND "resourceId" = ${TELLER_AGENT_RESOURCE_PREFIX} || ${thread.userId}
+        AND role IN ('user', 'assistant')
+        ${cursorClause}
+      ORDER BY "createdAt" DESC, id DESC
+      LIMIT ${limit + 1}
+    ) recent_messages
+    ORDER BY "createdAt" ASC, id ASC
+  `);
+
+  const hasMore = rows.length > limit;
+  const messages = (hasMore ? rows.slice(1) : rows)
+    .map(mapMessageRow)
+    .filter(message => message.parts.length > 0);
 
   return {
     threadId: thread.threadId,
@@ -401,23 +497,45 @@ export async function getAdminTellerAgentConversationDetail(
     title: titleOrFallback(thread.title),
     createdAt: toIsoString(thread.createdAt),
     updatedAt: toIsoString(thread.updatedAt),
-    messages: messages
-      .map(message => {
-        const parts = extractDisplayableMastraMessageParts(message.content);
-        const text = parts
-          .flatMap(part => (part.type === "text" ? [part.text] : []))
-          .join("\n")
-          .replace(/\n{3,}/g, "\n\n")
-          .trim();
-
-        return {
-          id: message.id,
-          role: message.role as "user" | "assistant",
-          text,
-          parts,
-          createdAt: toIsoString(message.createdAt),
-        };
-      })
-      .filter(message => message.parts.length > 0),
+    messages,
+    pagination: {
+      limit,
+      hasMore,
+      nextBeforeMessageId: hasMore ? (messages[0]?.id ?? null) : null,
+    },
   };
+}
+
+export async function recordAdminTellerAgentConversationAccessAudit(params: {
+  adminUserId: string;
+  targetUserId: string;
+  threadId: string;
+  beforeMessageId?: string;
+  messageLimit: number;
+  returnedMessageCount: number;
+  hasMore: boolean;
+}) {
+  await prisma.$executeRaw(Prisma.sql`
+    INSERT INTO admin_teller_agent_conversation_access_audits (
+      id,
+      "adminUserId",
+      "targetUserId",
+      "threadId",
+      "beforeMessageId",
+      "messageLimit",
+      "returnedMessageCount",
+      "hasMore",
+      "createdAt"
+    ) VALUES (
+      ${randomUUID()},
+      ${params.adminUserId},
+      ${params.targetUserId},
+      ${params.threadId},
+      ${params.beforeMessageId ?? null},
+      ${params.messageLimit},
+      ${params.returnedMessageCount},
+      ${params.hasMore},
+      NOW()
+    )
+  `);
 }

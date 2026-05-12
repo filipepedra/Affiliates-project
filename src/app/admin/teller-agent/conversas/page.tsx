@@ -324,11 +324,28 @@ export default function AdminTellerAgentConversationsPage() {
                 Nenhuma mensagem textual disponível nesta conversa.
               </p>
             ) : (
-              <TellerAgentTranscript
-                messages={detailQuery.data?.messages ?? []}
-                toolDebugMode="full"
-                className="p-4"
-              />
+              <>
+                {detailQuery.data?.pagination?.hasMore ? (
+                  <div className="border-b px-4 py-3 text-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={detailQuery.isLoadingOlderMessages}
+                      onClick={() => void detailQuery.loadOlderMessages()}
+                    >
+                      {detailQuery.isLoadingOlderMessages
+                        ? "Carregando mensagens..."
+                        : "Carregar mensagens anteriores"}
+                    </Button>
+                  </div>
+                ) : null}
+                <TellerAgentTranscript
+                  messages={detailQuery.data?.messages ?? []}
+                  toolDebugMode="full"
+                  className="p-4"
+                />
+              </>
             )}
           </CardContent>
         </Card>
