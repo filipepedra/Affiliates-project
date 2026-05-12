@@ -2730,20 +2730,22 @@ export async function syncCreditCardTransactions(
     let repeatedNextLinkUsed: string | null = null;
     try {
       const fresh = isFresh(card.lastTransactionSync, freshnessDays, nowUtcDay);
-      // Force a full sync when there is a gap between the last known transaction
-      // and the incremental window, so transactions that were missed (e.g. due to
-      // a previous full-sync with wrong API params) get re-fetched automatically.
-      // The threshold is intentionally 2× freshnessDays (≈12 days default): a gap of
-      // 1–freshnessDays days is expected for low-activity cards and does not warrant a
-      // costly historical call. We only trigger when the gap clearly exceeds what the
-      // incremental window can bridge.
+      // Force a full sync when the card's calendar age (days since
+      // lastTransactionUpdate) reaches 2× freshnessDays (≈12 days default).
+      // Cards with a calendar age of 1–(freshnessDays-1) days are expected to
+      // be low-activity and do not warrant a costly historical call; we only
+      // promote to full when the incremental window clearly cannot bridge the gap.
+      // Both reference dates are normalised to UTC midnight so the comparison is
+      // insensitive to the time-of-day at which the transaction was recorded.
+      // >= (not >) includes the boundary day: once the offset equals freshnessDays
+      // the incremental window is exhausted and a full sync is required.
       const hasGap =
         fresh &&
         card.lastTransactionUpdate !== null &&
         differenceInDays(
           subDays(nowUtcDay, freshnessDays),
-          card.lastTransactionUpdate
-        ) > freshnessDays;
+          startOfUtcDay(card.lastTransactionUpdate)
+        ) >= freshnessDays;
       const effectiveFresh = fresh && !hasGap;
       let modeUsed: string = effectiveFresh ? "incremental" : "full";
       let latestTransactionDateTimeMs = 0;
