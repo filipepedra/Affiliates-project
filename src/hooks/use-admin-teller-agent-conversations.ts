@@ -3,7 +3,7 @@ import {
   getAdminTellerAgentConversationDetail,
   getAdminTellerAgentConversations,
 } from "@/lib/api";
-import type { AdminTellerAgentPeriodDays } from "@/lib/admin/teller-agent-conversations";
+import type { AdminTellerAgentPeriodDays } from "@/lib/admin/teller-agent-conversations.types";
 
 interface UseAdminTellerAgentConversationsOptions {
   page?: number;

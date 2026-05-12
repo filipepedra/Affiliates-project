@@ -135,6 +135,7 @@ docs/
 ├── README.md                                  # Documentation entrypoint (index + how to navigate)
 ├── agent/
 │   ├── README.md                              # Teller Agent basics, runtime surface, auth/thread metadata model, and observability boundaries
+│   ├── admin-conversations.md                 # Admin Teller Agent conversation viewer route, access control, data scope, privacy/logging rules, API contract, and validation
 │   ├── tools/
 │   │   ├── get-user-data.md                   # `get_user_data` tool contract, SQL guardrails, execution model, and failure codes
 │   │   └── web-search.md                      # Firecrawl MCP public-web tools, `web_search` UI label, source-link contract, env vars, and failure behavior

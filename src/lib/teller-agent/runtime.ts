@@ -3,6 +3,15 @@ import { toAISdkMessages } from "@mastra/ai-sdk/ui";
 import { createHash, randomUUID } from "node:crypto";
 import type { MastraDBMessage } from "@mastra/core/agent";
 import type { StorageThreadType } from "@mastra/core/memory";
+import {
+  TELLER_AGENT_LEGACY_THREAD_PREFIX,
+  TELLER_AGENT_RESOURCE_PREFIX,
+} from "./memory-constants";
+
+export {
+  TELLER_AGENT_LEGACY_THREAD_PREFIX,
+  TELLER_AGENT_RESOURCE_PREFIX,
+} from "./memory-constants";
 
 export const AI_SDK_MESSAGE_VERSION = "v6" as const;
 export const THREAD_EXPIRY_MS = 24 * 60 * 60 * 1000;
@@ -46,12 +55,12 @@ export type TellerAgentMemory = {
 
 export function buildMemoryScope(userId: string) {
   return {
-    resource: `teller-agent-chat:${userId}`,
+    resource: `${TELLER_AGENT_RESOURCE_PREFIX}${userId}`,
   };
 }
 
 export function buildLegacyThreadId(userId: string) {
-  return `teller-agent:${userId}`;
+  return `${TELLER_AGENT_LEGACY_THREAD_PREFIX}${userId}`;
 }
 
 export function buildRequestContext(params: {

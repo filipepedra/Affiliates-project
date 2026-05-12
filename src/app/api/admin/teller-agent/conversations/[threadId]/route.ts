@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/utils";
 import { getAdminTellerAgentConversationDetail } from "@/lib/admin/teller-agent-conversations";
 import { captureServerException } from "@/lib/telemetry/server-exception";
 
 export const dynamic = "force-dynamic";
+
+const routeParamsSchema = z.object({
+  threadId: z.string().min(1).max(256),
+});
 
 export async function GET(
   _request: NextRequest,
@@ -17,10 +22,9 @@ export async function GET(
     );
   }
 
-  const routeParams = await params;
-  const threadId = routeParams.threadId;
+  const parsedParams = routeParamsSchema.safeParse(await params);
 
-  if (!threadId) {
+  if (!parsedParams.success) {
     return NextResponse.json(
       {
         success: false,
@@ -29,6 +33,8 @@ export async function GET(
       { status: 404 }
     );
   }
+
+  const { threadId } = parsedParams.data;
 
   try {
     const conversation = await getAdminTellerAgentConversationDetail(threadId);

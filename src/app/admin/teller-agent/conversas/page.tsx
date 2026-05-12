@@ -20,7 +20,7 @@ import {
 } from "@/hooks/use-admin-teller-agent-conversations";
 import { useAdminUserSelection } from "@/hooks/use-admin-user-selection";
 import { TellerAgentTranscript } from "@/components/teller-agent-transcript";
-import type { AdminTellerAgentPeriodDays } from "@/lib/admin/teller-agent-conversations";
+import type { AdminTellerAgentPeriodDays } from "@/lib/admin/teller-agent-conversations.types";
 import { cn } from "@/lib/utils";
 
 const PERIOD_OPTIONS: AdminTellerAgentPeriodDays[] = [7, 30, 90];
@@ -41,6 +41,7 @@ export default function AdminTellerAgentConversationsPage() {
   const [page, setPage] = useState(1);
   const [periodDays, setPeriodDays] = useState<AdminTellerAgentPeriodDays>(90);
   const [threadIdFilter, setThreadIdFilter] = useState("");
+  const [conversationSearch, setConversationSearch] = useState("");
   const {
     visibleUsers,
     selectedUserId,
@@ -59,6 +60,7 @@ export default function AdminTellerAgentConversationsPage() {
   const listQuery = useAdminTellerAgentConversations({
     page,
     periodDays,
+    search: conversationSearch,
     userId: selectedUserId,
     threadId: threadIdFilter,
   });
@@ -181,6 +183,16 @@ export default function AdminTellerAgentConversationsPage() {
                   </p>
                 ) : null}
               </div>
+              <Input
+                id="conversationSearch"
+                placeholder="buscar nome ou e-mail"
+                className={FILTER_CONTROL_CLASSNAME}
+                value={conversationSearch}
+                onChange={event => {
+                  setConversationSearch(event.target.value);
+                  resetPage();
+                }}
+              />
               <Input
                 id="threadIdFilter"
                 placeholder="thread id"

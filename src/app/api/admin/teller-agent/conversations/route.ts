@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/utils";
+import { listAdminTellerAgentConversations } from "@/lib/admin/teller-agent-conversations";
 import {
   ADMIN_TELLER_AGENT_PERIOD_DAYS,
-  listAdminTellerAgentConversations,
   type AdminTellerAgentPeriodDays,
-} from "@/lib/admin/teller-agent-conversations";
+} from "@/lib/admin/teller-agent-conversations.types";
 import { captureServerException } from "@/lib/telemetry/server-exception";
 
 export const dynamic = "force-dynamic";
+
+const MAX_FILTER_LENGTH = 256;
 
 const querySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
@@ -22,9 +24,9 @@ const querySchema = z.object({
       "periodDays inválido"
     )
     .default(90),
-  search: z.string().optional().default(""),
-  userId: z.string().optional().default(""),
-  threadId: z.string().optional().default(""),
+  search: z.string().max(MAX_FILTER_LENGTH).optional().default(""),
+  userId: z.string().max(MAX_FILTER_LENGTH).optional().default(""),
+  threadId: z.string().max(MAX_FILTER_LENGTH).optional().default(""),
 });
 
 export async function GET(request: NextRequest): Promise<NextResponse> {

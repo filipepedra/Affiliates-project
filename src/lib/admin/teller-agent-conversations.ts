@@ -1,86 +1,29 @@
 import { prisma } from "@/lib/prisma";
+import {
+  TELLER_AGENT_LEGACY_THREAD_PREFIX,
+  TELLER_AGENT_RESOURCE_PREFIX,
+} from "@/lib/teller-agent/memory-constants";
+import {
+  ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT,
+  ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE,
+  type AdminTellerAgentConversationDetail,
+  type AdminTellerAgentConversationListParams,
+  type AdminTellerAgentConversationListResult,
+  type AdminTellerAgentConversationMessagePart,
+} from "./teller-agent-conversations.types";
 
-export const ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE = 50;
-export const ADMIN_TELLER_AGENT_PERIOD_DAYS = [7, 30, 90] as const;
-
-export type AdminTellerAgentPeriodDays =
-  (typeof ADMIN_TELLER_AGENT_PERIOD_DAYS)[number];
-
-export interface AdminTellerAgentConversationListParams {
-  page?: number;
-  periodDays?: AdminTellerAgentPeriodDays;
-  search?: string;
-  userId?: string;
-  threadId?: string;
-}
-
-export interface AdminTellerAgentConversationListItem {
-  threadId: string;
-  userId: string;
-  userName: string | null;
-  userEmail: string;
-  title: string;
-  createdAt: string;
-  updatedAt: string;
-  latestActivityAt: string;
-  messageCount: number;
-  userMessageCount: number;
-  lastUserMessagePreview: string | null;
-}
-
-export interface AdminTellerAgentConversationDetail {
-  threadId: string;
-  userId: string;
-  userName: string | null;
-  userEmail: string;
-  title: string;
-  createdAt: string;
-  updatedAt: string;
-  messages: AdminTellerAgentConversationMessage[];
-}
-
-export type AdminTellerAgentConversationMessagePart =
-  | {
-      type: "text";
-      text: string;
-    }
-  | {
-      type: "reasoning";
-      text: string;
-      state?: string;
-    }
-  | {
-      type: `tool-${string}`;
-      state?: string;
-      toolCallId?: string;
-      input?: unknown;
-      output?: unknown;
-      errorText?: string;
-    };
-
-export interface AdminTellerAgentConversationMessage {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  parts: AdminTellerAgentConversationMessagePart[];
-  createdAt: string;
-}
-
-export interface AdminTellerAgentConversationListResult {
-  conversations: AdminTellerAgentConversationListItem[];
-  pagination: {
-    page: number;
-    pageSize: number;
-    total: number;
-    totalPages: number;
-  };
-  filters: {
-    periodDays: AdminTellerAgentPeriodDays;
-    search: string;
-    userId: string;
-    threadId: string;
-  };
-}
+export {
+  ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT,
+  ADMIN_TELLER_AGENT_CONVERSATIONS_PAGE_SIZE,
+  ADMIN_TELLER_AGENT_PERIOD_DAYS,
+  type AdminTellerAgentConversationDetail,
+  type AdminTellerAgentConversationListItem,
+  type AdminTellerAgentConversationListParams,
+  type AdminTellerAgentConversationListResult,
+  type AdminTellerAgentConversationMessage,
+  type AdminTellerAgentConversationMessagePart,
+  type AdminTellerAgentPeriodDays,
+} from "./teller-agent-conversations.types";
 
 type ConversationRow = {
   threadId: string;
@@ -120,7 +63,7 @@ function toIsoString(value: Date | string) {
 }
 
 function toNumber(value: bigint | number | string) {
-  return typeof value === "bigint" ? Number(value) : Number(value);
+  return Number(value);
 }
 
 function titleOrFallback(title: string | null | undefined) {
@@ -131,6 +74,10 @@ function titleOrFallback(title: string | null | undefined) {
 function truncatePreview(text: string) {
   const compact = text.replace(/\s+/g, " ").trim();
   return compact.length > 180 ? `${compact.slice(0, 177)}...` : compact;
+}
+
+function escapeLikePattern(value: string) {
+  return value.replace(/[\\%_]/g, match => `\\${match}`);
 }
 
 function tryParseJson(value: string) {
@@ -276,17 +223,21 @@ export async function listAdminTellerAgentConversations(
   const threadId = params.threadId?.trim() ?? "";
   const activitySince = new Date(Date.now() - periodDays * 24 * 60 * 60 * 1000);
 
-  const values: unknown[] = [activitySince];
+  const values: unknown[] = [
+    activitySince,
+    TELLER_AGENT_RESOURCE_PREFIX,
+    TELLER_AGENT_LEGACY_THREAD_PREFIX,
+  ];
   const clauses = [
-    `t."resourceId" = 'teller-agent-chat:' || u.id`,
-    `t.id <> 'teller-agent:' || u.id`,
-    `COALESCE(ma."latestActivityAt", t."updatedAt") >= $1`,
+    `t."resourceId" = $2 || u.id`,
+    `t.id <> $3 || u.id`,
+    `(ma."latestActivityAt" >= $1 OR (ma."latestActivityAt" IS NULL AND t."updatedAt" >= $1))`,
   ];
 
   if (search) {
-    values.push(`%${search}%`);
+    values.push(`%${escapeLikePattern(search)}%`);
     clauses.push(
-      `(u.name ILIKE $${values.length} OR u.email ILIKE $${values.length})`
+      `(u.name ILIKE $${values.length} ESCAPE '\\' OR u.email ILIKE $${values.length} ESCAPE '\\')`
     );
   }
 
@@ -309,16 +260,6 @@ export async function listAdminTellerAgentConversations(
   const [rows, countRows] = await Promise.all([
     prisma.$queryRawUnsafe<ConversationRow[]>(
       `
-        WITH message_activity AS (
-          SELECT
-            thread_id,
-            MAX("createdAt") AS "latestActivityAt",
-            COUNT(*) AS "messageCount",
-            COUNT(*) FILTER (WHERE role = 'user') AS "userMessageCount",
-            (ARRAY_AGG(content ORDER BY "createdAt" DESC, id DESC) FILTER (WHERE role = 'user'))[1] AS "lastUserMessageContent"
-          FROM mastra_messages
-          GROUP BY thread_id
-        )
         SELECT
           t.id AS "threadId",
           u.id AS "userId",
@@ -332,8 +273,17 @@ export async function listAdminTellerAgentConversations(
           COALESCE(ma."userMessageCount", 0) AS "userMessageCount",
           ma."lastUserMessageContent"
         FROM mastra_threads t
-        JOIN "User" u ON t."resourceId" = 'teller-agent-chat:' || u.id
-        LEFT JOIN message_activity ma ON ma.thread_id = t.id
+        JOIN "User" u ON t."resourceId" = $2 || u.id
+        LEFT JOIN LATERAL (
+          SELECT
+            MAX(m."createdAt") AS "latestActivityAt",
+            COUNT(*) AS "messageCount",
+            COUNT(*) FILTER (WHERE m.role = 'user') AS "userMessageCount",
+            (ARRAY_AGG(m.content ORDER BY m."createdAt" DESC, m.id DESC) FILTER (WHERE m.role = 'user'))[1] AS "lastUserMessageContent"
+          FROM mastra_messages m
+          WHERE m.thread_id = t.id
+            AND m."resourceId" = $2 || u.id
+        ) ma ON TRUE
         WHERE ${where}
         ORDER BY COALESCE(ma."latestActivityAt", t."updatedAt") DESC, t.id ASC
         LIMIT $${limitParam} OFFSET $${offsetParam}
@@ -342,15 +292,15 @@ export async function listAdminTellerAgentConversations(
     ),
     prisma.$queryRawUnsafe<Array<{ total: bigint | number | string }>>(
       `
-        WITH message_activity AS (
-          SELECT thread_id, MAX("createdAt") AS "latestActivityAt"
-          FROM mastra_messages
-          GROUP BY thread_id
-        )
         SELECT COUNT(*) AS total
         FROM mastra_threads t
-        JOIN "User" u ON t."resourceId" = 'teller-agent-chat:' || u.id
-        LEFT JOIN message_activity ma ON ma.thread_id = t.id
+        JOIN "User" u ON t."resourceId" = $2 || u.id
+        LEFT JOIN LATERAL (
+          SELECT MAX(m."createdAt") AS "latestActivityAt"
+          FROM mastra_messages m
+          WHERE m.thread_id = t.id
+            AND m."resourceId" = $2 || u.id
+        ) ma ON TRUE
         WHERE ${where}
       `,
       ...countValues
@@ -408,13 +358,15 @@ export async function getAdminTellerAgentConversationDetail(
         t."createdAt",
         t."updatedAt"
       FROM mastra_threads t
-      JOIN "User" u ON t."resourceId" = 'teller-agent-chat:' || u.id
+      JOIN "User" u ON t."resourceId" = $2 || u.id
       WHERE t.id = $1
-        AND t."resourceId" = 'teller-agent-chat:' || u.id
-        AND t.id <> 'teller-agent:' || u.id
+        AND t."resourceId" = $2 || u.id
+        AND t.id <> $3 || u.id
       LIMIT 1
     `,
-    threadId
+    threadId,
+    TELLER_AGENT_RESOURCE_PREFIX,
+    TELLER_AGENT_LEGACY_THREAD_PREFIX
   );
 
   if (!thread) {
@@ -424,14 +376,21 @@ export async function getAdminTellerAgentConversationDetail(
   const messages = await prisma.$queryRawUnsafe<MessageRow[]>(
     `
       SELECT id, role, content, "createdAt"
-      FROM mastra_messages
-      WHERE thread_id = $1
-        AND "resourceId" = 'teller-agent-chat:' || $2
-        AND role IN ('user', 'assistant')
+      FROM (
+        SELECT id, role, content, "createdAt"
+        FROM mastra_messages
+        WHERE thread_id = $1
+          AND "resourceId" = $3 || $2
+          AND role IN ('user', 'assistant')
+        ORDER BY "createdAt" DESC, id DESC
+        LIMIT $4
+      ) recent_messages
       ORDER BY "createdAt" ASC, id ASC
     `,
     threadId,
-    thread.userId
+    thread.userId,
+    TELLER_AGENT_RESOURCE_PREFIX,
+    ADMIN_TELLER_AGENT_CONVERSATION_MESSAGE_LIMIT
   );
 
   return {

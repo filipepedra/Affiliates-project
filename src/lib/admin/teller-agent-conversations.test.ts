@@ -25,11 +25,17 @@ describe("admin Teller Agent conversations helper", () => {
     await listAdminTellerAgentConversations();
 
     const listSql = queryMock.mock.calls[0][0] as string;
-    expect(listSql).toContain(`t."resourceId" = 'teller-agent-chat:' || u.id`);
-    expect(listSql).toContain(`t.id <> 'teller-agent:' || u.id`);
-    expect(listSql).toContain("LIMIT $2 OFFSET $3");
-    expect(queryMock.mock.calls[0].slice(1)).toHaveLength(3);
-    expect(queryMock.mock.calls[0][2]).toBe(50);
+    expect(listSql).toContain(`JOIN "User" u ON t."resourceId" = $2 || u.id`);
+    expect(listSql).toContain(`t.id <> $3 || u.id`);
+    expect(listSql).toContain("LEFT JOIN LATERAL");
+    expect(listSql).toContain("LIMIT $4 OFFSET $5");
+    expect(queryMock.mock.calls[0].slice(1)).toEqual([
+      expect.any(Date),
+      "teller-agent-chat:",
+      "teller-agent:",
+      50,
+      0,
+    ]);
   });
 
   it("filters list queries by exact user ID when provided", async () => {
@@ -38,14 +44,27 @@ describe("admin Teller Agent conversations helper", () => {
     await listAdminTellerAgentConversations({ userId: "user-1" });
 
     const listSql = queryMock.mock.calls[0][0] as string;
-    expect(listSql).toContain("u.id = $2");
-    expect(listSql).toContain("LIMIT $3 OFFSET $4");
+    expect(listSql).toContain("u.id = $4");
+    expect(listSql).toContain("LIMIT $5 OFFSET $6");
     expect(queryMock.mock.calls[0].slice(1)).toEqual([
       expect.any(Date),
+      "teller-agent-chat:",
+      "teller-agent:",
       "user-1",
       50,
       0,
     ]);
+  });
+
+  it("escapes wildcard characters in user search filters", async () => {
+    queryMock.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 0n }]);
+
+    await listAdminTellerAgentConversations({ search: "ana_%\\finance" });
+
+    const listSql = queryMock.mock.calls[0][0] as string;
+    expect(listSql).toContain("u.name ILIKE $4 ESCAPE '\\'");
+    expect(listSql).toContain("u.email ILIKE $4 ESCAPE '\\'");
+    expect(queryMock.mock.calls[0][4]).toBe("%ana\\_\\%\\\\finance%");
   });
 
   it("parses plain text and Mastra JSON text content", () => {
@@ -147,6 +166,45 @@ describe("admin Teller Agent conversations helper", () => {
       userMessageCount: 2,
       lastUserMessagePreview: "Qual meu saldo?",
     });
+  });
+
+  it("scopes detail queries to the selected current-format Teller Agent thread", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    await getAdminTellerAgentConversationDetail("thread-1");
+
+    const threadSql = queryMock.mock.calls[0][0] as string;
+    expect(threadSql).toContain(`JOIN "User" u ON t."resourceId" = $2 || u.id`);
+    expect(threadSql).toContain(`AND t."resourceId" = $2 || u.id`);
+    expect(threadSql).toContain(`AND t.id <> $3 || u.id`);
+    expect(queryMock.mock.calls[0].slice(1)).toEqual([
+      "thread-1",
+      "teller-agent-chat:",
+      "teller-agent:",
+    ]);
+
+    const messagesSql = queryMock.mock.calls[1][0] as string;
+    expect(messagesSql).toContain(`"resourceId" = $3 || $2`);
+    expect(messagesSql).toContain("role IN ('user', 'assistant')");
+    expect(messagesSql).toContain("LIMIT $4");
+    expect(queryMock.mock.calls[1].slice(1)).toEqual([
+      "thread-1",
+      "user-1",
+      "teller-agent-chat:",
+      200,
+    ]);
   });
 
   it("returns chronological user and assistant text messages for detail", async () => {

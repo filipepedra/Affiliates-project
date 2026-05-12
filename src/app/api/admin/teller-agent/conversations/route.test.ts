@@ -4,13 +4,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { GET } from "./route";
 import { requireAdmin } from "@/lib/admin/utils";
 import { listAdminTellerAgentConversations } from "@/lib/admin/teller-agent-conversations";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 jest.mock("@/lib/admin/utils", () => ({
   requireAdmin: jest.fn(),
 }));
 
 jest.mock("@/lib/admin/teller-agent-conversations", () => ({
-  ADMIN_TELLER_AGENT_PERIOD_DAYS: [7, 30, 90],
   listAdminTellerAgentConversations: jest.fn(),
 }));
 
@@ -20,6 +20,7 @@ jest.mock("@/lib/telemetry/server-exception", () => ({
 
 const requireAdminMock = requireAdmin as jest.Mock;
 const listMock = listAdminTellerAgentConversations as jest.Mock;
+const captureMock = captureServerException as jest.Mock;
 
 function request(url: string) {
   return new NextRequest(url);
@@ -97,5 +98,45 @@ describe("GET /api/admin/teller-agent/conversations", () => {
       "Filtros inválidos para listar conversas da Teller."
     );
     expect(listMock).not.toHaveBeenCalled();
+  });
+
+  it("bounds string filter lengths", async () => {
+    const response = await GET(
+      request(
+        `http://localhost/api/admin/teller-agent/conversations?threadId=${"a".repeat(257)}`
+      )
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.error).toBe(
+      "Filtros inválidos para listar conversas da Teller."
+    );
+    expect(listMock).not.toHaveBeenCalled();
+  });
+
+  it("captures failures and returns a Portuguese 500 response", async () => {
+    const error = new Error("database down");
+    listMock.mockRejectedValue(error);
+
+    const response = await GET(
+      request("http://localhost/api/admin/teller-agent/conversations?page=2")
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error).toBe(
+      "Não consegui carregar as conversas da Teller agora."
+    );
+    expect(captureMock).toHaveBeenCalledWith(
+      error,
+      expect.objectContaining({
+        sentry: expect.objectContaining({
+          tags: {
+            "api.failure_code": "admin_teller_agent_conversations_list_failure",
+          },
+        }),
+      })
+    );
   });
 });

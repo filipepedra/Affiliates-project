@@ -26,7 +26,7 @@ import type {
   AdminTellerAgentConversationDetail,
   AdminTellerAgentConversationListResult,
   AdminTellerAgentPeriodDays,
-} from "@/lib/admin/teller-agent-conversations";
+} from "@/lib/admin/teller-agent-conversations.types";
 import { Group, TransactionSplit } from "@/lib/expense-splitting/types";
 
 export const api = axios.create({

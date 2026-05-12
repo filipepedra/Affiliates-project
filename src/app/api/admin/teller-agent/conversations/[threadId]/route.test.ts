@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GET } from "./route";
 import { requireAdmin } from "@/lib/admin/utils";
 import { getAdminTellerAgentConversationDetail } from "@/lib/admin/teller-agent-conversations";
+import { captureServerException } from "@/lib/telemetry/server-exception";
 
 jest.mock("@/lib/admin/utils", () => ({
   requireAdmin: jest.fn(),
@@ -19,6 +20,7 @@ jest.mock("@/lib/telemetry/server-exception", () => ({
 
 const requireAdminMock = requireAdmin as jest.Mock;
 const detailMock = getAdminTellerAgentConversationDetail as jest.Mock;
+const captureMock = captureServerException as jest.Mock;
 
 function request() {
   return new NextRequest(
@@ -87,5 +89,40 @@ describe("GET /api/admin/teller-agent/conversations/[threadId]", () => {
 
     expect(response.status).toBe(404);
     expect(body.error).toBe("Conversa da Teller não encontrada.");
+  });
+
+  it("bounds thread ID length before querying", async () => {
+    const response = await GET(request(), {
+      params: { threadId: "a".repeat(257) },
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(body.error).toBe("Conversa da Teller não encontrada.");
+    expect(detailMock).not.toHaveBeenCalled();
+  });
+
+  it("captures failures and returns a Portuguese 500 response", async () => {
+    const error = new Error("database down");
+    detailMock.mockRejectedValue(error);
+
+    const response = await GET(request(), { params: { threadId: "thread-1" } });
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error).toBe(
+      "Não consegui carregar a conversa da Teller agora."
+    );
+    expect(captureMock).toHaveBeenCalledWith(
+      error,
+      expect.objectContaining({
+        sentry: expect.objectContaining({
+          tags: {
+            "api.failure_code":
+              "admin_teller_agent_conversation_detail_failure",
+          },
+        }),
+      })
+    );
   });
 });
