@@ -1,31 +1,30 @@
 "use client";
 
 import { useUser } from "@clerk/nextjs";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ComponentType, useEffect, useMemo } from "react";
 import { HomeLoadingSkeleton } from "@/components/home-loading-skeleton";
+import { sanitizeInternalRedirectPath } from "@/lib/safe-redirect";
 
 export function withAuth<P extends object>(WrappedComponent: ComponentType<P>) {
   return function ProtectedRoute(props: P) {
     const { isSignedIn, isLoaded } = useUser();
     const pathname = usePathname();
-    const searchParams = useSearchParams();
     const router = useRouter();
 
-    const searchParamsString = searchParams?.toString() ?? "";
     const redirectTarget = useMemo(() => {
       if (
         pathname &&
         !pathname.startsWith("/sign-in") &&
         !pathname.startsWith("/sign-up")
       ) {
-        const fullUrl = searchParamsString
-          ? `${pathname}?${searchParamsString}`
-          : pathname;
-        return `/sign-up?redirectUrl=${encodeURIComponent(fullUrl)}`;
+        const safePath = sanitizeInternalRedirectPath(pathname, "");
+        if (safePath) {
+          return `/sign-up?redirectUrl=${encodeURIComponent(safePath)}`;
+        }
       }
       return "/sign-up";
-    }, [pathname, searchParamsString]);
+    }, [pathname]);
 
     useEffect(() => {
       if (!isLoaded) return;

@@ -17,6 +17,22 @@ import { usePostHog } from "posthog-js/react";
 import { useAuth } from "@clerk/nextjs";
 import { POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED } from "@/lib/mobile-bridge-observability";
 
+const URL_ERROR_TOASTS: Record<
+  string,
+  { title: string; description: string }
+> = {
+  "access-denied": {
+    title: "Acesso Negado",
+    description:
+      "Você não tem permissão para acessar a área administrativa.",
+  },
+  "auth-error": {
+    title: "Erro de Autenticação",
+    description:
+      "Ocorreu um erro ao verificar suas permissões. Tente novamente.",
+  },
+};
+
 function DashboardPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -37,25 +53,11 @@ function DashboardPage() {
   // Verificar se há parâmetros de erro na URL (redirecionamento do middleware admin)
   useEffect(() => {
     const error = searchParams?.get("error");
-    if (error === "access-denied") {
-      toast({
-        title: "Acesso Negado",
-        description:
-          "Você não tem permissão para acessar a área administrativa.",
-        variant: "destructive",
-      });
-      // Limpar o parâmetro de erro da URL
-      router.replace("/");
-    } else if (error === "auth-error") {
-      toast({
-        title: "Erro de Autenticação",
-        description:
-          "Ocorreu um erro ao verificar suas permissões. Tente novamente.",
-        variant: "destructive",
-      });
-      // Limpar o parâmetro de erro da URL
-      router.replace("/");
-    }
+    if (!error) return;
+    const config = URL_ERROR_TOASTS[error];
+    if (!config) return;
+    toast({ ...config, variant: "destructive" });
+    router.replace("/");
   }, [searchParams, toast, router]);
 
   useEffect(() => {

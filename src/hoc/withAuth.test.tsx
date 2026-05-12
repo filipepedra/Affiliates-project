@@ -6,7 +6,6 @@ import { withAuth } from "./withAuth";
 const mockUseUser = jest.fn();
 const replaceMock = jest.fn();
 const mockUsePathname = jest.fn<string, []>();
-const mockUseSearchParams = jest.fn<URLSearchParams, []>();
 
 jest.mock("@clerk/nextjs", () => ({
   useUser: () => mockUseUser(),
@@ -17,7 +16,6 @@ const routerMock = { replace: replaceMock };
 jest.mock("next/navigation", () => ({
   useRouter: () => routerMock,
   usePathname: () => mockUsePathname(),
-  useSearchParams: () => mockUseSearchParams(),
 }));
 
 jest.mock("@/components/home-loading-skeleton", () => ({
@@ -30,8 +28,6 @@ describe("withAuth", () => {
     replaceMock.mockClear();
     mockUsePathname.mockReset();
     mockUsePathname.mockReturnValue("/");
-    mockUseSearchParams.mockReset();
-    mockUseSearchParams.mockReturnValue(new URLSearchParams());
   });
 
   it("renders the home skeleton while Clerk is loading", () => {
@@ -61,17 +57,14 @@ describe("withAuth", () => {
     expect(screen.getByTestId("home-loading-skeleton")).toBeInTheDocument();
   });
 
-  it("includes search params in the encoded redirectUrl", () => {
+  it("does not echo query strings into the redirectUrl (PII/open-redirect safety)", () => {
     mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
     mockUsePathname.mockReturnValue("/foo");
-    mockUseSearchParams.mockReturnValue(new URLSearchParams({ bar: "baz" }));
     const Protected = withAuth(() => <div>Protected content</div>);
 
     render(<Protected />);
 
-    expect(replaceMock).toHaveBeenCalledWith(
-      "/sign-up?redirectUrl=%2Ffoo%3Fbar%3Dbaz"
-    );
+    expect(replaceMock).toHaveBeenCalledWith("/sign-up?redirectUrl=%2Ffoo");
   });
 
   it("redirects to /sign-up without redirectUrl when already on a sign-up route", () => {
@@ -105,15 +98,14 @@ describe("withAuth", () => {
     expect(replaceMock).toHaveBeenCalledWith("/sign-up");
   });
 
-  it("falls back to empty search params when useSearchParams returns null", () => {
+  it("redirects to /sign-up without redirectUrl when pathname is protocol-relative", () => {
     mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
-    mockUsePathname.mockReturnValue("/foo");
-    mockUseSearchParams.mockReturnValue(null as unknown as URLSearchParams);
+    mockUsePathname.mockReturnValue("//evil.example");
     const Protected = withAuth(() => <div>Protected content</div>);
 
     render(<Protected />);
 
-    expect(replaceMock).toHaveBeenCalledWith("/sign-up?redirectUrl=%2Ffoo");
+    expect(replaceMock).toHaveBeenCalledWith("/sign-up");
   });
 
   it("redirects to /sign-up without redirectUrl when already on a sign-in route", () => {
