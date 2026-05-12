@@ -63,15 +63,17 @@ function DashboardPage() {
     posthog.capture(POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED);
   }, [isLoaded, isSignedIn, posthog]);
 
-  // If user exists but has no CPF, redirect to welcome page
-  if (isFetched && (!user || !user?.cpf)) {
+  useEffect(() => {
+    if (!isFetched) return;
+    if (user?.cpf) return;
     router.push("/welcome");
-  }
+  }, [isFetched, user?.cpf, router]);
 
   // Sync now handled by the global sync job; the dashboard only reads cached data.
 
   const shouldShowLoadingSkeleton =
     isLoading ||
+    (isFetched && !user?.cpf) ||
     homeConsentState.state === "loading" ||
     (homeConsentState.state === "ready" && isLoadingAccounts);
 

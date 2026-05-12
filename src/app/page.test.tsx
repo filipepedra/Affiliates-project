@@ -15,14 +15,12 @@ const mockUseConsents = jest.fn();
 const mockUseAccounts = jest.fn();
 const mockCapture = jest.fn();
 
+const routerMock = { push: pushMock, replace: replaceMock };
+const searchParamsMock = { get: getSearchParamMock };
+
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({
-    push: pushMock,
-    replace: replaceMock,
-  }),
-  useSearchParams: () => ({
-    get: getSearchParamMock,
-  }),
+  useRouter: () => routerMock,
+  useSearchParams: () => searchParamsMock,
 }));
 
 jest.mock("@/hoc/withAuth", () => ({
@@ -281,5 +279,50 @@ describe("DashboardPage", () => {
     expect(mockCapture).not.toHaveBeenCalledWith(
       POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED
     );
+  });
+
+  it("redirects to /welcome only once when fetched user has no CPF", () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { cpf: null },
+      isFetched: true,
+      isLoading: false,
+    });
+
+    const { rerender } = render(<DashboardPage />);
+    rerender(<DashboardPage />);
+    rerender(<DashboardPage />);
+
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(pushMock).toHaveBeenCalledWith("/welcome");
+  });
+
+  it("does not redirect to /welcome when CPF becomes available after mount", () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: { cpf: "12345678900" },
+      isFetched: true,
+      isLoading: false,
+    });
+
+    const { rerender } = render(<DashboardPage />);
+    mockUseCurrentUser.mockReturnValue({
+      user: { cpf: "12345678900" },
+      isFetched: true,
+      isLoading: false,
+    });
+    rerender(<DashboardPage />);
+
+    expect(pushMock).not.toHaveBeenCalledWith("/welcome");
+  });
+
+  it("does not redirect to /welcome before user is fetched", () => {
+    mockUseCurrentUser.mockReturnValue({
+      user: undefined,
+      isFetched: false,
+      isLoading: true,
+    });
+
+    render(<DashboardPage />);
+
+    expect(pushMock).not.toHaveBeenCalledWith("/welcome");
   });
 });

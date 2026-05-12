@@ -4,16 +4,20 @@ import { render, screen } from "@testing-library/react";
 import { withAuth } from "./withAuth";
 
 const mockUseUser = jest.fn();
-const redirectMock = jest.fn();
+const replaceMock = jest.fn();
+const mockUsePathname = jest.fn<string, []>();
+const mockUseSearchParams = jest.fn<URLSearchParams, []>();
 
 jest.mock("@clerk/nextjs", () => ({
   useUser: () => mockUseUser(),
 }));
 
+const routerMock = { replace: replaceMock };
+
 jest.mock("next/navigation", () => ({
-  redirect: (url: string) => redirectMock(url),
-  usePathname: () => "/",
-  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => routerMock,
+  usePathname: () => mockUsePathname(),
+  useSearchParams: () => mockUseSearchParams(),
 }));
 
 jest.mock("@/components/home-loading-skeleton", () => ({
@@ -23,7 +27,11 @@ jest.mock("@/components/home-loading-skeleton", () => ({
 describe("withAuth", () => {
   beforeEach(() => {
     mockUseUser.mockReset();
-    redirectMock.mockClear();
+    replaceMock.mockClear();
+    mockUsePathname.mockReset();
+    mockUsePathname.mockReturnValue("/");
+    mockUseSearchParams.mockReset();
+    mockUseSearchParams.mockReturnValue(new URLSearchParams());
   });
 
   it("renders the home skeleton while Clerk is loading", () => {
@@ -37,6 +45,74 @@ describe("withAuth", () => {
 
     expect(screen.getByTestId("home-loading-skeleton")).toBeInTheDocument();
     expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
-    expect(redirectMock).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it("redirects to /sign-up with encoded redirectUrl when not authenticated on a protected route", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUsePathname.mockReturnValue("/foo");
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    render(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).toHaveBeenCalledWith("/sign-up?redirectUrl=%2Ffoo");
+    expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
+  });
+
+  it("includes search params in the encoded redirectUrl", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUsePathname.mockReturnValue("/foo");
+    mockUseSearchParams.mockReturnValue(new URLSearchParams({ bar: "baz" }));
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    render(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledWith(
+      "/sign-up?redirectUrl=%2Ffoo%3Fbar%3Dbaz"
+    );
+  });
+
+  it("redirects to /sign-up without redirectUrl when already on a sign-up route", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUsePathname.mockReturnValue("/sign-up");
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    render(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).toHaveBeenCalledWith("/sign-up");
+  });
+
+  it("redirects to /sign-up without redirectUrl when already on a sign-in route", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUsePathname.mockReturnValue("/sign-in");
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    render(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledWith("/sign-up");
+  });
+
+  it("does not redirect again on rerender with the same state", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: false });
+    mockUsePathname.mockReturnValue("/foo");
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    const { rerender } = render(<Protected />);
+    rerender(<Protected />);
+    rerender(<Protected />);
+
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders the wrapped component and does not redirect when authenticated", () => {
+    mockUseUser.mockReturnValue({ isLoaded: true, isSignedIn: true });
+    const Protected = withAuth(() => <div>Protected content</div>);
+
+    render(<Protected />);
+
+    expect(screen.getByText("Protected content")).toBeInTheDocument();
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 });

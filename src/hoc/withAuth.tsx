@@ -1,8 +1,8 @@
 "use client";
 
 import { useUser } from "@clerk/nextjs";
-import { redirect, usePathname, useSearchParams } from "next/navigation";
-import { ComponentType } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ComponentType, useEffect, useMemo } from "react";
 import { HomeLoadingSkeleton } from "@/components/home-loading-skeleton";
 
 export function withAuth<P extends object>(WrappedComponent: ComponentType<P>) {
@@ -10,32 +10,32 @@ export function withAuth<P extends object>(WrappedComponent: ComponentType<P>) {
     const { isSignedIn, isLoaded } = useUser();
     const pathname = usePathname();
     const searchParams = useSearchParams();
+    const router = useRouter();
 
-    // Show loading state while Clerk is loading
-    if (!isLoaded) {
-      return <HomeLoadingSkeleton />;
-    }
-
-    // Redirect to sign-up if not authenticated
-    if (!isSignedIn) {
-      // Only redirect with query param if it's not already a sign-in or sign-up page
+    const redirectTarget = useMemo(() => {
       if (
         pathname &&
         !pathname.startsWith("/sign-in") &&
         !pathname.startsWith("/sign-up")
       ) {
-        // Build the full URL including query parameters
         const fullUrl = searchParams.toString()
           ? `${pathname}?${searchParams.toString()}`
           : pathname;
-        const encodedRedirectUrl = encodeURIComponent(fullUrl);
-        redirect(`/sign-up?redirectUrl=${encodedRedirectUrl}`);
-      } else {
-        redirect("/sign-up");
+        return `/sign-up?redirectUrl=${encodeURIComponent(fullUrl)}`;
       }
+      return "/sign-up";
+    }, [pathname, searchParams]);
+
+    useEffect(() => {
+      if (!isLoaded) return;
+      if (isSignedIn) return;
+      router.replace(redirectTarget);
+    }, [isLoaded, isSignedIn, redirectTarget, router]);
+
+    if (!isLoaded || !isSignedIn) {
+      return <HomeLoadingSkeleton />;
     }
 
-    // Render the protected component if authenticated
     return <WrappedComponent {...props} />;
   };
 }
