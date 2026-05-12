@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useClerk, useUser } from "@clerk/nextjs";
+import { useClerk, useSession, useUser } from "@clerk/nextjs";
 import * as Sentry from "@sentry/nextjs";
 
 import { Layout } from "@/components/layout";
@@ -15,6 +15,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
 import { withAuth } from "@/hoc/withAuth";
@@ -29,23 +30,125 @@ function isMobileWebView(): boolean {
   );
 }
 
+type DeleteStep = "warn" | "verify";
+
 function GerenciarContaPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { user } = useUser();
+  const { session } = useSession();
   const { openUserProfile, signOut } = useClerk();
+
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [step, setStep] = useState<DeleteStep>("warn");
+  const [code, setCode] = useState("");
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [isSendingCode, setIsSendingCode] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const resetDrawerState = () => {
+    setStep("warn");
+    setCode("");
+    setVerifyError(null);
+    setIsSendingCode(false);
+    setIsDeleting(false);
+  };
+
+  const handleDrawerOpenChange = (open: boolean) => {
+    setConfirmOpen(open);
+    if (!open) {
+      resetDrawerState();
+    }
+  };
 
   const handleOpenClerkProfile = () => {
     openUserProfile();
   };
 
-  const handleDelete = async () => {
-    if (!user || isDeleting) {
+  // Triggers a Clerk session step-up: startVerification + prepare email_code.
+  // Returns true on success; on failure shows toast + Sentry capture.
+  const requestVerificationCode = async (): Promise<boolean> => {
+    if (!session || !user) return false;
+    setIsSendingCode(true);
+    setVerifyError(null);
+    try {
+      const verification = await session.__experimental_startVerification({
+        level: "firstFactor",
+      });
+      const emailFactor = verification.supportedFirstFactors?.find(
+        factor => factor.strategy === "email_code"
+      );
+      if (!emailFactor || !("emailAddressId" in emailFactor)) {
+        throw new Error("No email_code factor available for reverification");
+      }
+      await session.__experimental_prepareFirstFactorVerification({
+        strategy: "email_code",
+        emailAddressId: emailFactor.emailAddressId,
+      });
+      return true;
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          component: "gerenciar-conta",
+          phase: "reverification_prepare",
+        },
+      });
+      console.error("[GERENCIAR_CONTA] reverification prepare failed", error);
+      toast({
+        title: "Não foi possível enviar o código",
+        description:
+          "Tente novamente em instantes. Se persistir, fale com o suporte.",
+      });
+      return false;
+    } finally {
+      setIsSendingCode(false);
+    }
+  };
+
+  const handleStartVerification = async () => {
+    const ok = await requestVerificationCode();
+    if (ok) {
+      setStep("verify");
+    }
+  };
+
+  const handleResendCode = async () => {
+    await requestVerificationCode();
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!user || !session || isDeleting) return;
+    const trimmedCode = code.trim();
+    if (!trimmedCode) {
+      setVerifyError("Digite o código enviado por email.");
       return;
     }
+    setVerifyError(null);
     setIsDeleting(true);
+    try {
+      const result =
+        await session.__experimental_attemptFirstFactorVerification({
+          strategy: "email_code",
+          code: trimmedCode,
+        });
+      if (result.status !== "complete") {
+        setVerifyError("Código inválido. Tente novamente.");
+        setIsDeleting(false);
+        return;
+      }
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: {
+          component: "gerenciar-conta",
+          phase: "reverification_attempt",
+        },
+      });
+      console.error("[GERENCIAR_CONTA] reverification attempt failed", error);
+      setVerifyError("Código inválido. Tente novamente.");
+      setIsDeleting(false);
+      return;
+    }
+
     try {
       // user.delete() triggers the Clerk `user.deleted` webhook handled at
       // src/app/api/webhooks/clerk/route.ts which invokes deleteUserData()
@@ -63,8 +166,6 @@ function GerenciarContaPage() {
       // side does not race the Clerk request that needs the session cookie.
       emitWebLogoutIntent("user");
       if (isMobileWebView()) {
-        // Native bridge will pick up the logout intent and reset to
-        // NativeSignInScreen. No explicit redirect needed.
         return;
       }
       router.replace("/sign-up");
@@ -75,6 +176,7 @@ function GerenciarContaPage() {
       console.error("[GERENCIAR_CONTA] account delete failed", error);
       setIsDeleting(false);
       setConfirmOpen(false);
+      resetDrawerState();
       toast({
         title: "Não foi possível excluir",
         description:
@@ -82,6 +184,9 @@ function GerenciarContaPage() {
       });
     }
   };
+
+  const isBusy = isSendingCode || isDeleting;
+  const primaryEmail = user?.primaryEmailAddress?.emailAddress ?? "seu email";
 
   return (
     <Layout showTellerButton={false}>
@@ -107,40 +212,103 @@ function GerenciarContaPage() {
         </Button>
       </div>
 
-      <Drawer open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <Drawer open={confirmOpen} onOpenChange={handleDrawerOpenChange}>
         <DrawerContent
           className="max-h-[90vh] px-0 after:hidden"
           stickyFooter={
-            <div className="flex w-full flex-col gap-2 px-6 pt-4 pb-6">
-              <Button
-                className="w-full"
-                size="lg"
-                onClick={() => setConfirmOpen(false)}
-                disabled={isDeleting}
-              >
-                Cancelar
-              </Button>
-              <Button
-                className="w-full"
-                size="lg"
-                variant="outline"
-                onClick={handleDelete}
-                disabled={isDeleting}
-                aria-label="Excluir conta — confirmar"
-              >
-                {isDeleting ? <Spinner size="sm" /> : "Excluir Conta"}
-              </Button>
-            </div>
+            step === "warn" ? (
+              <div className="flex w-full flex-col gap-2 px-6 pt-4 pb-6">
+                <Button
+                  className="w-full"
+                  size="lg"
+                  onClick={() => handleDrawerOpenChange(false)}
+                  disabled={isBusy}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  className="w-full"
+                  size="lg"
+                  variant="outline"
+                  onClick={handleStartVerification}
+                  disabled={isBusy}
+                  aria-label="Excluir conta — continuar"
+                >
+                  {isSendingCode ? <Spinner size="sm" /> : "Continuar"}
+                </Button>
+              </div>
+            ) : (
+              <div className="flex w-full flex-col gap-2 px-6 pt-4 pb-6">
+                <Button
+                  className="w-full"
+                  size="lg"
+                  onClick={() => handleDrawerOpenChange(false)}
+                  disabled={isBusy}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  className="w-full"
+                  size="lg"
+                  variant="outline"
+                  onClick={handleConfirmDelete}
+                  disabled={isBusy || code.trim().length === 0}
+                  aria-label="Excluir conta — confirmar"
+                >
+                  {isDeleting ? <Spinner size="sm" /> : "Excluir Conta"}
+                </Button>
+              </div>
+            )
           }
         >
           <DrawerHeader>
             <DrawerTitle>Excluir conta</DrawerTitle>
-            <DrawerDescription className="px-6 text-sm text-muted-foreground">
-              Esta ação é irreversível. Todos os seus dados — contas conectadas,
-              transações, categorias, grupos de divisão e histórico — serão
-              removidos permanentemente. Tem certeza que deseja continuar?
-            </DrawerDescription>
+            {step === "warn" ? (
+              <DrawerDescription className="px-6 text-sm text-muted-foreground">
+                Esta ação é irreversível. Todos os seus dados — contas
+                conectadas, transações, categorias, grupos de divisão e
+                histórico — serão removidos permanentemente. Para continuar,
+                vamos enviar um código de verificação para o seu email.
+              </DrawerDescription>
+            ) : (
+              <DrawerDescription className="px-6 text-sm text-muted-foreground">
+                Para confirmar sua identidade, enviamos um código para{" "}
+                <strong>{primaryEmail}</strong>. Digite-o abaixo para excluir a
+                conta.
+              </DrawerDescription>
+            )}
           </DrawerHeader>
+
+          {step === "verify" && (
+            <div className="flex flex-col gap-3 px-6 pt-4">
+              <Input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="Código de verificação"
+                value={code}
+                onChange={event => {
+                  setCode(event.target.value);
+                  if (verifyError) setVerifyError(null);
+                }}
+                disabled={isBusy}
+                aria-label="Código de verificação"
+              />
+              {verifyError && (
+                <p className="text-sm text-destructive" role="alert">
+                  {verifyError}
+                </p>
+              )}
+              <button
+                type="button"
+                className="self-start text-sm text-muted-foreground underline disabled:opacity-50"
+                onClick={handleResendCode}
+                disabled={isBusy}
+              >
+                Reenviar código
+              </button>
+            </div>
+          )}
         </DrawerContent>
       </Drawer>
     </Layout>

@@ -17,16 +17,45 @@ Usa o mesmo template das páginas internas com back button (ex.: `/notifications
   1. **Editar perfil** (primary, azul) → `useClerk().openUserProfile()` abre o modal hosted do Clerk.
   2. **Excluir Conta** (outline branco) → abre `<Drawer>` de confirmação.
 
-## Drawer de confirmação
+## Drawer de confirmação (dois passos)
+
+Para evitar exclusão acidental ou abuso de sessão comprometida (CWE-620 / CWE-862), o drawer força um **step-up auth** via reverificação Clerk antes de chamar `user.delete()`. O fluxo tem dois passos dentro do mesmo drawer.
+
+### Passo 1 — `warn`
 
 - Título: **Excluir conta**.
-- Descrição: aviso de irreversibilidade e lista dos dados removidos (contas, transações, categorias, grupos).
-- Sticky footer empilhado:
-  - **Cancelar** (top, primário azul) — fecha o drawer sem efeito colateral.
-  - **Excluir Conta** (bottom, outline branco) — chama `handleDelete`.
-- Ambos os botões da confirmação têm `aria-label` específico (`"Excluir conta — abrir confirmação"` na página, `"Excluir conta — confirmar"` no drawer) para evitar ambiguidade em testes e leitores de tela.
+- Descrição: aviso de irreversibilidade + nota de que será enviado um código de verificação por email.
+- Sticky footer:
+  - **Cancelar** (primário) — fecha o drawer e reseta estado.
+  - **Continuar** (outline, `aria-label="Excluir conta — continuar"`) — dispara `requestVerificationCode()` e avança para o passo `verify`.
 
-## Fluxo `handleDelete`
+### Passo 2 — `verify`
+
+- Descrição mostra o email para onde o código foi enviado (`user.primaryEmailAddress.emailAddress`).
+- Body do drawer: `<Input>` para o código (`one-time-code`, `inputMode="numeric"`, `aria-label="Código de verificação"`), mensagem de erro inline (`role="alert"`) e link **Reenviar código**.
+- Sticky footer:
+  - **Cancelar** — fecha o drawer e reseta estado.
+  - **Excluir Conta** (`aria-label="Excluir conta — confirmar"`) — chama `handleConfirmDelete`.
+
+## Step-up auth (reverificação de sessão)
+
+Usa a API experimental de sessão do Clerk JS (disponível em `@clerk/clerk-react` 5.12 sob prefixo `__experimental_`). Não foi possível usar `useReverification` porque o hook só existe a partir de `@clerk/nextjs` 7.x, e o app está em 5.7.5.
+
+`requestVerificationCode()`:
+
+1. `session.__experimental_startVerification({ level: "firstFactor" })` — cria/retoma o desafio de reverificação no Clerk e retorna os fatores suportados.
+2. Procura o fator `email_code` em `supportedFirstFactors`; se ausente, lança erro (caso defensivo — usuários social-only já vêm com email associado).
+3. `session.__experimental_prepareFirstFactorVerification({ strategy: "email_code", emailAddressId })` — envia o código por email.
+4. Em falha: toast `"Não foi possível enviar o código"` + Sentry tag `gerenciar-conta/reverification_prepare`, drawer permanece em `warn`.
+
+`handleConfirmDelete()`:
+
+1. Trim do código; vazio → erro inline `"Digite o código enviado por email."`.
+2. `session.__experimental_attemptFirstFactorVerification({ strategy: "email_code", code })`:
+   - `status === "complete"` → segue para o passo de exclusão.
+   - Erro lançado ou status diferente → erro inline `"Código inválido. Tente novamente."` + Sentry tag `gerenciar-conta/reverification_attempt`; `user.delete()` **não** roda.
+
+## Pipeline de exclusão (após reverificação OK)
 
 Ordem importa para evitar race condition entre Clerk e cleanup nativo:
 

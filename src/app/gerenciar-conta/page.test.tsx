@@ -12,6 +12,12 @@ const mockSignOut = jest.fn();
 const mockUserDelete = jest.fn();
 const mockToast = jest.fn();
 const mockEmitWebLogoutIntent = jest.fn();
+const mockStartVerification = jest.fn();
+const mockPrepareFirstFactor = jest.fn();
+const mockAttemptFirstFactor = jest.fn();
+
+const PRIMARY_EMAIL = "user@example.com";
+const EMAIL_ADDRESS_ID = "idn_email_1";
 
 jest.mock("@/hoc/withAuth", () => ({
   withAuth: <P,>(Component: React.ComponentType<P>) => Component,
@@ -81,7 +87,20 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@clerk/nextjs", () => ({
   useUser: () => ({
-    user: { delete: mockUserDelete },
+    user: {
+      delete: mockUserDelete,
+      primaryEmailAddress: { emailAddress: PRIMARY_EMAIL },
+    },
+  }),
+  useSession: () => ({
+    session: {
+      __experimental_startVerification: (...args: unknown[]) =>
+        mockStartVerification(...args),
+      __experimental_prepareFirstFactorVerification: (...args: unknown[]) =>
+        mockPrepareFirstFactor(...args),
+      __experimental_attemptFirstFactorVerification: (...args: unknown[]) =>
+        mockAttemptFirstFactor(...args),
+    },
   }),
   useClerk: () => ({
     openUserProfile: mockOpenUserProfile,
@@ -93,11 +112,39 @@ jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
 }));
 
+function openDrawer() {
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Excluir conta — abrir confirmação",
+    })
+  );
+}
+
+async function reachVerifyStep() {
+  openDrawer();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Excluir conta — continuar" })
+  );
+  await waitFor(() => expect(mockStartVerification).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Excluir conta — confirmar" })
+    ).toBeInTheDocument()
+  );
+}
+
 describe("GerenciarContaPage", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUserDelete.mockResolvedValue(undefined);
     mockSignOut.mockResolvedValue(undefined);
+    mockStartVerification.mockResolvedValue({
+      supportedFirstFactors: [
+        { strategy: "email_code", emailAddressId: EMAIL_ADDRESS_ID },
+      ],
+    });
+    mockPrepareFirstFactor.mockResolvedValue(undefined);
+    mockAttemptFirstFactor.mockResolvedValue({ status: "complete" });
     delete (window as Window & { ReactNativeWebView?: unknown })
       .ReactNativeWebView;
   });
@@ -123,55 +170,93 @@ describe("GerenciarContaPage", () => {
     expect(mockOpenUserProfile).toHaveBeenCalledTimes(1);
   });
 
-  it("opens confirmation drawer when clicking 'Excluir Conta'", () => {
+  it("opens confirmation drawer with the warning step", () => {
     render(<GerenciarContaPage />);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Excluir conta — abrir confirmação",
-      })
-    );
+    openDrawer();
 
     expect(screen.getByTestId("drawer")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Cancelar" })
+      screen.getByRole("button", { name: "Excluir conta — continuar" })
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Excluir conta — confirmar" })
+    ).not.toBeInTheDocument();
   });
 
-  it("closes the drawer without deleting when 'Cancelar' is clicked", () => {
+  it("closes the drawer without starting verification when 'Cancelar' is clicked", () => {
     render(<GerenciarContaPage />);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Excluir conta — abrir confirmação",
-      })
-    );
+    openDrawer();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
+    expect(mockStartVerification).not.toHaveBeenCalled();
     expect(mockUserDelete).not.toHaveBeenCalled();
     expect(screen.queryByTestId("drawer")).not.toBeInTheDocument();
   });
 
-  it("deletes the account and redirects to /sign-up on desktop", async () => {
+  it("prepares email_code verification when advancing to the verify step", async () => {
     render(<GerenciarContaPage />);
 
+    await reachVerifyStep();
+
+    expect(mockStartVerification).toHaveBeenCalledWith({
+      level: "firstFactor",
+    });
+    expect(mockPrepareFirstFactor).toHaveBeenCalledWith({
+      strategy: "email_code",
+      emailAddressId: EMAIL_ADDRESS_ID,
+    });
+  });
+
+  it("shows a toast and stays on warn step when prepareFirstFactor fails", async () => {
+    mockStartVerification.mockRejectedValueOnce(new Error("network"));
+
+    render(<GerenciarContaPage />);
+
+    openDrawer();
     fireEvent.click(
-      screen.getByRole("button", {
-        name: "Excluir conta — abrir confirmação",
-      })
+      screen.getByRole("button", { name: "Excluir conta — continuar" })
     );
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Não foi possível enviar o código" })
+      )
+    );
+    expect(
+      screen.queryByRole("button", { name: "Excluir conta — confirmar" })
+    ).not.toBeInTheDocument();
+    expect(mockUserDelete).not.toHaveBeenCalled();
+  });
+
+  it("deletes the account after a successful email_code verification on desktop", async () => {
+    render(<GerenciarContaPage />);
+
+    await reachVerifyStep();
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "123456" },
+    });
     fireEvent.click(
       screen.getByRole("button", { name: "Excluir conta — confirmar" })
     );
 
+    await waitFor(() =>
+      expect(mockAttemptFirstFactor).toHaveBeenCalledWith({
+        strategy: "email_code",
+        code: "123456",
+      })
+    );
     await waitFor(() => expect(mockUserDelete).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(mockEmitWebLogoutIntent).toHaveBeenCalledWith("user")
     );
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/sign-up"));
-    // user.delete must precede emitWebLogoutIntent to avoid native-side
-    // cookie clearing racing the Clerk API call.
+
+    // user.delete must precede emitWebLogoutIntent so the native bridge does
+    // not clear cookies before the Clerk request completes.
     const deleteCallOrder = mockUserDelete.mock.invocationCallOrder[0];
     const emitCallOrder = mockEmitWebLogoutIntent.mock.invocationCallOrder[0];
     expect(deleteCallOrder).toBeLessThan(emitCallOrder);
@@ -184,11 +269,11 @@ describe("GerenciarContaPage", () => {
 
     render(<GerenciarContaPage />);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Excluir conta — abrir confirmação",
-      })
-    );
+    await reachVerifyStep();
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "123456" },
+    });
     fireEvent.click(
       screen.getByRole("button", { name: "Excluir conta — confirmar" })
     );
@@ -198,16 +283,58 @@ describe("GerenciarContaPage", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
+  it("does not call user.delete when the reverification code is invalid", async () => {
+    mockAttemptFirstFactor.mockRejectedValueOnce(
+      new Error("clerk_verification_failed")
+    );
+
+    render(<GerenciarContaPage />);
+
+    await reachVerifyStep();
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "000000" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Excluir conta — confirmar" })
+    );
+
+    await waitFor(() =>
+      expect(mockAttemptFirstFactor).toHaveBeenCalledTimes(1)
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Código inválido")
+    );
+    expect(mockUserDelete).not.toHaveBeenCalled();
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(mockEmitWebLogoutIntent).not.toHaveBeenCalled();
+    // Drawer stays open on the verify step.
+    expect(
+      screen.getByRole("button", { name: "Excluir conta — confirmar" })
+    ).toBeInTheDocument();
+  });
+
+  it("does not call user.delete when the user cancels from the verify step", async () => {
+    render(<GerenciarContaPage />);
+
+    await reachVerifyStep();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(mockUserDelete).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("drawer")).not.toBeInTheDocument();
+  });
+
   it("shows a toast and keeps the user on the page when user.delete fails", async () => {
     mockUserDelete.mockRejectedValueOnce(new Error("clerk_failure"));
 
     render(<GerenciarContaPage />);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Excluir conta — abrir confirmação",
-      })
-    );
+    await reachVerifyStep();
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "123456" },
+    });
     fireEvent.click(
       screen.getByRole("button", { name: "Excluir conta — confirmar" })
     );
