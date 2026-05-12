@@ -5000,6 +5000,35 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
     }
   });
 
+  it("stays incremental when gap is freshnessDays - 1 (one below the boundary)", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-04-29T12:00:00Z"));
+
+    try {
+      // gap = differenceInDays(Apr23, Apr18) = 5 < 6 (freshnessDays) → stays incremental
+      creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+        data: [minimalCreditCardTx("tx-below-boundary-1")],
+      });
+
+      await syncCreditCardTransactions([
+        {
+          id: "card-below-boundary",
+          creditCardAccountId: "card-below-boundary",
+          consentId: "consent-below-boundary",
+          lastTransactionSync: new Date("2026-04-28T00:00:00Z"),
+          lastTransactionUpdate: new Date("2026-04-18T00:00:00Z"),
+          userId: "user-below-boundary",
+          billIds: [],
+        },
+      ]);
+
+      expect(creditCardsApi.getCurrentTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getAllTransactions).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("fresh card with recent lastTransactionUpdate hits getCurrentTransactions only", async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2026-04-29T12:00:00Z"));
