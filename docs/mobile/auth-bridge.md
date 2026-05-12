@@ -66,7 +66,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
   - quando a web confirma sessão autenticada (`web.bridge_result success` ou `web.auth_state=true` aceito), o overlay faz fade out e o WebView fica interativo.
   - quando a sessão nativa não existe ou é forçada para login, o overlay sai e a tela nativa de login aparece.
 - O fluxo normal de abertura/login-return não usa `ActivityIndicator` nativo nem spinner fullscreen web; a home skeleton protege dados sensíveis enquanto a sessão/dados carregam.
-- `withAuth` renderiza `HomeLoadingSkeleton` durante `useUser().isLoaded === false`, preservando layout, logo, botão Teller e avatar skeleton sem expor dados protegidos.
+- `withAuth` renderiza `HomeLoadingSkeleton` enquanto `useUser().isLoaded === false` **e** durante a transição não autenticada (`isLoaded && !isSignedIn`), enquanto o `useEffect` despacha `router.replace("/sign-up")`. Em ambos os casos, preserva layout, logo, botão Teller e avatar skeleton sem expor dados protegidos.
 - `UserNav` mantém o espaço do avatar com skeleton enquanto Clerk ainda não carregou.
 
 ## Autenticacao backend dual-channel (Issue #518)

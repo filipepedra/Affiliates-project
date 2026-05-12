@@ -2,12 +2,16 @@
 
 import { Logo } from "@/components/logo";
 import { AUTH_MARKETING_COPY } from "@/lib/auth-copy";
+import { sanitizeInternalRedirectPath } from "@/lib/safe-redirect";
 import { SignUp } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
 
 export default function SignUpPage() {
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get("redirectUrl");
+  const redirectUrl = sanitizeInternalRedirectPath(
+    searchParams?.get("redirectUrl"),
+    "/welcome"
+  );
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800">
@@ -25,7 +29,7 @@ export default function SignUpPage() {
         </div>
 
         <SignUp
-          forceRedirectUrl={redirectUrl || "/welcome"}
+          forceRedirectUrl={redirectUrl}
           signInUrl="/sign-in"
           appearance={{
             elements: {
