@@ -17,6 +17,19 @@ import { usePostHog } from "posthog-js/react";
 import { useAuth } from "@clerk/nextjs";
 import { POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED } from "@/lib/mobile-bridge-observability";
 
+const URL_ERROR_TOASTS: Record<string, { title: string; description: string }> =
+  {
+    "access-denied": {
+      title: "Acesso Negado",
+      description: "Você não tem permissão para acessar a área administrativa.",
+    },
+    "auth-error": {
+      title: "Erro de Autenticação",
+      description:
+        "Ocorreu um erro ao verificar suas permissões. Tente novamente.",
+    },
+  };
+
 function DashboardPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -32,28 +45,15 @@ function DashboardPage() {
     [consents, isLoadingConsents]
   );
 
+  const needsCpfRedirect = isFetched && !user?.cpf;
+
   // Verificar se há parâmetros de erro na URL (redirecionamento do middleware admin)
   useEffect(() => {
-    const error = searchParams.get("error");
-    if (error === "access-denied") {
-      toast({
-        title: "Acesso Negado",
-        description:
-          "Você não tem permissão para acessar a área administrativa.",
-        variant: "destructive",
-      });
-      // Limpar o parâmetro de erro da URL
-      router.replace("/");
-    } else if (error === "auth-error") {
-      toast({
-        title: "Erro de Autenticação",
-        description:
-          "Ocorreu um erro ao verificar suas permissões. Tente novamente.",
-        variant: "destructive",
-      });
-      // Limpar o parâmetro de erro da URL
-      router.replace("/");
-    }
+    const error = searchParams?.get("error");
+    if (!error) return;
+    const config = URL_ERROR_TOASTS[error];
+    if (config) toast({ ...config, variant: "destructive" });
+    router.replace("/");
   }, [searchParams, toast, router]);
 
   useEffect(() => {
@@ -63,15 +63,17 @@ function DashboardPage() {
     posthog.capture(POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED);
   }, [isLoaded, isSignedIn, posthog]);
 
-  // If user exists but has no CPF, redirect to welcome page
-  if (isFetched && (!user || !user?.cpf)) {
-    router.push("/welcome");
-  }
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+    if (!needsCpfRedirect) return;
+    router.replace("/welcome");
+  }, [isLoaded, isSignedIn, needsCpfRedirect, router]);
 
   // Sync now handled by the global sync job; the dashboard only reads cached data.
 
   const shouldShowLoadingSkeleton =
     isLoading ||
+    needsCpfRedirect ||
     homeConsentState.state === "loading" ||
     (homeConsentState.state === "ready" && isLoadingAccounts);
 
