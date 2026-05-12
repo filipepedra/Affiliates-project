@@ -12,6 +12,7 @@ export const TELLER_AGENT_CHART_VALUE_FORMATS = [
 ] as const;
 export const TELLER_AGENT_CHART_MAX_PERIODS = 3;
 export const TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD = 50;
+export const TELLER_AGENT_CHART_MAX_SERIES = 5;
 
 const SAFE_CHART_KEY_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const SAFE_CHART_COLOR_PATTERN =
@@ -50,7 +51,8 @@ export const tellerAgentChartPayloadSchema = z
           color: chartColorSchema.optional(),
         })
       )
-      .min(1),
+      .min(1)
+      .max(TELLER_AGENT_CHART_MAX_SERIES, "too_many_chart_series"),
     defaultPeriodKey: z.string().min(1),
     periods: z
       .array(

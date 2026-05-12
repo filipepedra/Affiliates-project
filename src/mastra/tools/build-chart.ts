@@ -3,6 +3,7 @@ import type { JSONSchema7 } from "json-schema";
 import {
   TELLER_AGENT_CHART_MAX_PERIODS,
   TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD,
+  TELLER_AGENT_CHART_MAX_SERIES,
   TELLER_AGENT_CHART_ORIENTATIONS,
   TELLER_AGENT_CHART_TYPES,
   TELLER_AGENT_CHART_VALUE_FORMATS,
@@ -39,11 +40,11 @@ const chartDataRowModelSchema: JSONSchema7 = {
       type: "number",
     },
   },
-  required: ["x", "value"],
+  required: ["x"],
   additionalProperties: false,
 };
 
-const buildChartToolInputSchema: JSONSchema7 = {
+export const buildChartToolInputSchema: JSONSchema7 = {
   type: "object",
   properties: {
     type: {
@@ -70,6 +71,7 @@ const buildChartToolInputSchema: JSONSchema7 = {
     series: {
       type: "array",
       minItems: 1,
+      maxItems: TELLER_AGENT_CHART_MAX_SERIES,
       items: {
         type: "object",
         properties: {
@@ -133,7 +135,6 @@ const buildChartToolInputSchema: JSONSchema7 = {
     "periods",
   ],
   additionalProperties: false,
-  $schema: "http://json-schema.org/draft-07/schema#",
 };
 
 export type BuildChartToolErrorCode = "invalid_chart_payload";
