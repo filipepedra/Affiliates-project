@@ -375,7 +375,18 @@ async function deleteAllUserData(
     });
     console.log(`    ✅ ${deletedConsents.count} consents deleted`);
 
-    // 3. Deletar usuário no Clerk — sem Clerk, o mesmo e-mail precisa se recadastrar do zero
+    // 3. Deletar o registro User ANTES do Clerk — age como lock de concorrência.
+    //    O webhook user.deleted que o Clerk dispara chama deleteUserData(), que faz
+    //    prisma.user.findUnique primeiro e retorna early se o User já não existe.
+    //    Assim o webhook nunca processa dados que o script já deletou.
+    console.log("🗑️ Deleting local User record (concurrency lock)...");
+    await prisma.user.delete({ where: { id: user.id } });
+    console.log(`  ✅ User record ${user.id} deleted from database`);
+
+    // 4. Deletar usuário no Clerk — dispara webhook user.deleted, que retorna early
+    //    porque o User já foi removido no passo anterior.
+    //    Se este passo falhar: dados locais já foram apagados, mas o Clerk user persiste.
+    //    Remediação: deletar manualmente no Clerk Dashboard usando clerkId abaixo.
     console.log("🔐 Deleting user from Clerk...");
     try {
       const clerk = getClerkClient();
@@ -391,14 +402,10 @@ async function deleteAllUserData(
           ? `status=${error.status} errors=${JSON.stringify(error.errors)}`
           : String(error);
         console.error(`  ❌ Error deleting from Clerk: ${msg}`);
+        console.error(`  ⚠️  Remediation: delete manually in Clerk Dashboard — clerkId=${user.clerkId}`);
         throw error;
       }
     }
-
-    // 4. Deletar o registro User — garante que o mesmo e-mail/CPF não colida numa re-inscrição
-    console.log("🗑️ Deleting local User record...");
-    await prisma.user.delete({ where: { id: user.id } });
-    console.log(`  ✅ User record ${user.id} deleted from database`);
 
     console.log("\n✅ Deletion process completed!");
     console.log("📋 Deletion summary:");
