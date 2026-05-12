@@ -15,6 +15,10 @@ const enableExperimentalBuildParallelism =
   process.env.NEXT_EXPERIMENTAL_BUILD_PARALLELISM === "true";
 const enableSentrySourceMapUpload =
   process.env.SENTRY_UPLOAD_SOURCEMAPS === "true";
+const vscodeLanguageServerTypesEsm = new URL(
+  "./node_modules/vscode-languageserver-types/lib/esm/main.js",
+  import.meta.url
+).pathname;
 
 const nextConfig = {
   reactStrictMode: true,
@@ -54,6 +58,14 @@ const nextConfig = {
   },
   // This is required to support PostHog trailing slash API requests
   skipTrailingSlashRedirect: true,
+  webpack: config => {
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      "vscode-languageserver-types": vscodeLanguageServerTypesEsm,
+    };
+
+    return config;
+  },
 };
 
 mergeConfig(nextConfig, userConfig);

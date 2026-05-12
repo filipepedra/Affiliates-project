@@ -1,10 +1,23 @@
 "use client";
 
-import { useState } from "react";
 import { MessageCircleMore } from "lucide-react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
-import { AgentChatPage } from "@/components/agent-chat-page";
+import { useState } from "react";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+
+const AgentChatPage = dynamic(
+  () =>
+    import("@/components/agent-chat-page").then(module => module.AgentChatPage),
+  {
+    loading: () => (
+      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+        Carregando Teller...
+      </div>
+    ),
+    ssr: false,
+  }
+);
 
 interface TellerButtonProps {
   className?: string;
@@ -61,11 +74,13 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
         />
       </button>
       <DrawerContent className="h-[90vh] px-0 [&>div:nth-child(2)]:!pb-6 md:h-[80vh] md:px-0 lg:px-0">
-        <AgentChatPage
-          api="/api/teller-agent"
-          isOpen={isDrawerOpen}
-          placeholder="Fale com a Teller"
-        />
+        {isDrawerOpen ? (
+          <AgentChatPage
+            api="/api/teller-agent"
+            isOpen={isDrawerOpen}
+            placeholder="Fale com a Teller"
+          />
+        ) : null}
       </DrawerContent>
     </Drawer>
   );

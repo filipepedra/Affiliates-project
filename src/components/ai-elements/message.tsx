@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
 import type { UIMessage } from "ai";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
@@ -25,7 +24,12 @@ import {
   useMemo,
   useState,
 } from "react";
-import { defaultUrlTransform, Streamdown, type UrlTransform } from "streamdown";
+import {
+  defaultUrlTransform,
+  Streamdown,
+  type PluginConfig,
+  type UrlTransform,
+} from "streamdown";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -318,9 +322,23 @@ export const MessageBranchPage = ({
 
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
-const streamdownPlugins = { cjk, code, math, mermaid };
+const baseStreamdownPlugins = { cjk, code, math } satisfies PluginConfig;
 const allowedLinkPrefixes = ["https://", "http://", "mailto:"];
 const allowedImagePrefixes = ["https://"];
+
+let mermaidPluginPromise: Promise<PluginConfig["mermaid"]> | null = null;
+
+const hasMermaidFence = (children: unknown) =>
+  typeof children === "string" && /```\s*mermaid\b/i.test(children);
+
+const loadMermaidPlugin = () => {
+  mermaidPluginPromise ??= import("@streamdown/mermaid").then(
+    module => module.mermaid
+  );
+
+  return mermaidPluginPromise;
+};
+
 const messageUrlTransform: UrlTransform = (url, key, node) => {
   const prefixes = key === "src" ? allowedImagePrefixes : allowedLinkPrefixes;
   const normalizedUrl = url.toLowerCase();
@@ -336,17 +354,51 @@ const messageUrlTransform: UrlTransform = (url, key, node) => {
 };
 
 export const MessageResponse = memo(
-  ({ className, ...props }: MessageResponseProps) => (
-    <Streamdown
-      className={cn(
-        "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-        className
-      )}
-      {...props}
-      plugins={streamdownPlugins}
-      urlTransform={messageUrlTransform}
-    />
-  ),
+  ({ className, children, ...props }: MessageResponseProps) => {
+    const [mermaidPlugin, setMermaidPlugin] =
+      useState<PluginConfig["mermaid"]>();
+    const shouldLoadMermaid = hasMermaidFence(children);
+
+    useEffect(() => {
+      if (!shouldLoadMermaid || mermaidPlugin) {
+        return;
+      }
+
+      let isMounted = true;
+
+      loadMermaidPlugin().then(plugin => {
+        if (isMounted) {
+          setMermaidPlugin(plugin);
+        }
+      });
+
+      return () => {
+        isMounted = false;
+      };
+    }, [shouldLoadMermaid, mermaidPlugin]);
+
+    const plugins = useMemo(
+      () =>
+        mermaidPlugin
+          ? { ...baseStreamdownPlugins, mermaid: mermaidPlugin }
+          : baseStreamdownPlugins,
+      [mermaidPlugin]
+    );
+
+    return (
+      <Streamdown
+        className={cn(
+          "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+          className
+        )}
+        {...props}
+        plugins={plugins}
+        urlTransform={messageUrlTransform}
+      >
+        {children}
+      </Streamdown>
+    );
+  },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
     nextProps.isAnimating === prevProps.isAnimating

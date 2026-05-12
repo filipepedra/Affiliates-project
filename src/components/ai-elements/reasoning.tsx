@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import {
@@ -23,7 +22,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Streamdown } from "streamdown";
+import { Streamdown, type PluginConfig } from "streamdown";
 
 import { Shimmer } from "./shimmer";
 
@@ -204,7 +203,54 @@ export type ReasoningContentProps = ComponentProps<
   children: ReactNode;
 };
 
-const streamdownPlugins = { cjk, code, math, mermaid };
+const baseStreamdownPlugins = { cjk, code, math } satisfies PluginConfig;
+
+let mermaidPluginPromise: Promise<PluginConfig["mermaid"]> | null = null;
+
+const hasMermaidFence = (children: unknown) =>
+  typeof children === "string" && /```\s*mermaid\b/i.test(children);
+
+const loadMermaidPlugin = () => {
+  mermaidPluginPromise ??= import("@streamdown/mermaid").then(
+    module => module.mermaid
+  );
+
+  return mermaidPluginPromise;
+};
+
+const ReasoningStreamdown = ({ children }: { children: string }) => {
+  const [mermaidPlugin, setMermaidPlugin] =
+    useState<PluginConfig["mermaid"]>();
+  const shouldLoadMermaid = hasMermaidFence(children);
+
+  useEffect(() => {
+    if (!shouldLoadMermaid || mermaidPlugin) {
+      return;
+    }
+
+    let isMounted = true;
+
+    loadMermaidPlugin().then(plugin => {
+      if (isMounted) {
+        setMermaidPlugin(plugin);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [shouldLoadMermaid, mermaidPlugin]);
+
+  const plugins = useMemo(
+    () =>
+      mermaidPlugin
+        ? { ...baseStreamdownPlugins, mermaid: mermaidPlugin }
+        : baseStreamdownPlugins,
+    [mermaidPlugin]
+  );
+
+  return <Streamdown plugins={plugins}>{children}</Streamdown>;
+};
 
 export const ReasoningContent = memo(
   ({ className, children, ...props }: ReasoningContentProps) => (
@@ -217,7 +263,7 @@ export const ReasoningContent = memo(
       {...props}
     >
       {typeof children === "string" ? (
-        <Streamdown plugins={streamdownPlugins}>{children}</Streamdown>
+        <ReasoningStreamdown>{children}</ReasoningStreamdown>
       ) : (
         children
       )}
