@@ -226,6 +226,74 @@ function isAlreadySignedInError(error: unknown): boolean {
   return false;
 }
 
+function emitNeedsSetupAndRedirect(params: {
+  router: ReturnType<typeof useRouter>;
+  handshakeId?: string;
+  expectedClerkId?: string;
+  resolvedClerkId?: string;
+  logMessage: string;
+}): void {
+  console.info(params.logMessage, {
+    handshakeId: params.handshakeId ?? "none",
+  });
+  emitWebBridgeResult({
+    status: "success",
+    reasonCode: "needs_setup",
+    handshakeId: params.handshakeId,
+    expectedClerkId: params.expectedClerkId,
+    resolvedClerkId: params.resolvedClerkId,
+  });
+  redirectToWelcome(params.router);
+}
+
+type VerifyResolution =
+  | { status: "resolved" }
+  | { status: "failed"; reasonCode: BridgeReasonCode };
+
+async function verifyAndResolveExistingSession(params: {
+  handshakeId?: string;
+  expectedClerkId?: string;
+  userId?: string;
+  router: ReturnType<typeof useRouter>;
+  signOut: () => Promise<unknown>;
+  failIdentityMismatch: (args: { resolvedClerkId?: string }) => void;
+  needsSetupLogMessage: string;
+}): Promise<VerifyResolution> {
+  try {
+    const identity = await withTimeout(
+      fetchCurrentIdentity(),
+      IDENTITY_CHECK_TIMEOUT_MS,
+      "identity_check"
+    );
+    if (params.expectedClerkId && identity.clerkId !== params.expectedClerkId) {
+      await params.signOut();
+      params.failIdentityMismatch({ resolvedClerkId: identity.clerkId });
+      return { status: "resolved" };
+    }
+    emitWebBridgeResult({
+      status: "success",
+      handshakeId: params.handshakeId,
+      expectedClerkId: params.expectedClerkId,
+      resolvedClerkId: identity.clerkId,
+    });
+    redirectToHome(params.router);
+    return { status: "resolved" };
+  } catch (identityError) {
+    if (isUnknownUserError(identityError)) {
+      emitNeedsSetupAndRedirect({
+        router: params.router,
+        handshakeId: params.handshakeId,
+        expectedClerkId: params.expectedClerkId,
+        resolvedClerkId: params.userId,
+        logMessage: params.needsSetupLogMessage,
+      });
+      return { status: "resolved" };
+    }
+    const reasonCode = resolveBridgeReasonCode(identityError);
+    return { status: "failed", reasonCode };
+  }
+}
+
 function resolveBridgeReasonCode(error: unknown): BridgeReasonCode {
   if (error instanceof Error) {
     const message = error.message.toLowerCase();
@@ -449,53 +517,26 @@ export default function MobileBridgePage() {
             return;
           }
           verifyInFlightRef.current = true;
-          try {
-            const identity = await withTimeout(
-              fetchCurrentIdentity(),
-              IDENTITY_CHECK_TIMEOUT_MS,
-              "identity_check"
-            );
-            if (expectedClerkId && identity.clerkId !== expectedClerkId) {
-              await signOut();
-              failIdentityMismatch({
-                resolvedClerkId: identity.clerkId,
-              });
-              return;
-            }
-
+          const resolution = await verifyAndResolveExistingSession({
+            handshakeId,
+            expectedClerkId,
+            userId: userId ?? undefined,
+            router,
+            signOut,
+            failIdentityMismatch,
+            needsSetupLogMessage:
+              "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user, redirecting to /welcome",
+          });
+          if (resolution.status === "resolved") {
             resolvedRef.current = true;
-            emitWebBridgeResult({
-              status: "success",
-              handshakeId,
-              expectedClerkId,
-              resolvedClerkId: identity.clerkId,
-            });
-            redirectToHome(router);
-          } catch (identityError) {
-            if (isUnknownUserError(identityError)) {
-              resolvedRef.current = true;
-              console.info(
-                "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user, redirecting to /welcome",
-                { handshakeId: handshakeId ?? "none" }
-              );
-              emitWebBridgeResult({
-                status: "success",
-                reasonCode: "needs_setup",
-                handshakeId,
-                expectedClerkId,
-                resolvedClerkId: userId ?? undefined,
-              });
-              redirectToWelcome(router);
-              return;
-            }
-            verifyInFlightRef.current = false;
-            const reasonCode = resolveBridgeReasonCode(identityError);
-            setError({
-              message: "Não foi possível autenticar. Tente novamente.",
-              reasonCode,
-            });
-            emitBridgeFailure(reasonCode);
+            return;
           }
+          verifyInFlightRef.current = false;
+          setError({
+            message: "Não foi possível autenticar. Tente novamente.",
+            reasonCode: resolution.reasonCode,
+          });
+          emitBridgeFailure(resolution.reasonCode);
         };
 
         void verifyExistingSession();
@@ -556,18 +597,14 @@ export default function MobileBridgePage() {
       } catch (err) {
         if (isUnknownUserError(err)) {
           resolvedRef.current = true;
-          console.info(
-            "[MOBILE_BRIDGE_PAGE] Authenticated identity lacks DB user, redirecting to /welcome",
-            { handshakeId: handshakeId ?? "none" }
-          );
-          emitWebBridgeResult({
-            status: "success",
-            reasonCode: "needs_setup",
+          emitNeedsSetupAndRedirect({
+            router,
             handshakeId,
             expectedClerkId,
             resolvedClerkId: userId ?? undefined,
+            logMessage:
+              "[MOBILE_BRIDGE_PAGE] Authenticated identity lacks DB user, redirecting to /welcome",
           });
-          redirectToWelcome(router);
           return;
         }
         if (isAlreadySignedInError(err)) {
@@ -592,55 +629,29 @@ export default function MobileBridgePage() {
             emitBridgeFailure("identity_mismatch");
             return;
           }
-          try {
-            const identity = await withTimeout(
-              fetchCurrentIdentity(),
-              IDENTITY_CHECK_TIMEOUT_MS,
-              "identity_check"
-            );
-            if (identity.clerkId !== expectedClerkId) {
-              await signOut();
-              failIdentityMismatch({ resolvedClerkId: identity.clerkId });
-              return;
-            }
+          const resolution = await verifyAndResolveExistingSession({
+            handshakeId,
+            expectedClerkId,
+            userId: userId ?? undefined,
+            router,
+            signOut,
+            failIdentityMismatch,
+            needsSetupLogMessage:
+              "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user after ticket race, redirecting to /welcome",
+          });
+          if (resolution.status === "resolved") {
             resolvedRef.current = true;
-            emitWebBridgeResult({
-              status: "success",
-              handshakeId,
-              expectedClerkId,
-              resolvedClerkId: identity.clerkId,
-            });
-            redirectToHome(router);
-            return;
-          } catch (identityError) {
-            if (isUnknownUserError(identityError)) {
-              resolvedRef.current = true;
-              console.info(
-                "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user after ticket race, redirecting to /welcome",
-                { handshakeId: handshakeId ?? "none" }
-              );
-              emitWebBridgeResult({
-                status: "success",
-                reasonCode: "needs_setup",
-                handshakeId,
-                expectedClerkId,
-                resolvedClerkId: userId ?? undefined,
-              });
-              redirectToWelcome(router);
-              return;
-            }
-            const reasonCode = resolveBridgeReasonCode(identityError);
-            console.error(
-              "[MOBILE_BRIDGE_PAGE] Identity verification failed after existing session",
-              identityError
-            );
-            setError({
-              message: "Não foi possível autenticar. Tente novamente.",
-              reasonCode,
-            });
-            emitBridgeFailure(reasonCode);
             return;
           }
+          console.error(
+            "[MOBILE_BRIDGE_PAGE] Identity verification failed after existing session"
+          );
+          setError({
+            message: "Não foi possível autenticar. Tente novamente.",
+            reasonCode: resolution.reasonCode,
+          });
+          emitBridgeFailure(resolution.reasonCode);
+          return;
         }
         console.error("[MOBILE_BRIDGE_PAGE] Ticket sign-in failed", err);
         const reasonCode = resolveBridgeReasonCode(err);
