@@ -4940,15 +4940,15 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
     }
   });
 
-  it("stays incremental when gap is exactly freshnessDays (boundary: strict > threshold)", async () => {
+  it("triggers gap detection when gap is exactly freshnessDays (boundary: inclusive >= threshold)", async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2026-04-29T12:00:00Z"));
 
     try {
-      // gap = differenceInDays(Apr29-6d=Apr23, Apr17) = 6 = exactly freshnessDays → NOT > freshnessDays
-      // Return a transaction so the incremental path completes without falling back to full.
-      creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
-        data: [minimalCreditCardTx("tx-boundary-1")],
+      // gap = differenceInDays(Apr29-6d=Apr23, Apr17) = 6 = exactly freshnessDays → >= freshnessDays → full sync
+      creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+        data: [],
+        links: {},
       });
 
       await syncCreditCardTransactions([
@@ -4963,8 +4963,8 @@ describe("syncCreditCardTransactions full-sync parameter names", () => {
         },
       ]);
 
-      expect(creditCardsApi.getCurrentTransactions).toHaveBeenCalledTimes(1);
-      expect(creditCardsApi.getAllTransactions).not.toHaveBeenCalled();
+      expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
+      expect(creditCardsApi.getCurrentTransactions).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }

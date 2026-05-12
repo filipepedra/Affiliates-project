@@ -2737,13 +2737,15 @@ export async function syncCreditCardTransactions(
       // 1–freshnessDays days is expected for low-activity cards and does not warrant a
       // costly historical call. We only trigger when the gap clearly exceeds what the
       // incremental window can bridge.
+      // >= (not >) so that the boundary day is included: when the gap equals
+      // freshnessDays exactly the incremental window cannot bridge it either.
       const hasGap =
         fresh &&
         card.lastTransactionUpdate !== null &&
         differenceInDays(
           subDays(nowUtcDay, freshnessDays),
           card.lastTransactionUpdate
-        ) > freshnessDays;
+        ) >= freshnessDays;
       const effectiveFresh = fresh && !hasGap;
       let modeUsed: string = effectiveFresh ? "incremental" : "full";
       let latestTransactionDateTimeMs = 0;
