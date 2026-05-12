@@ -66,11 +66,6 @@ export type BridgeEventFromWeb =
           callbackPath?: string;
         };
       };
-    }
-  | {
-      version: BridgeProtocolVersion;
-      type: "web.app_stuck";
-      payload: Record<string, never>;
     };
 
 export type BridgeEventFromNative =

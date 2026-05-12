@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useClerk, useUser } from "@clerk/nextjs";
+import * as Sentry from "@sentry/nextjs";
 
 import { Layout } from "@/components/layout";
 import { TitleHeader } from "@/components/title-header";
@@ -46,13 +47,21 @@ function GerenciarContaPage() {
     }
     setIsDeleting(true);
     try {
-      emitWebLogoutIntent("user");
+      // user.delete() triggers the Clerk `user.deleted` webhook handled at
+      // src/app/api/webhooks/clerk/route.ts which invokes deleteUserData()
+      // (src/lib/delete-user.ts) to cascade the Prisma User row, Open Finance
+      // consents/tokens, credit cards, transactions and related data.
       await user.delete();
       try {
         await signOut();
-      } catch {
-        // Clerk session may already be invalidated by delete(); ignore.
+      } catch (signOutError) {
+        Sentry.captureException(signOutError, {
+          tags: { component: "gerenciar-conta", phase: "post_delete_signout" },
+        });
       }
+      // Emit the logout intent only after deletion + signOut so the native
+      // side does not race the Clerk request that needs the session cookie.
+      emitWebLogoutIntent("user");
       if (isMobileWebView()) {
         // Native bridge will pick up the logout intent and reset to
         // NativeSignInScreen. No explicit redirect needed.
@@ -60,6 +69,9 @@ function GerenciarContaPage() {
       }
       router.replace("/sign-up");
     } catch (error) {
+      Sentry.captureException(error, {
+        tags: { component: "gerenciar-conta", phase: "user_delete" },
+      });
       console.error("[GERENCIAR_CONTA] account delete failed", error);
       setIsDeleting(false);
       setConfirmOpen(false);
@@ -86,13 +98,14 @@ function GerenciarContaPage() {
           size="lg"
           onClick={handleOpenClerkProfile}
         >
-          Configuração do Clerk
+          Editar perfil
         </Button>
         <Button
           className="w-full"
           size="lg"
           variant="outline"
           onClick={() => setConfirmOpen(true)}
+          aria-label="Excluir conta — abrir confirmação"
         >
           Excluir Conta
         </Button>
@@ -117,6 +130,7 @@ function GerenciarContaPage() {
                 variant="outline"
                 onClick={handleDelete}
                 disabled={isDeleting}
+                aria-label="Excluir conta — confirmar"
               >
                 {isDeleting ? (
                   <Spinner size="sm" />

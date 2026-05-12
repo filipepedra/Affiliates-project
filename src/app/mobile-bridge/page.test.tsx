@@ -41,6 +41,7 @@ describe("MobileBridgePage", () => {
   const replace = jest.fn();
   const signOut = jest.fn().mockResolvedValue(undefined);
   const fetchMock = jest.fn();
+  const originalFetch = global.fetch;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -57,6 +58,10 @@ describe("MobileBridgePage", () => {
       isSignedIn: false,
       userId: null,
     });
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
   });
 
   it("emits failed result when ticket is missing", async () => {

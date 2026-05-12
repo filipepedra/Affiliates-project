@@ -575,13 +575,30 @@ export default function MobileBridgePage() {
             "[MOBILE_BRIDGE_PAGE] Ticket sign-in skipped: existing session detected",
             { handshakeId: handshakeId ?? "none" }
           );
+          // Reject the implicit session entirely when the native side did not
+          // bind the bridge to an expected Clerk identity. Without the ticket
+          // being consumed, accepting an unknown residual session would let a
+          // stale cookie hijack the new handshake.
+          if (!expectedClerkId) {
+            console.warn(
+              "[MOBILE_BRIDGE_PAGE] Rejecting residual session: expectedClerkId missing",
+              { handshakeId: handshakeId ?? "none" }
+            );
+            try {
+              await signOut();
+            } catch {
+              // best-effort sign-out
+            }
+            emitBridgeFailure("identity_mismatch");
+            return;
+          }
           try {
             const identity = await withTimeout(
               fetchCurrentIdentity(),
               IDENTITY_CHECK_TIMEOUT_MS,
               "identity_check"
             );
-            if (expectedClerkId && identity.clerkId !== expectedClerkId) {
+            if (identity.clerkId !== expectedClerkId) {
               await signOut();
               failIdentityMismatch({ resolvedClerkId: identity.clerkId });
               return;

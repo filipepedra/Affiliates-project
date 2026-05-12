@@ -163,9 +163,27 @@ Usado exclusivamente pela bridge page para verificar a identidade do usuário we
 
 - **Auth:** requer sessão web ativa (cookie Clerk). Retorna `401` sem sessão.
 - **Resposta (200):** `{ user: { clerkId: string } }` — apenas `clerkId` é retornado; nenhum campo PII adicional é exposto.
+- **Resposta (401) com body JSON `{ error: "unknown_user" }`:** identidade Clerk válida porém sem `User` row no DB local (estado natural de um cadastro novo via OAuth, ou pós-exclusão de conta). O bridge page lê esse body e emite `web.bridge_result {status:"success", reasonCode:"needs_setup"}` para o nativo, depois redireciona o WebView para `/welcome` que provisiona a `User` via `POST /api/users/setup`.
 - **Resposta (500):** `{ error: "identity_missing" }` — `clerkId` ausente ou nulo após autenticação (indica estado Clerk inconsistente).
 - **Timeout no cliente:** a bridge page usa `IDENTITY_CHECK_TIMEOUT_MS = 10 000 ms` (menor que o `BRIDGE_SIGN_IN_TIMEOUT_MS = 15 000 ms`), pois é uma requisição same-origin sem round-trip externo.
-- **Implementação:** `src/app/api/me/route.ts` via `requireUser({ routeGroup: "me" })`.
+- **Implementação:** `src/app/api/me/route.ts` via `requireUser({ routeGroup: "me" })` em `src/lib/auth-helpers.ts`. O 401 `unknown_user` é retornado como `NextResponse.json({error:"unknown_user"}, {status:401})`; outros 401 dessa função permanecem com body de texto plano via `buildAuthErrorResponse`.
+
+## Reason codes do `web.bridge_result`
+
+`src/lib/mobile-bridge-events.ts` e `apps/mobile/src/bridge/contracts.ts` definem o union `BridgeResultReasonCode`:
+
+| Código | Quem emite | Significado |
+| --- | --- | --- |
+| `ticket_missing` | bridge page | A URL chegou sem `ticket`. |
+| `ticket_invalid` | bridge page | `signIn.create({strategy:"ticket"})` falhou com erro de ticket inválido. |
+| `ticket_expired` | bridge page | Ticket expirado (Clerk retorna código com `expired`). |
+| `ticket_incomplete` | bridge page | `signIn.create` retornou sem `createdSessionId`. |
+| `clerk_unavailable` | bridge page | Clerk não carregou em tempo, falhou rede ou retornou `identity_check_failed:<status>`. |
+| `identity_mismatch` | bridge page | `expectedClerkId` da URL não bate com `/api/me`, ou veio ausente e detectamos sessão residual na rota "already signed in". |
+| `needs_setup` | bridge page | Sucesso parcial: Clerk autenticou mas `/api/me` retornou `unknown_user`. Native deve manter overlay enquanto WebView navega para `/welcome` (CPF setup). |
+| `unknown` | bridge page | Erro inesperado. |
+| `retry_requested` | bridge page (`emitBridgeFailure` em paths de retry manual). | |
+| `reauth_requested` | nativo (forceReauthenticate). | |
 
 ## URL base confiavel da ponte
 

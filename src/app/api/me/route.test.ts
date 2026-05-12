@@ -80,4 +80,22 @@ describe("GET /api/me", () => {
     expect(response.status).toBe(401);
     await expect(response.text()).resolves.toBe("Não autorizado");
   });
+
+  it("propagates unknown_user JSON contract consumed by mobile-bridge", async () => {
+    // Producer-side: requireUser builds the NextResponse.json shape that the
+    // mobile-bridge page (`src/app/mobile-bridge/page.tsx`) inspects via
+    // `body.error === "unknown_user"` to trigger the /welcome onboarding.
+    (requireUser as jest.Mock).mockResolvedValue({
+      error: new Response(JSON.stringify({ error: "unknown_user" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      }),
+    });
+
+    const response = await GET(new Request("http://localhost/api/me"));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    await expect(response.json()).resolves.toEqual({ error: "unknown_user" });
+  });
 });

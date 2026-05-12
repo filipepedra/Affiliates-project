@@ -52,6 +52,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 ### Frontend
 
 - [`frontend/components.md`](./frontend/components.md) - Shared frontend components (e.g., CategoryIcon, EmptyState) and category display/style helpers
+- [`frontend/gerenciar-conta.md`](./frontend/gerenciar-conta.md) - `/gerenciar-conta` account management page, deletion flow ordering (Clerk delete → signOut → web logout intent → redirect), and post-deletion re-signup contract
 - [`frontend/credit-card-summaries.md`](./frontend/credit-card-summaries.md) - Canonical credit-card bill and limit derivation used by `/`, `/credit-cards`, and `/admin/financas`
 - [`frontend/home-financial-summary.md`](./frontend/home-financial-summary.md) - Home dashboard summary endpoint contract and period alignment with `/analysis`
 - [`frontend/home-state.md`](./frontend/home-state.md) - Home primary state decision table and reconnection behavior
