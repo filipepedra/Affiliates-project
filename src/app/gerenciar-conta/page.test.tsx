@@ -28,6 +28,7 @@ const EMAIL_ADDRESS_ID = "idn_email_1";
 const REVIEW_BYPASS_EMAIL = "reviewuseteller@gmail.com";
 
 let currentPrimaryEmail = PRIMARY_EMAIL;
+let currentEmailVerificationStatus: string = "verified";
 
 jest.mock("@/hoc/withAuth", () => ({
   withAuth: <P,>(Component: React.ComponentType<P>) => Component,
@@ -102,6 +103,7 @@ jest.mock("@clerk/nextjs", () => ({
       primaryEmailAddress: {
         id: PRIMARY_EMAIL_ID,
         emailAddress: currentPrimaryEmail,
+        verification: { status: currentEmailVerificationStatus },
       },
     },
   }),
@@ -175,6 +177,7 @@ describe("GerenciarContaPage", () => {
   beforeEach(() => {
     jest.resetAllMocks();
     currentPrimaryEmail = PRIMARY_EMAIL;
+    currentEmailVerificationStatus = "verified";
     mockUserDelete.mockResolvedValue(undefined);
     mockSignOut.mockResolvedValue(undefined);
     mockStartVerification.mockResolvedValue({
@@ -565,5 +568,123 @@ describe("GerenciarContaPage", () => {
     );
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockEmitWebLogoutIntent).not.toHaveBeenCalled();
+    // After failure the drawer is closed and state is reset.
+    expect(screen.queryByTestId("drawer")).not.toBeInTheDocument();
+  });
+
+  it("does not bypass OTP when the App Review email is not verified", async () => {
+    currentPrimaryEmail = REVIEW_BYPASS_EMAIL;
+    currentEmailVerificationStatus = "unverified";
+
+    render(<GerenciarContaPage />);
+
+    openDrawer();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Excluir conta — continuar" })
+    );
+
+    await waitFor(() => expect(mockStartVerification).toHaveBeenCalledTimes(1));
+    // Normal OTP flow runs, no immediate delete.
+    expect(mockUserDelete).not.toHaveBeenCalled();
+  });
+
+  it("disables the confirm button while the code input is empty", async () => {
+    render(<GerenciarContaPage />);
+
+    await reachVerifyStep();
+
+    const confirmBtn = screen.getByRole("button", {
+      name: "Excluir conta — confirmar",
+    });
+    expect(confirmBtn).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "  " },
+    });
+    expect(confirmBtn).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "123456" },
+    });
+    expect(confirmBtn).not.toBeDisabled();
+  });
+
+  it("auto-dismisses the 'Código Reenviado' notice after 3 seconds", async () => {
+    jest.useFakeTimers();
+    try {
+      render(<GerenciarContaPage />);
+      await reachVerifyStepFakeTimers();
+
+      await advanceCooldown(30);
+
+      fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+      expect(screen.getByRole("status")).toHaveTextContent("Código Reenviado");
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(3000);
+      });
+
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("still completes account deletion when signOut rejects after a successful user.delete()", async () => {
+    mockSignOut.mockRejectedValueOnce(new Error("clerk_signout_failed"));
+
+    render(<GerenciarContaPage />);
+    await reachVerifyStep();
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Excluir conta — confirmar" })
+    );
+
+    await waitFor(() => expect(mockUserDelete).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(mockEmitWebLogoutIntent).toHaveBeenCalledWith("user")
+    );
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/sign-up"));
+  });
+
+  it("resets to the warn step after MAX_OTP_ATTEMPTS failed attempts", async () => {
+    mockAttemptFirstFactor.mockResolvedValue({ status: "needs_first_factor" });
+
+    render(<GerenciarContaPage />);
+    await reachVerifyStep();
+
+    for (let i = 0; i < 5; i++) {
+      fireEvent.change(screen.getByLabelText("Código de verificação"), {
+        target: { value: `00000${i}` },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Excluir conta — confirmar" })
+      );
+      await waitFor(() =>
+        expect(mockAttemptFirstFactor).toHaveBeenCalledTimes(i + 1)
+      );
+    }
+
+    // 5th failure triggers reset back to warn + lockout toast.
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Muitas tentativas" })
+      )
+    );
+    expect(
+      screen.queryByRole("button", { name: "Excluir conta — confirmar" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Excluir conta — continuar" })
+    ).toBeInTheDocument();
+    expect(mockUserDelete).not.toHaveBeenCalled();
   });
 });

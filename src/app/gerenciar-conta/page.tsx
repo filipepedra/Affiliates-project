@@ -30,6 +30,10 @@ import { emitWebLogoutIntent } from "@/lib/mobile-bridge-events";
 // bypassed for this single identity so reviewers can exercise the delete
 // flow without receiving the OTP email. Keep this string in sync with the
 // reviewer credentials documented in the App Store submission notes.
+// SECURITY: the match also requires the email to be Clerk-verified — see
+// `isReviewBypass` below. The check is client-side so it is best-effort; a
+// stricter server-side gate (or pinning to a Clerk userId) is tracked as
+// future work in the PR #1010 review feedback.
 const REVIEW_BYPASS_EMAIL = "reviewuseteller@gmail.com";
 
 // Defense-in-depth throttle on the "Reenviar código" button. Clerk also
@@ -37,6 +41,12 @@ const REVIEW_BYPASS_EMAIL = "reviewuseteller@gmail.com";
 // Exported so tests can override the duration without coupling to wall-clock
 // behavior of fake timers.
 export const RESEND_COOLDOWN_SECONDS = 30;
+
+// After this many failed OTP attempts the drawer resets to the `warn` step
+// and the cached emailAddressId is dropped, forcing a fresh
+// startVerification. Defense in depth against client-side brute-force
+// (CWE-307); Clerk also enforces server-side rate limits.
+export const MAX_OTP_ATTEMPTS = 5;
 
 function isMobileWebView(): boolean {
   if (typeof window === "undefined") {
@@ -69,6 +79,7 @@ function GerenciarContaPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendNotice, setResendNotice] = useState(false);
+  const [attemptCount, setAttemptCount] = useState(0);
 
   // Cache the emailAddressId resolved by the first startVerification call so
   // that subsequent resends only re-run prepareFirstFactorVerification.
@@ -88,10 +99,17 @@ function GerenciarContaPage() {
     return () => window.clearTimeout(id);
   }, [resendNotice]);
 
-  const primaryEmail = user?.primaryEmailAddress?.emailAddress ?? "seu email";
+  // Empty fallback would never be rendered: the verify step is only reached
+  // after Clerk returned a usable email_code factor, which requires a
+  // primaryEmailAddress on the user.
+  const primaryEmail = user?.primaryEmailAddress?.emailAddress ?? "";
+  // Bypass only matches if the primary email is Clerk-verified. The email
+  // string alone is mutable; the verification status is the strongest
+  // client-readable signal that Clerk confirmed ownership of the address.
   const isReviewBypass =
     user?.primaryEmailAddress?.emailAddress?.toLowerCase() ===
-    REVIEW_BYPASS_EMAIL;
+      REVIEW_BYPASS_EMAIL &&
+    user?.primaryEmailAddress?.verification?.status === "verified";
 
   const resetDrawerState = () => {
     setStep("warn");
@@ -101,6 +119,7 @@ function GerenciarContaPage() {
     setIsDeleting(false);
     setResendCooldown(0);
     setResendNotice(false);
+    setAttemptCount(0);
     cachedEmailAddressIdRef.current = null;
   };
 
@@ -219,6 +238,29 @@ function GerenciarContaPage() {
     await requestVerificationCode({ isResend: true });
   };
 
+  // Centralized failed-attempt handler. After MAX_OTP_ATTEMPTS, resets the
+  // drawer to `warn` and drops the cached emailAddressId so the next try
+  // triggers a fresh startVerification.
+  const recordFailedAttempt = (message: string) => {
+    const next = attemptCount + 1;
+    setAttemptCount(next);
+    setIsDeleting(false);
+    if (next >= MAX_OTP_ATTEMPTS) {
+      setStep("warn");
+      setCode("");
+      setVerifyError(null);
+      cachedEmailAddressIdRef.current = null;
+      setResendCooldown(0);
+      toast({
+        title: "Muitas tentativas",
+        description:
+          "Você atingiu o limite de tentativas. Tente novamente em alguns instantes.",
+      });
+      return;
+    }
+    setVerifyError(message);
+  };
+
   const handleConfirmDelete = async () => {
     if (!user || !session || isDeleting) return;
     setVerifyError(null);
@@ -229,8 +271,7 @@ function GerenciarContaPage() {
         code.trim()
       );
       if (!complete) {
-        setVerifyError("Código inválido. Tente novamente.");
-        setIsDeleting(false);
+        recordFailedAttempt("Código inválido. Tente novamente.");
         return;
       }
     } catch (error) {
@@ -241,8 +282,7 @@ function GerenciarContaPage() {
         },
       });
       console.error("[GERENCIAR_CONTA] reverification attempt failed", error);
-      setVerifyError("Código inválido. Tente novamente.");
-      setIsDeleting(false);
+      recordFailedAttempt("Código inválido. Tente novamente.");
       return;
     }
 

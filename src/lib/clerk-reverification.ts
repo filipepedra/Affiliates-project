@@ -82,10 +82,23 @@ export async function startEmailCodeReverification(
   if (emailFactors.length === 0) {
     throw new Error("No email_code factor available for reverification");
   }
-  const matched = preferredEmailAddressId
-    ? emailFactors.find(f => f.emailAddressId === preferredEmailAddressId)
-    : undefined;
-  return { emailAddressId: (matched ?? emailFactors[0]).emailAddressId };
+  // For an irreversible delete flow we must verify the email actually shown
+  // to the user. If the caller specified a preferred address and Clerk did
+  // not return a matching factor, refuse rather than silently fall back to a
+  // secondary email factor (the UI would display one address while the OTP
+  // went to another).
+  if (preferredEmailAddressId) {
+    const matched = emailFactors.find(
+      f => f.emailAddressId === preferredEmailAddressId
+    );
+    if (!matched) {
+      throw new Error(
+        "Preferred email_code factor not found in supportedFirstFactors"
+      );
+    }
+    return { emailAddressId: matched.emailAddressId };
+  }
+  return { emailAddressId: emailFactors[0].emailAddressId };
 }
 
 export async function prepareEmailCodeReverification(

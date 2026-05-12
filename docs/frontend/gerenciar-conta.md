@@ -42,6 +42,12 @@ Para evitar exclusão acidental ou abuso de sessão comprometida (CWE-620 / CWE-
 ### Bypass para conta de revisão de loja (App Review)
 
 Para o email **`reviewuseteller@gmail.com`** o fluxo OTP é **ignorado**: o passo `verify` não é alcançado e o pipeline `user.delete()` → `signOut()` → `emitWebLogoutIntent("user")` → redirect roda direto a partir do botão "Excluir Conta" do passo `warn` (que muda o label para `Excluir Conta` quando a conta de bypass é detectada). A descrição do drawer também muda para "Conta de revisão detectada — a exclusão será feita sem código de verificação." Esse atalho existe exclusivamente para os reviewers de Apple/Google poderem exercitar a operação sem precisar acessar a inbox da conta. A string com o email vive em `REVIEW_BYPASS_EMAIL` (`src/app/gerenciar-conta/page.tsx`); manter sincronizada com as credenciais documentadas na submissão da App Store.
+
+**Hardening do bypass**: a comparação só passa se o `verification.status` do `primaryEmailAddress` for `"verified"` no objeto da sessão Clerk. Como o check ainda é client-side, é defesa-em-profundidade e não substitui o gate ideal (env var `NEXT_PUBLIC_REVIEW_USER_ID` apontando para o Clerk `userId` real do reviewer); esse hardening adicional está rastreado no feedback do PR #1010.
+
+### Limite de tentativas (CWE-307)
+
+Após **`MAX_OTP_ATTEMPTS = 5`** tentativas inválidas, `handleConfirmDelete` reseta o drawer para o passo `warn`, limpa o `emailAddressId` cacheado (forçando um `startVerification` fresco no próximo "Continuar") e exibe o toast **"Muitas tentativas"**. Defesa-em-profundidade — o Clerk continua sendo o limite real do lado servidor.
 - Lista completa dos `aria-label` da página, para referência em testes/leitores de tela:
   - Botão de entrada: `Excluir conta — abrir confirmação`.
   - Avançar para verificação: `Excluir conta — continuar`.
@@ -52,7 +58,9 @@ Para o email **`reviewuseteller@gmail.com`** o fluxo OTP é **ignorado**: o pass
 
 A reverificação usa a API experimental de sessão do Clerk JS (acessada como `session.__experimental_*Verification` nas versões atuais de `@clerk/clerk-react`). Não foi possível usar o hook `useReverification`/`__experimental_useReverification` porque ele só passou a ser exportado em versões posteriores de `@clerk/nextjs` (major 7.x); o app está em uma versão 5.x.
 
-Toda a interação com a API experimental fica encapsulada em `src/lib/clerk-reverification.ts` (`startEmailCodeReverification`, `prepareEmailCodeReverification`, `attemptEmailCodeReverification`), que faz feature-detect de cada método e lança um erro descritivo se a versão instalada do Clerk não expuser mais o método experimental. Quando o Clerk for atualizado para uma versão com `useReverification`, basta substituir o conteúdo desse módulo.
+Toda a interação com a API experimental fica encapsulada em `src/lib/clerk-reverification.ts` (`startEmailCodeReverification`, `prepareEmailCodeReverification`, `attemptEmailCodeReverification`), que faz feature-detect de cada método e lança um erro descritivo se a versão instalada do Clerk não expuser mais o método experimental. O wrapper também **falha alto** se um `preferredEmailAddressId` foi passado e o Clerk não devolveu nenhum fator correspondente — isso garante que o OTP nunca seja enviado para um email secundário enquanto a UI mostra o primary email do usuário.
+
+**Migração futura**: quando `@clerk/nextjs` for bumpado para um major que exporte `useReverification`, o alvo é substituir o conteúdo do módulo `clerk-reverification.ts` por um wrapper desse hook. O `TODO(clerk-upgrade)` no topo do módulo marca o seam exato. Testes unitários do wrapper vivem em `src/lib/clerk-reverification.test.ts`.
 
 `requestVerificationCode()`:
 
