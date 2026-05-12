@@ -1,10 +1,40 @@
 import { prisma } from "@/lib/prisma";
+import { revokeConsent } from "@/open-finance/api";
+import { openFinanceTokenManager } from "@/open-finance/openFinanceTokenManager";
 
 export async function deleteUserData(clerkId: string): Promise<void> {
   const user = await prisma.user.findUnique({ where: { clerkId } });
   if (!user) return;
 
   const userId = user.id;
+
+  // Revoke active consents in the Open Finance API before deleting from DB.
+  // This prevents the sync pipeline from re-discovering them via CPF lookup
+  // when the user creates a new account with the same CPF.
+  // Best-effort: revocation failures are logged but do not block data deletion.
+  const consentsToRevoke = await prisma.consent.findMany({
+    where: { userId, status: "AUTHORISED" },
+    select: { consentId: true },
+  });
+
+  for (const { consentId } of consentsToRevoke) {
+    try {
+      await revokeConsent(consentId);
+    } catch (err) {
+      console.warn("delete_user_consent_revocation_failed", {
+        consentId,
+        error: String(err),
+      });
+    }
+    try {
+      openFinanceTokenManager.cleanup(consentId);
+    } catch (err) {
+      console.warn("delete_user_token_cache_cleanup_failed", {
+        consentId,
+        error: String(err),
+      });
+    }
+  }
 
   await prisma.$transaction(
     async tx => {
