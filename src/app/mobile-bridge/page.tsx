@@ -241,7 +241,13 @@ function emitNeedsSetupAndRedirect(params: {
     reasonCode: "needs_setup",
     handshakeId: params.handshakeId,
     expectedClerkId: params.expectedClerkId,
-    resolvedClerkId: params.resolvedClerkId,
+    // useAuth().userId may not have re-rendered yet after a very recent
+    // setActive(), so the caller's resolvedClerkId can arrive undefined.
+    // Fall back to the expectedClerkId baked into the signed bridge URL —
+    // both refer to the same Clerk user in the needs_setup branch. The
+    // native side also bypasses compareBridgeIdentity for this reasonCode,
+    // but this fallback keeps the contract well-formed for logs/Sentry.
+    resolvedClerkId: params.resolvedClerkId ?? params.expectedClerkId,
   });
   redirectToWelcome(params.router);
 }

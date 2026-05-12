@@ -1615,12 +1615,22 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
 
           if (event.payload.status === "success") {
             const expectedIdentity = activeBridgeIdentityRef.current;
-            const identityMatch = compareBridgeIdentity({
-              expectedClerkId:
-                event.payload.expectedClerkId ??
-                expectedIdentity?.expectedClerkId,
-              resolvedClerkId: event.payload.resolvedClerkId,
-            });
+            // `needs_setup` means the WebView is heading to /welcome because
+            // the Clerk session is fresh and the DB User row hasn't been
+            // provisioned yet — `useAuth().userId` is not yet stable inside
+            // the bridge page at this point, so resolvedClerkId arrives empty
+            // by design. Identity will be enforced on the next handshake
+            // after /api/users/setup creates the row.
+            const skipIdentityCheck =
+              event.payload.reasonCode === "needs_setup";
+            const identityMatch = skipIdentityCheck
+              ? ({ ok: true } as const)
+              : compareBridgeIdentity({
+                  expectedClerkId:
+                    event.payload.expectedClerkId ??
+                    expectedIdentity?.expectedClerkId,
+                  resolvedClerkId: event.payload.resolvedClerkId,
+                });
             if (!identityMatch.ok) {
               void captureAndFailIdentityMismatch({
                 handshakeId:
