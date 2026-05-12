@@ -14,10 +14,7 @@ const mockUseCurrentUser = jest.fn();
 const mockUseConsents = jest.fn();
 const mockUseAccounts = jest.fn();
 const mockCapture = jest.fn();
-const mockUseAuth = jest.fn<
-  { isLoaded: boolean; isSignedIn: boolean },
-  []
->();
+const mockUseAuth = jest.fn<{ isLoaded: boolean; isSignedIn: boolean }, []>();
 
 const routerMock = { push: pushMock, replace: replaceMock };
 const searchParamsMock = { get: getSearchParamMock };

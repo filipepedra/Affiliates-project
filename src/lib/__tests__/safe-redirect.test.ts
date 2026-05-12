@@ -20,9 +20,9 @@ describe("sanitizeInternalRedirectPath", () => {
     expect(sanitizeInternalRedirectPath("//evil.example", fallback)).toBe(
       fallback
     );
-    expect(
-      sanitizeInternalRedirectPath("//evil.example/path", fallback)
-    ).toBe(fallback);
+    expect(sanitizeInternalRedirectPath("//evil.example/path", fallback)).toBe(
+      fallback
+    );
   });
 
   it("returns fallback for backslash protocol-relative variants", () => {
@@ -43,12 +43,12 @@ describe("sanitizeInternalRedirectPath", () => {
   });
 
   it("returns fallback for absolute URLs with a scheme", () => {
-    expect(
-      sanitizeInternalRedirectPath("https://evil.example", fallback)
-    ).toBe(fallback);
-    expect(
-      sanitizeInternalRedirectPath("javascript:alert(1)", fallback)
-    ).toBe(fallback);
+    expect(sanitizeInternalRedirectPath("https://evil.example", fallback)).toBe(
+      fallback
+    );
+    expect(sanitizeInternalRedirectPath("javascript:alert(1)", fallback)).toBe(
+      fallback
+    );
     expect(sanitizeInternalRedirectPath("data:text/html,x", fallback)).toBe(
       fallback
     );

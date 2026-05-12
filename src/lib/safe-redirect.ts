@@ -15,6 +15,7 @@ export function sanitizeInternalRedirectPath(
   // ASCII control characters (tab/LF/CR/NUL/...) are stripped by WHATWG URL
   // parsers before parsing. Inputs like "/\t/evil" then collapse to "//evil"
   // (protocol-relative → external), bypassing the prefix checks below.
+  // eslint-disable-next-line no-control-regex -- detecting these characters is the entire point of this check.
   if (/[\x00-\x1F\x7F]/.test(value)) return fallback;
   if (!value.startsWith("/")) return fallback;
   if (value.startsWith("//")) return fallback;

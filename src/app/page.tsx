@@ -17,21 +17,18 @@ import { usePostHog } from "posthog-js/react";
 import { useAuth } from "@clerk/nextjs";
 import { POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED } from "@/lib/mobile-bridge-observability";
 
-const URL_ERROR_TOASTS: Record<
-  string,
-  { title: string; description: string }
-> = {
-  "access-denied": {
-    title: "Acesso Negado",
-    description:
-      "Você não tem permissão para acessar a área administrativa.",
-  },
-  "auth-error": {
-    title: "Erro de Autenticação",
-    description:
-      "Ocorreu um erro ao verificar suas permissões. Tente novamente.",
-  },
-};
+const URL_ERROR_TOASTS: Record<string, { title: string; description: string }> =
+  {
+    "access-denied": {
+      title: "Acesso Negado",
+      description: "Você não tem permissão para acessar a área administrativa.",
+    },
+    "auth-error": {
+      title: "Erro de Autenticação",
+      description:
+        "Ocorreu um erro ao verificar suas permissões. Tente novamente.",
+    },
+  };
 
 function DashboardPage() {
   const router = useRouter();
