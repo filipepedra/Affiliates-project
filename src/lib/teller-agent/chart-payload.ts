@@ -1,3 +1,4 @@
+import type { JSONSchema7 } from "json-schema";
 import { z } from "zod";
 
 export const TELLER_AGENT_CHART_TYPES = ["line", "bar", "stackedBar"] as const;
@@ -12,6 +13,15 @@ export const TELLER_AGENT_CHART_VALUE_FORMATS = [
 ] as const;
 export const TELLER_AGENT_CHART_MAX_PERIODS = 3;
 export const TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD = 50;
+export const TELLER_AGENT_CHART_MAX_SERIES = 5;
+export const TELLER_AGENT_CHART_MODEL_X_AXIS_KEY = "x";
+export const TELLER_AGENT_CHART_MODEL_SERIES_KEYS = [
+  "value",
+  "value2",
+  "value3",
+  "value4",
+  "value5",
+] as const;
 
 const SAFE_CHART_KEY_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const SAFE_CHART_COLOR_PATTERN =
@@ -35,6 +45,130 @@ const chartRenderableValueSchema = z.union([
 
 const chartDataRowSchema = z.record(z.string(), chartRenderableValueSchema);
 
+const chartTokenSchemaDescription =
+  "Use the fixed model-facing chart keys only: xAxisKey must be 'x', and series keys must be value, value2, value3, value4, or value5.";
+
+const chartDataRowModelSchema: JSONSchema7 = {
+  type: "object",
+  description:
+    "A flat chart row. Put the x-axis label/value in x, and numeric series values in value, value2, value3, value4, or value5 according to series[].key.",
+  properties: {
+    x: {
+      type: ["string", "number", "boolean"],
+    },
+    value: {
+      type: "number",
+    },
+    value2: {
+      type: "number",
+    },
+    value3: {
+      type: "number",
+    },
+    value4: {
+      type: "number",
+    },
+    value5: {
+      type: "number",
+    },
+  },
+  required: ["x"],
+  additionalProperties: false,
+};
+
+export const buildChartToolInputSchema: JSONSchema7 = {
+  type: "object",
+  properties: {
+    type: {
+      type: "string",
+      enum: [...TELLER_AGENT_CHART_TYPES],
+    },
+    title: {
+      type: "string",
+      minLength: 1,
+    },
+    xAxisKey: {
+      type: "string",
+      enum: [TELLER_AGENT_CHART_MODEL_X_AXIS_KEY],
+      description: chartTokenSchemaDescription,
+    },
+    valueFormat: {
+      type: "string",
+      enum: [...TELLER_AGENT_CHART_VALUE_FORMATS],
+    },
+    orientation: {
+      type: "string",
+      enum: [...TELLER_AGENT_CHART_ORIENTATIONS],
+    },
+    series: {
+      type: "array",
+      minItems: 1,
+      maxItems: TELLER_AGENT_CHART_MAX_SERIES,
+      items: {
+        type: "object",
+        properties: {
+          key: {
+            type: "string",
+            enum: [...TELLER_AGENT_CHART_MODEL_SERIES_KEYS],
+            description: chartTokenSchemaDescription,
+          },
+          label: {
+            type: "string",
+            minLength: 1,
+          },
+          color: {
+            type: "string",
+            minLength: 1,
+            description: "Optional CSS hex, rgb, rgba, hsl, or hsla color.",
+          },
+        },
+        required: ["key", "label"],
+        additionalProperties: false,
+      },
+    },
+    defaultPeriodKey: {
+      type: "string",
+      minLength: 1,
+    },
+    periods: {
+      type: "array",
+      minItems: 1,
+      maxItems: TELLER_AGENT_CHART_MAX_PERIODS,
+      items: {
+        type: "object",
+        properties: {
+          key: {
+            type: "string",
+            minLength: 1,
+          },
+          label: {
+            type: "string",
+            minLength: 1,
+          },
+          data: {
+            type: "array",
+            minItems: 1,
+            maxItems: TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD,
+            items: chartDataRowModelSchema,
+          },
+        },
+        required: ["key", "label", "data"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: [
+    "type",
+    "title",
+    "xAxisKey",
+    "valueFormat",
+    "series",
+    "defaultPeriodKey",
+    "periods",
+  ],
+  additionalProperties: false,
+};
+
 export const tellerAgentChartPayloadSchema = z
   .object({
     type: z.enum(TELLER_AGENT_CHART_TYPES),
@@ -50,7 +184,8 @@ export const tellerAgentChartPayloadSchema = z
           color: chartColorSchema.optional(),
         })
       )
-      .min(1),
+      .min(1)
+      .max(TELLER_AGENT_CHART_MAX_SERIES, "too_many_chart_series"),
     defaultPeriodKey: z.string().min(1),
     periods: z
       .array(

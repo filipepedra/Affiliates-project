@@ -1,11 +1,15 @@
 /** @jest-environment node */
 
+import Ajv from "ajv";
 import {
   buildChartTool,
   BuildChartToolError,
   executeBuildChart,
 } from "./build-chart";
-import type { TellerAgentChartPayload } from "@/lib/teller-agent/chart-payload";
+import {
+  buildChartToolInputSchema,
+  type TellerAgentChartPayload,
+} from "@/lib/teller-agent/chart-payload";
 
 const basePayload: TellerAgentChartPayload = {
   type: "line",
@@ -25,6 +29,16 @@ const basePayload: TellerAgentChartPayload = {
     },
   ],
 };
+
+function validateModelFacingSchema(input: unknown) {
+  const ajv = new Ajv({ allErrors: true });
+  const validate = ajv.compile(buildChartToolInputSchema);
+
+  return {
+    valid: validate(input),
+    errors: validate.errors,
+  };
+}
 
 function getBuildChartError(input: unknown) {
   try {
@@ -104,6 +118,119 @@ describe("build_chart tool", () => {
         orientation: "horizontal",
       })
     ).toThrow(BuildChartToolError);
+  });
+
+  it("accepts the fixed model-facing JSON Schema without requiring unused value fields", () => {
+    const { valid, errors } = validateModelFacingSchema({
+      type: "line",
+      title: "Gastos por mes",
+      xAxisKey: "x",
+      valueFormat: "currency",
+      series: [{ key: "value2", label: "Gastos" }],
+      defaultPeriodKey: "last_3_months",
+      periods: [
+        {
+          key: "last_3_months",
+          label: "3 meses",
+          data: [
+            { x: "Jan", value2: 1200 },
+            { x: "Fev", value2: 980 },
+          ],
+        },
+      ],
+    });
+
+    expect(errors).toBeNull();
+    expect(valid).toBe(true);
+  });
+
+  it("rejects legacy dynamic keys in the model-facing JSON Schema", () => {
+    const { valid, errors } = validateModelFacingSchema(basePayload);
+
+    expect(valid).toBe(false);
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ instancePath: "/xAxisKey", keyword: "enum" }),
+        expect.objectContaining({
+          instancePath: "/series/0/key",
+          keyword: "enum",
+        }),
+      ])
+    );
+  });
+
+  it("keeps provider-facing metadata out of the model-facing JSON Schema", () => {
+    expect(buildChartToolInputSchema).not.toHaveProperty("$schema");
+  });
+
+  it("rejects more than 5 series in both tool schemas", () => {
+    const oversizedSeries = [
+      "value",
+      "value2",
+      "value3",
+      "value4",
+      "value5",
+      "value",
+    ].map((key, index) => ({
+      key,
+      label: `Serie ${index + 1}`,
+    }));
+
+    const { valid, errors } = validateModelFacingSchema({
+      type: "bar",
+      title: "Gastos por categoria",
+      xAxisKey: "x",
+      valueFormat: "currency",
+      series: oversizedSeries,
+      defaultPeriodKey: "current_month",
+      periods: [
+        {
+          key: "current_month",
+          label: "Mes atual",
+          data: [{ x: "Mercado", value: 1200 }],
+        },
+      ],
+    });
+
+    expect(valid).toBe(false);
+    expect(errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          instancePath: "/series",
+          keyword: "maxItems",
+        }),
+      ])
+    );
+
+    const error = getBuildChartError({
+      ...basePayload,
+      series: Array.from({ length: 6 }, (_, index) => ({
+        key: `expenses_${index}`,
+        label: `Gastos ${index}`,
+      })),
+      periods: [
+        {
+          ...basePayload.periods[0],
+          data: [
+            {
+              month: "Jan",
+              expenses_0: 100,
+              expenses_1: 100,
+              expenses_2: 100,
+              expenses_3: 100,
+              expenses_4: 100,
+              expenses_5: 100,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(console.warn).toHaveBeenCalledWith(
+      "[teller-agent][build_chart] validation_failed",
+      expect.objectContaining({ failureCode: "too_many_chart_series" })
+    );
+    expect(error.code).toBe("invalid_chart_payload");
   });
 
   it("rejects more than 3 periods", () => {
@@ -196,6 +323,10 @@ describe("build_chart tool", () => {
     });
     getBuildChartError({
       ...basePayload,
+      xAxisKey: "x;}html{display:none",
+    });
+    getBuildChartError({
+      ...basePayload,
       series: [{ key: "expenses);color:red", label: "Gastos" }],
     });
     getBuildChartError({
@@ -205,6 +336,16 @@ describe("build_chart tool", () => {
           key: "expenses",
           label: "Gastos",
           color: "url(https://example.com/tracker)",
+        },
+      ],
+    });
+    getBuildChartError({
+      ...basePayload,
+      series: [
+        {
+          key: "expenses",
+          label: "Gastos",
+          color: "red;background:url(x)",
         },
       ],
     });
@@ -320,7 +461,24 @@ describe("build_chart tool", () => {
 
   it("does not require an authenticated request context", async () => {
     await expect(
-      buildChartTool.execute?.(basePayload, {} as never)
+      buildChartTool.execute?.(
+        {
+          ...basePayload,
+          xAxisKey: "x",
+          series: [{ key: "value", label: "Gastos" }],
+          periods: [
+            {
+              key: "last_3_months",
+              label: "3 meses",
+              data: [
+                { x: "Jan", value: 1200 },
+                { x: "Fev", value: 980 },
+              ],
+            },
+          ],
+        },
+        {} as never
+      )
     ).resolves.toMatchObject({
       type: "line",
       defaultPeriodKey: "last_3_months",
