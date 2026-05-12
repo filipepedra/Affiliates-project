@@ -102,6 +102,10 @@ function hasItauAccountBillPaymentKeywords(transactionName: string): boolean {
     /itaucard\s+(?:fatura|pag(?:to|amento)|debito)/,
     /fatura\s+itau(?:card)?/,
     /fatura\s+paga\s+(?:itau|itaucard|uniclass)/,
+    // Itaú em extrato bancário identifica o cartão pelo produto + dígitos
+    // Ex.: "ITAU BLACK 3115-2097", "ITAU VISA 1234-5678", "ITAU PLATINUM 12345678"
+    // Produtos cobertos: cartões/redes que aparecem em extratos Itaú.
+    /^itau\s+(?:black|visa|mastercard|gold|platinum|infinite|uniclass|personnalite|elo|amex|diners|hipercard|nanquim)\b.*\d/,
   ];
 
   return patterns.some(pattern => pattern.test(name));

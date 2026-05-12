@@ -100,6 +100,50 @@ describe("identifyBillPayment", () => {
     ).toBe(true);
   });
 
+  it.each([
+    "ITAU BLACK  3115-2097",
+    "ITAU VISA     3115-2097",
+    "ITAU PLATINUM 12345678",
+    "ITAU GOLD 0001-0002",
+    "ITAU UNICLASS 1234",
+  ])(
+    "marks Itaú account DEBITO card-product+digits alias %s as bill payment",
+    transactionName => {
+      expect(
+        identify(
+          {
+            sourceType: "account",
+            transactionName,
+            creditDebitType: "DEBITO",
+            transactionType: null,
+          },
+          "itau"
+        )
+      ).toBe(true);
+    }
+  );
+
+  it.each([
+    "ITAU SEGUROS", // no card product + no digits
+    "ITAU INVESTIMENTOS", // no card product
+    "TARIFA ITAU BLACK", // does not start with ITAU
+  ])(
+    "does not mark non-card Itaú-themed DEBITO %s as bill payment",
+    transactionName => {
+      expect(
+        identify(
+          {
+            sourceType: "account",
+            transactionName,
+            creditDebitType: "DEBITO",
+            transactionType: null,
+          },
+          "itau"
+        )
+      ).toBe(false);
+    }
+  );
+
   it.each(["FATURA PAGA ITAU PLATINU", "FATURA PAGA UNICLASS MUL"])(
     "marks Itaú production account debit alias %s",
     transactionName => {
