@@ -11,6 +11,7 @@ export type BridgeResultReasonCode =
   | "identity_mismatch"
   | "retry_requested"
   | "reauth_requested"
+  | "needs_setup"
   | "unknown";
 
 export type BridgeEventFromWeb =
@@ -65,11 +66,6 @@ export type BridgeEventFromWeb =
           callbackPath?: string;
         };
       };
-    }
-  | {
-      version: BridgeProtocolVersion;
-      type: "web.app_stuck";
-      payload: Record<string, never>;
     };
 
 export type BridgeEventFromNative =

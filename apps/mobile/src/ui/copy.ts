@@ -22,8 +22,8 @@ export const MOBILE_COPY = {
   },
   states: {
     loading: "Carregando...",
-    signInTitle: "O Primeiro app de financas inteligente",
+    signInTitle: "O único agente de IA que cuida das suas finanças por você",
     signInSubtitle:
-      "Organize suas finanças em apenas um aplicativo, sem planilha e sem estresse.",
+      "Organize seu dinheiro de um jeito simples e natural — sem planilhas, sem esforço e com resultado de verdade.",
   },
 } as const;

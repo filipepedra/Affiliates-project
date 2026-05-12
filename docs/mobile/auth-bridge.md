@@ -54,6 +54,21 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 6. Web publica `web.bridge_result` (sucesso/falha) e `web.auth_state` quando autenticada.
 7. Quando web dispara logout, publica `web.logout_intent` e o nativo limpa a sessao Clerk.
 
+## Abertura visual e splash (Issue #983)
+
+- A arquitetura continua sendo Expo wrapper + WebView: a UI financeira autenticada permanece web-rendered.
+- `apps/mobile/App.tsx` controla `expo-splash-screen` em escopo global com `preventAutoHideAsync()` e fade curto. O splash nativo só é escondido quando existe uma superfície substituta pronta: overlay de abertura, tela nativa de login, WebView ou tela de erro de bootstrap.
+- `apps/mobile/assets/splash-icon.png` permanece o PNG editável manualmente; alterações de arte precisam de rebuild/reinstall nativo para atualizar assets gerados.
+- `OpeningOverlay` (`apps/mobile/src/ui/opening-overlay.tsx`) é apenas uma camada nativa sobre o WebView. Ela não substitui a arquitetura web.
+- Estados visuais do overlay:
+  - `checking_session`: shell de home Teller com logo, avatar skeleton, botão Teller mock e skeletons de conteúdo.
+  - `bridging`: mesmo shell, sem spinner, enquanto a bridge navega/autentica.
+  - quando a web confirma sessão autenticada (`web.bridge_result success` ou `web.auth_state=true` aceito), o overlay faz fade out e o WebView fica interativo.
+  - quando a sessão nativa não existe ou é forçada para login, o overlay sai e a tela nativa de login aparece.
+- O fluxo normal de abertura/login-return não usa `ActivityIndicator` nativo nem spinner fullscreen web; a home skeleton protege dados sensíveis enquanto a sessão/dados carregam.
+- `withAuth` renderiza `HomeLoadingSkeleton` durante `useUser().isLoaded === false`, preservando layout, logo, botão Teller e avatar skeleton sem expor dados protegidos.
+- `UserNav` mantém o espaço do avatar com skeleton enquanto Clerk ainda não carregou.
+
 ## Autenticacao backend dual-channel (Issue #518)
 
 - Rotas protegidas de fase 1 aceitam dois canais de autenticacao:
@@ -148,9 +163,27 @@ Usado exclusivamente pela bridge page para verificar a identidade do usuário we
 
 - **Auth:** requer sessão web ativa (cookie Clerk). Retorna `401` sem sessão.
 - **Resposta (200):** `{ user: { clerkId: string } }` — apenas `clerkId` é retornado; nenhum campo PII adicional é exposto.
+- **Resposta (401) com body JSON `{ error: "unknown_user" }`:** identidade Clerk válida porém sem `User` row no DB local (estado natural de um cadastro novo via OAuth, ou pós-exclusão de conta). O bridge page lê esse body e emite `web.bridge_result {status:"success", reasonCode:"needs_setup"}` para o nativo, depois redireciona o WebView para `/welcome` que provisiona a `User` via `POST /api/users/setup`.
 - **Resposta (500):** `{ error: "identity_missing" }` — `clerkId` ausente ou nulo após autenticação (indica estado Clerk inconsistente).
 - **Timeout no cliente:** a bridge page usa `IDENTITY_CHECK_TIMEOUT_MS = 10 000 ms` (menor que o `BRIDGE_SIGN_IN_TIMEOUT_MS = 15 000 ms`), pois é uma requisição same-origin sem round-trip externo.
-- **Implementação:** `src/app/api/me/route.ts` via `requireUser({ routeGroup: "me" })`.
+- **Implementação:** `src/app/api/me/route.ts` via `requireUser({ routeGroup: "me" })` em `src/lib/auth-helpers.ts`. O 401 `unknown_user` é retornado como `NextResponse.json({error:"unknown_user"}, {status:401})`; outros 401 dessa função permanecem com body de texto plano via `buildAuthErrorResponse`.
+
+## Reason codes do `web.bridge_result`
+
+`src/lib/mobile-bridge-events.ts` e `apps/mobile/src/bridge/contracts.ts` definem o union `BridgeResultReasonCode`:
+
+| Código | Quem emite | Significado |
+| --- | --- | --- |
+| `ticket_missing` | bridge page | A URL chegou sem `ticket`. |
+| `ticket_invalid` | bridge page | `signIn.create({strategy:"ticket"})` falhou com erro de ticket inválido. |
+| `ticket_expired` | bridge page | Ticket expirado (Clerk retorna código com `expired`). |
+| `ticket_incomplete` | bridge page | `signIn.create` retornou sem `createdSessionId`. |
+| `clerk_unavailable` | bridge page | Clerk não carregou em tempo, falhou rede ou retornou `identity_check_failed:<status>`. |
+| `identity_mismatch` | bridge page | `expectedClerkId` da URL não bate com `/api/me`, ou veio ausente e detectamos sessão residual na rota "already signed in". |
+| `needs_setup` | bridge page | Sucesso parcial: Clerk autenticou mas `/api/me` retornou `unknown_user`. Native deve manter overlay enquanto WebView navega para `/welcome` (CPF setup). |
+| `unknown` | bridge page | Erro inesperado. |
+| `retry_requested` | bridge page (`emitBridgeFailure` em paths de retry manual). | |
+| `reauth_requested` | nativo (forceReauthenticate). | |
 
 ## URL base confiavel da ponte
 
@@ -164,7 +197,7 @@ Usado exclusivamente pela bridge page para verificar a identidade do usuário we
 - Payload invalido, versao incorreta ou `type` desconhecido retorna `null`.
 - Mensagens desconhecidas sao ignoradas sem crash.
 - Handshake concorrente e bloqueado por lock de orquestracao (`inFlight`).
-- Enquanto a ponte nao gera `bridgeUrl`, o app nativo permanece em `Carregando...`.
+- Enquanto a ponte nao gera `bridgeUrl`, o app nativo mantém o overlay de abertura com skeleton de home, sem spinner.
 - Cada etapa do handshake possui timeout defensivo; se token/bridge ticket travar, o app finaliza em `login_required` (sem spinner infinito).
 - O timeout de espera por evento web da bridge e de 15s (`BRIDGE_WEB_EVENT_TIMEOUT_MS=15000`) para reduzir tempo de erro percebido.
 - Esse timeout nativo (15s) cobre o guard web-side de stuck (8s), garantindo fallback nativo mesmo quando o evento nao chega.
@@ -193,6 +226,12 @@ Usado exclusivamente pela bridge page para verificar a identidade do usuário we
   - Incluir somente: `callbackKeyHash` e metadados de rota sanitizados (`pathname` + chaves de query), sem payload sensivel.
 - Sentry (web — cold start): `web_app_stuck_after_bridge` (error) quando `BridgeTimeoutGuard` dispara; `clerk_slow_init_in_webview` (warning) quando Clerk demora mais de 3 s para inicializar dentro do WebView. Ambos incluem `elapsedMs`/`waitedMs` e são gated por `window.ReactNativeWebView`.
 - PostHog (web): `mobile_bridge_dashboard_mounted` no primeiro render bem-sucedido do dashboard após o bridge (gated por `window.ReactNativeWebView`). Permite confirmar em produção que a navegação SPA pós-bridge está resolvendo corretamente.
+- PostHog (mobile): eventos privacy-safe do fluxo de abertura/bridge via `apps/mobile/src/observability/posthog.ts`, habilitados apenas quando há `EXPO_PUBLIC_POSTHOG_KEY` e o profile é `preview` ou `production`:
+  - `mobile_opening_overlay_shown` com `{ state, platform, profile }`.
+  - `mobile_opening_overlay_hidden` com `{ reason, elapsed_ms, platform, profile }`.
+  - `mobile_bridge_ready` com `{ trigger, elapsed_ms, platform, profile }`.
+  - `mobile_bridge_failed` com `{ failure_kind, trigger, platform, profile }`.
+  - Nunca enviar tokens, URLs brutas de bridge, email, CPF ou dados transacionais.
 - Sentry (mobile): falhas do handshake/logout e recovery com tags `platform`, `auth_stage`, `failure_kind`; falhas de login nativo incluem `provider` (`google` ou `apple`) quando aplicavel.
   - Mismatch de identidade captura `mobile_auth_identity_mismatch` com tags `auth.channel=mobile_bridge`, `bridge.correlation_id`, `env`, `route_group` e extras `expectedClerkIdHash`, `resolvedClerkIdHash`. Esses hashes sao ofuscacao (salt publico via `NEXT_PUBLIC_BRIDGE_HASH_OBFUSCATION_SALT`/`EXPO_PUBLIC_BRIDGE_HASH_OBFUSCATION_SALT`), nao anonimizacao criptografica — configurar data-scrubbing no Sentry para esses campos e a defesa primaria contra PII (Settings → Security → Data Scrubbing).
   - Consent callback (#519): erros de parse/shape/deep-link/resume com tags obrigatorias:

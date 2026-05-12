@@ -7,7 +7,6 @@ import {
   useState,
 } from "react";
 import {
-  ActivityIndicator,
   AppState,
   type AppStateStatus,
   Image,
@@ -21,6 +20,7 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as Application from "expo-application";
+import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 
 import {
@@ -94,6 +94,12 @@ const AUTH_BRIDGE_FAILURE_KINDS = {
   refreshRebridgeExhausted: "refresh_rebridge_exhausted",
 } as const;
 const OPEN_FINANCE_CALLBACK_PATH = "/nova-conexao/callback";
+
+SplashScreen.setOptions({
+  duration: 250,
+  fade: true,
+});
+void SplashScreen.preventAutoHideAsync();
 
 function buildCallbackResumeUrl(params: {
   runtimeWebAppUrl: string;
@@ -487,6 +493,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   const appOpenAtMsRef = useRef(Date.now());
   const appOpenAuthAttemptLoggedRef = useRef(false);
   const authSuccessLatencyLoggedRef = useRef(false);
+  const splashHiddenRef = useRef(false);
   const recoveryRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
@@ -530,6 +537,11 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   const [nativeSignInDiagnostic, setNativeSignInDiagnostic] =
     useState<NativeSignInDiagnostic | null>(null);
   const signOutNative = nativeAuth.signOutNative;
+  const nativeAuthEnabled = nativeAuth.supportsNativeSignIn;
+  const shouldShowNativeSignInLoading =
+    nativeAuthEnabled && !nativeAuth.isLoaded;
+  const shouldShowNativeSignIn =
+    nativeAuthEnabled && nativeAuth.isLoaded && !nativeAuth.hasNativeSession;
 
   const sendNativeEvent = useCallback((event: BridgeEventFromNative) => {
     if (!webAppRef.current) {
@@ -883,6 +895,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     [
       clearBridgeWebEventTimer,
       forceReauthenticate,
+      runtimeConfig,
       scheduleRecoveryRetry,
       sendAuthSyncStage,
     ]
@@ -1714,6 +1727,14 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             clearRecoveryRetryTimer();
             recoveryRetryAttemptRef.current = 0;
             await nativeAuth.signOutNative();
+            try {
+              await webAppRef.current?.clearWebViewSession?.();
+            } catch (clearError) {
+              logInternal("logout_clear_webview_failed", {
+                errorClass:
+                  clearError instanceof Error ? clearError.name : "unknown",
+              });
+            }
             dispatchBridge({
               type: "NATIVE_SESSION_UPDATED",
               hasNativeSession: false,
@@ -1886,6 +1907,29 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     void runBridgeHandshake("initial");
   }, [bridgeState.stage, nativeAuth, runBridgeHandshake, runtimeConfig]);
 
+  useEffect(() => {
+    if (splashHiddenRef.current) {
+      return;
+    }
+
+    const replacementSurfaceReady =
+      !runtimeConfig.ok ||
+      shouldShowNativeSignIn ||
+      Boolean(webAppUrl) ||
+      !nativeAuthEnabled;
+
+    if (!replacementSurfaceReady) {
+      return;
+    }
+
+    splashHiddenRef.current = true;
+    void SplashScreen.hideAsync().catch(error => {
+      logInternal("splash.hide_failed", {
+        errorClass: error instanceof Error ? error.name : "unknown",
+      });
+    });
+  }, [nativeAuthEnabled, runtimeConfig.ok, shouldShowNativeSignIn, webAppUrl]);
+
   const handleRetryBootstrap = useCallback(() => {
     setBootstrapAttempt(prev => prev + 1);
   }, []);
@@ -1902,19 +1946,11 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     );
   }
 
-  const nativeAuthEnabled = nativeAuth.supportsNativeSignIn;
-  const shouldShowNativeSignInLoading =
-    nativeAuthEnabled && !nativeAuth.isLoaded;
-  const shouldShowNativeSignIn =
-    nativeAuthEnabled && nativeAuth.isLoaded && !nativeAuth.hasNativeSession;
-
   if (shouldShowNativeSignInLoading) {
     return (
       <>
         <StatusBar style="dark" />
-        <View style={styles.fullscreen}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
+        <View style={styles.fullscreen} />
       </>
     );
   }

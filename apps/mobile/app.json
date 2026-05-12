@@ -40,6 +40,14 @@
     },
     "plugins": [
       [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#F2F4F7"
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {

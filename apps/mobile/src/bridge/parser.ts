@@ -29,6 +29,7 @@ function isBridgeResultReasonCode(
     value === "identity_mismatch" ||
     value === "retry_requested" ||
     value === "reauth_requested" ||
+    value === "needs_setup" ||
     value === "unknown"
   );
 }

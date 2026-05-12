@@ -3,6 +3,7 @@
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AUTH_MARKETING_COPY } from "@/lib/auth-copy";
 import { useSignIn } from "@clerk/nextjs";
 import Image from "next/image";
 
@@ -41,7 +42,16 @@ export function LoginForm({
               className="w-24 h-24"
             />
           </div>
-          <CardTitle className="text-xl">Bem-vindo de volta</CardTitle>
+          <CardTitle
+            className="text-xl leading-tight"
+            role="heading"
+            aria-level={1}
+          >
+            {AUTH_MARKETING_COPY.title}
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            {AUTH_MARKETING_COPY.subtitle}
+          </p>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-4 pb-8">

@@ -180,6 +180,7 @@ docs/
 │   └── sync-job-state-and-progress.md          # SyncJob state semantics and mode transitions
 ├── frontend/
 │   ├── components.md                          # Frontend component docs (EmptyState, etc.)
+│   ├── gerenciar-conta.md                     # /gerenciar-conta page + Clerk delete flow ordering and post-deletion re-signup contract
 │   ├── cartoes.md                            # /cartoes statement list on unified transactions, admin parity, Brazil-today cutoff, and installment label fallback
 │   ├── credit-card-summaries.md              # Canonical credit-card bill and normalized limit rules shared by `/`, `/cartoes`, and `/admin/financas`
 │   ├── home-financial-summary.md             # Home summary endpoint contract and `/financas` period alignment

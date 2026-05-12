@@ -5,12 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
 import type {
   ShouldStartLoadRequest,
@@ -32,9 +27,32 @@ import { colors, spacing, typography } from "../theme";
 import { isAllowedNavigation } from "./is-allowed-navigation";
 import { buildReloadViewState } from "./reload-state";
 
+type CookieManagerModule = {
+  clearAll: (useWebKit?: boolean) => Promise<boolean>;
+};
+
+let cachedCookieManager: CookieManagerModule | null | undefined;
+
+function loadCookieManager(): CookieManagerModule | null {
+  if (cachedCookieManager !== undefined) {
+    return cachedCookieManager;
+  }
+  try {
+    // The package ships a native module; if it isn't linked in the running
+    // iOS/Android build (e.g. legacy dev client), fall back to JS-only clearCache.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("@react-native-cookies/cookies");
+    cachedCookieManager = (mod?.default ?? mod) as CookieManagerModule | null;
+  } catch {
+    cachedCookieManager = null;
+  }
+  return cachedCookieManager;
+}
+
 export type WebAppContainerHandle = {
   postNativeEvent: (event: BridgeEventFromNative) => void;
   forceReload: () => void;
+  clearWebViewSession: () => Promise<void>;
 };
 
 type WebAppContainerProps = {
@@ -111,7 +129,12 @@ export const WebAppContainer = forwardRef<
   WebAppContainerHandle,
   WebAppContainerProps
 >(function WebAppContainer(
-  { webAppUrl, onWebEvent, onUnrecoverableError, onBridgePageLoaded }: WebAppContainerProps,
+  {
+    webAppUrl,
+    onWebEvent,
+    onUnrecoverableError,
+    onBridgePageLoaded,
+  }: WebAppContainerProps,
   ref
 ) {
   const webViewRef = useRef<WebView>(null);
@@ -138,6 +161,29 @@ export const WebAppContainer = forwardRef<
           setErrorMessage(nextState.nextErrorMessage);
           return nextState.nextReloadCount;
         });
+      },
+      clearWebViewSession: async () => {
+        const cookieManager = loadCookieManager();
+        if (cookieManager) {
+          try {
+            await cookieManager.clearAll(true);
+          } catch (error) {
+            logInternalError("webview.clear_cookies_failed", {
+              errorClass: error instanceof Error ? error.name : "unknown",
+            });
+          }
+        } else {
+          logInternal("webview.clear_cookies_skipped_no_native_module");
+        }
+        try {
+          webViewRef.current?.clearCache?.(true);
+        } catch (error) {
+          logInternalError("webview.clear_cache_failed", {
+            errorClass: error instanceof Error ? error.name : "unknown",
+          });
+        }
+        setReloadCount(currentReloadCount => currentReloadCount + 1);
+        setErrorMessage(null);
       },
     }),
     []

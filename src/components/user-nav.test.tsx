@@ -63,6 +63,7 @@ jest.mock("@/lib/mobile-bridge-events", () => ({
 
 jest.mock("@clerk/nextjs", () => ({
   useUser: () => ({
+    isLoaded: true,
     user: {
       imageUrl: "https://example.com/avatar.png",
       fullName: "User Test",
@@ -108,5 +109,14 @@ describe("UserNav settings drawers", () => {
         showSaveButton: false,
       })
     );
+  });
+
+  it("routes 'Gerenciar conta' to the dedicated /gerenciar-conta page", () => {
+    render(<UserNav />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Gerenciar conta/i }));
+
+    expect(mockPush).toHaveBeenCalledWith("/gerenciar-conta");
+    expect(mockOpenUserProfile).not.toHaveBeenCalled();
   });
 });
