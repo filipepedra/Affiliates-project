@@ -248,7 +248,7 @@ function emitNeedsSetupAndRedirect(params: {
 
 type VerifyResolution =
   | { status: "resolved" }
-  | { status: "failed"; reasonCode: BridgeReasonCode };
+  | { status: "failed"; reasonCode: BridgeReasonCode; error: unknown };
 
 async function verifyAndResolveExistingSession(params: {
   handshakeId?: string;
@@ -290,7 +290,7 @@ async function verifyAndResolveExistingSession(params: {
       return { status: "resolved" };
     }
     const reasonCode = resolveBridgeReasonCode(identityError);
-    return { status: "failed", reasonCode };
+    return { status: "failed", reasonCode, error: identityError };
   }
 }
 
@@ -644,7 +644,8 @@ export default function MobileBridgePage() {
             return;
           }
           console.error(
-            "[MOBILE_BRIDGE_PAGE] Identity verification failed after existing session"
+            "[MOBILE_BRIDGE_PAGE] Identity verification failed after existing session",
+            resolution.error
           );
           setError({
             message: "Não foi possível autenticar. Tente novamente.",
