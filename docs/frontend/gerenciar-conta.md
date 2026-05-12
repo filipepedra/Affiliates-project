@@ -34,39 +34,46 @@ Para evitar exclusão acidental ou abuso de sessão comprometida (CWE-620 / CWE-
 - Descrição mostra o email para onde o código foi enviado (`user.primaryEmailAddress.emailAddress`).
 - Body do drawer: `<Input>` para o código (`one-time-code`, `inputMode="numeric"`, `aria-label="Código de verificação"`), mensagem de erro inline (`role="alert"`) e link **Reenviar código**.
 - Sticky footer:
-  - **Cancelar** — fecha o drawer e reseta estado.
-  - **Excluir Conta** (`aria-label="Excluir conta — confirmar"`) — chama `handleConfirmDelete`.
+  - **Cancelar** — fecha o drawer e reseta estado. Continua habilitado enquanto o código está sendo enviado (`isSendingCode`); só é desabilitado durante `user.delete()` em curso.
+  - **Excluir Conta** (`aria-label="Excluir conta — confirmar"`) — chama `handleConfirmDelete`. Desabilitado enquanto o input do código estiver vazio.
+- Botão **Reenviar código** (`<button type="button">`, não um link) abaixo do input.
+- Lista completa dos `aria-label` da página, para referência em testes/leitores de tela:
+  - Botão de entrada: `Excluir conta — abrir confirmação`.
+  - Avançar para verificação: `Excluir conta — continuar`.
+  - Confirmar exclusão após código: `Excluir conta — confirmar`.
+  - Input do código: `Código de verificação`.
 
 ## Step-up auth (reverificação de sessão)
 
-Usa a API experimental de sessão do Clerk JS (disponível em `@clerk/clerk-react` 5.12 sob prefixo `__experimental_`). Não foi possível usar `useReverification` porque o hook só existe a partir de `@clerk/nextjs` 7.x, e o app está em 5.7.5.
+A reverificação usa a API experimental de sessão do Clerk JS (acessada como `session.__experimental_*Verification` nas versões atuais de `@clerk/clerk-react`). Não foi possível usar o hook `useReverification`/`__experimental_useReverification` porque ele só passou a ser exportado em versões posteriores de `@clerk/nextjs` (major 7.x); o app está em uma versão 5.x.
+
+Toda a interação com a API experimental fica encapsulada em `src/lib/clerk-reverification.ts` (`startEmailCodeReverification`, `prepareEmailCodeReverification`, `attemptEmailCodeReverification`), que faz feature-detect de cada método e lança um erro descritivo se a versão instalada do Clerk não expuser mais o método experimental. Quando o Clerk for atualizado para uma versão com `useReverification`, basta substituir o conteúdo desse módulo.
 
 `requestVerificationCode()`:
 
-1. `session.__experimental_startVerification({ level: "firstFactor" })` — cria/retoma o desafio de reverificação no Clerk e retorna os fatores suportados.
-2. Procura o fator `email_code` em `supportedFirstFactors`; se ausente, lança erro (caso defensivo — usuários social-only já vêm com email associado).
-3. `session.__experimental_prepareFirstFactorVerification({ strategy: "email_code", emailAddressId })` — envia o código por email.
-4. Em falha: toast `"Não foi possível enviar o código"` + Sentry tag `gerenciar-conta/reverification_prepare`, drawer permanece em `warn`.
+1. **Primeira chamada**: `startEmailCodeReverification(session, user.primaryEmailAddress.id)` — cria o desafio de reverificação e devolve o `emailAddressId` do fator `email_code` que casa com o email primário (fallback: primeiro fator `email_code` retornado). Esse id é cacheado em um `useRef` para que reenvios não rodem `startVerification` novamente.
+2. `prepareEmailCodeReverification(session, emailAddressId)` — envia o código por email.
+3. **Reenvio** (botão "Reenviar código"): reutiliza o `emailAddressId` cacheado e chama apenas `prepareEmailCodeReverification`, evitando duplicar `startVerification`.
+4. Em falha: toast `"Não foi possível enviar o código"` + Sentry com tags `component="gerenciar-conta"` e `phase="reverification_prepare"`. O drawer permanece em `warn`.
 
 `handleConfirmDelete()`:
 
-1. Trim do código; vazio → erro inline `"Digite o código enviado por email."`.
-2. `session.__experimental_attemptFirstFactorVerification({ strategy: "email_code", code })`:
+1. `attemptEmailCodeReverification(session, code)`:
    - `status === "complete"` → segue para o passo de exclusão.
-   - Erro lançado ou status diferente → erro inline `"Código inválido. Tente novamente."` + Sentry tag `gerenciar-conta/reverification_attempt`; `user.delete()` **não** roda.
+   - `status` diferente OU erro lançado → erro inline `"Código inválido. Tente novamente."` + Sentry com tags `component="gerenciar-conta"` e `phase="reverification_attempt"`; `user.delete()` **não** roda.
 
 ## Pipeline de exclusão (após reverificação OK)
 
 Ordem importa para evitar race condition entre Clerk e cleanup nativo:
 
 1. `user.delete()` — dispara o webhook `user.deleted` em `src/app/api/webhooks/clerk/route.ts`, que chama `deleteUserData(clerkId)` (`src/lib/delete-user.ts`) para cascade da `User` row, consents/tokens Open Finance, cartões, transações etc.
-2. `signOut()` — best-effort; se Clerk já invalidou a sessão pelo delete, o erro é capturado em Sentry com tag `gerenciar-conta/post_delete_signout`, sem bloquear o fluxo.
+2. `signOut()` — best-effort; se Clerk já invalidou a sessão pelo delete, o erro é capturado em Sentry com tags `component="gerenciar-conta"` e `phase="post_delete_signout"`, sem bloquear o fluxo.
 3. `emitWebLogoutIntent("user")` — só agora avisa o app nativo (`src/lib/mobile-bridge-events.ts`) que o handler `web.logout_intent` em `apps/mobile/App.tsx` deve limpar `signOutNative()` + `clearWebViewSession()` + resetar bridge. Emitir antes do `user.delete()` causa 401 porque o native pode limpar os cookies de sessão durante o request.
 4. Redirect:
    - **Desktop** (`window.ReactNativeWebView` ausente): `router.replace("/sign-up")`.
    - **Mobile WebView**: nenhum redirect web — o handler nativo de `web.logout_intent` reseta o `webAppUrl` para `""`, forçando `NativeSignInScreen`.
 
-Erros de `user.delete()` são capturados em Sentry com tag `gerenciar-conta/user_delete`, mostram um toast `"Não foi possível excluir"` e o drawer fecha mantendo o usuário logado.
+Erros de `user.delete()` são capturados em Sentry com tags `component="gerenciar-conta"` e `phase="user_delete"`, mostram um toast `"Não foi possível excluir"` e o drawer fecha mantendo o usuário logado.
 
 ## Pós-exclusão e re-cadastro
 

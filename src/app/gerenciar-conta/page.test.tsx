@@ -17,6 +17,7 @@ const mockPrepareFirstFactor = jest.fn();
 const mockAttemptFirstFactor = jest.fn();
 
 const PRIMARY_EMAIL = "user@example.com";
+const PRIMARY_EMAIL_ID = "idn_primary_email";
 const EMAIL_ADDRESS_ID = "idn_email_1";
 
 jest.mock("@/hoc/withAuth", () => ({
@@ -89,7 +90,10 @@ jest.mock("@clerk/nextjs", () => ({
   useUser: () => ({
     user: {
       delete: mockUserDelete,
-      primaryEmailAddress: { emailAddress: PRIMARY_EMAIL },
+      primaryEmailAddress: {
+        id: PRIMARY_EMAIL_ID,
+        emailAddress: PRIMARY_EMAIL,
+      },
     },
   }),
   useSession: () => ({
@@ -141,6 +145,10 @@ describe("GerenciarContaPage", () => {
     mockStartVerification.mockResolvedValue({
       supportedFirstFactors: [
         { strategy: "email_code", emailAddressId: EMAIL_ADDRESS_ID },
+        {
+          strategy: "email_code",
+          emailAddressId: PRIMARY_EMAIL_ID,
+        },
       ],
     });
     mockPrepareFirstFactor.mockResolvedValue(undefined);
@@ -195,7 +203,7 @@ describe("GerenciarContaPage", () => {
     expect(screen.queryByTestId("drawer")).not.toBeInTheDocument();
   });
 
-  it("prepares email_code verification when advancing to the verify step", async () => {
+  it("prepares email_code verification matching the primary email id", async () => {
     render(<GerenciarContaPage />);
 
     await reachVerifyStep();
@@ -203,9 +211,10 @@ describe("GerenciarContaPage", () => {
     expect(mockStartVerification).toHaveBeenCalledWith({
       level: "firstFactor",
     });
+    // Should pick the factor whose emailAddressId matches user.primaryEmailAddress.id.
     expect(mockPrepareFirstFactor).toHaveBeenCalledWith({
       strategy: "email_code",
-      emailAddressId: EMAIL_ADDRESS_ID,
+      emailAddressId: PRIMARY_EMAIL_ID,
     });
   });
 
@@ -228,6 +237,24 @@ describe("GerenciarContaPage", () => {
       screen.queryByRole("button", { name: "Excluir conta — confirmar" })
     ).not.toBeInTheDocument();
     expect(mockUserDelete).not.toHaveBeenCalled();
+  });
+
+  it("shows a toast when Clerk returns no email_code factor", async () => {
+    mockStartVerification.mockResolvedValueOnce({ supportedFirstFactors: [] });
+
+    render(<GerenciarContaPage />);
+
+    openDrawer();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Excluir conta — continuar" })
+    );
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Não foi possível enviar o código" })
+      )
+    );
+    expect(mockPrepareFirstFactor).not.toHaveBeenCalled();
   });
 
   it("deletes the account after a successful email_code verification on desktop", async () => {
@@ -283,7 +310,7 @@ describe("GerenciarContaPage", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it("does not call user.delete when the reverification code is invalid", async () => {
+  it("does not call user.delete when attemptFirstFactor throws", async () => {
     mockAttemptFirstFactor.mockRejectedValueOnce(
       new Error("clerk_verification_failed")
     );
@@ -308,10 +335,91 @@ describe("GerenciarContaPage", () => {
     expect(mockUserDelete).not.toHaveBeenCalled();
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(mockEmitWebLogoutIntent).not.toHaveBeenCalled();
-    // Drawer stays open on the verify step.
     expect(
       screen.getByRole("button", { name: "Excluir conta — confirmar" })
     ).toBeInTheDocument();
+  });
+
+  it("does not call user.delete when attemptFirstFactor resolves with non-complete status", async () => {
+    mockAttemptFirstFactor.mockResolvedValueOnce({
+      status: "needs_first_factor",
+    });
+
+    render(<GerenciarContaPage />);
+
+    await reachVerifyStep();
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "000000" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Excluir conta — confirmar" })
+    );
+
+    await waitFor(() =>
+      expect(mockAttemptFirstFactor).toHaveBeenCalledTimes(1)
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Código inválido")
+    );
+    expect(mockUserDelete).not.toHaveBeenCalled();
+    expect(mockEmitWebLogoutIntent).not.toHaveBeenCalled();
+  });
+
+  it("clears the inline error when the code input changes after an invalid attempt", async () => {
+    mockAttemptFirstFactor.mockRejectedValueOnce(new Error("invalid"));
+
+    render(<GerenciarContaPage />);
+
+    await reachVerifyStep();
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "000000" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Excluir conta — confirmar" })
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Código inválido")
+    );
+
+    fireEvent.change(screen.getByLabelText("Código de verificação"), {
+      target: { value: "111111" },
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("resends the code by calling prepareFirstFactor again without re-running startVerification", async () => {
+    render(<GerenciarContaPage />);
+
+    await reachVerifyStep();
+    expect(mockStartVerification).toHaveBeenCalledTimes(1);
+    expect(mockPrepareFirstFactor).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+
+    await waitFor(() =>
+      expect(mockPrepareFirstFactor).toHaveBeenCalledTimes(2)
+    );
+    expect(mockStartVerification).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a toast when the resend call fails", async () => {
+    render(<GerenciarContaPage />);
+
+    await reachVerifyStep();
+    mockPrepareFirstFactor.mockRejectedValueOnce(new Error("network"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Reenviar código" }));
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Não foi possível enviar o código" })
+      )
+    );
+    expect(mockUserDelete).not.toHaveBeenCalled();
   });
 
   it("does not call user.delete when the user cancels from the verify step", async () => {

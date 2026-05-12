@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useClerk, useSession, useUser } from "@clerk/nextjs";
 import * as Sentry from "@sentry/nextjs";
@@ -19,6 +19,11 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
 import { withAuth } from "@/hoc/withAuth";
+import {
+  attemptEmailCodeReverification,
+  prepareEmailCodeReverification,
+  startEmailCodeReverification,
+} from "@/lib/clerk-reverification";
 import { emitWebLogoutIntent } from "@/lib/mobile-bridge-events";
 
 function isMobileWebView(): boolean {
@@ -46,12 +51,17 @@ function GerenciarContaPage() {
   const [isSendingCode, setIsSendingCode] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // Cache the emailAddressId resolved by the first startVerification call so
+  // that subsequent resends only re-run prepareFirstFactorVerification.
+  const cachedEmailAddressIdRef = useRef<string | null>(null);
+
   const resetDrawerState = () => {
     setStep("warn");
     setCode("");
     setVerifyError(null);
     setIsSendingCode(false);
     setIsDeleting(false);
+    cachedEmailAddressIdRef.current = null;
   };
 
   const handleDrawerOpenChange = (open: boolean) => {
@@ -65,26 +75,24 @@ function GerenciarContaPage() {
     openUserProfile();
   };
 
-  // Triggers a Clerk session step-up: startVerification + prepare email_code.
-  // Returns true on success; on failure shows toast + Sentry capture.
+  // Triggers Clerk session step-up. On first call: startVerification +
+  // prepare. On subsequent calls (resend): prepare only, reusing the cached
+  // emailAddressId. Returns true on success; on failure shows toast + Sentry.
   const requestVerificationCode = async (): Promise<boolean> => {
     if (!session || !user) return false;
     setIsSendingCode(true);
     setVerifyError(null);
     try {
-      const verification = await session.__experimental_startVerification({
-        level: "firstFactor",
-      });
-      const emailFactor = verification.supportedFirstFactors?.find(
-        factor => factor.strategy === "email_code"
-      );
-      if (!emailFactor || !("emailAddressId" in emailFactor)) {
-        throw new Error("No email_code factor available for reverification");
+      let emailAddressId = cachedEmailAddressIdRef.current;
+      if (!emailAddressId) {
+        const result = await startEmailCodeReverification(
+          session,
+          user.primaryEmailAddress?.id
+        );
+        emailAddressId = result.emailAddressId;
+        cachedEmailAddressIdRef.current = emailAddressId;
       }
-      await session.__experimental_prepareFirstFactorVerification({
-        strategy: "email_code",
-        emailAddressId: emailFactor.emailAddressId,
-      });
+      await prepareEmailCodeReverification(session, emailAddressId);
       return true;
     } catch (error) {
       Sentry.captureException(error, {
@@ -118,20 +126,14 @@ function GerenciarContaPage() {
 
   const handleConfirmDelete = async () => {
     if (!user || !session || isDeleting) return;
-    const trimmedCode = code.trim();
-    if (!trimmedCode) {
-      setVerifyError("Digite o código enviado por email.");
-      return;
-    }
     setVerifyError(null);
     setIsDeleting(true);
     try {
-      const result =
-        await session.__experimental_attemptFirstFactorVerification({
-          strategy: "email_code",
-          code: trimmedCode,
-        });
-      if (result.status !== "complete") {
+      const { complete } = await attemptEmailCodeReverification(
+        session,
+        code.trim()
+      );
+      if (!complete) {
         setVerifyError("Código inválido. Tente novamente.");
         setIsDeleting(false);
         return;
@@ -185,7 +187,6 @@ function GerenciarContaPage() {
     }
   };
 
-  const isBusy = isSendingCode || isDeleting;
   const primaryEmail = user?.primaryEmailAddress?.emailAddress ?? "seu email";
 
   return (
@@ -222,7 +223,7 @@ function GerenciarContaPage() {
                   className="w-full"
                   size="lg"
                   onClick={() => handleDrawerOpenChange(false)}
-                  disabled={isBusy}
+                  disabled={isDeleting}
                 >
                   Cancelar
                 </Button>
@@ -231,7 +232,7 @@ function GerenciarContaPage() {
                   size="lg"
                   variant="outline"
                   onClick={handleStartVerification}
-                  disabled={isBusy}
+                  disabled={isSendingCode || isDeleting}
                   aria-label="Excluir conta — continuar"
                 >
                   {isSendingCode ? <Spinner size="sm" /> : "Continuar"}
@@ -243,7 +244,7 @@ function GerenciarContaPage() {
                   className="w-full"
                   size="lg"
                   onClick={() => handleDrawerOpenChange(false)}
-                  disabled={isBusy}
+                  disabled={isDeleting}
                 >
                   Cancelar
                 </Button>
@@ -252,7 +253,9 @@ function GerenciarContaPage() {
                   size="lg"
                   variant="outline"
                   onClick={handleConfirmDelete}
-                  disabled={isBusy || code.trim().length === 0}
+                  disabled={
+                    isSendingCode || isDeleting || code.trim().length === 0
+                  }
                   aria-label="Excluir conta — confirmar"
                 >
                   {isDeleting ? <Spinner size="sm" /> : "Excluir Conta"}
@@ -291,7 +294,7 @@ function GerenciarContaPage() {
                   setCode(event.target.value);
                   if (verifyError) setVerifyError(null);
                 }}
-                disabled={isBusy}
+                disabled={isSendingCode || isDeleting}
                 aria-label="Código de verificação"
               />
               {verifyError && (
@@ -303,7 +306,7 @@ function GerenciarContaPage() {
                 type="button"
                 className="self-start text-sm text-muted-foreground underline disabled:opacity-50"
                 onClick={handleResendCode}
-                disabled={isBusy}
+                disabled={isSendingCode || isDeleting}
               >
                 Reenviar código
               </button>
