@@ -1,5 +1,6 @@
 import { createTool } from "@mastra/core/tools";
 import {
+  buildChartToolInputSchema,
   tellerAgentChartPayloadSchema,
   type TellerAgentChartPayload,
 } from "@/lib/teller-agent/chart-payload";
@@ -84,7 +85,7 @@ export const buildChartTool = createTool({
   id: "build_chart",
   description:
     "Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado.",
-  inputSchema: tellerAgentChartPayloadSchema,
+  inputSchema: buildChartToolInputSchema,
   outputSchema: tellerAgentChartPayloadSchema,
   strict: true,
   toModelOutput: output => output,
