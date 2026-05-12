@@ -1928,12 +1928,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
         errorClass: error instanceof Error ? error.name : "unknown",
       });
     });
-  }, [
-    nativeAuthEnabled,
-    runtimeConfig.ok,
-    shouldShowNativeSignIn,
-    webAppUrl,
-  ]);
+  }, [nativeAuthEnabled, runtimeConfig.ok, shouldShowNativeSignIn, webAppUrl]);
 
   const handleRetryBootstrap = useCallback(() => {
     setBootstrapAttempt(prev => prev + 1);

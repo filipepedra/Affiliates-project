@@ -514,10 +514,7 @@ export async function requireUser(
       });
 
       return {
-        error: NextResponse.json(
-          { error: "unknown_user" },
-          { status: 401 }
-        ),
+        error: NextResponse.json({ error: "unknown_user" }, { status: 401 }),
       };
     }
 

@@ -93,11 +93,7 @@ function GerenciarContaPage() {
       </div>
 
       <div className="mt-6 flex flex-col gap-3">
-        <Button
-          className="w-full"
-          size="lg"
-          onClick={handleOpenClerkProfile}
-        >
+        <Button className="w-full" size="lg" onClick={handleOpenClerkProfile}>
           Editar perfil
         </Button>
         <Button
@@ -132,11 +128,7 @@ function GerenciarContaPage() {
                 disabled={isDeleting}
                 aria-label="Excluir conta — confirmar"
               >
-                {isDeleting ? (
-                  <Spinner size="sm" />
-                ) : (
-                  "Excluir Conta"
-                )}
+                {isDeleting ? <Spinner size="sm" /> : "Excluir Conta"}
               </Button>
             </div>
           }
@@ -144,10 +136,9 @@ function GerenciarContaPage() {
           <DrawerHeader>
             <DrawerTitle>Excluir conta</DrawerTitle>
             <DrawerDescription className="px-6 text-sm text-muted-foreground">
-              Esta ação é irreversível. Todos os seus dados — contas
-              conectadas, transações, categorias, grupos de divisão e histórico
-              — serão removidos permanentemente. Tem certeza que deseja
-              continuar?
+              Esta ação é irreversível. Todos os seus dados — contas conectadas,
+              transações, categorias, grupos de divisão e histórico — serão
+              removidos permanentemente. Tem certeza que deseja continuar?
             </DrawerDescription>
           </DrawerHeader>
         </DrawerContent>

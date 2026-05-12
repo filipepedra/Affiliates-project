@@ -1,11 +1,6 @@
 import "@testing-library/jest-dom";
 
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import GerenciarContaPage from "./page";
@@ -46,13 +41,8 @@ jest.mock("@/components/title-header", () => ({
 }));
 
 jest.mock("@/components/ui/drawer", () => ({
-  Drawer: ({
-    children,
-    open,
-  }: {
-    children: ReactNode;
-    open: boolean;
-  }) => (open ? <div data-testid="drawer">{children}</div> : null),
+  Drawer: ({ children, open }: { children: ReactNode; open: boolean }) =>
+    open ? <div data-testid="drawer">{children}</div> : null,
   DrawerContent: ({
     children,
     stickyFooter,
@@ -79,8 +69,7 @@ jest.mock("@/hooks/use-toast", () => ({
 }));
 
 jest.mock("@/lib/mobile-bridge-events", () => ({
-  emitWebLogoutIntent: (...args: unknown[]) =>
-    mockEmitWebLogoutIntent(...args),
+  emitWebLogoutIntent: (...args: unknown[]) => mockEmitWebLogoutIntent(...args),
 }));
 
 jest.mock("next/navigation", () => ({
@@ -144,7 +133,9 @@ describe("GerenciarContaPage", () => {
     );
 
     expect(screen.getByTestId("drawer")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Cancelar" })
+    ).toBeInTheDocument();
   });
 
   it("closes the drawer without deleting when 'Cancelar' is clicked", () => {
@@ -187,8 +178,9 @@ describe("GerenciarContaPage", () => {
   });
 
   it("skips router redirect when running inside the mobile WebView", async () => {
-    (window as Window & { ReactNativeWebView?: { postMessage: () => void } })
-      .ReactNativeWebView = { postMessage: () => undefined };
+    (
+      window as Window & { ReactNativeWebView?: { postMessage: () => void } }
+    ).ReactNativeWebView = { postMessage: () => undefined };
 
     render(<GerenciarContaPage />);
 
