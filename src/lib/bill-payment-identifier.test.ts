@@ -100,6 +100,83 @@ describe("identifyBillPayment", () => {
     ).toBe(true);
   });
 
+  it.each([
+    "ITAU BLACK  3115-2097",
+    "ITAU VISA     3115-2097",
+    "ITAU PLATINUM 12345678",
+    "ITAU GOLD 0001-0002",
+    "ITAU UNICLASS 1234",
+    "ITAU SIGNATURE 9999",
+  ])(
+    "marks Itaú account DEBITO card-product+digits alias %s as bill payment",
+    transactionName => {
+      expect(
+        identify(
+          {
+            sourceType: "account",
+            transactionName,
+            creditDebitType: "DEBITO",
+            transactionType: null,
+          },
+          "itau"
+        )
+      ).toBe(true);
+    }
+  );
+
+  it.each([
+    "ITAU SEGUROS", // no card product + no digits
+    "ITAU INVESTIMENTOS", // no card product
+    "TARIFA ITAU BLACK", // does not start with ITAU
+    "ITAU BLACK CONSULTA", // card product without PAN-shaped digits
+    "ITAU BLACKWALL 1234", // word-boundary: BLACK is not a prefix of BLACKWALL
+    "ITAU VISAO 1234", // word-boundary: VISA is not a prefix of VISAO
+    "ITAU VISA PIX 1000,00", // PIX amount has comma, not a card suffix
+  ])(
+    "does not mark non-card Itaú-themed DEBITO %s as bill payment",
+    transactionName => {
+      expect(
+        identify(
+          {
+            sourceType: "account",
+            transactionName,
+            creditDebitType: "DEBITO",
+            transactionType: null,
+          },
+          "itau"
+        )
+      ).toBe(false);
+    }
+  );
+
+  it("does not mark ITAU BLACK card-product+digits as bill payment when creditDebitType is CREDITO", () => {
+    expect(
+      identify(
+        {
+          sourceType: "account",
+          transactionName: "ITAU BLACK  3115-2097",
+          creditDebitType: "CREDITO",
+          transactionType: null,
+        },
+        "itau"
+      )
+    ).toBe(false);
+  });
+
+  it("does not mark ITAU BLACK card-product+digits as bill payment when providerScope is not itau", () => {
+    expect(
+      identify(
+        {
+          sourceType: "account",
+          transactionName: "ITAU BLACK  3115-2097",
+          creditDebitType: "DEBITO",
+          transactionType: null,
+        },
+        "other"
+      )
+    ).toBe(false);
+  });
+
   it.each(["FATURA PAGA ITAU PLATINU", "FATURA PAGA UNICLASS MUL"])(
     "marks Itaú production account debit alias %s",
     transactionName => {
