@@ -130,7 +130,7 @@ export default function AdminTellerAgentConversationsPage() {
         <h1 className="text-3xl font-bold">Teller Agent Conversas</h1>
       </div>
 
-      <div className="mx-auto grid w-fit gap-4 lg:grid-cols-[420px_minmax(0,390px)]">
+      <div className="mx-auto grid w-full gap-4 lg:grid-cols-[420px_1fr]">
         <Card className="flex flex-col lg:h-[calc(100vh-180px)] lg:overflow-hidden">
           <CardHeader className="shrink-0">
             <div className="grid gap-3">
@@ -281,7 +281,7 @@ export default function AdminTellerAgentConversationsPage() {
           </CardContent>
         </Card>
 
-        <Card className="w-full max-w-[390px] lg:h-[calc(100vh-180px)] lg:overflow-hidden">
+        <Card className="w-full lg:h-[calc(100vh-180px)] lg:overflow-hidden">
           <CardHeader>
             <CardTitle>
               {detailQuery.data?.title ??
