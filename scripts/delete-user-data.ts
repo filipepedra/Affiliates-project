@@ -48,6 +48,7 @@
 
 import { config } from "dotenv";
 import { createClerkClient } from "@clerk/backend";
+import { isClerkAPIResponseError } from "@clerk/shared/error";
 import { PrismaClient } from "@prisma/client";
 import { revokeConsent } from "../src/open-finance/api";
 import { openFinanceTokenManager } from "../src/open-finance/openFinanceTokenManager";
@@ -381,17 +382,23 @@ async function deleteAllUserData(
       await clerk.users.deleteUser(user.clerkId);
       console.log(`  ✅ User ${user.clerkId} deleted from Clerk`);
     } catch (error: unknown) {
-      const status =
-        error instanceof Error && "status" in error
-          ? (error as { status: number }).status
-          : undefined;
-      if (status === 404) {
+      const isAlreadyDeleted =
+        isClerkAPIResponseError(error) && error.status === 404;
+      if (isAlreadyDeleted) {
         console.log(`  ℹ️  User ${user.clerkId} not found in Clerk (already deleted)`);
       } else {
-        console.error(`  ❌ Error deleting from Clerk:`, error);
+        const msg = isClerkAPIResponseError(error)
+          ? `status=${error.status} errors=${JSON.stringify(error.errors)}`
+          : String(error);
+        console.error(`  ❌ Error deleting from Clerk: ${msg}`);
         throw error;
       }
     }
+
+    // 4. Deletar o registro User — garante que o mesmo e-mail/CPF não colida numa re-inscrição
+    console.log("🗑️ Deleting local User record...");
+    await prisma.user.delete({ where: { id: user.id } });
+    console.log(`  ✅ User record ${user.id} deleted from database`);
 
     console.log("\n✅ Deletion process completed!");
     console.log("📋 Deletion summary:");
@@ -399,6 +406,7 @@ async function deleteAllUserData(
     console.log(`  - Consents revoked: ${user.consents.length}`);
     console.log("  - Specific token cache cleared: ✅");
     console.log("  - Local database data deleted: ✅");
+    console.log("  - User record deleted from database: ✅");
     console.log("  - User deleted from Clerk: ✅ (must sign up again to return)");
     console.log("\n🎉 Deletion complete! User must sign up fresh to return.");
   } catch (error) {

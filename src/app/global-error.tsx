@@ -3,7 +3,10 @@
 import * as Sentry from "@sentry/nextjs";
 import { useEffect, useState } from "react";
 
-const SIGN_UP_URL = "https://app.useteller.com.br/sign-up";
+// Relative path works in all environments (dev, staging, production).
+// window.location is used instead of router.push because the Next router
+// context may be broken when this boundary fires.
+const SIGN_UP_URL = "/sign-up";
 
 // "checking" = waiting for auth probe; "unauthed" = session gone (account deleted);
 // "authed" = session still valid, show real error page
@@ -23,20 +26,41 @@ export default function GlobalError({
   }, [error]);
 
   useEffect(() => {
-    fetch("/api/users", { cache: "no-store" })
+    const controller = new AbortController();
+    let redirectTimer: ReturnType<typeof setTimeout> | undefined;
+
+    // 4s timeout so a hanging API never leaves the user on a blank white page
+    const timeoutId = setTimeout(() => {
+      controller.abort();
+      setAuthState("authed");
+    }, 4000);
+
+    fetch("/api/users", { cache: "no-store", signal: controller.signal })
       .then(res => {
+        clearTimeout(timeoutId);
         if (res.status === 401) {
           setAuthState("unauthed");
-          // Auto-redirect so the user never has to click anything
-          setTimeout(() => window.location.replace(SIGN_UP_URL), 2000);
+          redirectTimer = setTimeout(
+            () => window.location.replace(SIGN_UP_URL),
+            2000
+          );
         } else {
           setAuthState("authed");
         }
       })
-      .catch(() => {
-        // Network failure — show the normal error page rather than silently redirecting
-        setAuthState("authed");
+      .catch(err => {
+        clearTimeout(timeoutId);
+        // Abort errors come from our own controller — don't override the timeout fallback
+        if (err?.name !== "AbortError") {
+          setAuthState("authed");
+        }
       });
+
+    return () => {
+      clearTimeout(timeoutId);
+      clearTimeout(redirectTimer);
+      controller.abort();
+    };
   }, []);
 
   // Explicit colors needed: global-error renders outside the root layout, so
@@ -65,13 +89,13 @@ export default function GlobalError({
     );
   }
 
-  // Session is gone — account was deleted
+  // Session is gone — could be account deletion or expired session
   if (authState === "unauthed") {
     return (
       <html lang="pt-BR">
         <body style={bodyStyle}>
           <p style={{ fontSize: "18px", fontWeight: 500, margin: 0 }}>
-            Conta excluída com sucesso
+            Sessão encerrada
           </p>
           <p style={{ fontSize: "14px", color: "#666", margin: 0 }}>
             Você será redirecionado para o Teller em instantes.
@@ -112,11 +136,6 @@ export default function GlobalError({
           </button>
           <button
             type="button"
-            // window.location.replace keeps the error page out of browser history;
-            // window.location is used instead of router.push because the Next router
-            // context may be broken when this boundary fires.
-            // Redirects to the public app entry point so deleted-account users
-            // land on sign-up rather than an internal route they can't access.
             onClick={() => window.location.replace(SIGN_UP_URL)}
             style={{
               padding: "8px 16px",
