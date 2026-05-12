@@ -2,7 +2,7 @@
 
 ## Overview
 
-The admin conversation viewer is a read-only screen for reviewing current-format Teller Agent conversations. It is available at `/admin/teller-agent/conversas` and is backed by admin-only APIs that read Mastra PostgreSQL storage tables directly through server-side helpers. The feature intentionally exposes only user and assistant text messages; tool calls, reasoning parts, SQL, raw Mastra payloads, and composer controls are not rendered or returned. It is designed for operational support and debugging without creating an admin reply surface.
+The admin conversation viewer is a read-only screen for reviewing current-format Teller Agent conversations. It is available at `/admin/teller-agent/conversas` and is backed by admin-only APIs that read Mastra PostgreSQL storage tables directly through server-side helpers. The feature renders the same shared Teller Agent transcript components as the user chat for text, reasoning, tool summaries, and chart cards, while keeping admin-only full tool debug visibility for input, output, and errors. SQL, raw Mastra payloads, and composer controls are not rendered. It is designed for operational support and debugging without creating an admin reply surface.
 
 ## Diagram
 
@@ -67,7 +67,7 @@ The response includes conversation metadata and chronological messages with:
 - `parts`: displayable text, `reasoning`, and `tool-*` parts needed to render the same reasoning and tool history shown in the user chat.
 - `createdAt`: message timestamp.
 
-Tool input/output payloads and reasoning text are returned only inside the admin-only detail endpoint so the read-only UI can mirror the user's chat history; they must not be logged.
+Tool input/output payloads and reasoning text are returned only inside the admin-only detail endpoint so the read-only UI can mirror the user's chat history and expose full debugging details; they must not be logged. User chat uses the same transcript renderer with non-expandable tool summaries, so tool input/output payloads are not visible in the user-chat DOM. `tool-build_chart` output is parsed by the shared chart renderer in both contexts: valid completed chart payloads render as `TellerAgentChartCard`, while pending or invalid chart tools fall back to the generic tool card behavior for that context.
 
 ## Privacy and logging rules
 
@@ -82,7 +82,7 @@ The page uses a desktop-first split view:
 - Left pane: period selector, admin user combobox matching `/admin/financas`, optional thread ID filter, and paginated conversation list.
 - Right pane: selected read-only conversation detail.
 
-On first load without `threadId`, the page selects the most recent list item and updates the URL with `?threadId=<id>`. Selecting a user in the combobox filters the list by exact `userId`; if the previous `threadId` is no longer visible, the page switches to the first visible conversation or clears the thread selection when none match. Clicking another list item replaces the URL and loads that detail. The UI renders messages, reasoning blocks, and expandable tool history cards with the same display components, centered transcript width, spacing, and user bubble shape used by the Teller Agent drawer, but it does not render composer, send button, quick actions, or extra per-message metadata.
+On first load without `threadId`, the page selects the most recent list item and updates the URL with `?threadId=<id>`. Selecting a user in the combobox filters the list by exact `userId`; if the previous `threadId` is no longer visible, the page switches to the first visible conversation or clears the thread selection when none match. Clicking another list item replaces the URL and loads that detail. The UI renders messages, reasoning blocks, shared chart cards, and expandable tool history cards with the same display components, centered transcript width, spacing, and user bubble shape used by the Teller Agent drawer, but it does not render composer, send button, quick actions, or extra per-message metadata. The Teller Agent drawer uses the same transcript components with `summary` tool mode: tool cards still appear, but have no chevron, cannot be expanded, and do not render input/output payloads.
 
 ## Validation steps
 
@@ -90,5 +90,5 @@ On first load without `threadId`, the page selects the most recent list item and
 2. Run `npx tsc --noEmit`.
 3. Start the app with `npm run dev`.
 4. Log in as an admin and open `http://localhost:3000/admin`; confirm the `Teller Agent Conversas` entry appears.
-5. Open `http://localhost:3000/admin/teller-agent/conversas`; confirm auto-selection, URL `threadId`, list filters, pagination, chronological read-only messages, reasoning blocks, and expandable tool history cards rendered with the same centered chat transcript style as the Teller Agent drawer, and absence of send/composer controls.
+5. Open `http://localhost:3000/admin/teller-agent/conversas`; confirm auto-selection, URL `threadId`, list filters, pagination, chronological read-only messages, reasoning blocks, shared chart cards for completed `tool-build_chart` output, expandable generic tool history cards with input/output debug details, and absence of send/composer controls.
 6. Log in as a non-admin and confirm the existing admin access denial/redirect behavior prevents conversation data access.

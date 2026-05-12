@@ -23,12 +23,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
-import { type ToolUIPart } from "ai";
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -39,23 +37,6 @@ import {
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation";
 import {
-  Message,
-  MessageContent,
-  MessageResponse,
-} from "@/components/ai-elements/message";
-import {
-  Reasoning,
-  ReasoningContent,
-  ReasoningTrigger,
-} from "@/components/ai-elements/reasoning";
-import {
-  Tool,
-  ToolContent,
-  ToolHeader,
-  ToolInput,
-  ToolOutput,
-} from "@/components/ai-elements/tool";
-import {
   TellerAgentStreamingIndicator,
   useTellerAgentStreamingIndicator,
 } from "@/components/teller-agent-streaming-indicator";
@@ -64,15 +45,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  parseTellerAgentChartPayload,
-  TellerAgentChartCard,
-} from "@/components/teller-agent-chart-card";
+import { TellerAgentTranscript } from "@/components/teller-agent-transcript";
 import { Textarea } from "@/components/ui/textarea";
 import { useStickToBottomGestures } from "@/hooks/use-stick-to-bottom-gestures";
 import { useTellerAgentThreadLifecycle } from "@/hooks/use-teller-agent-thread-lifecycle";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
-import { getTellerAgentToolLabel } from "@/lib/teller-agent/tool-labels";
 import { cn } from "@/lib/utils";
 
 type AgentChatPageProps = {
@@ -86,12 +63,6 @@ type QuickAction = {
   title: string;
   subtitle: string;
   icon: LucideIcon;
-};
-
-type ReasoningPart = {
-  type: "reasoning";
-  text: string;
-  state?: "streaming" | "done";
 };
 
 const QUICK_ACTIONS: QuickAction[] = [
@@ -164,50 +135,6 @@ const THREAD_VIEW_TRANSITION = {
   duration: 0.4,
   ease: [0.16, 1, 0.3, 1],
 } as const;
-function isNonEmptyReasoningPart(part: unknown): part is ReasoningPart {
-  const candidate = part as Partial<ReasoningPart>;
-
-  return (
-    candidate.type === "reasoning" &&
-    typeof candidate.text === "string" &&
-    candidate.text.trim().length > 0
-  );
-}
-
-type TellerAgentToolPartProps = {
-  toolPart: ToolUIPart;
-};
-
-function TellerAgentToolPart({ toolPart }: TellerAgentToolPartProps) {
-  const toolState = toolPart.state || "output-available";
-  const chartPayload = useMemo(
-    () =>
-      toolPart.type === "tool-build_chart" && toolState === "output-available"
-        ? parseTellerAgentChartPayload(toolPart.output)
-        : null,
-    [toolPart.output, toolPart.type, toolState]
-  );
-
-  if (chartPayload) {
-    return <TellerAgentChartCard payload={chartPayload} />;
-  }
-
-  return (
-    <Tool>
-      <ToolHeader
-        type={toolPart.type}
-        state={toolState}
-        title={getTellerAgentToolLabel(toolPart.type)}
-        className="cursor-pointer"
-      />
-      <ToolContent>
-        <ToolInput input={toolPart.input || {}} />
-        <ToolOutput output={toolPart.output} errorText={toolPart.errorText} />
-      </ToolContent>
-    </Tool>
-  );
-}
-
 export function AgentChatPage({
   api,
   isOpen = true,
@@ -509,60 +436,10 @@ export function AgentChatPage({
                 onWheel={handleConversationWheel}
               >
                 <ConversationContent>
-                  {messages.map((message, messageIndex) => (
-                    <div
-                      key={message.id}
-                      className={cn(messageIndex === 0 ? "pt-6" : "")}
-                    >
-                      {message.parts?.map((part, index) => {
-                        if (
-                          message.role === "assistant" &&
-                          isNonEmptyReasoningPart(part)
-                        ) {
-                          return (
-                            <Reasoning
-                              key={`${message.id}-reasoning-${index}`}
-                              defaultOpen
-                              isStreaming={part.state === "streaming"}
-                            >
-                              <ReasoningTrigger
-                                getThinkingMessage={() => "Raciocínio"}
-                              />
-                              <ReasoningContent>
-                                <MessageResponse>
-                                  {part.text.trim()}
-                                </MessageResponse>
-                              </ReasoningContent>
-                            </Reasoning>
-                          );
-                        }
-
-                        if (part.type === "text") {
-                          return (
-                            <Message
-                              key={`${message.id}-${index}`}
-                              from={message.role}
-                            >
-                              <MessageContent className="group-[.is-user]:rounded-[1.5rem]">
-                                <MessageResponse>{part.text}</MessageResponse>
-                              </MessageContent>
-                            </Message>
-                          );
-                        }
-
-                        if (part.type?.startsWith("tool-")) {
-                          return (
-                            <TellerAgentToolPart
-                              key={`${message.id}-${index}`}
-                              toolPart={part as ToolUIPart}
-                            />
-                          );
-                        }
-
-                        return null;
-                      })}
-                    </div>
-                  ))}
+                  <TellerAgentTranscript
+                    messages={messages}
+                    toolDebugMode="summary"
+                  />
                   <div className={isEmptyBootstrap ? "mt-6" : undefined}>
                     <TellerAgentStreamingIndicator label={indicatorLabel} />
                   </div>

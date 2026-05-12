@@ -2,23 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  Message,
-  MessageContent,
-  MessageResponse,
-} from "@/components/ai-elements/message";
-import {
-  Reasoning,
-  ReasoningContent,
-  ReasoningTrigger,
-} from "@/components/ai-elements/reasoning";
-import {
-  Tool,
-  ToolContent,
-  ToolHeader,
-  ToolInput,
-  ToolOutput,
-} from "@/components/ai-elements/tool";
 import { AdminUserCombobox } from "@/components/admin/admin-user-combobox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,42 +19,13 @@ import {
   useAdminTellerAgentConversations,
 } from "@/hooks/use-admin-teller-agent-conversations";
 import { useAdminUserSelection } from "@/hooks/use-admin-user-selection";
-import type {
-  AdminTellerAgentConversationMessagePart,
-  AdminTellerAgentPeriodDays,
-} from "@/lib/admin/teller-agent-conversations";
-import { getTellerAgentToolLabel } from "@/lib/teller-agent/tool-labels";
+import { TellerAgentTranscript } from "@/components/teller-agent-transcript";
+import type { AdminTellerAgentPeriodDays } from "@/lib/admin/teller-agent-conversations";
 import { cn } from "@/lib/utils";
-import type { ToolUIPart } from "ai";
 
 const PERIOD_OPTIONS: AdminTellerAgentPeriodDays[] = [7, 30, 90];
 const FILTER_CONTROL_CLASSNAME =
   "h-10 rounded-lg bg-background px-4 text-sm shadow-sm md:text-sm";
-const TOOL_STATES = new Set<ToolUIPart["state"]>([
-  "approval-requested",
-  "approval-responded",
-  "input-available",
-  "input-streaming",
-  "output-available",
-  "output-denied",
-  "output-error",
-]);
-
-function getToolState(state: string | undefined): ToolUIPart["state"] {
-  return state && TOOL_STATES.has(state as ToolUIPart["state"])
-    ? (state as ToolUIPart["state"])
-    : "output-available";
-}
-
-function isToolPart(
-  part: AdminTellerAgentConversationMessagePart
-): part is Extract<
-  AdminTellerAgentConversationMessagePart,
-  { type: `tool-${string}` }
-> {
-  return part.type.startsWith("tool-");
-}
-
 function formatDateTime(value: string) {
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
@@ -358,76 +312,11 @@ export default function AdminTellerAgentConversationsPage() {
                 Nenhuma mensagem textual disponível nesta conversa.
               </p>
             ) : (
-              <div
-                className="mx-auto flex w-full max-w-[40rem] flex-col gap-8 p-4"
-                data-testid="conversation-messages"
-              >
-                {detailQuery.data?.messages.map((message, messageIndex) => (
-                  <div
-                    key={message.id}
-                    className={cn(messageIndex === 0 ? "pt-6" : "")}
-                  >
-                    {(message.parts?.length
-                      ? message.parts
-                      : [{ type: "text" as const, text: message.text }]
-                    ).map((part, index) => {
-                      if (part.type === "reasoning") {
-                        return message.role === "assistant" ? (
-                          <Reasoning
-                            key={`${message.id}-reasoning-${index}`}
-                            defaultOpen
-                            isStreaming={part.state === "streaming"}
-                          >
-                            <ReasoningTrigger
-                              getThinkingMessage={() => "Raciocínio"}
-                            />
-                            <ReasoningContent>
-                              <MessageResponse>
-                                {part.text.trim()}
-                              </MessageResponse>
-                            </ReasoningContent>
-                          </Reasoning>
-                        ) : null;
-                      }
-
-                      if (part.type === "text") {
-                        return (
-                          <Message
-                            key={`${message.id}-${index}`}
-                            from={message.role}
-                          >
-                            <MessageContent className="group-[.is-user]:rounded-[1.5rem]">
-                              <MessageResponse>{part.text}</MessageResponse>
-                            </MessageContent>
-                          </Message>
-                        );
-                      }
-
-                      if (isToolPart(part)) {
-                        return (
-                          <Tool key={`${message.id}-${index}`}>
-                            <ToolHeader
-                              type={part.type as ToolUIPart["type"]}
-                              state={getToolState(part.state)}
-                              title={getTellerAgentToolLabel(part.type)}
-                              className="cursor-pointer"
-                            />
-                            <ToolContent>
-                              <ToolInput input={part.input || {}} />
-                              <ToolOutput
-                                output={part.output}
-                                errorText={part.errorText}
-                              />
-                            </ToolContent>
-                          </Tool>
-                        );
-                      }
-
-                      return null;
-                    })}
-                  </div>
-                ))}
-              </div>
+              <TellerAgentTranscript
+                messages={detailQuery.data?.messages ?? []}
+                toolDebugMode="full"
+                className="p-4"
+              />
             )}
           </CardContent>
         </Card>

@@ -300,11 +300,18 @@ jest.mock("@/components/ai-elements/tool", () => ({
     title,
     type,
     state,
+    isInteractive = true,
   }: {
     title?: string;
     type: string;
     state: string;
-  }) => <div>{title ?? `${type} ${state}`}</div>,
+    isInteractive?: boolean;
+  }) => (
+    <div>
+      {title ?? `${type} ${state}`}
+      {isInteractive ? <span data-testid="tool-chevron">chevron</span> : null}
+    </div>
+  ),
   ToolInput: ({ input }: { input: unknown }) => (
     <div>{JSON.stringify(input)}</div>
   ),
@@ -1454,7 +1461,7 @@ describe("AgentChatPage", () => {
     });
   });
 
-  it("keeps rendering real Tool parts with their actual status", async () => {
+  it("renders real Tool parts as non-expandable summaries without payloads", async () => {
     mockInitialMessages = [
       {
         id: "a1",
@@ -1476,7 +1483,13 @@ describe("AgentChatPage", () => {
     expect(
       screen.getByText("tool-get_user_data output-available")
     ).toBeInTheDocument();
-    expect(screen.getByText(JSON.stringify({ rows: 1 }))).toBeInTheDocument();
+    expect(
+      screen.queryByText(JSON.stringify({ rows: 1 }))
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(JSON.stringify({ query: "SELECT 1" }))
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tool-chevron")).not.toBeInTheDocument();
   });
 
   it("renders non-empty reasoning parts separately from progress", async () => {

@@ -1,15 +1,10 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import AdminTellerAgentConversationsPage from "./page";
 import {
   useAdminTellerAgentConversationDetail,
   useAdminTellerAgentConversations,
 } from "@/hooks/use-admin-teller-agent-conversations";
+import { useAdminUserSelection } from "@/hooks/use-admin-user-selection";
 
 const replaceMock = jest.fn();
 let searchParams = new URLSearchParams();
@@ -24,6 +19,21 @@ jest.mock("@/hooks/use-admin-teller-agent-conversations", () => ({
   useAdminTellerAgentConversations: jest.fn(),
   useAdminTellerAgentConversationDetail: jest.fn(),
 }));
+
+jest.mock("@/hooks/use-admin-user-selection", () => ({
+  useAdminUserSelection: jest.fn(),
+}));
+
+jest.mock("@/components/teller-agent-chart-card", () => {
+  const actual = jest.requireActual("@/components/teller-agent-chart-card");
+
+  return {
+    ...actual,
+    TellerAgentChartCard: ({ payload }: { payload: { title: string } }) => (
+      <div data-testid="teller-agent-chart-card">{payload.title}</div>
+    ),
+  };
+});
 
 jest.mock("@/components/ai-elements/message", () => ({
   Message: ({
@@ -66,13 +76,16 @@ jest.mock("@/components/ai-elements/tool", () => ({
     title,
     type,
     state,
+    isInteractive = true,
   }: {
     title?: string;
     type: string;
     state: string;
+    isInteractive?: boolean;
   }) => (
     <div>
       {title ?? type} {state}
+      {isInteractive ? <span data-testid="tool-chevron">chevron</span> : null}
     </div>
   ),
   ToolInput: ({ input }: { input: unknown }) => (
@@ -85,6 +98,7 @@ jest.mock("@/components/ai-elements/tool", () => ({
 
 const listHookMock = useAdminTellerAgentConversations as jest.Mock;
 const detailHookMock = useAdminTellerAgentConversationDetail as jest.Mock;
+const adminUserSelectionHookMock = useAdminUserSelection as jest.Mock;
 
 const listData = {
   conversations: [
@@ -119,6 +133,20 @@ describe("AdminTellerAgentConversationsPage", () => {
       data: undefined,
       isLoading: false,
       isError: false,
+    });
+    adminUserSelectionHookMock.mockReturnValue({
+      visibleUsers: [],
+      selectedUserId: null,
+      selectedUser: null,
+      searchValue: "",
+      setSearchValue: jest.fn(),
+      setSelectedUserId: jest.fn(),
+      isInitialLoading: false,
+      isSearchingUsers: false,
+      showSearchEmptyState: false,
+      initialLoadError: null,
+      searchError: null,
+      invalidUrlUserMessage: null,
     });
   });
 
@@ -172,28 +200,77 @@ describe("AdminTellerAgentConversationsPage", () => {
 
     render(<AdminTellerAgentConversationsPage />);
 
-    fireEvent.change(screen.getByLabelText("Usuário"), {
-      target: { value: "ana" },
-    });
-
-    expect(listHookMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({ search: "ana" })
-    );
     const messages = within(screen.getByTestId("conversation-messages"));
     expect(messages.getByText("Oi **Teller**")).toBeInTheDocument();
     expect(messages.getByText("Raciocínio")).toBeInTheDocument();
     expect(
       messages.getByText("Vou consultar os dados antes de responder.")
     ).toBeInTheDocument();
-    expect(messages.getByText("web_search output-available")).toBeInTheDocument();
-    expect(messages.getByText(JSON.stringify({ query: "Selic" }))).toBeInTheDocument();
-    expect(messages.getByText(JSON.stringify({ ok: true }))).toBeInTheDocument();
+    expect(
+      messages.getByText("web_search output-available")
+    ).toBeInTheDocument();
+    expect(
+      messages.getByText(JSON.stringify({ query: "Selic" }))
+    ).toBeInTheDocument();
+    expect(
+      messages.getByText(JSON.stringify({ ok: true }))
+    ).toBeInTheDocument();
     expect(messages.getByText("Olá, Ana")).toBeInTheDocument();
+    expect(messages.getByTestId("tool-chevron")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /enviar/i })
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: /mensagem/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders build_chart tool parts as the shared chart card", () => {
+    searchParams = new URLSearchParams("threadId=thread-1");
+    detailHookMock.mockReturnValue({
+      data: {
+        ...listData.conversations[0],
+        messages: [
+          {
+            id: "m-chart",
+            role: "assistant",
+            text: "",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: {
+                  type: "line",
+                  title: "Gastos por mês",
+                  xAxisKey: "month",
+                  valueFormat: "currency",
+                  series: [{ key: "expenses", label: "Gastos" }],
+                  defaultPeriodKey: "3m",
+                  periods: [
+                    {
+                      key: "3m",
+                      label: "3 meses",
+                      data: [{ month: "Jan", expenses: 120 }],
+                    },
+                  ],
+                },
+              },
+            ],
+            createdAt: "2026-05-01T10:01:00.000Z",
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<AdminTellerAgentConversationsPage />);
+
+    const messages = within(screen.getByTestId("conversation-messages"));
+    expect(messages.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(messages.getByText("Gastos por mês")).toBeInTheDocument();
+    expect(
+      messages.queryByText("tool-build_chart output-available")
     ).not.toBeInTheDocument();
   });
 });
