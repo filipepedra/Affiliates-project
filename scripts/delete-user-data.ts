@@ -8,7 +8,7 @@
  * - Limpa cache de tokens específicos para evitar erros 401
  * - Deleta dados do banco de dados local (transações, contas, cartões, etc.)
  * - Mantém o CPF do usuário para reconexão futura
- * - Mantém usuário no Clerk para permitir reconexão futura
+ * - Deleta usuário no Clerk — o mesmo e-mail precisa se recadastrar do zero
  *
  * USO:
  *
@@ -34,20 +34,21 @@
  * - --confirm=true: Flag obrigatória para confirmar a deleção
  *
  * ATENÇÃO:
- * - Esta operação é IRREVERSÍVEL para os dados bancários
+ * - Esta operação é IRREVERSÍVEL
  * - Todos os dados do usuário serão permanentemente deletados
- * - O CPF do usuário será mantido
+ * - O CPF do usuário será mantido (campo global)
  * - Consentimentos serão revogados na API Open Finance
- * - Usuário será mantido no Clerk e poderá fazer login novamente
+ * - Usuário será deletado do Clerk — o mesmo e-mail deve se recadastrar do zero
  * - Requer confirmação dupla: flag --confirm=true + digitar "DELETE" no terminal
  *
  * APÓS A DELEÇÃO:
- * - Usuário pode fazer login normalmente
- * - Será redirecionado para /conectar-banco para reconectar bancos
- * - Poderá reconectar bancos e recriar dados
+ * - Usuário NÃO pode fazer login novamente com o mesmo e-mail
+ * - Para voltar a usar o Teller, precisa criar uma nova conta do zero
  */
 
 import { config } from "dotenv";
+import { createClerkClient } from "@clerk/backend";
+import { isClerkAPIResponseError } from "@clerk/shared/error";
 import { PrismaClient } from "@prisma/client";
 import { revokeConsent } from "../src/open-finance/api";
 import { openFinanceTokenManager } from "../src/open-finance/openFinanceTokenManager";
@@ -57,6 +58,12 @@ import * as readline from "readline";
 config();
 
 const prisma = new PrismaClient();
+
+function getClerkClient() {
+  const secretKey = process.env.CLERK_SECRET_KEY?.trim();
+  if (!secretKey) throw new Error("CLERK_SECRET_KEY is not configured.");
+  return createClerkClient({ secretKey });
+}
 
 function maskCpf(cpf: string | null | undefined) {
   const digits = cpf?.replace(/\D/g, "") ?? "";
@@ -162,7 +169,7 @@ async function deleteAllUserData(
       console.log("   - Local database data");
       console.log("   - Consents in the Open Finance API");
       console.log(
-        "\n   The CPF and user will be kept in Clerk and can log in again."
+        "\n   The user will be deleted from Clerk — must sign up fresh to return."
       );
       console.log("   To confirm, run the script with --confirm=true");
       console.log(
@@ -368,11 +375,41 @@ async function deleteAllUserData(
     });
     console.log(`    ✅ ${deletedConsents.count} consents deleted`);
 
-    // 3. Manter usuário no Clerk e CPF cadastrado
-    console.log("🔐 Keeping user and CPF in the system...");
-    console.log(`  ✅ User ${user.email} kept in Clerk`);
-    console.log(`  ✅ CPF ${user.cpf} kept in the database`);
-    console.log("  💡 The user can log in again and reconnect banks");
+    // 3. Deletar o registro User ANTES do Clerk — age como lock de concorrência.
+    //    O webhook user.deleted que o Clerk dispara chama deleteUserData(), que faz
+    //    prisma.user.findUnique primeiro e retorna early se o User já não existe.
+    //    Assim o webhook nunca processa dados que o script já deletou.
+    console.log("🗑️ Deleting local User record (concurrency lock)...");
+    await prisma.user.delete({ where: { id: user.id } });
+    console.log(`  ✅ User record ${user.id} deleted from database`);
+
+    // 4. Deletar usuário no Clerk — dispara webhook user.deleted, que retorna early
+    //    porque o User já foi removido no passo anterior.
+    //    Se este passo falhar: dados locais já foram apagados, mas o Clerk user persiste.
+    //    Remediação: deletar manualmente no Clerk Dashboard usando clerkId abaixo.
+    console.log("🔐 Deleting user from Clerk...");
+    try {
+      const clerk = getClerkClient();
+      await clerk.users.deleteUser(user.clerkId);
+      console.log(`  ✅ User ${user.clerkId} deleted from Clerk`);
+    } catch (error: unknown) {
+      const isAlreadyDeleted =
+        isClerkAPIResponseError(error) && error.status === 404;
+      if (isAlreadyDeleted) {
+        console.log(
+          `  ℹ️  User ${user.clerkId} not found in Clerk (already deleted)`
+        );
+      } else {
+        const msg = isClerkAPIResponseError(error)
+          ? `status=${error.status} errors=${JSON.stringify(error.errors)}`
+          : String(error);
+        console.error(`  ❌ Error deleting from Clerk: ${msg}`);
+        console.error(
+          `  ⚠️  Remediation: delete manually in Clerk Dashboard — clerkId=${user.clerkId}`
+        );
+        throw error;
+      }
+    }
 
     console.log("\n✅ Deletion process completed!");
     console.log("📋 Deletion summary:");
@@ -380,12 +417,11 @@ async function deleteAllUserData(
     console.log(`  - Consents revoked: ${user.consents.length}`);
     console.log("  - Specific token cache cleared: ✅");
     console.log("  - Local database data deleted: ✅");
-    console.log("  - CPF kept: ✅");
-    console.log("  - User kept in Clerk: ✅ (can log in again)");
-    console.log("\n🎉 Deletion complete! User can log in and reconnect banks.");
+    console.log("  - User record deleted from database: ✅");
     console.log(
-      "💡 Specific token cache was cleared to prevent 401 errors on the next connection."
+      "  - User deleted from Clerk: ✅ (must sign up again to return)"
     );
+    console.log("\n🎉 Deletion complete! User must sign up fresh to return.");
   } catch (error) {
     console.error("❌ Error during deletion:", error);
     throw error;
