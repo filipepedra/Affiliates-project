@@ -136,6 +136,9 @@ const INVESTMENT_REGEX = new RegExp(
     // Movimentações entre investimentos
     "\\bportabilidade\\b|\\btransferencia\\b.*\\binvestimento\\b|\\binvestimento\\b.*\\btransferencia\\b",
 
+    // Bolsa de valores e corretagem (padrões Itaú: COR CORRETAGEM B3, COR OPERACOES B3, COR ITAUCOR*, OPERAÇÕES EM BOLSA)
+    "\\bcorretagem\\b|\\bb3\\b|\\bitaucor\\b|\\bbolsa\\b",
+
     // Termos específicos do Open Finance
     "resgate_aplic_financeira|aplic_financeira|aplicacao_financeira",
   ].join("|")
@@ -193,6 +196,9 @@ const FALSE_POSITIVE_REGEX = new RegExp(
     "\\bmarket\\b",
     "\\bsupermercado\\b",
     "\\brestaurante\\b",
+
+    // Bolsa Família e outros programas sociais (não são bolsa de valores)
+    "\\bbolsa\\s+(familia|escola|de\\s+estudos|auxilio)\\b",
 
     // Transferências para pessoas/empresas (nomes próprios)
     // Bloqueamos transferências onde há 1-3 palavras entre "para/de/from" e keywords
