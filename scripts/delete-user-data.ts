@@ -396,13 +396,17 @@ async function deleteAllUserData(
       const isAlreadyDeleted =
         isClerkAPIResponseError(error) && error.status === 404;
       if (isAlreadyDeleted) {
-        console.log(`  ℹ️  User ${user.clerkId} not found in Clerk (already deleted)`);
+        console.log(
+          `  ℹ️  User ${user.clerkId} not found in Clerk (already deleted)`
+        );
       } else {
         const msg = isClerkAPIResponseError(error)
           ? `status=${error.status} errors=${JSON.stringify(error.errors)}`
           : String(error);
         console.error(`  ❌ Error deleting from Clerk: ${msg}`);
-        console.error(`  ⚠️  Remediation: delete manually in Clerk Dashboard — clerkId=${user.clerkId}`);
+        console.error(
+          `  ⚠️  Remediation: delete manually in Clerk Dashboard — clerkId=${user.clerkId}`
+        );
         throw error;
       }
     }
@@ -414,7 +418,9 @@ async function deleteAllUserData(
     console.log("  - Specific token cache cleared: ✅");
     console.log("  - Local database data deleted: ✅");
     console.log("  - User record deleted from database: ✅");
-    console.log("  - User deleted from Clerk: ✅ (must sign up again to return)");
+    console.log(
+      "  - User deleted from Clerk: ✅ (must sign up again to return)"
+    );
     console.log("\n🎉 Deletion complete! User must sign up fresh to return.");
   } catch (error) {
     console.error("❌ Error during deletion:", error);
