@@ -378,4 +378,129 @@ describe("Investment Identifier", () => {
       expect(identifyInvestment(transaction)).toBe(true);
     });
   });
+
+  describe("Itaú-specific patterns (issue #986)", () => {
+    it("should identify COR CORRETAGEM B as investment", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          transactionName: "COR CORRETAGEM B",
+          isInvestment: false,
+        })
+      ).toBe(true);
+    });
+
+    it("should identify COR CORRETAGEM B3 as investment", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          transactionName: "COR CORRETAGEM B3",
+          isInvestment: false,
+        })
+      ).toBe(true);
+    });
+
+    it("should identify COR ITAUCOR COMPRA TD as investment", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          transactionName: "COR ITAUCOR COMPRA TD",
+          isInvestment: false,
+        })
+      ).toBe(true);
+    });
+
+    it("should identify COR OPERACOES B3 as investment", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          transactionName: "COR OPERACOES B3",
+          isInvestment: false,
+        })
+      ).toBe(true);
+    });
+
+    it("should identify COR ITAUCOR LIQUIDACAO as investment", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          transactionName: "COR ITAUCOR LIQUIDACAO",
+          isInvestment: false,
+        })
+      ).toBe(true);
+    });
+
+    it("should identify OPERAÇÕES EM BOLSA with nota number as investment", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          transactionName: "OPERAÇÕES EM BOLSA PR 13/01/2026 NOTA Nº 127767520",
+          isInvestment: false,
+        })
+      ).toBe(true);
+    });
+
+    it("should NOT identify Bolsa Familia as investment (DEBITO)", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          transactionName: "Bolsa Familia Caixa",
+          isInvestment: false,
+        })
+      ).toBe(false);
+    });
+
+    it("should NOT identify Bolsa de Estudos as investment (DEBITO)", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          transactionName: "Pagamento Bolsa de Estudos",
+          isInvestment: false,
+        })
+      ).toBe(false);
+    });
+
+    it("should NOT identify Bolsa Escola as investment (DEBITO)", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          transactionName: "Recebimento Bolsa Escola",
+          isInvestment: false,
+        })
+      ).toBe(false);
+    });
+
+    it("should NOT identify Bolsa Atleta as investment (CREDITO)", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          creditDebitType: "CREDITO",
+          transactionName: "Recebimento Bolsa Atleta",
+          isInvestment: false,
+        })
+      ).toBe(false);
+    });
+
+    it("should identify CREDITO Resgate COR ITAUCOR as investment", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          creditDebitType: "CREDITO",
+          transactionName: "Resgate COR ITAUCOR",
+          isInvestment: false,
+        })
+      ).toBe(true);
+    });
+
+    it("should NOT identify bare COR CORRETAGEM B3 as CREDITO investment (no withdrawal keyword)", () => {
+      expect(
+        identifyInvestment({
+          ...baseTransaction,
+          creditDebitType: "CREDITO",
+          transactionName: "COR CORRETAGEM B3",
+          isInvestment: false,
+        })
+      ).toBe(false);
+    });
+  });
 });
