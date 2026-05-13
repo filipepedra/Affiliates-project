@@ -132,8 +132,51 @@ describe("mobile-bridge-signing", () => {
       it("rejects an invalid signature even when previous is set", () => {
         process.env.MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS = PREVIOUS_SECRET;
         const sig = signBridgeHandshake("hs-rot", "user_abc");
-        const tampered = sig.slice(0, -1) + (sig.endsWith("a") ? "b" : "a");
+        // Flip a middle char: last base64url char of a 32-byte HMAC has only
+        // 4 meaningful bits, so flipping it can be a no-op.
+        const mid = Math.floor(sig.length / 2);
+        const ch = sig[mid];
+        const tampered =
+          sig.slice(0, mid) + (ch === "A" ? "B" : "A") + sig.slice(mid + 1);
         expect(verifyBridgeHandshake("hs-rot", "user_abc", tampered)).toBe(
+          false
+        );
+      });
+
+      it("accepts a previous-secret signature from the prior window (rotation × boundary)", () => {
+        jest.useFakeTimers();
+        const WINDOW_SECONDS = 300;
+        const startOfWindow =
+          Math.floor(Date.now() / 1000 / WINDOW_SECONDS) *
+          WINDOW_SECONDS *
+          1000;
+
+        // Sign under the (about-to-be-)previous secret at the end of a window.
+        jest.setSystemTime(startOfWindow + 1000);
+        process.env.MOBILE_BRIDGE_SIGNING_SECRET = PREVIOUS_SECRET;
+        const sigFromOld = signBridgeHandshake("hs-boundary-rot", "user_abc");
+
+        // Rotation happens: new secret in place, old kept as PREVIOUS.
+        // Time advances one window, so the sig is from window -1 AND
+        // signed under the previous secret — both fallbacks must apply.
+        jest.setSystemTime(startOfWindow + WINDOW_SECONDS * 1000 + 1000);
+        process.env.MOBILE_BRIDGE_SIGNING_SECRET = SECRET;
+        process.env.MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS = PREVIOUS_SECRET;
+
+        expect(
+          verifyBridgeHandshake("hs-boundary-rot", "user_abc", sigFromOld)
+        ).toBe(true);
+      });
+
+      it("ignores blank MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS", () => {
+        // Whitespace-only previous must not be treated as a usable HMAC key.
+        process.env.MOBILE_BRIDGE_SIGNING_SECRET = PREVIOUS_SECRET;
+        const sigFromOld = signBridgeHandshake("hs-blank", "user_abc");
+
+        process.env.MOBILE_BRIDGE_SIGNING_SECRET = SECRET;
+        process.env.MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS = "   ";
+
+        expect(verifyBridgeHandshake("hs-blank", "user_abc", sigFromOld)).toBe(
           false
         );
       });

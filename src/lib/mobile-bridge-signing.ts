@@ -36,9 +36,12 @@ export function verifyBridgeHandshake(
   if (!current) {
     return false;
   }
-  const previous = process.env.MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS;
+  const previousRaw = process.env.MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS;
+  const previous = previousRaw?.trim();
   // Try current first (hot path), then previous (rotation window).
-  const secrets = previous ? [current, previous] : [current];
+  // Ignore PREVIOUS when blank or accidentally equal to current.
+  const secrets =
+    previous && previous !== current ? [current, previous] : [current];
   let sigBuf: Buffer;
   try {
     sigBuf = Buffer.from(sig, "base64url");
@@ -46,11 +49,14 @@ export function verifyBridgeHandshake(
     return false;
   }
   // Accept current window and previous to tolerate boundary races.
+  // Hoist currentWindow() so the same value is used across all checks
+  // (avoids a theoretical mid-loop window flip at the boundary).
+  const win = currentWindow();
   for (const secret of secrets) {
     for (const offset of [0, -1]) {
       const expected = signWithSecret(
         secret,
-        currentWindow() + offset,
+        win + offset,
         handshakeId,
         expectedClerkId
       );
