@@ -195,6 +195,23 @@ Usado exclusivamente pela bridge page para verificar a identidade do usuário we
 - A rota nao usa cabecalhos encaminhados (`x-forwarded-host`/`x-forwarded-proto`) para montar URL com token.
 - `MOBILE_BRIDGE_SIGNING_SECRET` é obrigatório para operacao da bridge: sem ele, `POST /api/mobile/session/bridge` lança excecao na criacao do ticket. Configure com um valor aleatório de no mínimo 32 caracteres, diferente por ambiente.
 
+## Rotacao do `MOBILE_BRIDGE_SIGNING_SECRET`
+
+O ticket de bridge usa janelas HMAC de 5 min (`WINDOW_SECONDS = 300` em `src/lib/mobile-bridge-signing.ts`) e `verifyBridgeHandshake` aceita a janela atual **e a anterior** para tolerar virada de janela. Isso significa que a vida util efetiva de uma assinatura pode chegar a **2 × 5 min = 10 min** (no pior caso, sig emitida no inicio da janela anterior). Trocar o segredo diretamente invalida todos os tickets ainda dentro dessa janela (`auth_denied` em massa). Para rotacionar sem interrupcao visivel, use o segredo opcional `MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS`:
+
+- `signBridgeHandshake` sempre usa `MOBILE_BRIDGE_SIGNING_SECRET` (atual).
+- `verifyBridgeHandshake` aceita `bridgeSig` valida contra `MOBILE_BRIDGE_SIGNING_SECRET` **ou** `MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS` (quando configurado), dentro da janela efetiva de até 10 min.
+- Sem `_PREVIOUS` configurado (ou vazio/igual ao atual), o comportamento e identico ao anterior.
+
+Runbook (Vercel, por ambiente):
+
+1. Setar `MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS = <segredo atual>`.
+2. Setar `MOBILE_BRIDGE_SIGNING_SECRET = <novo segredo>` (≥ 32 chars aleatorios, diferente do anterior).
+3. Aguardar ≥ 11 minutos (janela efetiva de até 10 min + 1 min de margem) para que todos os tickets emitidos com o segredo antigo expirem naturalmente.
+4. Remover `MOBILE_BRIDGE_SIGNING_SECRET_PREVIOUS`.
+
+Em caso de leak suspeito, o passo 3 pode ser reduzido — qualquer ticket emitido com o segredo vazado expira em ≤ 10 min de qualquer forma. O `_PREVIOUS` so existe para evitar `auth_denied` durante a transicao programada.
+
 ## Regras de parsing e resiliencia
 
 - Toda mensagem recebida da web passa por `parseBridgeEventFromWeb`.
