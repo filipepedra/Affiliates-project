@@ -93,7 +93,7 @@ Erros de `user.delete()` são capturados em Sentry com tags `component="gerencia
 
 ## Limpeza do WebView (`clearWebViewSession`)
 
-Chamado pelo handler nativo de `web.logout_intent` em `apps/mobile/src/webview/web-app-container.tsx`. Limpa, nessa ordem:
+Chamado pelo handler nativo de `web.logout_intent` em `apps/mobile/src/webview/web-app-container.tsx`; a orquestração (ordem dos passos, try/catch independentes e log de skip) vive em `apps/mobile/src/webview/clear-web-view-session.ts` (`performClearWebViewSession`). Limpa, nessa ordem:
 
 1. **Cookies HTTP** via `@react-native-cookies/cookies` (`CookieManager.clearAll(true)`).
 2. **HTTP cache** do WebView via `webViewRef.clearCache?.(true)`.

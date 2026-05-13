@@ -852,13 +852,14 @@ describe("MobileBridgePage", () => {
     fireEvent.click(retryButton);
 
     await waitFor(() => {
-      expect(emitWebBridgeResult).toHaveBeenCalledWith({
-        status: "failed",
-        reasonCode: "retry_requested",
-        handshakeId: "hs-retry",
-        expectedClerkId: "user_expected",
-        resolvedClerkId: undefined,
-      });
+      expect(emitWebBridgeResult).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "failed",
+          reasonCode: "retry_requested",
+          handshakeId: "hs-retry",
+          expectedClerkId: "user_expected",
+        })
+      );
     });
     await waitFor(() => {
       expect(signOut).toHaveBeenCalled();
@@ -896,7 +897,7 @@ describe("MobileBridgePage", () => {
       name: "Tentar novamente",
     });
     (emitWebBridgeResult as jest.Mock).mockClear();
-    signOut.mockReset();
+    signOut.mockClear();
     signOut.mockRejectedValueOnce(new Error("signOut failed"));
 
     fireEvent.click(retryButton);

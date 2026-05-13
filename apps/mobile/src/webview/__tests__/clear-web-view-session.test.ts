@@ -1,13 +1,13 @@
 import {
   loadCookieManager,
   performClearWebViewSession,
-  resetCookieManagerCacheForTests,
+  __resetCookieManagerCacheForTests,
 } from "../clear-web-view-session";
 import { WEB_STORAGE_CLEAR_SCRIPT } from "../clear-web-storage";
 
 describe("loadCookieManager", () => {
   beforeEach(() => {
-    resetCookieManagerCacheForTests();
+    __resetCookieManagerCacheForTests();
     jest.resetModules();
   });
 
@@ -19,7 +19,7 @@ describe("loadCookieManager", () => {
 
     const {
       loadCookieManager: loadIsolated,
-      resetCookieManagerCacheForTests: resetIsolated,
+      __resetCookieManagerCacheForTests: resetIsolated,
     } = require("../clear-web-view-session");
     resetIsolated();
 
@@ -37,17 +37,30 @@ describe("loadCookieManager", () => {
 
     const {
       loadCookieManager: loadIsolated,
-      resetCookieManagerCacheForTests: resetIsolated,
+      __resetCookieManagerCacheForTests: resetIsolated,
     } = require("../clear-web-view-session");
     resetIsolated();
 
     expect(loadIsolated()).toBeNull();
   });
 
-  it("caches the result across calls", () => {
-    const result1 = loadCookieManager();
-    const result2 = loadCookieManager();
-    expect(result1).toBe(result2);
+  it("caches the result across calls (does not re-require the native module)", () => {
+    const fakeModule = { clearAll: jest.fn() };
+    const factory = jest.fn(() => fakeModule);
+    jest.doMock("@react-native-cookies/cookies", factory, { virtual: true });
+
+    const {
+      loadCookieManager: loadIsolated,
+      __resetCookieManagerCacheForTests: resetIsolated,
+    } = require("../clear-web-view-session");
+    resetIsolated();
+
+    const result1 = loadIsolated();
+    const result2 = loadIsolated();
+
+    expect(result1).toBe(fakeModule);
+    expect(result2).toBe(fakeModule);
+    expect(factory).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -107,17 +120,19 @@ describe("performClearWebViewSession", () => {
     error.name = "CookieClearError";
     const clearAll = jest.fn().mockRejectedValue(error);
     const clearCache = jest.fn();
+    const injectJavaScript = jest.fn();
 
     await performClearWebViewSession({
       cookieManager: { clearAll },
       clearCache,
-      injectJavaScript: jest.fn(),
+      injectJavaScript,
     });
 
     expect(errorSpy).toHaveBeenCalledWith(
       expect.stringContaining("webview.clear_cookies_failed")
     );
     expect(clearCache).toHaveBeenCalledWith(true);
+    expect(injectJavaScript).toHaveBeenCalledWith(WEB_STORAGE_CLEAR_SCRIPT);
   });
 
   it("logs and continues when clearCache throws", async () => {
@@ -126,16 +141,18 @@ describe("performClearWebViewSession", () => {
       e.name = "ClearCacheError";
       throw e;
     });
+    const injectJavaScript = jest.fn();
 
     await performClearWebViewSession({
       cookieManager: null,
       clearCache,
-      injectJavaScript: jest.fn(),
+      injectJavaScript,
     });
 
     expect(errorSpy).toHaveBeenCalledWith(
       expect.stringContaining("webview.clear_cache_failed")
     );
+    expect(injectJavaScript).toHaveBeenCalledWith(WEB_STORAGE_CLEAR_SCRIPT);
   });
 
   it("does not throw when clearCache and injectJavaScript are undefined", async () => {

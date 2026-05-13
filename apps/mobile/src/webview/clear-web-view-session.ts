@@ -26,7 +26,7 @@ export function loadCookieManager(): CookieManagerModule | null {
   return cachedCookieManager;
 }
 
-export function resetCookieManagerCacheForTests(): void {
+export function __resetCookieManagerCacheForTests(): void {
   cachedCookieManager = undefined;
 }
 
