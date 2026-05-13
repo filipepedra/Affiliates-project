@@ -1,5 +1,5 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 import {
-  loadCookieManager,
   performClearWebViewSession,
   __resetCookieManagerCacheForTests,
 } from "../clear-web-view-session";
