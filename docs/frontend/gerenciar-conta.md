@@ -17,27 +17,79 @@ Usa o mesmo template das páginas internas com back button (ex.: `/notifications
   1. **Editar perfil** (primary, azul) → `useClerk().openUserProfile()` abre o modal hosted do Clerk.
   2. **Excluir Conta** (outline branco) → abre `<Drawer>` de confirmação.
 
-## Drawer de confirmação
+## Drawer de confirmação (dois passos)
+
+Para evitar exclusão acidental ou abuso de sessão comprometida (CWE-620 / CWE-862), o drawer força um **step-up auth** via reverificação Clerk antes de chamar `user.delete()`. O fluxo tem dois passos dentro do mesmo drawer.
+
+### Passo 1 — `warn`
 
 - Título: **Excluir conta**.
-- Descrição: aviso de irreversibilidade e lista dos dados removidos (contas, transações, categorias, grupos).
-- Sticky footer empilhado:
-  - **Cancelar** (top, primário azul) — fecha o drawer sem efeito colateral.
-  - **Excluir Conta** (bottom, outline branco) — chama `handleDelete`.
-- Ambos os botões da confirmação têm `aria-label` específico (`"Excluir conta — abrir confirmação"` na página, `"Excluir conta — confirmar"` no drawer) para evitar ambiguidade em testes e leitores de tela.
+- Descrição: aviso de irreversibilidade + nota de que será enviado um código de verificação por email.
+- Sticky footer:
+  - **Cancelar** (primário) — fecha o drawer e reseta estado.
+  - **Continuar** (outline, `aria-label="Excluir conta — continuar"`) — dispara `requestVerificationCode()` e avança para o passo `verify`.
 
-## Fluxo `handleDelete`
+### Passo 2 — `verify`
+
+- Descrição mostra o email para onde o código foi enviado (`user.primaryEmailAddress.emailAddress`).
+- Body do drawer: `<Input>` para o código (`one-time-code`, `inputMode="numeric"`, `aria-label="Código de verificação"`), mensagem de erro inline (`role="alert"`) e link **Reenviar código**.
+- Sticky footer:
+  - **Cancelar** — fecha o drawer e reseta estado. Continua habilitado enquanto o código está sendo enviado (`isSendingCode`); só é desabilitado durante `user.delete()` em curso.
+  - **Excluir Conta** (`aria-label="Excluir conta — confirmar"`) — chama `handleConfirmDelete`. Desabilitado enquanto o input do código estiver vazio.
+- Botão **Reenviar código** (`<button type="button">`, não um link) abaixo do input. Após cada envio bem-sucedido o botão entra em cooldown de **30 s** com o label `Reenviar (00:SS)` decrementando a cada segundo. Quando o cooldown chega a zero o label volta a `Reenviar código` e o botão se reabilita.
+- Mensagem inline `Código Reenviado` (`role="status"`) aparece por 3 s após cada reenvio bem-sucedido.
+
+### Bypass para conta de revisão de loja (App Review)
+
+Para o email **`reviewuseteller@gmail.com`** o fluxo OTP é **ignorado**: o passo `verify` não é alcançado e o pipeline `user.delete()` → `signOut()` → `emitWebLogoutIntent("user")` → redirect roda direto a partir do botão "Excluir Conta" do passo `warn` (que muda o label para `Excluir Conta` quando a conta de bypass é detectada). A descrição do drawer também muda para "Conta de revisão detectada — a exclusão será feita sem código de verificação." Esse atalho existe exclusivamente para os reviewers de Apple/Google poderem exercitar a operação sem precisar acessar a inbox da conta. A string com o email vive em `REVIEW_BYPASS_EMAIL` (`src/app/gerenciar-conta/page.tsx`); manter sincronizada com as credenciais documentadas na submissão da App Store.
+
+**Hardening do bypass**: a comparação só passa se o `verification.status` do `primaryEmailAddress` for `"verified"` no objeto da sessão Clerk. Email puro seria trivialmente spoofável; exigir o status de verificação da Clerk eleva a barra para "atacante controla o inbox", o que está fora do modelo de ameaça.
+
+Por que **não** pinar a um `userId` (alternativa considerada e rejeitada): a conta de revisão é criada e excluída a cada ciclo de App Review para exercitar justamente o fluxo de delete, então o `userId` da Clerk rotaciona enquanto o email permanece fixo. Pinar a `userId` exigiria re-provisionar uma env var a cada submissão. Clerk impõe unicidade de email na instância — manter a conta de revisão proativamente provisionada elimina a janela em que outro usuário poderia "reivindicar" esse email.
+
+### Limite de tentativas (CWE-307)
+
+Após **`MAX_OTP_ATTEMPTS = 5`** tentativas inválidas, `handleConfirmDelete` reseta o drawer para o passo `warn`, limpa o `emailAddressId` cacheado (forçando um `startVerification` fresco no próximo "Continuar") e exibe o toast **"Muitas tentativas"**. Defesa-em-profundidade — o Clerk continua sendo o limite real do lado servidor.
+
+- Lista completa dos `aria-label` da página, para referência em testes/leitores de tela:
+  - Botão de entrada: `Excluir conta — abrir confirmação`.
+  - Avançar para verificação: `Excluir conta — continuar`.
+  - Confirmar exclusão após código: `Excluir conta — confirmar`.
+  - Input do código: `Código de verificação`.
+
+## Step-up auth (reverificação de sessão)
+
+A reverificação usa a API experimental de sessão do Clerk JS (acessada como `session.__experimental_*Verification` nas versões atuais de `@clerk/clerk-react`). Não foi possível usar o hook `useReverification`/`__experimental_useReverification` porque ele só passou a ser exportado em versões posteriores de `@clerk/nextjs` (major 7.x); o app está em uma versão 5.x.
+
+Toda a interação com a API experimental fica encapsulada em `src/lib/clerk-reverification.ts` (`startEmailCodeReverification`, `prepareEmailCodeReverification`, `attemptEmailCodeReverification`), que faz feature-detect de cada método e lança um erro descritivo se a versão instalada do Clerk não expuser mais o método experimental. O wrapper também **falha alto** se um `preferredEmailAddressId` foi passado e o Clerk não devolveu nenhum fator correspondente — isso garante que o OTP nunca seja enviado para um email secundário enquanto a UI mostra o primary email do usuário.
+
+**Migração futura**: quando `@clerk/nextjs` for bumpado para um major que exporte `useReverification`, o alvo é substituir o conteúdo do módulo `clerk-reverification.ts` por um wrapper desse hook. O `TODO(clerk-upgrade)` no topo do módulo marca o seam exato. Testes unitários do wrapper vivem em `src/lib/clerk-reverification.test.ts`.
+
+`requestVerificationCode()`:
+
+1. **Primeira chamada**: `startEmailCodeReverification(session, user.primaryEmailAddress.id)` — cria o desafio de reverificação e devolve o `emailAddressId` do fator `email_code` que casa com o email primário. Se o id preferido foi passado e o Clerk **não** devolver um fator correspondente, o wrapper **lança** (em vez de mandar o OTP pra um email secundário enquanto a UI mostra o primário). Esse id é cacheado em um `useRef` para que reenvios não rodem `startVerification` novamente.
+2. `prepareEmailCodeReverification(session, emailAddressId)` — envia o código por email.
+3. **Reenvio** (botão "Reenviar código"): reutiliza o `emailAddressId` cacheado e chama apenas `prepareEmailCodeReverification`, evitando duplicar `startVerification`.
+4. Em falha: toast `"Não foi possível enviar o código"` + Sentry com tags `component="gerenciar-conta"` e `phase="reverification_prepare"`. O drawer permanece em `warn`.
+
+`handleConfirmDelete()`:
+
+1. `attemptEmailCodeReverification(session, code)`:
+   - `status === "complete"` → segue para o passo de exclusão.
+   - `status` diferente OU erro lançado → erro inline `"Código inválido. Tente novamente."` + Sentry com tags `component="gerenciar-conta"` e `phase="reverification_attempt"`; `user.delete()` **não** roda.
+
+## Pipeline de exclusão (após reverificação OK)
 
 Ordem importa para evitar race condition entre Clerk e cleanup nativo:
 
 1. `user.delete()` — dispara o webhook `user.deleted` em `src/app/api/webhooks/clerk/route.ts`, que chama `deleteUserData(clerkId)` (`src/lib/delete-user.ts`) para cascade da `User` row, consents/tokens Open Finance, cartões, transações etc.
-2. `signOut()` — best-effort; se Clerk já invalidou a sessão pelo delete, o erro é capturado em Sentry com tag `gerenciar-conta/post_delete_signout`, sem bloquear o fluxo.
+2. `signOut()` — best-effort; se Clerk já invalidou a sessão pelo delete, o erro é capturado em Sentry com tags `component="gerenciar-conta"` e `phase="post_delete_signout"`, sem bloquear o fluxo.
 3. `emitWebLogoutIntent("user")` — só agora avisa o app nativo (`src/lib/mobile-bridge-events.ts`) que o handler `web.logout_intent` em `apps/mobile/App.tsx` deve limpar `signOutNative()` + `clearWebViewSession()` + resetar bridge. Emitir antes do `user.delete()` causa 401 porque o native pode limpar os cookies de sessão durante o request.
 4. Redirect:
    - **Desktop** (`window.ReactNativeWebView` ausente): `router.replace("/sign-up")`.
    - **Mobile WebView**: nenhum redirect web — o handler nativo de `web.logout_intent` reseta o `webAppUrl` para `""`, forçando `NativeSignInScreen`.
 
-Erros de `user.delete()` são capturados em Sentry com tag `gerenciar-conta/user_delete`, mostram um toast `"Não foi possível excluir"` e o drawer fecha mantendo o usuário logado.
+Erros de `user.delete()` são capturados em Sentry com tags `component="gerenciar-conta"` e `phase="user_delete"`, mostram um toast `"Não foi possível excluir"` e o drawer fecha mantendo o usuário logado.
 
 ## Pós-exclusão e re-cadastro
 
