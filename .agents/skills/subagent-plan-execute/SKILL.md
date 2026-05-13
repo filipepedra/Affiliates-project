@@ -38,6 +38,7 @@ Run an approved plan in a separate subagent thread while keeping the main thread
 - Pass the full approved plan verbatim.
 - Include any required repository, branch, environment, or validation context that is not already obvious from the current thread.
 - If the plan includes manual/UI/browser validation, make it mandatory in the handoff: explicit URL/route checks, and `browser-test` execution for validation evidence.
+- When browser validation is required, explicitly remind the `plan_executor` that it has the `process` tool for long-running app servers and `bash` access to the installed `agent-browser` CLI; it should only report a browser-validation blocker after trying that path and capturing the concrete failure.
 - Keep the handoff self-contained so the subagent does not need `fork_context`.
 
 Use this handoff structure:

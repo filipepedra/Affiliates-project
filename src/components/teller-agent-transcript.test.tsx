@@ -1,0 +1,280 @@
+import type React from "react";
+import { render, screen, within } from "@testing-library/react";
+import { TellerAgentTranscript } from "./teller-agent-transcript";
+
+jest.mock("@/components/ai-elements/message", () => ({
+  Message: ({
+    children,
+    from,
+  }: {
+    children: React.ReactNode;
+    from: string;
+  }) => <div data-from={from}>{children}</div>,
+  MessageContent: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  MessageResponse: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+}));
+
+jest.mock("@/components/ai-elements/reasoning", () => ({
+  Reasoning: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="reasoning">{children}</div>
+  ),
+  ReasoningContent: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  ReasoningTrigger: ({
+    getThinkingMessage,
+  }: {
+    getThinkingMessage: () => React.ReactNode;
+  }) => <div>{getThinkingMessage()}</div>,
+}));
+
+jest.mock("@/components/ai-elements/tool", () => ({
+  Tool: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="tool">{children}</div>
+  ),
+  ToolContent: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  ToolHeader: ({
+    title,
+    type,
+    state,
+    isInteractive = true,
+  }: {
+    title?: string;
+    type: string;
+    state: string;
+    isInteractive?: boolean;
+  }) => (
+    <div>
+      {title ?? type} {state}
+      {isInteractive ? <span data-testid="tool-chevron">chevron</span> : null}
+    </div>
+  ),
+  ToolInput: ({ input }: { input: unknown }) => (
+    <div>{JSON.stringify(input)}</div>
+  ),
+  ToolOutput: ({
+    output,
+    errorText,
+  }: {
+    output?: unknown;
+    errorText?: string;
+  }) => <div>{errorText ?? JSON.stringify(output)}</div>,
+}));
+
+jest.mock("@/components/teller-agent-chart-card", () => {
+  const actual = jest.requireActual("@/components/teller-agent-chart-card");
+
+  return {
+    ...actual,
+    TellerAgentChartCard: ({ payload }: { payload: { title: string } }) => (
+      <div data-testid="teller-agent-chart-card">{payload.title}</div>
+    ),
+  };
+});
+
+const chartOutput = {
+  type: "line",
+  title: "Gastos por mês",
+  xAxisKey: "month",
+  valueFormat: "currency",
+  series: [{ key: "expenses", label: "Gastos" }],
+  defaultPeriodKey: "3m",
+  periods: [
+    {
+      key: "3m",
+      label: "3 meses",
+      data: [{ month: "Jan", expenses: 120 }],
+    },
+  ],
+};
+
+describe("TellerAgentTranscript", () => {
+  it("renders text, reasoning, and generic tool summaries without debug payloads", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          { id: "m1", role: "user", text: "Oi Teller" },
+          {
+            id: "m2",
+            role: "assistant",
+            parts: [
+              { type: "reasoning", state: "done", text: "Vou analisar." },
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                input: { query: "SELECT 1" },
+                output: { rows: 1 },
+              },
+              { type: "text", text: "Pronto." },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Oi Teller")).toBeInTheDocument();
+    expect(screen.getByText("Raciocínio")).toBeInTheDocument();
+    expect(screen.getByText("Vou analisar.")).toBeInTheDocument();
+    expect(
+      screen.getByText("tool-get_user_data output-available")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(JSON.stringify({ query: "SELECT 1" }))
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(JSON.stringify({ rows: 1 }))
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tool-chevron")).not.toBeInTheDocument();
+    expect(screen.getByText("Pronto.")).toBeInTheDocument();
+  });
+
+  it("renders generic tool debug details in full mode", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                input: { query: "SELECT 1" },
+                output: { rows: 1 },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    const transcript = within(screen.getByTestId("conversation-messages"));
+    expect(
+      transcript.getByText("tool-get_user_data output-available")
+    ).toBeInTheDocument();
+    expect(
+      transcript.getByText(JSON.stringify({ query: "SELECT 1" }))
+    ).toBeInTheDocument();
+    expect(
+      transcript.getByText(JSON.stringify({ rows: 1 }))
+    ).toBeInTheDocument();
+    expect(transcript.getByTestId("tool-chevron")).toBeInTheDocument();
+  });
+
+  it("renders valid build_chart output as the shared chart card", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: chartOutput,
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
+    expect(
+      screen.queryByText("tool-build_chart output-available")
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders generic tool errors in full mode", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-error",
+                errorText: "Falha redigida",
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Falha redigida")).toBeInTheDocument();
+  });
+
+  it("falls back to generic tool rendering for invalid completed chart payloads", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { title: "sem campos obrigatórios" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("tool-build_chart output-available")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-chart-card")
+    ).not.toBeInTheDocument();
+  });
+
+  it("falls back to generic tool rendering for pending chart tools", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "input-streaming",
+                input: { title: "Gastos" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("tool-build_chart input-streaming")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-chart-card")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(JSON.stringify({ title: "Gastos" }))
+    ).not.toBeInTheDocument();
+  });
+});

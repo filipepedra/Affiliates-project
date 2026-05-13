@@ -17,6 +17,19 @@ interface AdminRoute {
 // 📋 Processo: 1) Criar /src/app/admin/nova-rota/page.tsx  2) Adicionar na lista abaixo
 const ADMIN_ROUTES: AdminRoute[] = [
   {
+    path: "/admin/teller-agent/conversas",
+    title: "Teller Agent Conversas",
+    description:
+      "Revise conversas atuais do Teller Agent em modo somente leitura",
+    icon: "💬",
+  },
+  {
+    path: "/admin/financas",
+    title: "Dashboard admin",
+    description: "Visualize dados financeiros de qualquer usuário",
+    icon: "📊",
+  },
+  {
     path: "/admin/sync-all",
     title: "Sincronização Geral",
     description: "Sincroniza contas, saldos e transações de todos os usuários",
@@ -40,12 +53,6 @@ const ADMIN_ROUTES: AdminRoute[] = [
     description:
       "Revise e ajuste as categorizações automáticas dos códigos MCC",
     icon: "🏷️",
-  },
-  {
-    path: "/admin/financas",
-    title: "Dashboard admin",
-    description: "Visualize dados financeiros de qualquer usuário",
-    icon: "📊",
   },
   {
     path: "/admin/banner-users",

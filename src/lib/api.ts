@@ -22,6 +22,11 @@ import type {
 } from "./unified-transactions";
 import type { HomeFinancialSummary } from "@/lib/home-financial-summary";
 import { AdminBannerUserRecord } from "@/lib/admin/banner-users";
+import type {
+  AdminTellerAgentConversationDetail,
+  AdminTellerAgentConversationListResult,
+  AdminTellerAgentPeriodDays,
+} from "@/lib/admin/teller-agent-conversations.types";
 import { Group, TransactionSplit } from "@/lib/expense-splitting/types";
 
 export const api = axios.create({
@@ -101,6 +106,58 @@ export const getAdminBannerUsers = async (params?: { limit?: number }) => {
     buildAdminEndpoint(
       "/admin/banner-users",
       buildQueryString({ limit: params?.limit })
+    )
+  );
+
+  return response.data.data;
+};
+
+interface AdminTellerAgentConversationsResponse {
+  success: boolean;
+  data: AdminTellerAgentConversationListResult;
+}
+
+export const getAdminTellerAgentConversations = async (params?: {
+  page?: number;
+  periodDays?: AdminTellerAgentPeriodDays;
+  search?: string;
+  userId?: string;
+  threadId?: string;
+}) => {
+  const response = await api.get<AdminTellerAgentConversationsResponse>(
+    buildAdminEndpoint(
+      "/admin/teller-agent/conversations",
+      buildQueryString({
+        page: params?.page,
+        periodDays: params?.periodDays,
+        search: params?.search,
+        userId: params?.userId,
+        threadId: params?.threadId,
+      })
+    )
+  );
+
+  return response.data.data;
+};
+
+interface AdminTellerAgentConversationDetailResponse {
+  success: boolean;
+  data: AdminTellerAgentConversationDetail;
+}
+
+export const getAdminTellerAgentConversationDetail = async (
+  threadId: string,
+  params?: { beforeMessageId?: string; limit?: number }
+) => {
+  const query = buildQueryString({
+    beforeMessageId: params?.beforeMessageId,
+    limit: params?.limit,
+  });
+
+  const response = await api.get<AdminTellerAgentConversationDetailResponse>(
+    buildAdminEndpoint(
+      `/admin/teller-agent/conversations/${encodeURIComponent(threadId)}`,
+      query
     )
   );
 

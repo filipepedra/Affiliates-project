@@ -589,21 +589,21 @@ model NotificationPreference {
 }
 
 model User {
-  id                              String                           @id @default(cuid())
-  clerkId                         String                           @unique
-  createdAt                       DateTime                         @default(now())
-  updatedAt                       DateTime                         @updatedAt
-  email                           String                           @unique
+  id                              String                                    @id @default(cuid())
+  clerkId                         String                                    @unique
+  createdAt                       DateTime                                  @default(now())
+  updatedAt                       DateTime                                  @updatedAt
+  email                           String                                    @unique
   name                            String?
   imageUrl                        String?
   imageUrlSyncedAt                DateTime?
-  cpf                             String                           @unique
-  phone                           String?                          @unique
+  cpf                             String                                    @unique
+  phone                           String?                                   @unique
   phoneSource                     NotificationContactSource?
-  whatsappOptIn                   Boolean                          @default(false)
+  whatsappOptIn                   Boolean                                   @default(false)
   whatsappOptInAt                 DateTime?
-  accessLevel                     AccessLevel                      @default(USER)
-  monthStartDay                   Int                              @default(1)
+  accessLevel                     AccessLevel                               @default(USER)
+  monthStartDay                   Int                                       @default(1)
   userAccountAccesses             UserAccountAccess[]
   consents                        Consent[]
   creditCards                     CreditCard[]
@@ -616,16 +616,40 @@ model User {
   notificationConsentEvents       NotificationConsentEvent[]
   financialSnapshots              UserFinancialSnapshot[]
   notificationPreferences         NotificationPreference[]
-  groupsCreated                   SplitGroup[]                     @relation("SplitGroupCreatedBy")
+  groupsCreated                   SplitGroup[]                              @relation("SplitGroupCreatedBy")
   groupMemberships                SplitGroupMember[]
-  groupInvitationsSent            SplitGroupInvitation[]           @relation("SplitGroupInvitationInvitedBy")
-  transactionSplitsCreated        TransactionSplit[]               @relation("TransactionSplitCreatedBy")
+  groupInvitationsSent            SplitGroupInvitation[]                    @relation("SplitGroupInvitationInvitedBy")
+  transactionSplitsCreated        TransactionSplit[]                        @relation("TransactionSplitCreatedBy")
   transactionSplitParticipants    TransactionSplitParticipant[]
-  settlementsCreated              SplitSettlement[]                @relation("SplitSettlementCreatedBy")
-  settlementsAsPayer              SplitSettlement[]                @relation("SplitSettlementPayer")
-  settlementsAsRecipient          SplitSettlement[]                @relation("SplitSettlementRecipient")
+  settlementsCreated              SplitSettlement[]                         @relation("SplitSettlementCreatedBy")
+  settlementsAsPayer              SplitSettlement[]                         @relation("SplitSettlementPayer")
+  settlementsAsRecipient          SplitSettlement[]                         @relation("SplitSettlementRecipient")
+  adminConversationAccessAudits   AdminTellerAgentConversationAccessAudit[] @relation("AdminTellerAgentConversationAccessAdmin")
+  targetConversationAccessAudits  AdminTellerAgentConversationAccessAudit[] @relation("AdminTellerAgentConversationAccessTarget")
 
   @@index([whatsappOptIn])
+}
+
+model AdminTellerAgentConversationAccessAudit {
+  id                   String   @id @default(uuid())
+  adminUserId          String
+  targetUserId         String
+  threadId             String
+  beforeMessageId      String?
+  messageLimit         Int
+  returnedMessageCount Int
+  hasMore              Boolean
+  ipAddress            String?
+  userAgent            String?
+  requestId            String?
+  createdAt            DateTime @default(now())
+  admin                User     @relation("AdminTellerAgentConversationAccessAdmin", fields: [adminUserId], references: [id], onDelete: Restrict)
+  target               User     @relation("AdminTellerAgentConversationAccessTarget", fields: [targetUserId], references: [id], onDelete: Restrict)
+
+  @@index([adminUserId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@index([threadId, createdAt])
+  @@map("admin_teller_agent_conversation_access_audits")
 }
 
 model UserFinancialSnapshot {

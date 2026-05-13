@@ -58,6 +58,7 @@ export type ToolPart = ToolUIPart | DynamicToolUIPart;
 export type ToolHeaderProps = {
   title?: string;
   className?: string;
+  isInteractive?: boolean;
 } & (
   | { type: ToolUIPart["type"]; state: ToolUIPart["state"]; toolName?: never }
   | {
@@ -100,25 +101,34 @@ export const ToolHeader = ({
   type,
   state,
   toolName,
-  ...props
+  isInteractive = true,
 }: ToolHeaderProps) => {
   const derivedName =
     type === "dynamic-tool" ? toolName : type.split("-").slice(1).join("-");
-
-  return (
-    <CollapsibleTrigger
-      className={cn(
-        "flex w-full items-center justify-between gap-4 p-3",
-        className
-      )}
-      {...props}
-    >
+  const content = (
+    <>
       <div className="flex items-center gap-2">
         <WrenchIcon className="size-4 text-muted-foreground" />
         <span className="font-medium text-sm">{title ?? derivedName}</span>
         {getStatusBadge(state)}
       </div>
-      <ChevronDownIcon className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+      {isInteractive ? (
+        <ChevronDownIcon className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+      ) : null}
+    </>
+  );
+  const headerClassName = cn(
+    "flex w-full items-center justify-between gap-4 p-3",
+    className
+  );
+
+  if (!isInteractive) {
+    return <div className={headerClassName}>{content}</div>;
+  }
+
+  return (
+    <CollapsibleTrigger className={headerClassName}>
+      {content}
     </CollapsibleTrigger>
   );
 };
