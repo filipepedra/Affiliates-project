@@ -42,6 +42,7 @@ const MONTHS_OF_HISTORY = 6;
 type SeedBank = {
   key: "santander" | "nubank";
   organizationName: string;
+  organizationLogo: string;
   brandName: string;
   cnpj: string;
   consentId: string;
@@ -57,7 +58,9 @@ type SeedBank = {
 const BANKS: SeedBank[] = [
   {
     key: "santander",
-    organizationName: "Banco Santander (Brasil) S.A.",
+    organizationName: "Banco Santander Pessoa Física",
+    organizationLogo:
+      "https://cms.santander.com.br/sites/WPS/imagem/santander_chama/23-10-31_194829_P_santander_chama.svg",
     brandName: "Santander",
     cnpj: "90400888000142",
     consentId: `${SEED_PREFIX}santander-consent`,
@@ -71,7 +74,8 @@ const BANKS: SeedBank[] = [
   },
   {
     key: "nubank",
-    organizationName: "Nu Pagamentos S.A.",
+    organizationName: "Nubank",
+    organizationLogo: "https://nuapp.nubank.com.br/open-banking/logo.svg",
     brandName: "Nubank",
     cnpj: "18236120000158",
     consentId: `${SEED_PREFIX}nubank-consent`,
@@ -293,6 +297,7 @@ async function seedBank(
         "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
       ],
       organizationName: bank.organizationName,
+      organizationLogo: bank.organizationLogo,
       brandId: bank.brandName,
       clientId: `${SEED_PREFIX}${bank.key}-client`,
       consentTerm: 12,
