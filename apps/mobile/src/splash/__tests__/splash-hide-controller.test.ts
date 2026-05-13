@@ -82,8 +82,8 @@ describe("urlOriginMatches", () => {
     expect(urlOriginMatches("https://app.useteller.com.br", undefined)).toBe(
       false
     );
-    expect(
-      urlOriginMatches("not a url", "https://app.useteller.com.br")
-    ).toBe(false);
+    expect(urlOriginMatches("not a url", "https://app.useteller.com.br")).toBe(
+      false
+    );
   });
 });
