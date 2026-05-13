@@ -84,9 +84,7 @@ describe("LoginForm", () => {
 
     render(<LoginForm />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Entrar com Google/i })
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Entrar com Google/i }));
 
     await waitFor(() => expect(consoleErrorSpy).toHaveBeenCalled());
 
@@ -103,9 +101,7 @@ describe("LoginForm", () => {
 
     render(<LoginForm />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Entrar com Google/i })
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Entrar com Google/i }));
 
     expect(mockAuthenticateWithRedirect).not.toHaveBeenCalled();
   });
