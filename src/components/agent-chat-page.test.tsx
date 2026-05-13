@@ -435,7 +435,7 @@ const mockUseUserChatToolDebugMode =
 const chartPayload: TellerAgentChartPayload = {
   type: "line",
   title: "Gastos por mês",
-  xAxisKey: "month",
+  xAxisLabel: "Mês",
   valueFormat: "currency",
   series: [
     { key: "expenses", label: "Gastos", color: "#2563eb" },
@@ -447,22 +447,55 @@ const chartPayload: TellerAgentChartPayload = {
       key: "last_3_months",
       label: "3 meses",
       data: [
-        { month: "Jan", expenses: 1000, income: 1500 },
-        { month: "Fev", expenses: 800, income: 1700 },
+        {
+          x: "Jan",
+          values: [
+            { key: "expenses", value: 1000 },
+            { key: "income", value: 1500 },
+          ],
+        },
+        {
+          x: "Fev",
+          values: [
+            { key: "expenses", value: 800 },
+            { key: "income", value: 1700 },
+          ],
+        },
       ],
     },
     {
       key: "last_6_months",
       label: "6 meses",
       data: [
-        { month: "Nov", expenses: 600, income: 1200 },
-        { month: "Dez", expenses: 700, income: 1300 },
+        {
+          x: "Nov",
+          values: [
+            { key: "expenses", value: 600 },
+            { key: "income", value: 1200 },
+          ],
+        },
+        {
+          x: "Dez",
+          values: [
+            { key: "expenses", value: 700 },
+            { key: "income", value: 1300 },
+          ],
+        },
       ],
     },
   ],
 };
 
-function createChartMessage(layoutPayload = chartPayload) {
+function toRenderedChartData(
+  period: TellerAgentChartPayload["periods"][number]
+) {
+  return period.data.map(row => ({
+    __x: row.x,
+    ...Object.fromEntries(row.values.map(value => [value.key, value.value])),
+  }));
+}
+
+function createChartMessage(layoutPayload: unknown = chartPayload) {
   return {
     id: "message-chart",
     role: "assistant",
@@ -2120,8 +2153,19 @@ describe("AgentChatPage", () => {
   it("falls back to the generic tool renderer for invalid persisted chart output", async () => {
     mockResolvedThreadFetch([
       createChartMessage({
-        ...chartPayload,
-        xAxisKey: "missing_axis",
+        type: "line",
+        title: "Gastos por mês",
+        xAxisKey: "month",
+        valueFormat: "currency",
+        series: [{ key: "expenses", label: "Gastos" }],
+        defaultPeriodKey: "last_3_months",
+        periods: [
+          {
+            key: "last_3_months",
+            label: "3 meses",
+            data: [{ month: "Jan", expenses: 1000 }],
+          },
+        ],
       }),
     ]);
 
@@ -2171,7 +2215,7 @@ describe("AgentChatPage", () => {
 
     expect(screen.getByTestId("chart-primitive-line")).toHaveAttribute(
       "data-chart-data",
-      JSON.stringify(chartPayload.periods[0].data)
+      JSON.stringify(toRenderedChartData(chartPayload.periods[0]))
     );
 
     const fetchCallsBeforeSwitch = (global.fetch as jest.Mock).mock.calls
@@ -2181,10 +2225,38 @@ describe("AgentChatPage", () => {
 
     expect(screen.getByTestId("chart-primitive-line")).toHaveAttribute(
       "data-chart-data",
-      JSON.stringify(chartPayload.periods[1].data)
+      JSON.stringify(toRenderedChartData(chartPayload.periods[1]))
     );
     expect(mockSendMessage).not.toHaveBeenCalled();
     expect(global.fetch).toHaveBeenCalledTimes(fetchCallsBeforeSwitch);
+  });
+
+  it("renders keyed chart values independently from series order", async () => {
+    const shuffledValuesPayload: TellerAgentChartPayload = {
+      ...chartPayload,
+      periods: [
+        {
+          ...chartPayload.periods[0],
+          data: chartPayload.periods[0].data.map(row => ({
+            ...row,
+            values: [...row.values].reverse(),
+          })),
+        },
+      ],
+    };
+
+    mockResolvedThreadFetch([createChartMessage(shuffledValuesPayload)]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByTestId("chart-primitive-line")
+    ).toBeInTheDocument();
+
+    expect(screen.getByTestId("chart-primitive-line")).toHaveAttribute(
+      "data-chart-data",
+      JSON.stringify(toRenderedChartData(shuffledValuesPayload.periods[0]))
+    );
   });
 
   it("toggles existing chart series locally", async () => {
@@ -2220,6 +2292,13 @@ describe("AgentChatPage", () => {
       createChartMessage({
         ...chartPayload,
         series: [chartPayload.series[0]],
+        periods: chartPayload.periods.map(period => ({
+          ...period,
+          data: period.data.map(row => ({
+            ...row,
+            values: row.values.filter(value => value.key === "expenses"),
+          })),
+        })),
       }),
     ]);
 
@@ -2257,7 +2336,7 @@ describe("AgentChatPage", () => {
       "data-axis-type",
       "number"
     );
-    expect(screen.getByTestId("chart-y-axis-month")).toHaveAttribute(
+    expect(screen.getByTestId("chart-y-axis-__x")).toHaveAttribute(
       "data-axis-type",
       "category"
     );

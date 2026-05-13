@@ -1,10 +1,16 @@
 "use client";
 
-import { useState } from "react";
 import { MessageCircleMore } from "lucide-react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
-import { AgentChatPage } from "@/components/agent-chat-page";
+import { useState } from "react";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+
+const AgentChatPage = dynamic(
+  () =>
+    import("@/components/agent-chat-page").then(module => module.AgentChatPage),
+  { ssr: false }
+);
 
 interface TellerButtonProps {
   className?: string;
@@ -12,20 +18,29 @@ interface TellerButtonProps {
 
 export function TellerButton({ className = "" }: TellerButtonProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [hasMountedAgent, setHasMountedAgent] = useState(false);
 
-  const handleButtonClick = () => {
+  const openDrawer = () => {
+    setHasMountedAgent(true);
     setIsDrawerOpen(true);
+  };
+
+  const handleDrawerOpenChange = (open: boolean) => {
+    setIsDrawerOpen(open);
+    if (open) {
+      setHasMountedAgent(true);
+    }
   };
 
   return (
     <Drawer
       open={isDrawerOpen}
-      onOpenChange={setIsDrawerOpen}
+      onOpenChange={handleDrawerOpenChange}
       handleOnly
       repositionInputs={false}
     >
       <button
-        onClick={handleButtonClick}
+        onClick={openDrawer}
         className={`
           flex
           justify-center
@@ -61,11 +76,19 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
         />
       </button>
       <DrawerContent className="h-[90vh] px-0 [&>div:nth-child(2)]:!pb-6 md:h-[80vh] md:px-0 lg:px-0">
-        <AgentChatPage
-          api="/api/teller-agent"
-          isOpen={isDrawerOpen}
-          placeholder="Fale com a Teller"
-        />
+        {hasMountedAgent ? (
+          <div
+            aria-hidden={!isDrawerOpen}
+            className="size-full"
+            hidden={!isDrawerOpen}
+          >
+            <AgentChatPage
+              api="/api/teller-agent"
+              isOpen={isDrawerOpen}
+              placeholder="Fale com a Teller"
+            />
+          </div>
+        ) : null}
       </DrawerContent>
     </Drawer>
   );

@@ -9,10 +9,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
-import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
 import type { UIMessage } from "ai";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
@@ -26,6 +22,8 @@ import {
   useState,
 } from "react";
 import { defaultUrlTransform, Streamdown, type UrlTransform } from "streamdown";
+
+import { useStreamdownPlugins } from "./use-streamdown-plugins";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -318,9 +316,9 @@ export const MessageBranchPage = ({
 
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
-const streamdownPlugins = { cjk, code, math, mermaid };
 const allowedLinkPrefixes = ["https://", "http://", "mailto:"];
 const allowedImagePrefixes = ["https://"];
+
 const messageUrlTransform: UrlTransform = (url, key, node) => {
   const prefixes = key === "src" ? allowedImagePrefixes : allowedLinkPrefixes;
   const normalizedUrl = url.toLowerCase();
@@ -336,17 +334,23 @@ const messageUrlTransform: UrlTransform = (url, key, node) => {
 };
 
 export const MessageResponse = memo(
-  ({ className, ...props }: MessageResponseProps) => (
-    <Streamdown
-      className={cn(
-        "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-        className
-      )}
-      {...props}
-      plugins={streamdownPlugins}
-      urlTransform={messageUrlTransform}
-    />
-  ),
+  ({ className, children, ...props }: MessageResponseProps) => {
+    const plugins = useStreamdownPlugins(children);
+
+    return (
+      <Streamdown
+        className={cn(
+          "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+          className
+        )}
+        {...props}
+        plugins={plugins}
+        urlTransform={messageUrlTransform}
+      >
+        {children}
+      </Streamdown>
+    );
+  },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
     nextProps.isAnimating === prevProps.isAnimating

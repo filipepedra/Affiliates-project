@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/chart";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  TELLER_AGENT_CHART_INTERNAL_X_KEY,
   tellerAgentChartPayloadSchema,
   type TellerAgentChartPayload,
 } from "@/lib/teller-agent/chart-payload";
@@ -157,6 +158,16 @@ export function TellerAgentChartCard({
       ),
     [payload.series]
   );
+  const chartData = useMemo(
+    () =>
+      selectedPeriod.data.map(row => ({
+        [TELLER_AGENT_CHART_INTERNAL_X_KEY]: row.x,
+        ...Object.fromEntries(
+          row.values.map(value => [value.key, value.value] as const)
+        ),
+      })),
+    [selectedPeriod.data]
+  );
 
   const visibleSeries = payload.series.filter(series =>
     visibleSeriesKeys.has(series.key)
@@ -235,7 +246,7 @@ export function TellerAgentChartCard({
         >
           <ChartPrimitive
             accessibilityLayer
-            data={selectedPeriod.data}
+            data={chartData}
             layout={isHorizontalBar ? "vertical" : undefined}
             margin={{ top: 12, right: 16, bottom: 8, left: 8 }}
           >
@@ -256,7 +267,7 @@ export function TellerAgentChartCard({
                   }
                 />
                 <YAxis
-                  dataKey={payload.xAxisKey}
+                  dataKey={TELLER_AGENT_CHART_INTERNAL_X_KEY}
                   type="category"
                   tickLine={false}
                   axisLine={false}
@@ -267,7 +278,7 @@ export function TellerAgentChartCard({
             ) : (
               <>
                 <XAxis
-                  dataKey={payload.xAxisKey}
+                  dataKey={TELLER_AGENT_CHART_INTERNAL_X_KEY}
                   tickLine={false}
                   axisLine={false}
                   tickMargin={8}

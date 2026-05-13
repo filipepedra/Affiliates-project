@@ -7,10 +7,6 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
-import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
-import { math } from "@streamdown/math";
-import { mermaid } from "@streamdown/mermaid";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import {
@@ -26,6 +22,7 @@ import {
 import { Streamdown } from "streamdown";
 
 import { Shimmer } from "./shimmer";
+import { useStreamdownPlugins } from "./use-streamdown-plugins";
 
 interface ReasoningContextValue {
   isStreaming: boolean;
@@ -204,7 +201,14 @@ export type ReasoningContentProps = ComponentProps<
   children: ReactNode;
 };
 
-const streamdownPlugins = { cjk, code, math, mermaid };
+const ReasoningStreamdown = memo(
+  ({ children }: { children: string }) => {
+    const plugins = useStreamdownPlugins(children);
+
+    return <Streamdown plugins={plugins}>{children}</Streamdown>;
+  },
+  (prevProps, nextProps) => prevProps.children === nextProps.children
+);
 
 export const ReasoningContent = memo(
   ({ className, children, ...props }: ReasoningContentProps) => (
@@ -217,7 +221,7 @@ export const ReasoningContent = memo(
       {...props}
     >
       {typeof children === "string" ? (
-        <Streamdown plugins={streamdownPlugins}>{children}</Streamdown>
+        <ReasoningStreamdown>{children}</ReasoningStreamdown>
       ) : (
         children
       )}
@@ -227,4 +231,5 @@ export const ReasoningContent = memo(
 
 Reasoning.displayName = "Reasoning";
 ReasoningTrigger.displayName = "ReasoningTrigger";
+ReasoningStreamdown.displayName = "ReasoningStreamdown";
 ReasoningContent.displayName = "ReasoningContent";

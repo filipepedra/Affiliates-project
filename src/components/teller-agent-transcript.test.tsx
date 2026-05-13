@@ -81,7 +81,7 @@ jest.mock("@/components/teller-agent-chart-card", () => {
 const chartOutput = {
   type: "line",
   title: "Gastos por mês",
-  xAxisKey: "month",
+  xAxisLabel: "Mês",
   valueFormat: "currency",
   series: [{ key: "expenses", label: "Gastos" }],
   defaultPeriodKey: "3m",
@@ -89,7 +89,7 @@ const chartOutput = {
     {
       key: "3m",
       label: "3 meses",
-      data: [{ month: "Jan", expenses: 120 }],
+      data: [{ x: "Jan", values: [{ key: "expenses", value: 120 }] }],
     },
   ],
 };
