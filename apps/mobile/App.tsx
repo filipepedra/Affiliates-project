@@ -88,6 +88,11 @@ const HANDSHAKE_STEP_TIMEOUT_MS = 15000;
 // Give the web bridge enough time to complete the post-OAuth redirect and
 // emit its success event before native recovery forces a login-required state.
 const BRIDGE_WEB_EVENT_TIMEOUT_MS = 15000;
+// Grace window before declaring desync when web reports logged-out while the
+// native session still exists. During delete-account / logout the web emits
+// `web.auth_state=false` slightly before `web.logout_intent`; without this
+// delay the bridge fires a bogus desync + Sentry alert + recovery rebridge.
+const LOGOUT_DESYNC_GRACE_MS = 1500;
 const AUTH_BRIDGE_FAILURE_KINDS = {
   sessionDesyncDetected: "session_desync_detected",
   refreshRebridgeFailed: "refresh_rebridge_failed",
@@ -520,6 +525,9 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   const webStuckRecoveryInFlightRef = useRef(false);
   const lastAppStateRef = useRef<AppStateStatus>(AppState.currentState);
   const initialHandshakeRequestedRef = useRef(false);
+  const pendingDesyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
   const [bridgeState, dispatchBridge] = useReducer(
     bridgeAuthSyncReducer,
     initialBridgeAuthSyncState
@@ -562,6 +570,13 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     if (recoveryRetryTimerRef.current) {
       clearTimeout(recoveryRetryTimerRef.current);
       recoveryRetryTimerRef.current = null;
+    }
+  }, []);
+
+  const clearPendingDesyncTimer = useCallback(() => {
+    if (pendingDesyncTimerRef.current !== null) {
+      clearTimeout(pendingDesyncTimerRef.current);
+      pendingDesyncTimerRef.current = null;
     }
   }, []);
 
@@ -1122,6 +1137,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     return () => {
       clearRecoveryRetryTimer();
       clearBridgeWebEventTimer();
+      clearPendingDesyncTimer();
     };
   }, [clearBridgeWebEventTimer, clearRecoveryRetryTimer]);
 
@@ -1733,6 +1749,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           logInternal("logout_sync_started", {
             reason: event.payload.reason ?? "unspecified",
           });
+          clearPendingDesyncTimer();
           try {
             clearRecoveryRetryTimer();
             recoveryRetryAttemptRef.current = 0;
@@ -1850,19 +1867,35 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
           }
 
           if (nativeAuth.hasNativeSession) {
-            logInternal("session_desync_detected", {
-              stage: bridgeState.stage,
-              lastTrigger: bridgeState.lastTrigger ?? "none",
-            });
-            captureAuthBridgeError(
-              new Error(AUTH_BRIDGE_FAILURE_KINDS.sessionDesyncDetected),
-              {
-                authStage: "failed",
-                failureKind: AUTH_BRIDGE_FAILURE_KINDS.sessionDesyncDetected,
-                platform: Platform.OS,
+            // Defer desync detection: during delete-account/logout the web emits
+            // `web.auth_state=false` slightly before `web.logout_intent`. The
+            // grace window lets the logout_intent handler clear the native
+            // session first, which then short-circuits this timer.
+            clearPendingDesyncTimer();
+            const stageSnapshot = bridgeState.stage;
+            const lastTriggerSnapshot = bridgeState.lastTrigger ?? "none";
+            pendingDesyncTimerRef.current = setTimeout(() => {
+              pendingDesyncTimerRef.current = null;
+              if (!hasNativeSessionRef.current) {
+                logInternal("auth_bridge.desync_grace_resolved", {
+                  reason: "native_session_cleared",
+                });
+                return;
               }
-            );
-            void runBridgeHandshake("desync_recovery");
+              logInternal("session_desync_detected", {
+                stage: stageSnapshot,
+                lastTrigger: lastTriggerSnapshot,
+              });
+              captureAuthBridgeError(
+                new Error(AUTH_BRIDGE_FAILURE_KINDS.sessionDesyncDetected),
+                {
+                  authStage: "failed",
+                  failureKind: AUTH_BRIDGE_FAILURE_KINDS.sessionDesyncDetected,
+                  platform: Platform.OS,
+                }
+              );
+              void runBridgeHandshake("desync_recovery");
+            }, LOGOUT_DESYNC_GRACE_MS);
             break;
           }
 
