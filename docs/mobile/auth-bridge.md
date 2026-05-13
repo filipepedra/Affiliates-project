@@ -111,7 +111,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Politica de refresh e recuperacao (PR2)
 
 - Ao voltar para foreground (`AppState -> active`), o app executa `refresh_check_started` e decide se precisa re-bridge com base em `lastSyncedAt` (janela minima de 60s), mas ignora refresh quando a web ja reportou estado autenticado estavel.
-- Se a web publica `web.auth_state=false` enquanto a sessao nativa ainda existe, o app marca `session_desync_detected` e dispara rebridge automatico.
+- Se a web publica `web.auth_state=false` enquanto a sessao nativa ainda existe, o app agenda `session_desync_detected` apos uma janela de carencia de **1500ms** (`LOGOUT_DESYNC_GRACE_MS`). Durante o delete-account / logout normal o `web.auth_state=false` chega ~milissegundos antes do `web.logout_intent`; quando o `web.logout_intent` chega primeiro ele limpa a sessao nativa (`signOutNative`) e cancela o timer (`auth_bridge.desync_grace_resolved`), evitando rebridge supérfluo e ruido no Sentry. Se a janela expira com `hasNativeSession=true` (desync real, sem logout_intent), entao `session_desync_detected` dispara + rebridge automatico.
 - Se a web publica `web.auth_state=true` durante uma sessao nativa, o app só considera o estado sincronizado quando o evento traz `clerkId` compatível com a identidade esperada do handshake. Sem identidade resolvida, o app aguarda `web.bridge_result`; com mismatch, força reautenticacao.
 - Rebridge de recuperacao usa retry limitado com backoff exponencial:
   - tentativas maximas: 2 retries apos a primeira falha;

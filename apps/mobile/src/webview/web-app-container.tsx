@@ -24,6 +24,7 @@ import {
 } from "../observability/internal-logger";
 import { MOBILE_COPY } from "../ui/copy";
 import { colors, spacing, typography } from "../theme";
+import { clearWebStorage } from "./clear-web-storage";
 import { isAllowedNavigation } from "./is-allowed-navigation";
 import { buildReloadViewState } from "./reload-state";
 
@@ -182,6 +183,10 @@ export const WebAppContainer = forwardRef<
             errorClass: error instanceof Error ? error.name : "unknown",
           });
         }
+        clearWebStorage(
+          webViewRef.current?.injectJavaScript?.bind(webViewRef.current),
+          logInternalError
+        );
         setReloadCount(currentReloadCount => currentReloadCount + 1);
         setErrorMessage(null);
       },
