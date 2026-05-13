@@ -61,6 +61,7 @@ type WebAppContainerProps = {
   onWebEvent?: (event: BridgeEventFromWeb) => void;
   onUnrecoverableError?: (error: Error) => void;
   onBridgePageLoaded?: () => void;
+  onFirstLoadEnd?: () => void;
 };
 
 type WebViewErrorMetadata = {
@@ -135,10 +136,12 @@ export const WebAppContainer = forwardRef<
     onWebEvent,
     onUnrecoverableError,
     onBridgePageLoaded,
+    onFirstLoadEnd,
   }: WebAppContainerProps,
   ref
 ) {
   const webViewRef = useRef<WebView>(null);
+  const firstLoadEndFiredRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
   const [isReloading, setIsReloading] = useState(false);
@@ -259,11 +262,20 @@ export const WebAppContainer = forwardRef<
             url: sanitizeWebViewUrl(url),
           });
           setIsReloading(false);
-          if (isAllowedNavigation(url).allowed) {
+          const isAllowed = isAllowedNavigation(url).allowed;
+          if (isAllowed) {
             retryAttemptsRef.current = 0;
           }
-          if (onBridgePageLoaded && isAllowedNavigation(url).allowed) {
+          if (onBridgePageLoaded && isAllowed) {
             onBridgePageLoaded();
+          }
+          if (
+            onFirstLoadEnd &&
+            isAllowed &&
+            !firstLoadEndFiredRef.current
+          ) {
+            firstLoadEndFiredRef.current = true;
+            onFirstLoadEnd();
           }
         }}
         onLoadProgress={event => {
