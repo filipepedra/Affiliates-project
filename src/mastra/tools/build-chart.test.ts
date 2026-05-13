@@ -30,13 +30,29 @@ const basePayload: TellerAgentChartPayload = {
   ],
 };
 
+function normalizeAjvPath(error: Ajv.ErrorObject) {
+  if ("instancePath" in error) {
+    return error;
+  }
+
+  const dataPath = "dataPath" in error ? String(error.dataPath) : "";
+
+  return {
+    ...error,
+    instancePath: dataPath
+      .replace(/^\./, "/")
+      .replace(/\[(\d+)\]/g, "/$1")
+      .replace(/\./g, "/"),
+  };
+}
+
 function validateModelFacingSchema(input: unknown) {
   const ajv = new Ajv({ allErrors: true });
   const validate = ajv.compile(buildChartToolInputSchema);
 
   return {
     valid: validate(input),
-    errors: validate.errors,
+    errors: validate.errors?.map(normalizeAjvPath) ?? null,
   };
 }
 
