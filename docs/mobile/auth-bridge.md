@@ -176,18 +176,18 @@ Usado exclusivamente pela bridge page para verificar a identidade do usuário we
 
 `src/lib/mobile-bridge-events.ts` e `apps/mobile/src/bridge/contracts.ts` definem o union `BridgeResultReasonCode`:
 
-| Código              | Quem emite                                                  | Significado                                                                                                                                              |
-| ------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ticket_missing`    | bridge page                                                 | A URL chegou sem `ticket`.                                                                                                                               |
-| `ticket_invalid`    | bridge page                                                 | `signIn.create({strategy:"ticket"})` falhou com erro de ticket inválido.                                                                                 |
-| `ticket_expired`    | bridge page                                                 | Ticket expirado (Clerk retorna código com `expired`).                                                                                                    |
-| `ticket_incomplete` | bridge page                                                 | `signIn.create` retornou sem `createdSessionId`.                                                                                                         |
-| `clerk_unavailable` | bridge page                                                 | Clerk não carregou em tempo, falhou rede ou retornou `identity_check_failed:<status>`.                                                                   |
-| `identity_mismatch` | bridge page                                                 | `expectedClerkId` da URL não bate com `/api/me`, ou veio ausente e detectamos sessão residual na rota "already signed in".                               |
-| `needs_setup`       | bridge page                                                 | Sucesso parcial: Clerk autenticou mas `/api/me` retornou `unknown_user`. Native deve manter overlay enquanto WebView navega para `/welcome` (CPF setup). |
-| `unknown`           | bridge page                                                 | Erro inesperado.                                                                                                                                         |
-| `retry_requested`   | bridge page (`emitBridgeFailure` em paths de retry manual). |                                                                                                                                                          |
-| `reauth_requested`  | nativo (forceReauthenticate).                               |                                                                                                                                                          |
+| Código | Quem emite | Significado |
+| --- | --- | --- |
+| `ticket_missing` | bridge page | A URL chegou sem `ticket`. |
+| `ticket_invalid` | bridge page | `signIn.create({strategy:"ticket"})` falhou com erro de ticket inválido. |
+| `ticket_expired` | bridge page | Ticket expirado (Clerk retorna código com `expired`). |
+| `ticket_incomplete` | bridge page | `signIn.create` retornou sem `createdSessionId`. |
+| `clerk_unavailable` | bridge page | Clerk não carregou em tempo, falhou rede ou retornou `identity_check_failed:<status>`. |
+| `identity_mismatch` | bridge page | `expectedClerkId` da URL não bate com `/api/me`, ou veio ausente e detectamos sessão residual na rota "already signed in". |
+| `needs_setup` | bridge page | Sucesso parcial: Clerk autenticou mas `/api/me` retornou `unknown_user`. Native deve manter overlay enquanto WebView navega para `/welcome` (CPF setup). |
+| `unknown` | bridge page | Erro inesperado. |
+| `retry_requested` | bridge page (`emitBridgeFailure` em paths de retry manual). | |
+| `reauth_requested` | nativo (forceReauthenticate). | |
 
 ## URL base confiavel da ponte
 
