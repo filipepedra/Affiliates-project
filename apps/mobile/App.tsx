@@ -70,7 +70,11 @@ import {
   captureWrapperError,
 } from "./src/observability/sentry";
 import { logInternal } from "./src/observability/internal-logger";
-import { decideSplashHideStrategy } from "./src/splash/splash-hide-controller";
+import {
+  SPLASH_WEBVIEW_FALLBACK_MS,
+  decideSplashHideStrategy,
+  urlOriginMatches,
+} from "./src/splash/splash-hide-controller";
 import { hmacForTelemetry } from "./src/lib/bridge-telemetry";
 import { colors, spacing, typography } from "./src/theme";
 import GOOGLE_AUTH_ICON from "./assets/auth/google.png";
@@ -86,7 +90,6 @@ import {
 } from "./src/open-finance/consent-callback";
 
 const HANDSHAKE_STEP_TIMEOUT_MS = 15000;
-const SPLASH_WEBVIEW_FALLBACK_MS = 3000;
 // Give the web bridge enough time to complete the post-OAuth redirect and
 // emit its success event before native recovery forces a login-required state.
 const BRIDGE_WEB_EVENT_TIMEOUT_MS = 15000;
@@ -1982,19 +1985,18 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       hasWebAppUrl: Boolean(webAppUrl),
     });
 
-    if (decision.kind === "wait") {
+    if (decision === "wait") {
       return;
     }
 
-    if (decision.kind === "wait_for_webview") {
+    if (decision === "wait_for_webview") {
       const timer = setTimeout(() => {
-        if (!webAppFirstLoadDoneRef.current) {
-          logInternal("splash.hide_fallback", {
-            reason: "webview_load_end_timeout",
-            timeoutMs: SPLASH_WEBVIEW_FALLBACK_MS,
-          });
-          hideSplashOnce();
-        }
+        logInternal("splash.hide_fallback", {
+          reason: "webview_load_end_timeout",
+          timeoutMs: SPLASH_WEBVIEW_FALLBACK_MS,
+          firstLoadDone: webAppFirstLoadDoneRef.current,
+        });
+        hideSplashOnce();
       }, SPLASH_WEBVIEW_FALLBACK_MS);
       return () => {
         clearTimeout(timer);
@@ -2010,13 +2012,23 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     webAppUrl,
   ]);
 
-  const handleWebAppFirstLoadEnd = useCallback(() => {
-    if (webAppFirstLoadDoneRef.current) {
-      return;
-    }
-    webAppFirstLoadDoneRef.current = true;
-    hideSplashOnce();
-  }, [hideSplashOnce]);
+  const resolvedWebAppUrlForSplash = nativeAuthEnabled
+    ? webAppUrl
+    : webAppUrl || (runtimeConfig.ok ? runtimeConfig.webAppUrl : undefined);
+
+  const handleWebAppFirstLoadEnd = useCallback(
+    (loadedUrl: string) => {
+      if (webAppFirstLoadDoneRef.current) {
+        return;
+      }
+      if (!urlOriginMatches(loadedUrl, resolvedWebAppUrlForSplash)) {
+        return;
+      }
+      webAppFirstLoadDoneRef.current = true;
+      hideSplashOnce();
+    },
+    [hideSplashOnce, resolvedWebAppUrlForSplash]
+  );
 
   const handleRetryBootstrap = useCallback(() => {
     setBootstrapAttempt(prev => prev + 1);
