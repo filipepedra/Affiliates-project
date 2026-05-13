@@ -353,7 +353,10 @@ export const WebAppContainer = forwardRef<
           <Pressable
             onPress={handleRetry}
             disabled={isReloading}
-            style={[styles.retryButton, isReloading && styles.retryButtonDisabled]}
+            style={[
+              styles.retryButton,
+              isReloading && styles.retryButtonDisabled,
+            ]}
           >
             <Text style={styles.retryText}>{MOBILE_COPY.actions.retry}</Text>
           </Pressable>
