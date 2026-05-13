@@ -10,15 +10,15 @@ export const MOBILE_COPY = {
       "https://www.useteller.com.br/politica-de-privacidade/index.html",
   },
   errors: {
-    bootstrapTitle: "Nao foi possivel iniciar o app",
-    webviewLoadFailure: "Nao foi possivel carregar o app. Tente novamente.",
-    runtimeMissingConfig: "A configuracao do app esta incompleta.",
-    runtimeInvalidConfig: "A configuracao do app esta invalida.",
+    bootstrapTitle: "Não foi possível iniciar o app",
+    webviewLoadFailure: "Não foi possível carregar o app. Tente novamente.",
+    runtimeMissingConfig: "A configuração do app está incompleta.",
+    runtimeInvalidConfig: "A configuração do app está inválida.",
     runtimeLocalhostBlocked:
-      "Esta versao do app nao permite URL local. Use um dominio valido.",
+      "Esta versão do app não permite URL local. Use um domínio válido.",
     nativeSignInFailed:
-      "Nao foi possivel concluir o login nativo. Tente novamente.",
-    nativeSignInDiagnosticTitle: "Envie este codigo para investigarmos o erro:",
+      "Não foi possível concluir o login nativo. Tente novamente.",
+    nativeSignInDiagnosticTitle: "Envie este código para investigarmos o erro:",
   },
   states: {
     loading: "Carregando...",
