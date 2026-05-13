@@ -32,6 +32,7 @@ This document covers the baseline Expo shell in `apps/mobile/` for issue `#511` 
 - imperative hard-remount path via `reloadCount` key bump is reserved for `forceReload`/`clearWebViewSession`, which must drop `WKWebsiteDataStore`/cookies
 - **restricted navigation policy (Apple Guideline 4.2):** `onShouldStartLoadWithRequest` blocks all origins except `app.useteller.com.br` and `staging.useteller.com.br`; localhost/127.0.0.1/`*.local` are additionally allowed in `__DEV__` builds only
 - allowed origins are derived at startup from `resolveWebAppUrl` in `runtime-policy.ts` (respects `EXPO_PUBLIC_WEBAPP_URL_*` overrides)
+- `about:blank` remains blocked as a top-level navigation, but subframe `about:blank` requests are allowed when their `mainDocumentURL` belongs to an allowed origin; this keeps Clerk/WebKit bridge internals working without opening external top-level navigation
 - each navigation request is logged as `webview.navigation_request` with `allowed: boolean` and `reason: "allowed" | "disallowed_origin" | "invalid_url"` for App Review triage
 - navigation helper lives in `apps/mobile/src/webview/is-allowed-navigation.ts`
 - `onFirstLoadEnd(url)` prop (Issue #1003): fires on every allowed `onLoadEnd` with the loaded URL; the host (`App.tsx`) gates single-shot semantics and matches the URL origin against the resolved web-app origin before hiding the splash, so transient navigations to the Clerk frontend API do not trigger an early hide

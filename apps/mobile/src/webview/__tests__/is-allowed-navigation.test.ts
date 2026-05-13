@@ -88,11 +88,30 @@ describe("isAllowedNavigation", () => {
       expect(result.allowed).toBe(false);
     });
 
-    it("blocks about:blank", () => {
+    it("blocks top-level about:blank", () => {
       expect(isAllowedNavigation("about:blank")).toEqual({
         allowed: false,
         reason: "disallowed_origin",
       });
+    });
+
+    it("allows about:blank subframes when the main document origin is allowed", () => {
+      expect(
+        isAllowedNavigation("about:blank", {
+          isTopFrame: false,
+          mainDocumentUrl:
+            "https://app.useteller.com.br/mobile-bridge?handshakeId=abc",
+        })
+      ).toEqual({ allowed: true, reason: "allowed" });
+    });
+
+    it("blocks about:blank subframes when the main document origin is external", () => {
+      expect(
+        isAllowedNavigation("about:blank", {
+          isTopFrame: false,
+          mainDocumentUrl: "https://evil.com/mobile-bridge",
+        })
+      ).toEqual({ allowed: false, reason: "disallowed_origin" });
     });
   });
 
@@ -140,7 +159,8 @@ describe("isAllowedNavigation", () => {
 
     it("allows LAN IP dev server origin in dev", () => {
       const prev = process.env.EXPO_PUBLIC_WEBAPP_URL_DEVELOPMENT;
-      process.env.EXPO_PUBLIC_WEBAPP_URL_DEVELOPMENT = "http://192.168.1.100:3000";
+      process.env.EXPO_PUBLIC_WEBAPP_URL_DEVELOPMENT =
+        "http://192.168.1.100:3000";
       try {
         expect(
           isAllowedNavigation("http://192.168.1.100:3000/mobile-bridge")

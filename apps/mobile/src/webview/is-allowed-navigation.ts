@@ -47,10 +47,36 @@ export type NavigationDecision = {
   reason: "allowed" | "disallowed_origin" | "invalid_url";
 };
 
-export function isAllowedNavigation(url: string): NavigationDecision {
+type NavigationContext = {
+  isTopFrame?: boolean;
+  mainDocumentUrl?: string;
+};
+
+function isAboutBlankUrl(parsed: URL): boolean {
+  return parsed.protocol === "about:" && parsed.pathname === "blank";
+}
+
+export function isAllowedNavigation(
+  url: string,
+  context: NavigationContext = {}
+): NavigationDecision {
   try {
     const parsed = new URL(url);
-    if (__DEV__ && (isLocalhostUrl(url) || parsed.origin === resolveDevWebAppOrigin())) {
+    if (isAboutBlankUrl(parsed)) {
+      if (context.isTopFrame === false && context.mainDocumentUrl) {
+        const mainDocumentDecision = isAllowedNavigation(
+          context.mainDocumentUrl
+        );
+        if (mainDocumentDecision.allowed) {
+          return { allowed: true, reason: "allowed" };
+        }
+      }
+      return { allowed: false, reason: "disallowed_origin" };
+    }
+    if (
+      __DEV__ &&
+      (isLocalhostUrl(url) || parsed.origin === resolveDevWebAppOrigin())
+    ) {
       return { allowed: true, reason: "allowed" };
     }
     const clerkOrigin = resolveClerkFrontendApiOrigin();

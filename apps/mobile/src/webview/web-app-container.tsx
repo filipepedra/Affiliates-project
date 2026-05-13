@@ -310,7 +310,10 @@ export const WebAppContainer = forwardRef<
         }}
         onMessage={handleBridgeMessage}
         onShouldStartLoadWithRequest={(request: ShouldStartLoadRequest) => {
-          const { allowed, reason } = isAllowedNavigation(request.url);
+          const { allowed, reason } = isAllowedNavigation(request.url, {
+            isTopFrame: request.isTopFrame,
+            mainDocumentUrl: request.mainDocumentURL,
+          });
           logInternal("webview.navigation_request", {
             url: sanitizeWebViewUrl(request.url),
             navigationType: request.navigationType ?? "unknown",
