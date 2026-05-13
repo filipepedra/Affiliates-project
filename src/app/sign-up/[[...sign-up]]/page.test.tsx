@@ -58,7 +58,7 @@ describe("SignUpPage", () => {
     );
   });
 
-  it("passes signInUrl='/sign-in' to <SignUp>", () => {
+  it("links to /sign-in for users who already have an account", () => {
     render(<SignUpPage />);
 
     expect(signUpPropsMock).toHaveBeenCalledWith(
