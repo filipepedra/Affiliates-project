@@ -19,6 +19,51 @@ import {
   saveCategoryToCache,
 } from "@/lib/transactions/categorization/transaction-categorization-with-cache";
 
+// Conservative fallback mapping for merchant names that may fail to categorize
+// via LLM (Gemini free-tier quota exhaustion). Categories must be valid
+// entries in the app's canonical category list. Matching is case-insensitive
+// against the trimmed transaction name.
+const FALLBACK_CATEGORY_BY_NAME: Record<string, string> = {
+  // Markets / bakeries.
+  "MERCADO PAO DE ACUCAR": "Mercado",
+  "PADARIA SAO DOMINGOS": "Mercado",
+  // Delivery / restaurants.
+  "IFOOD*RESTAURANTE": "Delivery de comida",
+  "UBER *EATS": "Delivery de comida",
+  "RESTAURANTE OUTBACK MORUMBI": "Restaurantes e bares",
+  "STARBUCKS PAULISTA": "Restaurantes e bares",
+  // Transport.
+  "UBER *TRIP": "Transporte",
+  "POSTO SHELL VILA OLIMPIA": "Transporte",
+  "POSTO IPIRANGA SP": "Transporte",
+  // Subscriptions.
+  "NETFLIX.COM": "Assinaturas",
+  SPOTIFYBR: "Assinaturas",
+  // Shopping.
+  "AMAZON BR MARKETPLACE": "Compras",
+  "MERCADO LIVRE BRASIL": "Compras",
+  "C&A LOJAS BRASIL": "Compras",
+  "APPLE STORE BRASIL": "Compras",
+  "MAGAZINE LUIZA SP": "Compras",
+  // Health.
+  "FARMACIA SAO PAULO": "Saúde",
+  DROGASIL: "Saúde",
+  "SMART FIT ACADEMIA": "Saúde",
+  // Travel.
+  "LATAM AIRLINES PAG": "Viagens",
+  "AIRBNB BRASIL": "Viagens",
+  "HOTEL BLUE TREE BARRA": "Viagens",
+  "BAGAGEM EXTRA AZUL VIAGENS": "Viagens",
+  // Account-side incomes.
+  "SALARIO TELLER DEMO": "Salário e renda",
+  "PROVENTOS BONUS ACME LTDA": "Salário e renda",
+  "PROVENTOS COMISSAO VENDAS": "Salário e renda",
+  "PROVENTOS FREELA DESIGN": "Salário e renda",
+  "PROVENTOS GRATIFICACAO TELLER": "Salário e renda",
+  "PROVENTOS HONORARIOS CONSULTORIA": "Salário e renda",
+  "PROVENTOS AJUDA DE CUSTO PARCEIRO": "Salário e renda",
+};
+
 const REVIEWER_EMAIL = "reviewuseteller@gmail.com";
 const REVIEWER_EXPECTED_CPF = "45092868058";
 // Free-tier Gemini quota is 5 RPM. ~13s between LLM calls keeps us safe.
@@ -87,6 +132,9 @@ async function main() {
         continue;
       }
 
+      const fallbackKey = r.transactionName.trim().toUpperCase();
+      const fallback = FALLBACK_CATEGORY_BY_NAME[fallbackKey];
+
       const category = await categorizeTransaction(
         {
           transactionId: r.transactionId,
@@ -120,6 +168,22 @@ async function main() {
         console.log(
           `[${i + 1}/${rows.length}] ${sourceTag} ${r.transactionName} -> ${category}`
         );
+      } else if (fallback) {
+        await saveCategoryToCache(
+          r.transactionName,
+          r.sourceType,
+          r.creditDebitType,
+          fallback,
+          r.partieCnpjCpf ?? undefined
+        );
+        await prisma.unifiedTransactions.update({
+          where: { id: r.id },
+          data: { category: fallback },
+        });
+        updated++;
+        console.log(
+          `[${i + 1}/${rows.length}] ${sourceTag} ${r.transactionName} -> ${fallback} (fallback)`
+        );
       } else {
         failed++;
         console.log(
@@ -129,11 +193,42 @@ async function main() {
 
       await sleep(LLM_THROTTLE_MS);
     } catch (error) {
-      failed++;
+      const fallbackKey = r.transactionName.trim().toUpperCase();
+      const fallback = FALLBACK_CATEGORY_BY_NAME[fallbackKey];
       const msg = error instanceof Error ? error.message : String(error);
-      console.log(
-        `[${i + 1}/${rows.length}] ${sourceTag} ${r.transactionName} -> ERROR ${msg.slice(0, 200)}`
-      );
+      if (fallback) {
+        try {
+          await saveCategoryToCache(
+            r.transactionName,
+            r.sourceType,
+            r.creditDebitType,
+            fallback,
+            r.partieCnpjCpf ?? undefined
+          );
+          await prisma.unifiedTransactions.update({
+            where: { id: r.id },
+            data: { category: fallback },
+          });
+          updated++;
+          console.log(
+            `[${i + 1}/${rows.length}] ${sourceTag} ${r.transactionName} -> ${fallback} (fallback after error)`
+          );
+        } catch (innerError) {
+          failed++;
+          const innerMsg =
+            innerError instanceof Error
+              ? innerError.message
+              : String(innerError);
+          console.log(
+            `[${i + 1}/${rows.length}] ${sourceTag} ${r.transactionName} -> FALLBACK_FAILED ${innerMsg.slice(0, 200)}`
+          );
+        }
+      } else {
+        failed++;
+        console.log(
+          `[${i + 1}/${rows.length}] ${sourceTag} ${r.transactionName} -> ERROR ${msg.slice(0, 200)}`
+        );
+      }
       await sleep(LLM_THROTTLE_MS);
     }
   }

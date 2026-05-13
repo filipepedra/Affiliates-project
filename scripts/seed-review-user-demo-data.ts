@@ -96,33 +96,287 @@ type CreditCardTransactionTemplate = {
   dayOfMonth: number; // 1..28 to stay portable across months
 };
 
-// Realistic mix of categories spread across the two cards.
-const SANTANDER_TX_TEMPLATES: CreditCardTransactionTemplate[] = [
-  { name: "MERCADO PAO DE ACUCAR", mcc: 5411, amount: 412.75, dayOfMonth: 3 },
-  { name: "IFOOD*RESTAURANTE", mcc: 5812, amount: 68.9, dayOfMonth: 5 },
-  { name: "POSTO SHELL VILA OLIMPIA", mcc: 5541, amount: 230.0, dayOfMonth: 8 },
-  { name: "UBER *TRIP", mcc: 4121, amount: 27.45, dayOfMonth: 12 },
-  { name: "NETFLIX.COM", mcc: 4899, amount: 55.9, dayOfMonth: 15 },
-  { name: "FARMACIA SAO PAULO", mcc: 5912, amount: 132.4, dayOfMonth: 18 },
-  { name: "AMAZON BR MARKETPLACE", mcc: 5942, amount: 189.9, dayOfMonth: 22 },
-  {
-    name: "RESTAURANTE OUTBACK MORUMBI",
-    mcc: 5812,
-    amount: 248.7,
-    dayOfMonth: 26,
-  },
-];
+type VariableIncomeTemplate = {
+  transactionName: string;
+  amount: number;
+  dayOfMonth: number;
+  partieCnpjCpf: string;
+};
 
-const NUBANK_TX_TEMPLATES: CreditCardTransactionTemplate[] = [
-  { name: "PADARIA SAO DOMINGOS", mcc: 5462, amount: 38.2, dayOfMonth: 2 },
-  { name: "SPOTIFYBR", mcc: 5815, amount: 21.9, dayOfMonth: 6 },
-  { name: "MERCADO LIVRE BRASIL", mcc: 5399, amount: 142.0, dayOfMonth: 9 },
-  { name: "SMART FIT ACADEMIA", mcc: 7997, amount: 109.9, dayOfMonth: 10 },
-  { name: "POSTO IPIRANGA SP", mcc: 5541, amount: 198.4, dayOfMonth: 14 },
-  { name: "STARBUCKS PAULISTA", mcc: 5814, amount: 32.5, dayOfMonth: 16 },
-  { name: "UBER *EATS", mcc: 5812, amount: 79.6, dayOfMonth: 20 },
-  { name: "C&A LOJAS BRASIL", mcc: 5651, amount: 314.7, dayOfMonth: 23 },
-  { name: "DROGASIL", mcc: 5912, amount: 87.2, dayOfMonth: 27 },
+type MonthlyPlan = {
+  theme: string;
+  santander: CreditCardTransactionTemplate[];
+  nubank: CreditCardTransactionTemplate[];
+  variableIncome: VariableIncomeTemplate;
+};
+
+// Six monthly plans, oldest first (offset 0) -> newest (offset 5).
+// Each month tilts toward a different lifestyle theme so the reviewer sees
+// realistic monthly variation (travel-heavy, food-heavy, low-leisure, ...).
+const MONTHLY_PLAN: MonthlyPlan[] = [
+  // 0 -> ~5 months ago: TRIP / travel-heavy.
+  {
+    theme: "trip",
+    santander: [
+      { name: "LATAM AIRLINES PAG", mcc: 4511, amount: 1245.0, dayOfMonth: 4 },
+      { name: "AIRBNB BRASIL", mcc: 7011, amount: 1890.5, dayOfMonth: 5 },
+      {
+        name: "POSTO SHELL VILA OLIMPIA",
+        mcc: 5541,
+        amount: 320.0,
+        dayOfMonth: 9,
+      },
+      { name: "UBER *TRIP", mcc: 4121, amount: 65.4, dayOfMonth: 12 },
+      {
+        name: "RESTAURANTE OUTBACK MORUMBI",
+        mcc: 5812,
+        amount: 312.4,
+        dayOfMonth: 15,
+      },
+      { name: "NETFLIX.COM", mcc: 4899, amount: 55.9, dayOfMonth: 17 },
+      {
+        name: "AMAZON BR MARKETPLACE",
+        mcc: 5942,
+        amount: 215.0,
+        dayOfMonth: 22,
+      },
+    ],
+    nubank: [
+      {
+        name: "HOTEL BLUE TREE BARRA",
+        mcc: 7011,
+        amount: 980.0,
+        dayOfMonth: 6,
+      },
+      {
+        name: "BAGAGEM EXTRA AZUL VIAGENS",
+        mcc: 4511,
+        amount: 320.0,
+        dayOfMonth: 7,
+      },
+      { name: "POSTO IPIRANGA SP", mcc: 5541, amount: 280.0, dayOfMonth: 11 },
+      { name: "PADARIA SAO DOMINGOS", mcc: 5462, amount: 38.2, dayOfMonth: 14 },
+      { name: "SPOTIFYBR", mcc: 5815, amount: 21.9, dayOfMonth: 18 },
+      { name: "SMART FIT ACADEMIA", mcc: 7997, amount: 109.9, dayOfMonth: 22 },
+    ],
+    variableIncome: {
+      transactionName: "PROVENTOS BONUS ACME LTDA",
+      amount: 1450,
+      dayOfMonth: 12,
+      partieCnpjCpf: "33444555000110",
+    },
+  },
+  // 1 -> FOOD-heavy.
+  {
+    theme: "food",
+    santander: [
+      { name: "IFOOD*RESTAURANTE", mcc: 5812, amount: 95.4, dayOfMonth: 2 },
+      { name: "IFOOD*RESTAURANTE", mcc: 5812, amount: 76.3, dayOfMonth: 9 },
+      { name: "IFOOD*RESTAURANTE", mcc: 5812, amount: 112.8, dayOfMonth: 16 },
+      {
+        name: "MERCADO PAO DE ACUCAR",
+        mcc: 5411,
+        amount: 612.4,
+        dayOfMonth: 4,
+      },
+      {
+        name: "RESTAURANTE OUTBACK MORUMBI",
+        mcc: 5812,
+        amount: 348.6,
+        dayOfMonth: 12,
+      },
+      { name: "STARBUCKS PAULISTA", mcc: 5814, amount: 42.0, dayOfMonth: 18 },
+      { name: "NETFLIX.COM", mcc: 4899, amount: 55.9, dayOfMonth: 17 },
+      { name: "UBER *TRIP", mcc: 4121, amount: 27.4, dayOfMonth: 22 },
+    ],
+    nubank: [
+      { name: "IFOOD*RESTAURANTE", mcc: 5812, amount: 88.0, dayOfMonth: 3 },
+      { name: "UBER *EATS", mcc: 5812, amount: 96.0, dayOfMonth: 7 },
+      { name: "UBER *EATS", mcc: 5812, amount: 64.5, dayOfMonth: 14 },
+      { name: "PADARIA SAO DOMINGOS", mcc: 5462, amount: 53.2, dayOfMonth: 10 },
+      { name: "MERCADO LIVRE BRASIL", mcc: 5399, amount: 142.0, dayOfMonth: 9 },
+      { name: "SPOTIFYBR", mcc: 5815, amount: 21.9, dayOfMonth: 6 },
+      { name: "POSTO IPIRANGA SP", mcc: 5541, amount: 220.0, dayOfMonth: 20 },
+      { name: "SMART FIT ACADEMIA", mcc: 7997, amount: 109.9, dayOfMonth: 22 },
+    ],
+    variableIncome: {
+      transactionName: "PROVENTOS COMISSAO VENDAS",
+      amount: 2840,
+      dayOfMonth: 14,
+      partieCnpjCpf: "33444555000110",
+    },
+  },
+  // 2 -> LOW LEISURE month (no streaming, no gym, lighter spending).
+  {
+    theme: "low_leisure",
+    santander: [
+      {
+        name: "MERCADO PAO DE ACUCAR",
+        mcc: 5411,
+        amount: 410.0,
+        dayOfMonth: 3,
+      },
+      {
+        name: "POSTO SHELL VILA OLIMPIA",
+        mcc: 5541,
+        amount: 250.0,
+        dayOfMonth: 9,
+      },
+      { name: "UBER *TRIP", mcc: 4121, amount: 27.4, dayOfMonth: 12 },
+      { name: "FARMACIA SAO PAULO", mcc: 5912, amount: 130.5, dayOfMonth: 18 },
+      {
+        name: "AMAZON BR MARKETPLACE",
+        mcc: 5942,
+        amount: 95.9,
+        dayOfMonth: 22,
+      },
+    ],
+    nubank: [
+      { name: "PADARIA SAO DOMINGOS", mcc: 5462, amount: 38.2, dayOfMonth: 2 },
+      { name: "POSTO IPIRANGA SP", mcc: 5541, amount: 198.0, dayOfMonth: 14 },
+      { name: "DROGASIL", mcc: 5912, amount: 88.4, dayOfMonth: 18 },
+      { name: "MERCADO LIVRE BRASIL", mcc: 5399, amount: 88.0, dayOfMonth: 23 },
+    ],
+    variableIncome: {
+      transactionName: "PROVENTOS FREELA DESIGN",
+      amount: 980,
+      dayOfMonth: 11,
+      partieCnpjCpf: "66777888000122",
+    },
+  },
+  // 3 -> NORMAL month (baseline mix).
+  {
+    theme: "normal",
+    santander: [
+      {
+        name: "MERCADO PAO DE ACUCAR",
+        mcc: 5411,
+        amount: 412.75,
+        dayOfMonth: 3,
+      },
+      { name: "IFOOD*RESTAURANTE", mcc: 5812, amount: 68.9, dayOfMonth: 5 },
+      {
+        name: "POSTO SHELL VILA OLIMPIA",
+        mcc: 5541,
+        amount: 230.0,
+        dayOfMonth: 8,
+      },
+      { name: "UBER *TRIP", mcc: 4121, amount: 27.45, dayOfMonth: 12 },
+      { name: "NETFLIX.COM", mcc: 4899, amount: 55.9, dayOfMonth: 15 },
+      { name: "FARMACIA SAO PAULO", mcc: 5912, amount: 132.4, dayOfMonth: 18 },
+      {
+        name: "AMAZON BR MARKETPLACE",
+        mcc: 5942,
+        amount: 189.9,
+        dayOfMonth: 22,
+      },
+      {
+        name: "RESTAURANTE OUTBACK MORUMBI",
+        mcc: 5812,
+        amount: 248.7,
+        dayOfMonth: 26,
+      },
+    ],
+    nubank: [
+      { name: "PADARIA SAO DOMINGOS", mcc: 5462, amount: 38.2, dayOfMonth: 2 },
+      { name: "SPOTIFYBR", mcc: 5815, amount: 21.9, dayOfMonth: 6 },
+      { name: "MERCADO LIVRE BRASIL", mcc: 5399, amount: 142.0, dayOfMonth: 9 },
+      { name: "SMART FIT ACADEMIA", mcc: 7997, amount: 109.9, dayOfMonth: 10 },
+      { name: "POSTO IPIRANGA SP", mcc: 5541, amount: 198.4, dayOfMonth: 14 },
+      { name: "STARBUCKS PAULISTA", mcc: 5814, amount: 32.5, dayOfMonth: 16 },
+      { name: "UBER *EATS", mcc: 5812, amount: 79.6, dayOfMonth: 20 },
+      { name: "C&A LOJAS BRASIL", mcc: 5651, amount: 314.7, dayOfMonth: 23 },
+      { name: "DROGASIL", mcc: 5912, amount: 87.2, dayOfMonth: 27 },
+    ],
+    variableIncome: {
+      transactionName: "PROVENTOS GRATIFICACAO TELLER",
+      amount: 3120,
+      dayOfMonth: 16,
+      partieCnpjCpf: "66777888000122",
+    },
+  },
+  // 4 -> HIGH MERCADO + SAUDE (back-to-school style stocking).
+  {
+    theme: "high_mercado_saude",
+    santander: [
+      {
+        name: "MERCADO PAO DE ACUCAR",
+        mcc: 5411,
+        amount: 720.0,
+        dayOfMonth: 3,
+      },
+      {
+        name: "MERCADO PAO DE ACUCAR",
+        mcc: 5411,
+        amount: 412.5,
+        dayOfMonth: 16,
+      },
+      { name: "FARMACIA SAO PAULO", mcc: 5912, amount: 280.0, dayOfMonth: 9 },
+      { name: "DROGASIL", mcc: 5912, amount: 145.0, dayOfMonth: 14 },
+      {
+        name: "POSTO SHELL VILA OLIMPIA",
+        mcc: 5541,
+        amount: 230.0,
+        dayOfMonth: 19,
+      },
+      { name: "UBER *TRIP", mcc: 4121, amount: 27.45, dayOfMonth: 22 },
+      { name: "NETFLIX.COM", mcc: 4899, amount: 55.9, dayOfMonth: 25 },
+    ],
+    nubank: [
+      { name: "PADARIA SAO DOMINGOS", mcc: 5462, amount: 92.5, dayOfMonth: 4 },
+      { name: "SMART FIT ACADEMIA", mcc: 7997, amount: 109.9, dayOfMonth: 10 },
+      { name: "DROGASIL", mcc: 5912, amount: 198.4, dayOfMonth: 12 },
+      { name: "SPOTIFYBR", mcc: 5815, amount: 21.9, dayOfMonth: 16 },
+      { name: "POSTO IPIRANGA SP", mcc: 5541, amount: 198.4, dayOfMonth: 20 },
+      { name: "MERCADO LIVRE BRASIL", mcc: 5399, amount: 89.0, dayOfMonth: 23 },
+    ],
+    variableIncome: {
+      transactionName: "PROVENTOS HONORARIOS CONSULTORIA",
+      amount: 1875,
+      dayOfMonth: 18,
+      partieCnpjCpf: "33444555000110",
+    },
+  },
+  // 5 -> CURRENT month: TECH + GIFTS spike.
+  {
+    theme: "tech_gifts",
+    santander: [
+      { name: "APPLE STORE BRASIL", mcc: 5732, amount: 4290.0, dayOfMonth: 4 },
+      {
+        name: "AMAZON BR MARKETPLACE",
+        mcc: 5942,
+        amount: 312.4,
+        dayOfMonth: 8,
+      },
+      {
+        name: "MERCADO PAO DE ACUCAR",
+        mcc: 5411,
+        amount: 412.5,
+        dayOfMonth: 12,
+      },
+      {
+        name: "POSTO SHELL VILA OLIMPIA",
+        mcc: 5541,
+        amount: 230.0,
+        dayOfMonth: 16,
+      },
+      { name: "NETFLIX.COM", mcc: 4899, amount: 55.9, dayOfMonth: 18 },
+      { name: "IFOOD*RESTAURANTE", mcc: 5812, amount: 68.9, dayOfMonth: 22 },
+    ],
+    nubank: [
+      { name: "MAGAZINE LUIZA SP", mcc: 5732, amount: 1280.0, dayOfMonth: 6 },
+      { name: "C&A LOJAS BRASIL", mcc: 5651, amount: 480.0, dayOfMonth: 12 },
+      { name: "PADARIA SAO DOMINGOS", mcc: 5462, amount: 38.2, dayOfMonth: 16 },
+      { name: "SPOTIFYBR", mcc: 5815, amount: 21.9, dayOfMonth: 18 },
+      { name: "STARBUCKS PAULISTA", mcc: 5814, amount: 32.5, dayOfMonth: 24 },
+    ],
+    variableIncome: {
+      transactionName: "PROVENTOS AJUDA DE CUSTO PARCEIRO",
+      amount: 2660,
+      dayOfMonth: 20,
+      partieCnpjCpf: "66777888000122",
+    },
+  },
 ];
 
 type Plan = {
@@ -268,10 +522,17 @@ async function deleteExistingSeed(userId: string): Promise<void> {
   });
 }
 
+function getMonthlyCardTemplates(
+  bankKey: SeedBank["key"],
+  monthOffset: number
+): CreditCardTransactionTemplate[] {
+  const monthPlan = MONTHLY_PLAN[monthOffset];
+  return bankKey === "santander" ? monthPlan.santander : monthPlan.nubank;
+}
+
 async function seedBank(
   userId: string,
   bank: SeedBank,
-  cardTemplates: CreditCardTransactionTemplate[],
   baseDate: Date,
   includeIncome: boolean,
   plan: Plan
@@ -399,6 +660,8 @@ async function seedBank(
   for (let i = MONTHS_OF_HISTORY - 1; i >= 0; i--) {
     const monthAnchor = addMonths(todayAnchor, -i);
     const period = billPeriod(monthAnchor);
+    const monthOffset = MONTHS_OF_HISTORY - 1 - i;
+    const cardTemplates = getMonthlyCardTemplates(bank.key, monthOffset);
     const billId = `${SEED_PREFIX}${bank.key}-bill-${period.year}-${String(period.monthIndex + 1).padStart(2, "0")}`;
 
     const monthTxs = cardTemplates.map((tpl, idx) => {
@@ -460,30 +723,60 @@ async function seedBank(
   if (includeIncome) {
     for (let i = MONTHS_OF_HISTORY - 1; i >= 0; i--) {
       const monthAnchor = addMonths(todayAnchor, -i);
-      const txDate = utcDate(
+      const monthOffset = MONTHS_OF_HISTORY - 1 - i;
+      const variableIncome = MONTHLY_PLAN[monthOffset].variableIncome;
+      const salaryDate = utcDate(
         monthAnchor.getUTCFullYear(),
         monthAnchor.getUTCMonth(),
         5
       );
-      const transactionId = `${SEED_PREFIX}${bank.key}-salary-${monthAnchor.getUTCFullYear()}-${String(monthAnchor.getUTCMonth() + 1).padStart(2, "0")}`;
-      const providerDedupeKey = `${transactionId}|dedupe`;
+      const salaryTransactionId = `${SEED_PREFIX}${bank.key}-salary-${monthAnchor.getUTCFullYear()}-${String(monthAnchor.getUTCMonth() + 1).padStart(2, "0")}`;
       await prisma.transaction.create({
         data: {
-          transactionId,
-          providerDedupeKey,
-          providerTransactionIds: [transactionId],
+          transactionId: salaryTransactionId,
+          providerDedupeKey: `${salaryTransactionId}|dedupe`,
+          providerTransactionIds: [salaryTransactionId],
           completedAuthorisedPaymentType: "TRANSFERENCIA_OUTRA_INSTITUICAO",
           creditDebitType: TransactionCreditDebitType.CREDITO,
           transactionName: "SALARIO TELLER DEMO",
           type: "TED",
           amount: MONTHLY_INCOME_AMOUNT,
           currency: "BRL",
-          transactionDateTime: txDate,
+          transactionDateTime: salaryDate,
           partieCnpjCpf: "11222333000181",
           partiePersonType: TransactionPersonType.PESSOA_JURIDICA,
           partieCompeCode: "001",
           partieBranchCode: "0001",
           partieNumber: "11112222",
+          partieCheckDigit: "0",
+          accountId,
+        },
+      });
+      plan.incomeTransactionsCreated++;
+
+      const variableDate = utcDate(
+        monthAnchor.getUTCFullYear(),
+        monthAnchor.getUTCMonth(),
+        variableIncome.dayOfMonth
+      );
+      const variableTransactionId = `${SEED_PREFIX}${bank.key}-extra-income-${monthAnchor.getUTCFullYear()}-${String(monthAnchor.getUTCMonth() + 1).padStart(2, "0")}`;
+      await prisma.transaction.create({
+        data: {
+          transactionId: variableTransactionId,
+          providerDedupeKey: `${variableTransactionId}|dedupe`,
+          providerTransactionIds: [variableTransactionId],
+          completedAuthorisedPaymentType: "TRANSFERENCIA_OUTRA_INSTITUICAO",
+          creditDebitType: TransactionCreditDebitType.CREDITO,
+          transactionName: variableIncome.transactionName,
+          type: "TED",
+          amount: variableIncome.amount,
+          currency: "BRL",
+          transactionDateTime: variableDate,
+          partieCnpjCpf: variableIncome.partieCnpjCpf,
+          partiePersonType: TransactionPersonType.PESSOA_JURIDICA,
+          partieCompeCode: "001",
+          partieBranchCode: "0001",
+          partieNumber: "22223333",
           partieCheckDigit: "0",
           accountId,
         },
@@ -526,9 +819,14 @@ async function main() {
   };
 
   if (!apply) {
-    const expectedSantanderTx =
-      MONTHS_OF_HISTORY * SANTANDER_TX_TEMPLATES.length;
-    const expectedNubankTx = MONTHS_OF_HISTORY * NUBANK_TX_TEMPLATES.length;
+    const totalSantanderTx = MONTHLY_PLAN.reduce(
+      (acc, m) => acc + m.santander.length,
+      0
+    );
+    const totalNubankTx = MONTHLY_PLAN.reduce(
+      (acc, m) => acc + m.nubank.length,
+      0
+    );
     console.log(`[seed-reviewer] DRY RUN PLAN:`);
     console.log(`  consents=${BANKS.length}`);
     console.log(`  resources=${BANKS.length * 2}`);
@@ -538,10 +836,13 @@ async function main() {
     console.log(`  creditCardLimits=${BANKS.length}`);
     console.log(`  creditCardBills=${BANKS.length * MONTHS_OF_HISTORY}`);
     console.log(
-      `  creditCardTransactions=${expectedSantanderTx + expectedNubankTx}`
+      `  creditCardTransactions=${totalSantanderTx + totalNubankTx} (variable per month)`
     );
     console.log(
-      `  incomeTransactions=${MONTHS_OF_HISTORY} (R$${MONTHLY_INCOME_AMOUNT} on ${BANKS[0].brandName})`
+      `  incomeTransactions=${MONTHS_OF_HISTORY * 2} (R$${MONTHLY_INCOME_AMOUNT} salary + variable proventos each month on ${BANKS[0].brandName})`
+    );
+    console.log(
+      `  monthly themes: ${MONTHLY_PLAN.map((m, i) => `[${i}] ${m.theme}`).join(", ")}`
     );
     console.log(
       "[seed-reviewer] Re-run with --apply to (re)write data for the reviewer user."
@@ -553,22 +854,8 @@ async function main() {
   await deleteExistingSeed(user.id);
 
   const baseDate = startOfUtcDay(new Date());
-  await seedBank(
-    user.id,
-    BANKS[0],
-    SANTANDER_TX_TEMPLATES,
-    baseDate,
-    /* includeIncome */ true,
-    plan
-  );
-  await seedBank(
-    user.id,
-    BANKS[1],
-    NUBANK_TX_TEMPLATES,
-    baseDate,
-    /* includeIncome */ false,
-    plan
-  );
+  await seedBank(user.id, BANKS[0], baseDate, /* includeIncome */ true, plan);
+  await seedBank(user.id, BANKS[1], baseDate, /* includeIncome */ false, plan);
 
   console.log("[seed-reviewer] Inserts done. Running unified sync...");
   const syncResult = await syncNewUnifiedTransactionsForUser(user.id);
