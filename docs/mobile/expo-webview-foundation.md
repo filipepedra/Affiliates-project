@@ -34,6 +34,7 @@ This document covers the baseline Expo shell in `apps/mobile/` for issue `#511` 
 - allowed origins are derived at startup from `resolveWebAppUrl` in `runtime-policy.ts` (respects `EXPO_PUBLIC_WEBAPP_URL_*` overrides)
 - each navigation request is logged as `webview.navigation_request` with `allowed: boolean` and `reason: "allowed" | "disallowed_origin" | "invalid_url"` for App Review triage
 - navigation helper lives in `apps/mobile/src/webview/is-allowed-navigation.ts`
+- `onFirstLoadEnd(url)` prop (Issue #1003): fires on every allowed `onLoadEnd` with the loaded URL; the host (`App.tsx`) gates single-shot semantics and matches the URL origin against the resolved web-app origin before hiding the splash, so transient navigations to the Clerk frontend API do not trigger an early hide
 
 ## Bridge contract baseline
 

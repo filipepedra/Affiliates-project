@@ -57,7 +57,11 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 ## Abertura visual e splash (Issue #983)
 
 - A arquitetura continua sendo Expo wrapper + WebView: a UI financeira autenticada permanece web-rendered.
-- `apps/mobile/App.tsx` controla `expo-splash-screen` em escopo global com `preventAutoHideAsync()` e fade curto. O splash nativo só é escondido quando existe uma superfície substituta pronta: overlay de abertura, tela nativa de login, WebView ou tela de erro de bootstrap.
+- `apps/mobile/App.tsx` controla `expo-splash-screen` em escopo global com `preventAutoHideAsync()` e fade curto. A política de hide passa por `decideSplashHideStrategy` (`apps/mobile/src/splash/splash-hide-controller.ts`), que mapeia o estado para `hide_now | wait_for_webview | wait`:
+  - `hide_now` (esconde imediatamente): bootstrap failure, tela nativa de login pronta, ou `nativeAuthEnabled === false`.
+  - `wait_for_webview` (Issue #1003): caminho autenticado com `webAppUrl` definido — o splash só é escondido após o primeiro `onLoadEnd` do WebView cuja URL bate com a origem do web app (`urlOriginMatches`), evitando flash branco entre splash colorido e a primeira pintura. Um fallback de `SPLASH_WEBVIEW_FALLBACK_MS = 3000` ms libera o splash caso o `onLoadEnd` não dispare.
+  - `wait`: superfície substituta ainda não está pronta.
+- Eventos de log emitidos pelo controle do splash: `splash.hide_fallback` (timer de 3 s disparou) e `splash.hide_failed` (falha no `SplashScreen.hideAsync`).
 - `apps/mobile/assets/splash-icon.png` permanece o PNG editável manualmente; alterações de arte precisam de rebuild/reinstall nativo para atualizar assets gerados.
 - `OpeningOverlay` (`apps/mobile/src/ui/opening-overlay.tsx`) é apenas uma camada nativa sobre o WebView. Ela não substitui a arquitetura web.
 - Estados visuais do overlay:
