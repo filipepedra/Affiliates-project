@@ -217,11 +217,10 @@ export const WebAppContainer = forwardRef<
 
   const handleRetry = () => {
     logInternal("webview.retry_requested", {
-      nextAttempt: reloadCount + 1,
+      reloadCount,
     });
-    const nextState = buildReloadViewState(reloadCount);
-    setReloadCount(nextState.nextReloadCount);
-    setErrorMessage(nextState.nextErrorMessage);
+    setErrorMessage(null);
+    webViewRef.current?.reload();
   };
 
   if (errorMessage) {
