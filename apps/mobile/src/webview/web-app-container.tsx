@@ -140,6 +140,7 @@ export const WebAppContainer = forwardRef<
   const webViewRef = useRef<WebView>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
+  const [isReloading, setIsReloading] = useState(false);
   const retryAttemptsRef = useRef(0);
 
   const source = useMemo(
@@ -204,6 +205,7 @@ export const WebAppContainer = forwardRef<
   };
 
   const setErrorState = (error: Error, metadata?: WebViewErrorMetadata) => {
+    setIsReloading(false);
     setErrorMessage(MOBILE_COPY.errors.webviewLoadFailure);
     logInternalError("webview.unrecoverable_error_state", {
       reloadCount,
@@ -218,11 +220,15 @@ export const WebAppContainer = forwardRef<
   };
 
   const handleRetry = () => {
+    if (isReloading) {
+      return;
+    }
     retryAttemptsRef.current += 1;
     logInternal("webview.retry_requested", {
       reloadCount,
       nextAttempt: retryAttemptsRef.current,
     });
+    setIsReloading(true);
     setErrorMessage(null);
     webViewRef.current?.reload();
   };
@@ -247,6 +253,7 @@ export const WebAppContainer = forwardRef<
             retryAttempts: retryAttemptsRef.current,
             url: sanitizeWebViewUrl(url),
           });
+          setIsReloading(false);
           if (isAllowedNavigation(url).allowed) {
             retryAttemptsRef.current = 0;
           }
@@ -343,7 +350,11 @@ export const WebAppContainer = forwardRef<
       {errorMessage ? (
         <View style={styles.errorOverlay} pointerEvents="auto">
           <Text style={styles.errorText}>{errorMessage}</Text>
-          <Pressable onPress={handleRetry} style={styles.retryButton}>
+          <Pressable
+            onPress={handleRetry}
+            disabled={isReloading}
+            style={[styles.retryButton, isReloading && styles.retryButtonDisabled]}
+          >
             <Text style={styles.retryText}>{MOBILE_COPY.actions.retry}</Text>
           </Pressable>
         </View>
@@ -375,6 +386,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
+  },
+  retryButtonDisabled: {
+    opacity: 0.5,
   },
   retryText: {
     color: colors.onPrimary,
