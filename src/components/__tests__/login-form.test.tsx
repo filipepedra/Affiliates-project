@@ -1,13 +1,15 @@
 import "@testing-library/jest-dom";
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type React from "react";
 import { LoginForm } from "@/components/login-form";
+
+const mockAuthenticateWithRedirect = jest.fn();
 
 jest.mock("@clerk/nextjs", () => ({
   useSignIn: () => ({
     signIn: {
-      authenticateWithRedirect: jest.fn(),
+      authenticateWithRedirect: mockAuthenticateWithRedirect,
     },
   }),
 }));
@@ -21,6 +23,10 @@ jest.mock("next/image", () => ({
 }));
 
 describe("LoginForm", () => {
+  beforeEach(() => {
+    mockAuthenticateWithRedirect.mockReset();
+  });
+
   it("renders the current Teller auth copy", () => {
     render(<LoginForm />);
 
@@ -35,4 +41,30 @@ describe("LoginForm", () => {
       )
     ).toBeInTheDocument();
   });
+
+  it.each([
+    ["Entrar com Google", "oauth_google"],
+    ["Entrar com Apple", "oauth_apple"],
+    ["Entrar com Facebook", "oauth_facebook"],
+  ])(
+    "calls authenticateWithRedirect with correct strategy when tapping %s",
+    async (label, strategy) => {
+      mockAuthenticateWithRedirect.mockResolvedValue(undefined);
+      render(<LoginForm />);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: new RegExp(label, "i") })
+      );
+
+      await waitFor(() =>
+        expect(mockAuthenticateWithRedirect).toHaveBeenCalledWith(
+          expect.objectContaining({
+            strategy,
+            redirectUrl: "/",
+            redirectUrlComplete: "/",
+          })
+        )
+      );
+    }
+  );
 });

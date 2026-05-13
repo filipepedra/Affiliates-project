@@ -58,6 +58,14 @@ describe("SignUpPage", () => {
     );
   });
 
+  it("passes signInUrl='/sign-in' to <SignUp>", () => {
+    render(<SignUpPage />);
+
+    expect(signUpPropsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ signInUrl: "/sign-in" })
+    );
+  });
+
   it("forwards a valid relative redirectUrl to forceRedirectUrl", () => {
     renderWithRedirectUrl("/foo");
 
