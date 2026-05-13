@@ -53,6 +53,19 @@ function sanitizeExpectedClerkId(value?: string | null): string | undefined {
   return CLERK_ID_PATTERN.test(candidate) ? candidate : undefined;
 }
 
+function createLinkedAbortController(root: AbortSignal): AbortController {
+  const ctrl = new AbortController();
+  if (root.aborted) {
+    ctrl.abort(root.reason);
+  } else {
+    root.addEventListener("abort", () => ctrl.abort(root.reason), {
+      once: true,
+      signal: ctrl.signal,
+    });
+  }
+  return ctrl;
+}
+
 async function withTimeout<T>(
   promise: Promise<T>,
   timeoutMs: number,
@@ -121,7 +134,9 @@ type CurrentIdentity = {
   clerkId: string;
 };
 
-async function fetchCurrentIdentity(): Promise<CurrentIdentity> {
+async function fetchCurrentIdentity(
+  signal?: AbortSignal
+): Promise<CurrentIdentity> {
   const response = await fetch("/api/me", {
     method: "GET",
     cache: "no-store",
@@ -129,6 +144,7 @@ async function fetchCurrentIdentity(): Promise<CurrentIdentity> {
     headers: {
       Accept: "application/json",
     },
+    signal,
   });
 
   if (!response.ok) {
@@ -264,10 +280,11 @@ async function verifyAndResolveExistingSession(params: {
   signOut: () => Promise<unknown>;
   failIdentityMismatch: (args: { resolvedClerkId?: string }) => void;
   needsSetupLogMessage: string;
+  signal?: AbortSignal;
 }): Promise<VerifyResolution> {
   try {
     const identity = await withTimeout(
-      fetchCurrentIdentity(),
+      fetchCurrentIdentity(params.signal),
       IDENTITY_CHECK_TIMEOUT_MS,
       "identity_check"
     );
@@ -475,6 +492,8 @@ export default function MobileBridgePage() {
       return;
     }
 
+    const rootController = new AbortController();
+
     if (isSignedIn) {
       if (expectedClerkId && userId !== expectedClerkId) {
         void (async () => {
@@ -482,7 +501,7 @@ export default function MobileBridgePage() {
             return;
           }
           sigVerifyInFlightRef.current = true;
-          const controller = new AbortController();
+          const controller = createLinkedAbortController(rootController.signal);
           let sigValid = false;
           try {
             sigValid = await withTimeout(
@@ -496,11 +515,15 @@ export default function MobileBridgePage() {
               "bridge_sig_verify"
             );
           } catch {
-            controller.abort();
             sigValid = false;
+          } finally {
+            controller.abort();
+            sigVerifyInFlightRef.current = false;
+          }
+          if (rootController.signal.aborted) {
+            return;
           }
           if (!sigValid) {
-            sigVerifyInFlightRef.current = false;
             console.warn(
               "[MOBILE_BRIDGE_PAGE] Rejected sign-out: invalid bridge signature",
               { handshakeId: handshakeId ?? "none" }
@@ -523,21 +546,31 @@ export default function MobileBridgePage() {
             return;
           }
           verifyInFlightRef.current = true;
-          const resolution = await verifyAndResolveExistingSession({
-            handshakeId,
-            expectedClerkId,
-            userId: userId ?? undefined,
-            router,
-            signOut,
-            failIdentityMismatch,
-            needsSetupLogMessage:
-              "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user, redirecting to /welcome",
-          });
+          const controller = createLinkedAbortController(rootController.signal);
+          let resolution: VerifyResolution;
+          try {
+            resolution = await verifyAndResolveExistingSession({
+              handshakeId,
+              expectedClerkId,
+              userId: userId ?? undefined,
+              router,
+              signOut,
+              failIdentityMismatch,
+              needsSetupLogMessage:
+                "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user, redirecting to /welcome",
+              signal: controller.signal,
+            });
+          } finally {
+            controller.abort();
+            verifyInFlightRef.current = false;
+          }
+          if (rootController.signal.aborted) {
+            return;
+          }
           if (resolution.status === "resolved") {
             resolvedRef.current = true;
             return;
           }
-          verifyInFlightRef.current = false;
           setError({
             message: "Não foi possível autenticar. Tente novamente.",
             reasonCode: resolution.reasonCode,
@@ -547,7 +580,9 @@ export default function MobileBridgePage() {
 
         void verifyExistingSession();
       }
-      return;
+      return () => {
+        rootController.abort();
+      };
     }
 
     attemptedKeyRef.current = executionKey;
@@ -568,11 +603,22 @@ export default function MobileBridgePage() {
 
         if (result.status === "complete" && result.createdSessionId) {
           await setActive({ session: result.createdSessionId });
-          const identity = await withTimeout(
-            fetchCurrentIdentity(),
-            BRIDGE_SIGN_IN_TIMEOUT_MS,
-            "identity_check"
+          const identityController = createLinkedAbortController(
+            rootController.signal
           );
+          let identity: CurrentIdentity;
+          try {
+            identity = await withTimeout(
+              fetchCurrentIdentity(identityController.signal),
+              BRIDGE_SIGN_IN_TIMEOUT_MS,
+              "identity_check"
+            );
+          } finally {
+            identityController.abort();
+          }
+          if (rootController.signal.aborted) {
+            return;
+          }
           if (expectedClerkId && identity.clerkId !== expectedClerkId) {
             await signOut();
             failIdentityMismatch({
@@ -595,12 +641,18 @@ export default function MobileBridgePage() {
           return;
         }
 
+        if (rootController.signal.aborted) {
+          return;
+        }
         setError({
           message: "Não foi possível autenticar. Tente novamente.",
           reasonCode: "ticket_incomplete",
         });
         emitBridgeFailure("ticket_incomplete");
       } catch (err) {
+        if (rootController.signal.aborted) {
+          return;
+        }
         if (isUnknownUserError(err)) {
           resolvedRef.current = true;
           emitNeedsSetupAndRedirect({
@@ -635,16 +687,28 @@ export default function MobileBridgePage() {
             emitBridgeFailure("identity_mismatch");
             return;
           }
-          const resolution = await verifyAndResolveExistingSession({
-            handshakeId,
-            expectedClerkId,
-            userId: userId ?? undefined,
-            router,
-            signOut,
-            failIdentityMismatch,
-            needsSetupLogMessage:
-              "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user after ticket race, redirecting to /welcome",
-          });
+          const raceController = createLinkedAbortController(
+            rootController.signal
+          );
+          let resolution: VerifyResolution;
+          try {
+            resolution = await verifyAndResolveExistingSession({
+              handshakeId,
+              expectedClerkId,
+              userId: userId ?? undefined,
+              router,
+              signOut,
+              failIdentityMismatch,
+              needsSetupLogMessage:
+                "[MOBILE_BRIDGE_PAGE] Existing session lacks DB user after ticket race, redirecting to /welcome",
+              signal: raceController.signal,
+            });
+          } finally {
+            raceController.abort();
+          }
+          if (rootController.signal.aborted) {
+            return;
+          }
           if (resolution.status === "resolved") {
             resolvedRef.current = true;
             return;
@@ -671,6 +735,10 @@ export default function MobileBridgePage() {
     };
 
     run();
+
+    return () => {
+      rootController.abort();
+    };
   }, [
     expectedClerkId,
     emitBridgeFailure,
