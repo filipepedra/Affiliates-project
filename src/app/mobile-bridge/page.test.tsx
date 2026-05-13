@@ -816,6 +816,102 @@ describe("MobileBridgePage", () => {
     expect(capturedSignal?.aborted).toBe(true);
   });
 
+  it("emits retry_requested and signs out when user clicks 'Tentar novamente' on identity_mismatch", async () => {
+    const params = new URLSearchParams(
+      "ticket=t1&handshakeId=hs-retry&expectedClerkId=user_expected"
+    );
+    const create = jest.fn().mockResolvedValue({
+      status: "complete",
+      createdSessionId: "sess_retry",
+    });
+    const setActive = jest.fn().mockResolvedValue(undefined);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        user: { clerkId: "user_other", email: "other@example.com" },
+      }),
+    });
+
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: { create },
+      isLoaded: true,
+      setActive,
+    });
+
+    render(<MobileBridgePage />);
+
+    const retryButton = await screen.findByRole("button", {
+      name: "Tentar novamente",
+    });
+    (emitWebBridgeResult as jest.Mock).mockClear();
+    signOut.mockClear();
+
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(emitWebBridgeResult).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "failed",
+          reasonCode: "retry_requested",
+          handshakeId: "hs-retry",
+          expectedClerkId: "user_expected",
+        })
+      );
+    });
+    await waitFor(() => {
+      expect(signOut).toHaveBeenCalled();
+    });
+  });
+
+  it("does not throw when signOut rejects during identity_mismatch retry", async () => {
+    const params = new URLSearchParams(
+      "ticket=t1&handshakeId=hs-retry-fail&expectedClerkId=user_expected"
+    );
+    const create = jest.fn().mockResolvedValue({
+      status: "complete",
+      createdSessionId: "sess_retry_fail",
+    });
+    const setActive = jest.fn().mockResolvedValue(undefined);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        user: { clerkId: "user_other", email: "other@example.com" },
+      }),
+    });
+
+    (useSearchParams as jest.Mock).mockReturnValue({
+      get: (key: string) => params.get(key),
+    });
+    (useSignIn as jest.Mock).mockReturnValue({
+      signIn: { create },
+      isLoaded: true,
+      setActive,
+    });
+
+    render(<MobileBridgePage />);
+
+    const retryButton = await screen.findByRole("button", {
+      name: "Tentar novamente",
+    });
+    (emitWebBridgeResult as jest.Mock).mockClear();
+    signOut.mockClear();
+    signOut.mockRejectedValueOnce(new Error("signOut failed"));
+
+    fireEvent.click(retryButton);
+
+    await waitFor(() => {
+      expect(emitWebBridgeResult).toHaveBeenCalledWith(
+        expect.objectContaining({ reasonCode: "retry_requested" })
+      );
+    });
+    await waitFor(() => {
+      expect(signOut).toHaveBeenCalled();
+    });
+  });
+
   it("emits success and redirects when user is already signed in without ticket", async () => {
     const params = new URLSearchParams("handshakeId=hs-5");
     (useAuth as jest.Mock).mockReturnValue({
