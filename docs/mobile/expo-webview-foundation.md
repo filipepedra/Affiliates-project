@@ -28,7 +28,8 @@ This document covers the baseline Expo shell in `apps/mobile/` for issue `#511` 
 
 - loading state while initial navigation is in progress
 - recoverable error state with retry button
-- controlled reload via retry counter
+- recoverable errors render as an overlay above the persisted `<WebView>`, so the user retry path calls `webViewRef.current.reload()` for a soft in-process reload
+- imperative hard-remount path via `reloadCount` key bump is reserved for `forceReload`/`clearWebViewSession`, which must drop `WKWebsiteDataStore`/cookies
 - **restricted navigation policy (Apple Guideline 4.2):** `onShouldStartLoadWithRequest` blocks all origins except `app.useteller.com.br` and `staging.useteller.com.br`; localhost/127.0.0.1/`*.local` are additionally allowed in `__DEV__` builds only
 - allowed origins are derived at startup from `resolveWebAppUrl` in `runtime-policy.ts` (respects `EXPO_PUBLIC_WEBAPP_URL_*` overrides)
 - each navigation request is logged as `webview.navigation_request` with `allowed: boolean` and `reason: "allowed" | "disallowed_origin" | "invalid_url"` for App Review triage

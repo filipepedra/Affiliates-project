@@ -141,6 +141,8 @@ export const WebAppContainer = forwardRef<
   const webViewRef = useRef<WebView>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
+  const [isReloading, setIsReloading] = useState(false);
+  const retryAttemptsRef = useRef(0);
 
   const source = useMemo(
     () => ({
@@ -208,9 +210,11 @@ export const WebAppContainer = forwardRef<
   };
 
   const setErrorState = (error: Error, metadata?: WebViewErrorMetadata) => {
+    setIsReloading(false);
     setErrorMessage(MOBILE_COPY.errors.webviewLoadFailure);
     logInternalError("webview.unrecoverable_error_state", {
       reloadCount,
+      retryAttempts: retryAttemptsRef.current,
       errorMessage: error.message,
       errorCode: metadata?.errorCode ?? "none",
       statusCode: metadata?.statusCode ?? "none",
@@ -221,24 +225,18 @@ export const WebAppContainer = forwardRef<
   };
 
   const handleRetry = () => {
+    if (isReloading) {
+      return;
+    }
+    retryAttemptsRef.current += 1;
     logInternal("webview.retry_requested", {
-      nextAttempt: reloadCount + 1,
+      reloadCount,
+      nextAttempt: retryAttemptsRef.current,
     });
-    const nextState = buildReloadViewState(reloadCount);
-    setReloadCount(nextState.nextReloadCount);
-    setErrorMessage(nextState.nextErrorMessage);
+    setIsReloading(true);
+    setErrorMessage(null);
+    webViewRef.current?.reload();
   };
-
-  if (errorMessage) {
-    return (
-      <View style={styles.centered}>
-        <Text style={styles.errorText}>{errorMessage}</Text>
-        <Pressable onPress={handleRetry} style={styles.retryButton}>
-          <Text style={styles.retryText}>{MOBILE_COPY.actions.retry}</Text>
-        </Pressable>
-      </View>
-    );
-  }
 
   return (
     <View style={styles.container}>
@@ -249,6 +247,7 @@ export const WebAppContainer = forwardRef<
         onLoadStart={event => {
           logInternal("webview.load_start", {
             reloadCount,
+            retryAttempts: retryAttemptsRef.current,
             url: sanitizeWebViewUrl(event.nativeEvent.url),
           });
         }}
@@ -256,8 +255,13 @@ export const WebAppContainer = forwardRef<
           const url = event.nativeEvent.url;
           logInternal("webview.load_end", {
             reloadCount,
+            retryAttempts: retryAttemptsRef.current,
             url: sanitizeWebViewUrl(url),
           });
+          setIsReloading(false);
+          if (isAllowedNavigation(url).allowed) {
+            retryAttemptsRef.current = 0;
+          }
           if (onBridgePageLoaded && isAllowedNavigation(url).allowed) {
             onBridgePageLoaded();
           }
@@ -290,6 +294,7 @@ export const WebAppContainer = forwardRef<
           if (isCancelledNavigationError(errorCode, description)) {
             logInternal("webview.error_ignored_cancelled_navigation", {
               reloadCount,
+              retryAttempts: retryAttemptsRef.current,
               errorCode: errorCode ?? "none",
               description,
               url: sanitizedUrl,
@@ -302,6 +307,7 @@ export const WebAppContainer = forwardRef<
             errorCode: errorCode ?? "none",
             description,
             reloadCount,
+            retryAttempts: retryAttemptsRef.current,
           });
           setErrorState(
             new Error(
@@ -321,6 +327,7 @@ export const WebAppContainer = forwardRef<
             url: sanitizedUrl,
             statusCode,
             reloadCount,
+            retryAttempts: retryAttemptsRef.current,
           });
           setErrorState(
             new Error(`HTTP error while loading WebView: ${statusCode}`),
@@ -345,6 +352,21 @@ export const WebAppContainer = forwardRef<
         }}
         startInLoadingState
       />
+      {errorMessage ? (
+        <View style={styles.errorOverlay} pointerEvents="auto">
+          <Text style={styles.errorText}>{errorMessage}</Text>
+          <Pressable
+            onPress={handleRetry}
+            disabled={isReloading}
+            style={[
+              styles.retryButton,
+              isReloading && styles.retryButtonDisabled,
+            ]}
+          >
+            <Text style={styles.retryText}>{MOBILE_COPY.actions.retry}</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 });
@@ -354,8 +376,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  centered: {
-    flex: 1,
+  errorOverlay: {
+    ...StyleSheet.absoluteFillObject,
     justifyContent: "center",
     alignItems: "center",
     gap: spacing.md,
@@ -372,6 +394,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
+  },
+  retryButtonDisabled: {
+    opacity: 0.5,
   },
   retryText: {
     color: colors.onPrimary,
