@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TellerButton } from "./teller-button";
 
@@ -6,7 +12,10 @@ const mockDrawer = jest.fn();
 
 jest.mock("next/image", () => ({
   __esModule: true,
-  default: (props: Record<string, unknown>) => <img alt="" {...props} />,
+  default: (props: Record<string, unknown>) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img alt="" {...props} />
+  ),
 }));
 
 jest.mock("@/components/agent-chat-page", () => ({
@@ -40,9 +49,20 @@ jest.mock("@/components/ui/drawer", () => ({
   ),
 }));
 
+const latestDrawerProps = () =>
+  mockDrawer.mock.calls.at(-1)?.[0] as
+    | { open: boolean; onOpenChange: (open: boolean) => void }
+    | undefined;
+
 describe("TellerButton", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it("does not mount the embedded teller agent before the first open", () => {
+    render(<TellerButton />);
+
+    expect(screen.queryByTestId("agent-chat-page")).not.toBeInTheDocument();
   });
 
   it("opens drawer for authenticated non-admin users", async () => {
@@ -51,19 +71,42 @@ describe("TellerButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Teller" }));
 
     await waitFor(() => {
-      const lastCall = mockDrawer.mock.calls.at(-1)?.[0];
-      expect(lastCall?.open).toBe(true);
+      expect(latestDrawerProps()?.open).toBe(true);
     });
-    expect(screen.getByTestId("agent-chat-page")).toHaveAttribute(
+    expect(await screen.findByTestId("agent-chat-page")).toHaveAttribute(
       "data-open",
       "true"
     );
   });
 
-  it("renders the embedded teller agent surface inside the drawer", () => {
+  it("keeps the embedded teller agent mounted after the drawer closes", async () => {
     render(<TellerButton />);
 
-    const embeddedAgent = screen.getByTestId("agent-chat-page");
+    fireEvent.click(screen.getByRole("button", { name: "Teller" }));
+    expect(await screen.findByTestId("agent-chat-page")).toHaveAttribute(
+      "data-open",
+      "true"
+    );
+
+    act(() => {
+      latestDrawerProps()?.onOpenChange(false);
+    });
+
+    await waitFor(() => {
+      expect(latestDrawerProps()?.open).toBe(false);
+    });
+    expect(screen.getByTestId("agent-chat-page")).toHaveAttribute(
+      "data-open",
+      "false"
+    );
+  });
+
+  it("renders the embedded teller agent surface inside the drawer after opening", async () => {
+    render(<TellerButton />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Teller" }));
+
+    const embeddedAgent = await screen.findByTestId("agent-chat-page");
     expect(embeddedAgent).toHaveAttribute("data-api", "/api/teller-agent");
     expect(embeddedAgent).toHaveAttribute(
       "data-placeholder",

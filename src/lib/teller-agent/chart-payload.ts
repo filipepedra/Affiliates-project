@@ -15,6 +15,9 @@ export const TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD = 50;
 export const TELLER_AGENT_CHART_MAX_SERIES = 5;
 export const TELLER_AGENT_CHART_INTERNAL_X_KEY = "__x";
 
+// The generic token pattern allows sentinel-shaped values; payload-specific
+// reserved-key checks live in superRefine where a token can collide with the
+// renderer's internal row key.
 const SAFE_CHART_KEY_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const SAFE_CHART_COLOR_PATTERN =
   /^(#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgb|hsl)a?\(\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*[\d.]+%?(?:\s*,\s*(?:0|1|0?\.\d+|[\d.]+%))?\s*\))$/;

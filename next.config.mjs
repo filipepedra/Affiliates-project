@@ -1,6 +1,7 @@
 import withSerwist from "@serwist/next";
 import withBundleAnalyzer from "@next/bundle-analyzer";
 import { withSentryConfig } from "@sentry/nextjs";
+import { fileURLToPath } from "node:url";
 
 let userConfig = undefined;
 try {
@@ -15,10 +16,12 @@ const enableExperimentalBuildParallelism =
   process.env.NEXT_EXPERIMENTAL_BUILD_PARALLELISM === "true";
 const enableSentrySourceMapUpload =
   process.env.SENTRY_UPLOAD_SOURCEMAPS === "true";
-const vscodeLanguageServerTypesEsm = new URL(
-  "./node_modules/vscode-languageserver-types/lib/esm/main.js",
-  import.meta.url
-).pathname;
+const vscodeLanguageServerTypesEsm = fileURLToPath(
+  new URL(
+    "./node_modules/vscode-languageserver-types/lib/esm/main.js",
+    import.meta.url
+  )
+);
 
 const nextConfig = {
   reactStrictMode: true,

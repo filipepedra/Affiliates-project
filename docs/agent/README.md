@@ -58,7 +58,9 @@ flowchart TD
 - `src/app/api/teller-agent/bootstrap/route.ts` handles the one-time assistant-first bootstrap for an empty authenticated thread.
 - `src/app/api/teller-agent/threads/*` handles thread resolve, list, create, and select using Mastra thread metadata.
 - `src/components/agent-chat-page.tsx` is the drawer-embedded chat surface.
-- `src/components/teller-button.tsx` is the user-facing entrypoint and opens the drawer-embedded Teller Agent UI.
+- `src/components/teller-button.tsx` is the user-facing entrypoint and lazy-mounts the drawer-embedded Teller Agent UI only after the drawer is first opened; after that first mount, the chat surface stays mounted across close/reopen cycles to preserve local chat state.
+- `src/components/ai-elements/use-streamdown-plugins.ts` lazy-loads the Mermaid Streamdown plugin only when message or reasoning content contains a Mermaid fence, while sharing the cached import across both renderers.
+- `next.config.mjs` aliases `vscode-languageserver-types` to its ESM entrypoint because the Streamdown Mermaid stack expects ESM resolution; keep this alias when upgrading the chart/markdown dependencies unless the upstream package no longer needs it.
 - `src/mastra/index.ts` registers `tellerAgent` in the Mastra runtime.
 - `src/mastra/storage.ts` creates the shared Postgres-backed Mastra storage singleton.
 

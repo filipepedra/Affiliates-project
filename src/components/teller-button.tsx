@@ -18,20 +18,29 @@ interface TellerButtonProps {
 
 export function TellerButton({ className = "" }: TellerButtonProps) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [hasMountedAgent, setHasMountedAgent] = useState(false);
 
-  const handleButtonClick = () => {
+  const openDrawer = () => {
+    setHasMountedAgent(true);
     setIsDrawerOpen(true);
+  };
+
+  const handleDrawerOpenChange = (open: boolean) => {
+    setIsDrawerOpen(open);
+    if (open) {
+      setHasMountedAgent(true);
+    }
   };
 
   return (
     <Drawer
       open={isDrawerOpen}
-      onOpenChange={setIsDrawerOpen}
+      onOpenChange={handleDrawerOpenChange}
       handleOnly
       repositionInputs={false}
     >
       <button
-        onClick={handleButtonClick}
+        onClick={openDrawer}
         className={`
           flex
           justify-center
@@ -67,12 +76,18 @@ export function TellerButton({ className = "" }: TellerButtonProps) {
         />
       </button>
       <DrawerContent className="h-[90vh] px-0 [&>div:nth-child(2)]:!pb-6 md:h-[80vh] md:px-0 lg:px-0">
-        {isDrawerOpen ? (
-          <AgentChatPage
-            api="/api/teller-agent"
-            isOpen={isDrawerOpen}
-            placeholder="Fale com a Teller"
-          />
+        {hasMountedAgent ? (
+          <div
+            aria-hidden={!isDrawerOpen}
+            className="size-full"
+            hidden={!isDrawerOpen}
+          >
+            <AgentChatPage
+              api="/api/teller-agent"
+              isOpen={isDrawerOpen}
+              placeholder="Fale com a Teller"
+            />
+          </div>
         ) : null}
       </DrawerContent>
     </Drawer>

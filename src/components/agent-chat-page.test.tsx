@@ -2231,6 +2231,34 @@ describe("AgentChatPage", () => {
     expect(global.fetch).toHaveBeenCalledTimes(fetchCallsBeforeSwitch);
   });
 
+  it("renders keyed chart values independently from series order", async () => {
+    const shuffledValuesPayload: TellerAgentChartPayload = {
+      ...chartPayload,
+      periods: [
+        {
+          ...chartPayload.periods[0],
+          data: chartPayload.periods[0].data.map(row => ({
+            ...row,
+            values: [...row.values].reverse(),
+          })),
+        },
+      ],
+    };
+
+    mockResolvedThreadFetch([createChartMessage(shuffledValuesPayload)]);
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    expect(
+      await screen.findByTestId("chart-primitive-line")
+    ).toBeInTheDocument();
+
+    expect(screen.getByTestId("chart-primitive-line")).toHaveAttribute(
+      "data-chart-data",
+      JSON.stringify(toRenderedChartData(shuffledValuesPayload.periods[0]))
+    );
+  });
+
   it("toggles existing chart series locally", async () => {
     mockResolvedThreadFetch([createChartMessage()]);
 

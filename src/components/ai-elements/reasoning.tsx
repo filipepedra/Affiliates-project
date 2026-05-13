@@ -7,9 +7,6 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
-import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
-import { math } from "@streamdown/math";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import {
@@ -22,9 +19,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { Streamdown, type PluginConfig } from "streamdown";
+import { Streamdown } from "streamdown";
 
 import { Shimmer } from "./shimmer";
+import { useStreamdownPlugins } from "./use-streamdown-plugins";
 
 interface ReasoningContextValue {
   isStreaming: boolean;
@@ -203,54 +201,14 @@ export type ReasoningContentProps = ComponentProps<
   children: ReactNode;
 };
 
-const baseStreamdownPlugins = { cjk, code, math } satisfies PluginConfig;
+const ReasoningStreamdown = memo(
+  ({ children }: { children: string }) => {
+    const plugins = useStreamdownPlugins(children);
 
-let mermaidPluginPromise: Promise<PluginConfig["mermaid"]> | null = null;
-
-const hasMermaidFence = (children: unknown) =>
-  typeof children === "string" && /```\s*mermaid\b/i.test(children);
-
-const loadMermaidPlugin = () => {
-  mermaidPluginPromise ??= import("@streamdown/mermaid").then(
-    module => module.mermaid
-  );
-
-  return mermaidPluginPromise;
-};
-
-const ReasoningStreamdown = ({ children }: { children: string }) => {
-  const [mermaidPlugin, setMermaidPlugin] =
-    useState<PluginConfig["mermaid"]>();
-  const shouldLoadMermaid = hasMermaidFence(children);
-
-  useEffect(() => {
-    if (!shouldLoadMermaid || mermaidPlugin) {
-      return;
-    }
-
-    let isMounted = true;
-
-    loadMermaidPlugin().then(plugin => {
-      if (isMounted) {
-        setMermaidPlugin(plugin);
-      }
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [shouldLoadMermaid, mermaidPlugin]);
-
-  const plugins = useMemo(
-    () =>
-      mermaidPlugin
-        ? { ...baseStreamdownPlugins, mermaid: mermaidPlugin }
-        : baseStreamdownPlugins,
-    [mermaidPlugin]
-  );
-
-  return <Streamdown plugins={plugins}>{children}</Streamdown>;
-};
+    return <Streamdown plugins={plugins}>{children}</Streamdown>;
+  },
+  (prevProps, nextProps) => prevProps.children === nextProps.children
+);
 
 export const ReasoningContent = memo(
   ({ className, children, ...props }: ReasoningContentProps) => (
@@ -273,4 +231,5 @@ export const ReasoningContent = memo(
 
 Reasoning.displayName = "Reasoning";
 ReasoningTrigger.displayName = "ReasoningTrigger";
+ReasoningStreamdown.displayName = "ReasoningStreamdown";
 ReasoningContent.displayName = "ReasoningContent";
