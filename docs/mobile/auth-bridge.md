@@ -50,7 +50,7 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 2. Com sessao nativa valida, o app solicita JWT assinado do Clerk (`teller_bridge`, com fallback para token padrao de sessao).
 3. Nativo chama `POST /api/mobile/session/bridge` com `Authorization: Bearer <jwt>` e `x-handshake-id`.
 4. API retorna apenas `bridgeUrl` para `/mobile-bridge?ticket=...&handshakeId=...` (sem devolver `ticket` separado no body).
-5. WebView navega para `bridgeUrl` e a web cria sessao first-party.
+5. WebView navega para `bridgeUrl` e a web cria sessao first-party. Durante esse passo, subframes `about:blank` criados pela stack Clerk/WebKit são permitidos somente quando o `mainDocumentURL` pertence a uma origem allowlistada; top-level `about:blank` continua bloqueado pela política de navegação.
 6. Web publica `web.bridge_result` (sucesso/falha) e `web.auth_state` quando autenticada.
 7. Quando web dispara logout, publica `web.logout_intent` e o nativo limpa a sessao Clerk.
 

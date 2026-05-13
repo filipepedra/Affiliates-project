@@ -165,6 +165,9 @@ export const WebAppContainer = forwardRef<
 
   const handleBridgeMessage = (nativeEvent: WebViewMessageEvent) => {
     const raw = nativeEvent.nativeEvent.data;
+    // React Native WebView does not expose a reliable message origin here.
+    // Treat all WebView messages as untrusted and require the strict bridge
+    // protocol schema before any native-side action is taken.
     const message = parseBridgeEventFromWeb(raw);
     if (!message) {
       logInternal("bridge.web_event_ignored_invalid_payload", {
@@ -310,7 +313,10 @@ export const WebAppContainer = forwardRef<
         }}
         onMessage={handleBridgeMessage}
         onShouldStartLoadWithRequest={(request: ShouldStartLoadRequest) => {
-          const { allowed, reason } = isAllowedNavigation(request.url);
+          const { allowed, reason } = isAllowedNavigation(request.url, {
+            isTopFrame: request.isTopFrame,
+            mainDocumentUrl: request.mainDocumentURL,
+          });
           logInternal("webview.navigation_request", {
             url: sanitizeWebViewUrl(request.url),
             navigationType: request.navigationType ?? "unknown",
