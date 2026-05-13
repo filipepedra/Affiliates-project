@@ -24,11 +24,14 @@ describe("clearWebStorage", () => {
     expect(logError).not.toHaveBeenCalled();
   });
 
-  it("no-ops gracefully when injectJavaScript is unavailable", () => {
+  it("logs and no-ops gracefully when injectJavaScript is unavailable", () => {
     const logError = jest.fn();
 
     expect(() => clearWebStorage(undefined, logError)).not.toThrow();
-    expect(logError).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(
+      "webview.clear_web_storage_skipped_no_inject",
+      {}
+    );
   });
 
   it("logs and swallows errors from injectJavaScript", () => {

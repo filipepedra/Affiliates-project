@@ -26,6 +26,7 @@ export function clearWebStorage(
   logError: LogError
 ): void {
   if (!injectJavaScript) {
+    logError("webview.clear_web_storage_skipped_no_inject", {});
     return;
   }
   try {

@@ -1139,7 +1139,11 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
       clearBridgeWebEventTimer();
       clearPendingDesyncTimer();
     };
-  }, [clearBridgeWebEventTimer, clearRecoveryRetryTimer]);
+  }, [
+    clearBridgeWebEventTimer,
+    clearPendingDesyncTimer,
+    clearRecoveryRetryTimer,
+  ]);
 
   useEffect(() => {
     if (runtimeConfig.ok) {
@@ -1894,7 +1898,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
                   platform: Platform.OS,
                 }
               );
-              void runBridgeHandshake("desync_recovery");
+              void runBridgeHandshakeRef.current?.("desync_recovery");
             }, LOGOUT_DESYNC_GRACE_MS);
             break;
           }
@@ -1912,6 +1916,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
     },
     [
       clearBridgeWebEventTimer,
+      clearPendingDesyncTimer,
       clearRecoveryRetryTimer,
       bridgeState.inFlight,
       bridgeState.lastTrigger,

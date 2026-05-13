@@ -104,6 +104,8 @@ Cada passo é envolvido em `try/catch` independente e falhas são reportadas via
 
 > Cobertura native completa (`WKWebsiteDataStore.removeData`) está fora de escopo: a camada JS atende cross-account analytics linkage e replay de identidade. Service Worker registrations só serão tratados quando o PWA SW for ativado em produção.
 
+> **Caveat IndexedDB em iOS WKWebView**: `indexedDB.databases()` ainda não é suportado em iOS WKWebView (nem em Firefox). O script faz guard via `typeof indexedDB.databases === 'function'` e silenciosamente pula esse passo no iOS — o que significa que bancos IndexedDB criados pela web app sobrevivem ao logout em iOS. Mitigação principal: o app web atual não usa IndexedDB para identidade (PostHog/Clerk gravam em `localStorage`/cookies). Quando algum subsistema passar a usar IndexedDB nesse contexto, considerar (a) hardcode da lista de DB names para `deleteDatabase` direto, ou (b) bump para `WKWebsiteDataStore.removeData` via native module.
+
 ## Pós-exclusão e re-cadastro
 
 Após a exclusão o mesmo usuário pode se cadastrar novamente com o mesmo email pelo mobile:
