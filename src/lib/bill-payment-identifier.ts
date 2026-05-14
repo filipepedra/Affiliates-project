@@ -24,6 +24,7 @@ export interface UnifiedTransaction {
   isInstallment: boolean;
   userId: string;
   accountId?: string | null;
+  accountDbId?: string | null;
   bankName?: string | null;
   sameHolder: boolean;
   partiePersonType?: string | null;

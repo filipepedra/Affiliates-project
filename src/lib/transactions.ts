@@ -71,7 +71,7 @@ export async function updateTransactions({
 
     account = resolved.accountAccess.account;
     consentId = resolved.accountAccess.consentId;
-    console.log("✅ Found account:", accountId, "with consent:", consentId);
+    console.log("✅ Found account:", account.id, "with consent:", consentId);
   } catch (error) {
     console.error("❌ Error fetching user and account:", error);
     return new NextResponse("Erro no banco de dados", { status: 500 });
@@ -84,7 +84,7 @@ export async function updateTransactions({
     console.log("🔄 Fetching transactions from API...");
     const data = await getTransactionsFn(
       consentId,
-      accountId,
+      account.accountId,
       searchParams,
       next
     );
@@ -128,10 +128,16 @@ export async function updateTransactions({
           partieNumber: transaction?.partieNumber,
           partieCheckDigit: transaction?.partieCheckDigit,
           accountId: account.accountId,
+          accountDbId: account.id,
         };
 
         return prisma.transaction.upsert({
-          where: { transactionId: transaction.transactionId },
+          where: {
+            accountDbId_transactionId: {
+              accountDbId: account.id,
+              transactionId: transaction.transactionId,
+            },
+          },
           create: {
             transactionId: transaction.transactionId,
             ...data,
@@ -159,7 +165,7 @@ export async function updateTransactions({
     );
 
     await prisma.account.update({
-      where: { accountId },
+      where: { id: account.id },
       data: {
         lastTransactionSync: new Date(),
         ...(shouldAdvanceLastTransactionUpdate

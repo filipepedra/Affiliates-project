@@ -72,7 +72,12 @@ describe("upsertUserAccountAccessByRecency", () => {
 
     expect(prisma.userAccountAccess.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { userId: "u1", accountId: "a1", consentId: "c1" },
+        data: {
+          userId: "u1",
+          accountId: "a1",
+          accountDbId: "a1",
+          consentId: "c1",
+        },
       })
     );
     expect(result).toBe(created);

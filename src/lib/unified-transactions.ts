@@ -790,7 +790,7 @@ async function resolveAccessibleAccountIds(
   const accessibleAccounts = await prisma.userAccountAccess.findMany({
     where: {
       userId,
-      accountId: {
+      accountDbId: {
         in: accountIds,
       },
       consent: {
@@ -798,12 +798,12 @@ async function resolveAccessibleAccountIds(
       },
     },
     select: {
-      accountId: true,
+      accountDbId: true,
     },
   });
 
   const accessibleAccountIds = new Set(
-    accessibleAccounts.map(access => access.accountId)
+    accessibleAccounts.map(access => access.accountDbId)
   );
 
   return accountIds.filter(accountId => accessibleAccountIds.has(accountId));
@@ -1055,7 +1055,7 @@ export async function fetchUnifiedTransactions({
       accessibleAccountIds &&
       accessibleAccountIds.length > 0
     ) {
-      baseWhere.accountId = {
+      baseWhere.accountDbId = {
         in: accessibleAccountIds,
       };
     }

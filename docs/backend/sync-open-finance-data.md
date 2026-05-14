@@ -97,12 +97,13 @@ Important:
 - `syncUserPipeline` runs **once per job** and, inside each stage, the corresponding function loops over accounts/cards from **all active consents**.
 - In other words, **each stage is global to the user**, and inside the stage it iterates over consents/accounts/cards as applicable.
 
-## Account ownership model (global account + user access link)
+## Account ownership model (brand-scoped account + user access link)
 
-- `Account` is now a global Open Finance resource keyed by `accountId` (single row per Open Finance account).
-- User-level ownership moved to `UserAccountAccess` (`userId`, `accountId`, `consentId`), with one primary link per `(userId, accountId)`.
-- `Transaction` is also global by `transactionId`; downstream user visibility is projected in `UnifiedTransactions`.
-- When the same account appears through multiple consents for the same user, `UserAccountAccess` applies a status-first replacement rule:
+- `Account` is a canonical Open Finance bank-account resource keyed by `brandId + accountId`, where `brandId` comes from the approved `Consent` and `accountId` remains the external Open Finance account ID.
+- Browser/API account selectors use internal `Account.id`; serializers still expose the external Open Finance ID as `accountId` for display/debug compatibility.
+- User-level ownership is tracked by `UserAccountAccess` (`userId`, `accountDbId`, `accountId`, `consentId`), with one primary link per `(userId, accountDbId)`.
+- `Transaction` keeps the external `accountId` but persists and dedupes by `accountDbId + transactionId`; downstream user visibility is projected in `UnifiedTransactions` with `accountDbId` for bank-account source filters.
+- When the same brand-scoped account appears through multiple consents for the same user, `UserAccountAccess` applies a status-first replacement rule:
   authorized consents always beat non-authorized ones; when both sides have the same authorization class, the newer `Consent.statusUpdateDateTime` wins; ties keep the existing link.
 
 ## Inngest event and orchestration
@@ -188,12 +189,12 @@ At the end, it marks the SyncJob as `SUCCESS`.
   2. refresh when `detailsSyncedAt` is null or stale by 7 or more UTC days;
   3. otherwise skip `/accounts/{id}` and keep persisted details in the workset.
 - Stage `accounts-details` resolves `UserAccountAccess` in three steps for the acting user workset:
-  1. prefetch existing links once (`userId + accountIds`) with consent status metadata;
+  1. prefetch existing links once (`userId + accountDbId` for brand-scoped accounts) with consent status metadata;
   2. resolve per-account winners in memory with the same precedence rule (authorized beats non-authorized; otherwise newest `statusUpdateDateTime`; tie keeps existing);
   3. persist only diffs in batch (`createMany` for new links, grouped `update` for consent changes).
 - Even when details are skipped as fresh, the account still participates in this in-memory access resolution and can update its primary consent link.
 - Hydrate each account via `/accounts/{id}` only when refresh is required; balances still sync via `/accounts/{id}/balances`.
-- Accounts are upserted globally from per-ID responses (`where: { accountId }`), while per-user access is tracked separately.
+- Accounts are upserted from per-ID responses by scoped identity (`where: { brandId_accountId }`), while per-user access is tracked separately.
 
 ### Stage 5: account-transactions (incremental vs full)
 

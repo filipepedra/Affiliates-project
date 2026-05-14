@@ -1321,7 +1321,12 @@ describe("sync-steps consent updates", () => {
 
     expect(prisma.account.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { accountId: "shared-acc-1" },
+        where: {
+          brandId_accountId: {
+            brandId: "consent-a",
+            accountId: "shared-acc-1",
+          },
+        },
       })
     );
     expect(prisma.userAccountAccess.createMany).toHaveBeenCalledTimes(2);
@@ -1629,7 +1634,7 @@ describe("sync-steps consent updates", () => {
       expect.objectContaining({
         where: {
           userId: "user-1",
-          accountId: "acc-1",
+          accountDbId: "acc-1",
           consentId: "consent-old",
         },
         data: { consentId: "consent-new" },
@@ -1808,7 +1813,7 @@ describe("sync-steps consent updates", () => {
       expect.objectContaining({
         where: {
           userId: "user-1",
-          accountId: "acc-1",
+          accountDbId: "acc-1",
           consentId: "consent-rejected-newer",
         },
         data: { consentId: "consent-authorised-older" },
@@ -1899,7 +1904,7 @@ describe("sync-steps consent updates", () => {
       expect.objectContaining({
         where: {
           userId: "user-1",
-          accountId: "acc-1",
+          accountDbId: "acc-1",
           consentId: "consent-authorised-older",
         },
         data: { consentId: "consent-authorised-newer" },
@@ -3080,7 +3085,7 @@ describe("sync-steps transactions pagination", () => {
     expect(prisma.account.update).toHaveBeenCalledTimes(1);
     expect(prisma.account.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { accountId: "acc-2" },
+        where: { id: "acc-2" },
         data: expect.objectContaining({
           lastTransactionSync: expect.any(Date),
         }),
@@ -3481,9 +3486,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: expectedBillPostDate,
           providerDedupeKey: "tx-1",
           providerTransactionIds: ["tx-1"],
@@ -3537,9 +3540,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     );
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: expectedBillPostDate,
           providerDedupeKey: "tx-2",
           providerTransactionIds: ["tx-2"],
@@ -3577,9 +3578,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: expectedBillPostDate,
           providerDedupeKey: "tx-3",
           providerTransactionIds: ["tx-3"],
@@ -3618,9 +3617,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: null,
           providerDedupeKey: "tx-4",
           providerTransactionIds: ["tx-4"],
@@ -3659,9 +3656,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: null,
           providerDedupeKey: "tx-5",
           providerTransactionIds: ["tx-5"],
@@ -3699,9 +3694,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billId: null,
           creditCardBillId: null,
           billIdPlaceholder: "missing-bill",
@@ -3750,9 +3743,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billId: "resolved-bill",
           creditCardBillId: "internal-bill-resolved",
           billIdPlaceholder: "resolved-bill",

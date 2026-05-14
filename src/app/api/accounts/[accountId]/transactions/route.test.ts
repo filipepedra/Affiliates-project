@@ -62,7 +62,7 @@ describe("GET /api/accounts/[accountId]/transactions", () => {
     expect(responseB.status).toBe(200);
     expect(payloadA.transactions).toEqual(payloadB.transactions);
     expect(prisma.transaction.findMany).toHaveBeenCalledWith({
-      where: { accountId: "acc-shared" },
+      where: { accountDbId: "acc-shared" },
       orderBy: { transactionDateTime: "desc" },
     });
   });

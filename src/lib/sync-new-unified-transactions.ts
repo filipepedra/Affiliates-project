@@ -20,6 +20,7 @@ type AccountTransactionRow = {
   currency: string;
   creditDebitType: "CREDITO" | "DEBITO";
   accountId: string;
+  accountDbId: string;
   partieCnpjCpf: string | null;
   partiePersonType: string | null;
   accessUserId: string;
@@ -59,6 +60,7 @@ async function findNewAccountTransactions(userId: string) {
       t.currency,
       t."creditDebitType",
       t."accountId",
+      t."accountDbId",
       t."partieCnpjCpf",
       t."partiePersonType",
       uaa."userId" AS "accessUserId",
@@ -67,7 +69,7 @@ async function findNewAccountTransactions(userId: string) {
       c."organizationName"
     FROM "Transaction" t
     INNER JOIN "UserAccountAccess" uaa
-      ON uaa."accountId" = t."accountId"
+      ON uaa."accountDbId" = t."accountDbId"
       AND uaa."userId" = ${userId}
     INNER JOIN "User" u
       ON u.id = uaa."userId"
@@ -78,6 +80,7 @@ async function findNewAccountTransactions(userId: string) {
         FROM "UnifiedTransactions" ut
         WHERE ut."userId" = ${userId}
           AND ut."sourceType" = 'account'
+          AND ut."accountDbId" = t."accountDbId"
           AND ut."transactionId" = t."transactionId"
       )
   `;
@@ -90,6 +93,7 @@ async function findNewAccountTransactions(userId: string) {
     currency: row.currency,
     creditDebitType: row.creditDebitType,
     accountId: row.accountId,
+    accountDbId: row.accountDbId,
     partieCnpjCpf: row.partieCnpjCpf,
     partiePersonType: row.partiePersonType,
     account: {

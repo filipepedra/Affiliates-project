@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 type AccountAccessWithRelations = {
   accountId: string;
+  accountDbId: string;
   consentId: string;
   userId: string;
   account: {
@@ -33,7 +34,7 @@ type AccountAccessWithRelations = {
 
 export async function resolveUserAccountAccessByClerkId(
   clerkUserId: string,
-  accountId: string
+  accountDbId: string
 ) {
   const user = await prisma.user.findUnique({
     where: { clerkId: clerkUserId },
@@ -49,9 +50,9 @@ export async function resolveUserAccountAccessByClerkId(
 
   const accountAccess = await prisma.userAccountAccess.findUnique({
     where: {
-      userId_accountId: {
+      userId_accountDbId: {
         userId: user.id,
-        accountId,
+        accountDbId,
       },
     },
     include: {
@@ -81,6 +82,7 @@ export async function resolveUserAccountAccessByClerkId(
 type UpsertUserAccountAccessInput = {
   userId: string;
   accountId: string;
+  accountDbId?: string;
   consentId: string;
   // Must come from a fresh source-of-truth read for this consent (DB/API) in the
   // current sync step; stale caller-provided status can select the wrong winner.
@@ -111,9 +113,6 @@ export function shouldReplaceUserAccountAccessConsent({
   const existingIsAuthorised =
     existing.consentStatus === ConsentStatus.AUTHORISED;
 
-  // Prefer AUTHORISED consents over non-authorised ones, even if they're older.
-  // This prevents the access link from getting stuck on a rejected/revoked consent and
-  // breaking account visibility + downstream token usage.
   if (existingIsAuthorised && !incomingIsAuthorised) {
     return false;
   }
@@ -127,7 +126,6 @@ export function shouldReplaceUserAccountAccessConsent({
   const existingUpdatedAt =
     existing.consentStatusUpdatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
 
-  // Keep existing on tie so two "equal recency" consents don't cause flip-flopping.
   return incomingUpdatedAt > existingUpdatedAt;
 }
 
@@ -146,11 +144,13 @@ function isPrismaUniqueConstraintError(
 export async function upsertUserAccountAccessByRecency({
   userId,
   accountId,
+  accountDbId,
   consentId,
   consentStatus,
   consentStatusUpdatedAt,
   stage,
 }: UpsertUserAccountAccessInput) {
+  const accountDbIdForAccess = accountDbId ?? accountId;
   const includeConsent = {
     consent: {
       select: {
@@ -165,9 +165,9 @@ export async function upsertUserAccountAccessByRecency({
 
   let existing = await prisma.userAccountAccess.findUnique({
     where: {
-      userId_accountId: {
+      userId_accountDbId: {
         userId,
-        accountId,
+        accountDbId: accountDbIdForAccess,
       },
     },
     include: includeConsent,
@@ -176,13 +176,18 @@ export async function upsertUserAccountAccessByRecency({
   if (!existing) {
     try {
       const created = await prisma.userAccountAccess.create({
-        data: { userId, accountId, consentId },
+        data: {
+          userId,
+          accountId,
+          accountDbId: accountDbIdForAccess,
+          consentId,
+        },
         include: includeConsent,
       });
 
       console.info(`[${stage}] Created user account access`, {
         userId,
-        accountId,
+        accountDbId: accountDbIdForAccess,
         consentId,
       });
 
@@ -191,9 +196,9 @@ export async function upsertUserAccountAccessByRecency({
       if (isPrismaUniqueConstraintError(error)) {
         existing = await prisma.userAccountAccess.findUnique({
           where: {
-            userId_accountId: {
+            userId_accountDbId: {
               userId,
-              accountId,
+              accountDbId: accountDbIdForAccess,
             },
           },
           include: includeConsent,
@@ -231,9 +236,9 @@ export async function upsertUserAccountAccessByRecency({
 
   const updated = await prisma.userAccountAccess.update({
     where: {
-      userId_accountId: {
+      userId_accountDbId: {
         userId,
-        accountId,
+        accountDbId: accountDbIdForAccess,
       },
     },
     data: { consentId },
@@ -242,7 +247,7 @@ export async function upsertUserAccountAccessByRecency({
 
   console.info(`[${stage}] Replaced account access consent`, {
     userId,
-    accountId,
+    accountDbId: accountDbIdForAccess,
     previousConsentId: existing.consentId,
     consentId,
   });

@@ -9,6 +9,7 @@ import { getAvailableResourceIdsForConsent } from "@/open-finance/resources-inve
 import { ConsentStatus, ResourceType } from "@prisma/client";
 import { upsertUserAccountAccessByRecency } from "@/lib/user-account-access";
 import { requireUser } from "@/lib/auth-helpers";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 import {
   assertCompleteAccountDetails,
   buildAccountDetailsSyncData,
@@ -68,6 +69,7 @@ export async function POST(request: Request) {
         statusUpdateDateTime: true,
         organizationName: true,
         organizationLogo: true,
+        brandId: true,
       },
     });
 
@@ -112,6 +114,15 @@ export async function POST(request: Request) {
       accountResourceIds.map(async accountId => {
         try {
           console.log(`📝 Processing account: ${accountId}`);
+          if (!consentRecord.brandId) {
+            SyncTelemetry.captureStepError(
+              "POST /api/accounts.missingBrandId",
+              new Error("Missing brandId for account sync consent"),
+              { userId: dbUser.id, consentId },
+              "warning"
+            );
+            return null;
+          }
           // Get detailed account information and balance concurrently
           const [accountDetails, balance] = await Promise.all([
             accountsApi.getAccountById(consentId, accountId).catch(error => {
@@ -141,6 +152,7 @@ export async function POST(request: Request) {
 
           const data = {
             accountId,
+            brandId: consentRecord.brandId,
             brandName: null,
             companyCnpj: null,
             ...accountDetailsData,
@@ -162,7 +174,12 @@ export async function POST(request: Request) {
           };
 
           const result = await prisma.account.upsert({
-            where: { accountId },
+            where: {
+              brandId_accountId: {
+                brandId: consentRecord.brandId,
+                accountId,
+              },
+            },
             create: {
               ...data,
             },
@@ -189,6 +206,7 @@ export async function POST(request: Request) {
           const accountAccess = await upsertUserAccountAccessByRecency({
             userId: dbUser.id,
             accountId,
+            accountDbId: result.id,
             consentId,
             consentStatus: consentRecord.status,
             consentStatusUpdatedAt: consentRecord.statusUpdateDateTime,

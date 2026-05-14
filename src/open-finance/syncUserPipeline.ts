@@ -230,6 +230,7 @@ export async function syncUserPipeline({
       },
       select: {
         accountId: true,
+        accountDbId: true,
         consentId: true,
         account: {
           select: {
@@ -240,6 +241,7 @@ export async function syncUserPipeline({
       },
     });
     accountsForWork = dbAccountAccesses.map(accountAccess => ({
+      id: accountAccess.accountDbId,
       accountId: accountAccess.accountId,
       consentId: accountAccess.consentId,
       lastTransactionUpdate: accountAccess.account.lastTransactionUpdate,

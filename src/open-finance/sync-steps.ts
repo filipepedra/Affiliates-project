@@ -73,6 +73,7 @@ import {
 import axios from "axios";
 
 export type SyncedAccount = {
+  id?: string;
   accountId: string;
   consentId: string;
   lastTransactionUpdate: Date | null;
@@ -93,6 +94,7 @@ export type SyncedCreditCard = {
 type ConsentWithPermissions = {
   consentId: string;
   permissions: string[];
+  brandId?: string | null;
   status?: ConsentStatus | null;
   statusUpdatedAt?: Date | null;
 };
@@ -158,6 +160,7 @@ type ExistingAccountTransactionForDedupe = {
   currency: string;
   transactionDateTime: Date;
   accountId: string;
+  accountDbId: string;
   partieCnpjCpf: string | null;
   partiePersonType: TransactionPersonType | null;
   partieCompeCode: string | null;
@@ -359,7 +362,11 @@ type SyncCreditCardDetailsResult = {
 
 type ExistingUserAccountAccessRow = {
   accountId: string;
+  accountDbId: string;
   consentId: string;
+  account: {
+    brandId: string;
+  };
   consent: {
     status: ConsentStatus | null;
     statusUpdateDateTime: Date | null;
@@ -1021,15 +1028,28 @@ export async function syncAccountDetailsForUser(
       userAccesses: { some: { userId } },
     },
     select: {
+      id: true,
       accountId: true,
+      brandId: true,
       detailsSyncedAt: true,
       lastTransactionUpdate: true,
       lastTransactionSync: true,
     },
   });
-  const existingAccountById = new Map(
-    existingAccounts.map(account => [account.accountId, account] as const)
-  );
+  const existingAccountById: Map<string, (typeof existingAccounts)[number]> =
+    new Map(
+      existingAccounts.flatMap(account => [
+        [`${account.brandId}:${account.accountId}`, account] as const,
+        [account.accountId, account] as const,
+      ])
+    );
+  const existingAccountByDbId: Map<string, (typeof existingAccounts)[number]> =
+    new Map(
+      existingAccounts.map(account => [
+        account.id ?? account.accountId,
+        account,
+      ])
+    );
 
   const accountConsents = approvedConsents
     .filter(consent =>
@@ -1086,7 +1106,11 @@ export async function syncAccountDetailsForUser(
         },
         select: {
           accountId: true,
+          accountDbId: true,
           consentId: true,
+          account: {
+            select: { brandId: true },
+          },
           consent: {
             select: {
               status: true,
@@ -1097,7 +1121,10 @@ export async function syncAccountDetailsForUser(
       });
 
       for (const row of existingAccessRows) {
-        existingAccessByAccountId.set(row.accountId, row);
+        const rowAccountKey = row.account?.brandId
+          ? `${row.account.brandId}:${row.accountId}`
+          : row.accountId;
+        existingAccessByAccountId.set(rowAccountKey, row);
       }
     } catch (error) {
       captureSyncStepError(error, "syncAccountDetailsForUser.accessPrefetch", {
@@ -1141,7 +1168,24 @@ export async function syncAccountDetailsForUser(
             return { ok: false as const, skippedDueToRejected: true as const };
           }
 
-          const existingAccount = existingAccountById.get(resource.resourceId);
+          if (
+            Object.prototype.hasOwnProperty.call(consent, "brandId") &&
+            !consent.brandId
+          ) {
+            captureSyncStepError(
+              new Error("Missing brandId for account sync consent"),
+              "syncAccountDetailsForUser.missingBrandId",
+              { userId, consentId: consent.consentId },
+              "warning"
+            );
+            return { ok: false as const };
+          }
+
+          const scopedBrandId = consent.brandId ?? consent.consentId;
+          const accountKey: string = consent.brandId
+            ? `${consent.brandId}:${resource.resourceId}`
+            : resource.resourceId;
+          const existingAccount = existingAccountById.get(accountKey);
           const shouldRefreshDetails = shouldRefreshResourceDetails(
             existingAccount,
             DETAILS_FRESHNESS_DAYS,
@@ -1178,9 +1222,15 @@ export async function syncAccountDetailsForUser(
                 };
               }
               accountRecord = await prisma.account.upsert({
-                where: { accountId: resource.resourceId },
+                where: {
+                  brandId_accountId: {
+                    brandId: scopedBrandId,
+                    accountId: resource.resourceId,
+                  },
+                },
                 create: {
                   accountId: resource.resourceId,
+                  brandId: scopedBrandId,
                   brandName: null,
                   companyCnpj: null,
                   ...accountData,
@@ -1212,7 +1262,12 @@ export async function syncAccountDetailsForUser(
                 `Unable to resolve account ${resource.resourceId} for user access link`
               );
             }
-            existingAccountById.set(resource.resourceId, accountRecord);
+            existingAccountById.set(accountKey, accountRecord);
+            existingAccountById.set(accountRecord.accountId, accountRecord);
+            existingAccountByDbId.set(
+              accountRecord.id ?? accountRecord.accountId,
+              accountRecord
+            );
 
             const incomingAccess: UserAccountAccessConsentCandidate = {
               consentId: consent.consentId,
@@ -1220,9 +1275,7 @@ export async function syncAccountDetailsForUser(
               consentStatusUpdatedAt:
                 (consent.statusUpdatedAt as Date | null | undefined) ?? null,
             };
-            const existingWinner = winningAccessByAccountId.get(
-              resource.resourceId
-            );
+            const existingWinner = winningAccessByAccountId.get(accountKey);
             const winner =
               existingWinner &&
               !shouldReplaceUserAccountAccessConsent({
@@ -1231,8 +1284,8 @@ export async function syncAccountDetailsForUser(
               })
                 ? existingWinner
                 : incomingAccess;
-            winningAccessByAccountId.set(resource.resourceId, winner);
-            candidateAccounts.add(resource.resourceId);
+            winningAccessByAccountId.set(accountKey, winner);
+            candidateAccounts.add(accountKey);
 
             return {
               ok: true as const,
@@ -1283,7 +1336,8 @@ export async function syncAccountDetailsForUser(
           continue;
         }
 
-        allAccountsById.set(account.accountId, {
+        allAccountsById.set(account.id ?? account.accountId, {
+          id: account.id,
           accountId: account.accountId,
           consentId: result.accessConsentId,
           lastTransactionUpdate: account.lastTransactionUpdate,
@@ -1302,6 +1356,7 @@ export async function syncAccountDetailsForUser(
     const createRows: Array<{
       userId: string;
       accountId: string;
+      accountDbId: string;
       consentId: string;
     }> = [];
     const updateRowsByAccountId = new Map<
@@ -1309,8 +1364,8 @@ export async function syncAccountDetailsForUser(
       { accountId: string; consentId: string; previousConsentId: string }
     >();
 
-    for (const accountId of candidateAccounts) {
-      const winner = winningAccessByAccountId.get(accountId);
+    for (const accountKey of candidateAccounts) {
+      const winner = winningAccessByAccountId.get(accountKey);
       if (!winner) {
         continue;
       }
@@ -1321,33 +1376,39 @@ export async function syncAccountDetailsForUser(
         captureSyncStepError(
           ownershipError,
           "syncAccountDetailsForUser.invalidAccessWinner",
-          { userId, accountId, consentId: winner.consentId },
+          { userId, accountKey, consentId: winner.consentId },
           "warning"
         );
         console.warn(
           "[syncAccountDetailsForUser] skipped invalid winner consent",
           {
             userId,
-            accountId,
+            accountKey,
             consentId: winner.consentId,
           }
         );
         continue;
       }
 
-      const existing = existingAccessByAccountId.get(accountId);
+      const account = existingAccountById.get(accountKey);
+      if (!account) {
+        continue;
+      }
+
+      const existing = existingAccessByAccountId.get(accountKey);
       if (!existing) {
         createRows.push({
           userId,
-          accountId,
+          accountId: account.accountId,
+          accountDbId: account.id ?? account.accountId,
           consentId: winner.consentId,
         });
         continue;
       }
 
       if (existing.consentId !== winner.consentId) {
-        updateRowsByAccountId.set(accountId, {
-          accountId,
+        updateRowsByAccountId.set(account.id ?? account.accountId, {
+          accountId: account.id ?? account.accountId,
           consentId: winner.consentId,
           previousConsentId: existing.consentId,
         });
@@ -1365,10 +1426,11 @@ export async function syncAccountDetailsForUser(
         const persistedCreateRows = await prisma.userAccountAccess.findMany({
           where: {
             userId,
-            accountId: { in: createRows.map(row => row.accountId) },
+            accountDbId: { in: createRows.map(row => row.accountDbId) },
           },
           select: {
             accountId: true,
+            accountDbId: true,
             consentId: true,
             consent: {
               select: {
@@ -1380,15 +1442,19 @@ export async function syncAccountDetailsForUser(
         });
 
         for (const persistedRow of persistedCreateRows) {
-          const winner = winningAccessByAccountId.get(persistedRow.accountId);
+          const account = existingAccountByDbId.get(persistedRow.accountDbId);
+          const accountKey = account
+            ? `${account.brandId}:${account.accountId}`
+            : "";
+          const winner = winningAccessByAccountId.get(accountKey);
           if (!winner || winner.consentId === persistedRow.consentId) {
             continue;
           }
           if (!allowedConsentIds.has(winner.consentId)) {
             continue;
           }
-          updateRowsByAccountId.set(persistedRow.accountId, {
-            accountId: persistedRow.accountId,
+          updateRowsByAccountId.set(persistedRow.accountDbId, {
+            accountId: persistedRow.accountDbId,
             consentId: winner.consentId,
             previousConsentId: persistedRow.consentId,
           });
@@ -1406,7 +1472,7 @@ export async function syncAccountDetailsForUser(
                   tx.userAccountAccess.updateMany({
                     where: {
                       userId,
-                      accountId: updateAccess.accountId,
+                      accountDbId: updateAccess.accountId,
                       consentId: updateAccess.previousConsentId,
                     },
                     data: { consentId: updateAccess.consentId },
@@ -1467,6 +1533,7 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
     const batch = accounts.slice(i, i + BATCH_SIZE);
     const results = await Promise.all(
       batch.map(async account => {
+        const accountDbId = account.id ?? account.accountId;
         try {
           const balance = await accountsApi.getBalance(
             account.consentId,
@@ -1474,7 +1541,7 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
           );
 
           await prisma.account.update({
-            where: { accountId: account.accountId },
+            where: { id: accountDbId },
             data: {
               availableAmount: parseFloat(
                 balance?.availableAmount?.amount ?? "0"
@@ -1544,27 +1611,35 @@ export async function syncAccountTransactions(
         OR: accounts.map(account => ({
           userId: account.userId,
           consentId: account.consentId,
-          accountId: account.accountId,
+          accountDbId: account.id,
         })),
       },
       select: {
         userId: true,
         consentId: true,
         accountId: true,
+        accountDbId: true,
         account: { select: { brandName: true } },
         consent: { select: { organizationName: true } },
       },
     });
 
     for (const access of accountAccesses) {
+      const providerName =
+        access.consent.organizationName ?? access.account.brandName ?? null;
+      providerNameByAccount.set(
+        `${access.userId}:${access.consentId}:${access.accountDbId}`,
+        providerName
+      );
       providerNameByAccount.set(
         `${access.userId}:${access.consentId}:${access.accountId}`,
-        access.consent.organizationName ?? access.account.brandName ?? null
+        providerName
       );
     }
   }
 
   for (const account of accounts) {
+    const accountDbId = account.id ?? account.accountId;
     const fresh = isFresh(
       account.lastTransactionSync,
       freshnessDays,
@@ -1595,7 +1670,7 @@ export async function syncAccountTransactions(
         const transactionIds = transactions.map(t => t.transactionId);
         const providerName =
           providerNameByAccount.get(
-            `${account.userId}:${account.consentId}:${account.accountId}`
+            `${account.userId}:${account.consentId}:${accountDbId}`
           ) ?? null;
         const itauScoped = isItauAccountProvider(providerName);
         const selectExisting = {
@@ -1611,6 +1686,7 @@ export async function syncAccountTransactions(
           currency: true,
           transactionDateTime: true,
           accountId: true,
+          accountDbId: true,
           partieCnpjCpf: true,
           partiePersonType: true,
           partieCompeCode: true,
@@ -1668,6 +1744,7 @@ export async function syncAccountTransactions(
             ? preferItauAccountAliasData(
                 {
                   accountId: existing.accountId,
+                  accountDbId: existing.accountDbId,
                   completedAuthorisedPaymentType:
                     existing.completedAuthorisedPaymentType,
                   creditDebitType: existing.creditDebitType,
@@ -1712,7 +1789,10 @@ export async function syncAccountTransactions(
         };
         if (transactionIds.length > 0) {
           const existing = await prisma.transaction.findMany({
-            where: { transactionId: { in: transactionIds } },
+            where: {
+              accountDbId,
+              transactionId: { in: transactionIds },
+            },
             select: selectExisting,
           });
           for (const row of existing) {
@@ -1736,7 +1816,7 @@ export async function syncAccountTransactions(
             const maxDate = new Date(maxMs + 48 * 60 * 60 * 1000);
             existingAliasCandidates = await prisma.transaction.findMany({
               where: {
-                accountId: account.accountId,
+                accountDbId,
                 transactionId: { notIn: transactionIds },
                 transactionDateTime: { gte: minDate, lte: maxDate },
                 completedAuthorisedPaymentType: {
@@ -1754,6 +1834,7 @@ export async function syncAccountTransactions(
         for (const apiTransaction of transactions) {
           const data = {
             accountId: account.accountId,
+            accountDbId,
             completedAuthorisedPaymentType:
               apiTransaction.completedAuthorisedPaymentType,
             creditDebitType: apiTransaction.creditDebitType,
@@ -1839,7 +1920,12 @@ export async function syncAccountTransactions(
                 );
                 const racedByTransactionId =
                   await prisma.transaction.findUnique({
-                    where: { transactionId: apiTransaction.transactionId },
+                    where: {
+                      accountDbId_transactionId: {
+                        accountDbId,
+                        transactionId: apiTransaction.transactionId,
+                      },
+                    },
                     select: selectExisting,
                   });
                 if (racedByTransactionId) {
@@ -1856,8 +1942,8 @@ export async function syncAccountTransactions(
                 if (providerDedupeKey) {
                   const racedRow = await prisma.transaction.findUnique({
                     where: {
-                      accountId_providerDedupeKey: {
-                        accountId: account.accountId,
+                      accountDbId_providerDedupeKey: {
+                        accountDbId,
                         providerDedupeKey,
                       },
                     },
@@ -1974,7 +2060,7 @@ export async function syncAccountTransactions(
       );
 
       await prisma.account.update({
-        where: { accountId: account.accountId },
+        where: { id: accountDbId },
         data: {
           lastTransactionSync: new Date(),
           ...(newTransactionsCount > 0 &&

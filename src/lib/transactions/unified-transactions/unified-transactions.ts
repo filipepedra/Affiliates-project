@@ -172,6 +172,7 @@ type AccountTransactionLike = {
   creditDebitType: "CREDITO" | "DEBITO";
   userId: string | null;
   accountId: string;
+  accountDbId?: string | null;
   partieCnpjCpf?: string | null;
   partiePersonType?: string | null;
   user?: { cpf?: string | null; name?: string | null } | null;
@@ -244,6 +245,7 @@ export function transformAccountTransaction(
     isInstallment: false,
     userId: tx.userId,
     accountId: tx.accountId,
+    accountDbId: tx.accountDbId ?? null,
     bankName: tx.account?.organizationName || null,
     sameHolder,
     partiePersonType,
@@ -274,8 +276,8 @@ export function transformCreditCardTransaction(
   // Determinar se é parcelado
   const isInstallment = Boolean(
     tx.paymentType === "A_PRAZO" ||
-      tx.otherCreditsType === "PARCELAMENTO_FATURA" ||
-      (tx.chargeNumber && tx.chargeNumber > 1)
+    tx.otherCreditsType === "PARCELAMENTO_FATURA" ||
+    (tx.chargeNumber && tx.chargeNumber > 1)
   );
 
   // Transações de cartão não têm partieCnpjCpf, então sameHolder é sempre false

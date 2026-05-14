@@ -21,11 +21,11 @@ export async function GET(
       return new NextResponse("Não autorizado", { status: 401 });
     }
 
-    const { accountId } = context.params;
+    const { accountId: accountDbId } = context.params;
 
     // Get user from database and verify account belongs to user
     const { user: dbUser, accountAccess } =
-      await resolveUserAccountAccessByClerkId(session.userId, accountId);
+      await resolveUserAccountAccessByClerkId(session.userId, accountDbId);
 
     if (!dbUser) {
       return new NextResponse("Usuário não encontrado", { status: 404 });
@@ -37,7 +37,7 @@ export async function GET(
 
     // Get transactions from database
     const transactions = await prisma.transaction.findMany({
-      where: { accountId },
+      where: { accountDbId: accountAccess.account?.id ?? accountDbId },
       orderBy: { transactionDateTime: "desc" },
     });
 
@@ -86,9 +86,9 @@ export async function POST(
     return new NextResponse("Não autorizado", { status: 401 });
   }
 
-  const { accountId } = context.params;
+  const { accountId: accountDbId } = context.params;
   const { user: dbUser, accountAccess } =
-    await resolveUserAccountAccessByClerkId(session.userId, accountId);
+    await resolveUserAccountAccessByClerkId(session.userId, accountDbId);
 
   if (!dbUser) {
     return new NextResponse("Usuário não encontrado", { status: 404 });
@@ -129,7 +129,7 @@ export async function POST(
   }
 
   return updateTransactions({
-    accountId,
+    accountId: accountDbId,
     getTransactionsFn: accountsApi.getAllTransactions,
     errorMessage: "Error fetching transactions",
     successMessage: "Transactions updated successfully",

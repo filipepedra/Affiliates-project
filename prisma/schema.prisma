@@ -9,10 +9,11 @@ datasource db {
 }
 
 model Account {
-  id                                  String              @id @default(cuid())
-  accountId                           String              @unique
-  createdAt                           DateTime            @default(now())
-  updatedAt                           DateTime            @updatedAt
+  id                                  String                @id @default(cuid())
+  accountId                           String
+  brandId                             String
+  createdAt                           DateTime              @default(now())
+  updatedAt                           DateTime              @updatedAt
   brandName                           String?
   companyCnpj                         String?
   type                                String
@@ -21,19 +22,23 @@ model Account {
   checkDigit                          String
   branchCode                          String
   subtype                             String?
-  currency                            String              @default("BRL")
-  availableAmount                     Float               @default(0)
-  availableAmountCurrency             String              @default("BRL")
-  blockedAmount                       Float               @default(0)
-  blockedAmountCurrency               String              @default("BRL")
-  automaticallyInvestedAmount         Float               @default(0)
-  automaticallyInvestedAmountCurrency String              @default("BRL")
+  currency                            String                @default("BRL")
+  availableAmount                     Float                 @default(0)
+  availableAmountCurrency             String                @default("BRL")
+  blockedAmount                       Float                 @default(0)
+  blockedAmountCurrency               String                @default("BRL")
+  automaticallyInvestedAmount         Float                 @default(0)
+  automaticallyInvestedAmountCurrency String                @default("BRL")
   balanceUpdateDateTime               DateTime?
   detailsSyncedAt                     DateTime?
   lastTransactionUpdate               DateTime?
   lastTransactionSync                 DateTime?
   transactions                        Transaction[]
+  unifiedTransactions                 UnifiedTransactions[]
   userAccesses                        UserAccountAccess[]
+
+  @@unique([brandId, accountId])
+  @@index([accountId])
 }
 
 model Consent {
@@ -255,11 +260,14 @@ model Transaction {
   partieNumber                   String?
   partieCheckDigit               String?
   accountId                      String
-  account                        Account                    @relation(fields: [accountId], references: [accountId])
+  accountDbId                    String
+  account                        Account                    @relation(fields: [accountDbId], references: [id])
 
-  @@unique([accountId, providerDedupeKey])
-  @@index([accountId, transactionDateTime, completedAuthorisedPaymentType], map: "Transaction_account_alias_candidates_idx")
-  @@index([accountId, transactionId])
+  @@unique([accountDbId, transactionId])
+  @@unique([accountDbId, providerDedupeKey])
+  @@index([accountDbId, transactionDateTime, completedAuthorisedPaymentType], map: "Transaction_account_alias_candidates_idx")
+  @@index([accountDbId, transactionId])
+  @@index([accountId])
 }
 
 model ManualTransaction {
@@ -318,6 +326,7 @@ model UnifiedTransactions {
   isInstallment       Boolean            @default(false)
   userId              String
   accountId           String?
+  accountDbId         String?
   monthYear           String
   dayOfWeek           Int
   amountAbs           Float
@@ -330,8 +339,10 @@ model UnifiedTransactions {
   category            String?
   transactionSplits   TransactionSplit[] @relation("UnifiedTransactionSplit")
   splitSettlement     SplitSettlement?
+  bankAccount         Account?           @relation(fields: [accountDbId], references: [id], onDelete: SetNull)
 
   @@unique([userId, sourceType, transactionId])
+  @@unique([userId, sourceType, accountDbId, transactionId])
   @@index([amount])
   @@index([category])
   @@index([isBillPayment])
@@ -341,6 +352,7 @@ model UnifiedTransactions {
   @@index([paymentType])
   @@index([sameHolder])
   @@index([userId, category, isInvestment, sameHolder, isBillPayment])
+  @@index([accountDbId])
   @@index([userId, monthYear])
   @@index([userId, transactionDate])
   @@index([userId, creditDebitType, transactionDate])
@@ -685,17 +697,19 @@ model UserFinancialSnapshot {
 }
 
 model UserAccountAccess {
-  id        String   @id @default(cuid())
-  userId    String
-  accountId String
-  consentId String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  account   Account  @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
-  consent   Consent  @relation(fields: [consentId], references: [consentId], onDelete: Cascade)
+  id          String   @id @default(cuid())
+  userId      String
+  accountId   String
+  accountDbId String
+  consentId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     Account  @relation(fields: [accountDbId], references: [id], onDelete: Cascade)
+  consent     Consent  @relation(fields: [consentId], references: [consentId], onDelete: Cascade)
 
-  @@unique([userId, accountId])
+  @@unique([userId, accountDbId])
+  @@index([accountDbId])
   @@index([accountId])
   @@index([consentId])
   @@index([userId])

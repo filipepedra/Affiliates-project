@@ -1,0 +1,54 @@
+# ADR: Bank Account Identity Scope
+
+## Status
+
+Accepted for issue #913.
+
+## Context
+
+Open Finance bank account resource identifiers are provider-facing external IDs. Treating `Account.accountId` as globally unique can merge accounts when different institutions emit the same external account ID. At the same time, the product must preserve joint/shared account behavior: if the same institution and the same external account are seen by more than one user, those users should share the canonical account row through separate `UserAccountAccess` rows.
+
+## Decision
+
+Bank account identity is scoped by `Consent.brandId + Account.accountId`.
+
+- `Account.id` is the internal account selector for browser/API flows.
+- `Account.accountId` remains the external Open Finance account ID for provider calls, display, and debug compatibility.
+- `Account.brandId` stores the owner institution scope copied from the consent that discovered the account.
+- `UserAccountAccess.accountDbId` links users to the internal `Account.id`; `UserAccountAccess.accountId` is retained as denormalized external metadata.
+- `Transaction.accountDbId` scopes persisted bank transactions to the internal account while preserving the external `accountId` field.
+- `UnifiedTransactions.accountDbId` scopes account-source projection and account filters to the internal account.
+
+## Alternatives considered
+
+### Global `accountId`
+
+Rejected because two institutions can emit the same external account ID. A global unique key can merge balances, transactions, and access links across banks.
+
+### `userId + accountId`
+
+Rejected because it breaks legitimate shared/joint account behavior. Two users seeing the same institution account would create duplicate canonical account rows, fragmenting balances and provider transaction dedupe.
+
+### `brandId + accountId + userId`
+
+Rejected for the same joint-account reason as `userId + accountId`; `UserAccountAccess` is the correct user-level ownership boundary.
+
+## Migration preconditions
+
+Before applying the schema migration in production, run read-only checks and require:
+
+1. zero account-linked `UserAccountAccess` rows whose linked `Consent.brandId` is null;
+2. zero existing external `accountId` values linked to more than one distinct `brandId`;
+3. all existing `Transaction` and account-source `UnifiedTransactions` rows can be backfilled from their linked `Account` row.
+
+The migration intentionally raises deploy-blocking errors if these invariants are violated.
+
+## Runtime behavior
+
+During account sync, a missing consent `brandId` is treated as a non-fatal account-resource failure and captured as a Sentry warning with non-PII context. The affected account is skipped while the rest of the sync can continue.
+
+Open Finance calls still use the external account ID (`Account.accountId`). Authorization and database writes use the internal account ID (`Account.id` / `accountDbId`).
+
+## Rollback notes
+
+Rollback is constrained after data is written with multiple rows sharing the same external `accountId` across brands. Dropping `brandId` scoping would require first proving there are no cross-brand collisions or consolidating rows manually. Public browser selectors should not be rolled back to external IDs once clients depend on internal `Account.id`.

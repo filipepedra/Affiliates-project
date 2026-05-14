@@ -586,9 +586,10 @@ async function seedBank(
   });
   plan.resourcesCreated += 2;
 
-  await prisma.account.create({
+  const account = await prisma.account.create({
     data: {
       accountId,
+      brandId: bank.brandName,
       brandName: bank.brandName,
       companyCnpj: bank.cnpj,
       type: "CONTA_DEPOSITO_A_VISTA",
@@ -612,6 +613,7 @@ async function seedBank(
     data: {
       userId,
       accountId,
+      accountDbId: account.id,
       consentId: bank.consentId,
     },
   });
@@ -750,6 +752,7 @@ async function seedBank(
           partieNumber: "11112222",
           partieCheckDigit: "0",
           accountId,
+          accountDbId: account.id,
         },
       });
       plan.incomeTransactionsCreated++;
@@ -779,6 +782,7 @@ async function seedBank(
           partieNumber: "22223333",
           partieCheckDigit: "0",
           accountId,
+          accountDbId: account.id,
         },
       });
       plan.incomeTransactionsCreated++;

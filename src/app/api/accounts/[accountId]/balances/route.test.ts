@@ -105,7 +105,7 @@ describe("POST /api/accounts/[accountId]/balances", () => {
     );
     expect(accountsApi.getBalance).toHaveBeenCalledWith("consent-1", "acc-1");
     expect(prisma.account.update).toHaveBeenCalledWith({
-      where: { accountId: "acc-1" },
+      where: { id: "acc-1" },
       data: {
         availableAmount: 100.5,
         availableAmountCurrency: "BRL",

@@ -65,6 +65,7 @@ describe("POST /api/accounts", () => {
     prisma.consent.findUnique.mockResolvedValue({
       consentId: "consent-1",
       userId: "user-1",
+      brandId: "brand-1",
     });
     getAvailableResourceIdsForConsent.mockResolvedValue({
       resourceIds: ["acc-1"],
@@ -86,6 +87,7 @@ describe("POST /api/accounts", () => {
       updateDateTime: "2026-02-20T10:00:00Z",
     });
     prisma.account.upsert.mockResolvedValue({
+      id: "account-db-1",
       accountId: "acc-1",
       brandName: null,
     });
