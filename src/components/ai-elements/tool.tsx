@@ -69,13 +69,13 @@ export type ToolHeaderProps = {
 );
 
 const statusLabels: Record<ToolPart["state"], string> = {
-  "approval-requested": "Awaiting Approval",
-  "approval-responded": "Responded",
-  "input-available": "Running",
-  "input-streaming": "Pending",
-  "output-available": "Completed",
-  "output-denied": "Denied",
-  "output-error": "Error",
+  "approval-requested": "Aguardando aprovação",
+  "approval-responded": "Respondido",
+  "input-available": "Executando",
+  "input-streaming": "Preparando",
+  "output-available": "Concluído",
+  "output-denied": "Negado",
+  "output-error": "Erro",
 };
 
 const statusIcons: Record<ToolPart["state"], ReactNode> = {
@@ -89,7 +89,7 @@ const statusIcons: Record<ToolPart["state"], ReactNode> = {
 };
 
 export const getStatusBadge = (status: ToolPart["state"]) => (
-  <Badge className="gap-1.5 rounded-full text-xs" variant="secondary">
+  <Badge className="gap-1.5 rounded-full py-1 text-xs" variant="secondary">
     {statusIcons[status]}
     {statusLabels[status]}
   </Badge>

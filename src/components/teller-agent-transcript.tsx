@@ -163,7 +163,7 @@ function TellerAgentTranscriptToolPart({
         type={toolPart.type as ToolUIPart["type"]}
         state={toolState}
         title={getTellerAgentToolLabel(toolPart.type)}
-        className="cursor-pointer"
+        className="cursor-pointer [&>div:first-child>*:last-child]:ml-auto [&>div:first-child]:flex-1"
       />
       <ToolContent>
         <ToolInput input={toolPart.input || {}} />

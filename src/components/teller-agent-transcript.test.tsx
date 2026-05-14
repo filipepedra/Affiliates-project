@@ -57,14 +57,16 @@ jest.mock("@/components/ai-elements/tool", () => ({
     title,
     type,
     state,
+    className,
     isInteractive = true,
   }: {
     title?: string;
     type: string;
     state: string;
+    className?: string;
     isInteractive?: boolean;
   }) => (
-    <div>
+    <div className={className} data-testid="tool-header">
       {title ?? type} {state}
       {isInteractive ? <span data-testid="tool-chevron">chevron</span> : null}
     </div>
@@ -256,6 +258,10 @@ describe("TellerAgentTranscript", () => {
     expect(
       transcript.getByText(JSON.stringify({ rows: 1 }))
     ).toBeInTheDocument();
+    expect(transcript.getByTestId("tool-header")).toHaveClass(
+      "[&>div:first-child>*:last-child]:ml-auto",
+      "[&>div:first-child]:flex-1"
+    );
     expect(transcript.getByTestId("tool-chevron")).toBeInTheDocument();
   });
 
