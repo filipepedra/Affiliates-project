@@ -135,32 +135,6 @@ describe("TellerAgentTranscript", () => {
     expect(screen.getByText("Pronto.")).toBeInTheDocument();
   });
 
-  it("adds top spacing to a tool rendered after another part", () => {
-    render(
-      <TellerAgentTranscript
-        toolDebugMode="summary"
-        messages={[
-          {
-            id: "m1",
-            role: "assistant",
-            parts: [
-              { type: "text", text: "Calculando:" },
-              {
-                type: "tool-get_user_data",
-                state: "output-available",
-                output: { rows: 1 },
-              },
-            ],
-          },
-        ]}
-      />
-    );
-
-    expect(
-      screen.getByText("tool-get_user_data output-available").parentElement
-    ).toHaveClass("mt-4");
-  });
-
   it("renders generic tool debug details in full mode", () => {
     render(
       <TellerAgentTranscript

@@ -82,13 +82,11 @@ function isToolPart(part: TellerAgentTranscriptPart) {
 type TellerAgentTranscriptToolPartProps = {
   toolPart: TellerAgentTranscriptPart;
   toolDebugMode: TellerAgentToolDebugMode;
-  className?: string;
 };
 
 function TellerAgentTranscriptToolPart({
   toolPart,
   toolDebugMode,
-  className,
 }: TellerAgentTranscriptToolPartProps) {
   const toolState = getToolState(toolPart.state);
   const chartPayload = useMemo(
@@ -104,7 +102,7 @@ function TellerAgentTranscriptToolPart({
 
   if (!isFullDebug) {
     return (
-      <div className={cn("not-prose mb-4 w-full rounded-md border", className)}>
+      <div className="not-prose mb-4 w-full rounded-md border">
         <ToolHeader
           type={toolPart.type as ToolUIPart["type"]}
           state={toolState}
@@ -116,7 +114,7 @@ function TellerAgentTranscriptToolPart({
   }
 
   return (
-    <Tool className={className}>
+    <Tool>
       <ToolHeader
         type={toolPart.type as ToolUIPart["type"]}
         state={toolState}
@@ -216,7 +214,6 @@ export function TellerAgentTranscript({
                   key={`${message.id}-${index}`}
                   toolPart={part}
                   toolDebugMode={toolDebugMode}
-                  className={index > 0 ? "mt-4" : undefined}
                 />
               );
             }
