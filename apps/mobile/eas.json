@@ -25,7 +25,7 @@
     },
     "production": {
       "environment": "production",
-      "autoIncrement": true,
+      "autoIncrement": false,
       "android": {
         "image": "ubuntu-22.04-jdk-17-ndk-r26b"
       },
