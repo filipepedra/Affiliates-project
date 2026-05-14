@@ -5,10 +5,6 @@ import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 import { SENTRY_WEB_APP_STUCK } from "@/lib/mobile-bridge-observability";
 
-type BridgeWindow = Window & {
-  ReactNativeWebView?: { postMessage: (message: string) => void };
-};
-
 const BRIDGE_STUCK_TIMEOUT_MS = 8_000;
 
 export function BridgeTimeoutGuard() {
@@ -16,8 +12,7 @@ export function BridgeTimeoutGuard() {
 
   useEffect(() => {
     if (isLoaded) return;
-    const bridgeWindow = window as BridgeWindow;
-    const webView = bridgeWindow.ReactNativeWebView;
+    const webView = window.ReactNativeWebView;
     if (!webView) return;
 
     const startedAt = Date.now();

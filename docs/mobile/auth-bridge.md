@@ -73,6 +73,13 @@ Sincronizar autenticacao nativa (Clerk Expo) e sessao web no WebView com handsha
 - `withAuth` renderiza `HomeLoadingSkeleton` enquanto `useUser().isLoaded === false` **e** durante a transição não autenticada (`isLoaded && !isSignedIn`), enquanto o `useEffect` despacha `router.replace("/sign-up")`. Em ambos os casos, preserva layout, logo, botão Teller e avatar skeleton sem expor dados protegidos.
 - `UserNav` mantém o espaço do avatar com skeleton enquanto Clerk ainda não carregou.
 
+## Detecção web do app mobile e chrome de layout
+
+- A web usa `MobileAppProvider` + `useIsMobileApp()` (`src/hooks/use-is-mobile-app.tsx`) como sinal compartilhado e SSR-safe para detectar o shell Expo. O valor inicial é sempre `false`; após o primeiro efeito no cliente, ele vira `true` somente quando `window.ReactNativeWebView` existe.
+- `Window.ReactNativeWebView` é tipado uma única vez em `src/types/react-native-webview.d.ts`; componentes web não devem recriar tipos locais para esse handle.
+- `Layout` (`src/components/layout.tsx`) usa esse sinal junto com `usePathname()`: a header desktop/web é preservada em browsers, PWA e na home (`/`) dentro do WebView, mas é escondida nas rotas não-home dentro do app mobile. O `main` remove o padding superior mobile nesse caso para não deixar o gap da header removida.
+- Essa detecção não gera eventos de analytics nem logs adicionais; o provider apenas atualiza o estado React quando `window.ReactNativeWebView` é detectado.
+
 ## Autenticacao backend dual-channel (Issue #518)
 
 - Rotas protegidas de fase 1 aceitam dois canais de autenticacao:

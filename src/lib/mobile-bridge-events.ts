@@ -25,21 +25,12 @@ type ConsentCorrelationMetadata = {
   callbackPath?: string;
 };
 
-type ReactNativeWebViewHandle = {
-  postMessage: (message: string) => void;
-};
-
-type BridgeWindow = Window & {
-  ReactNativeWebView?: ReactNativeWebViewHandle;
-};
-
 function postBridgePayload(payload: BridgePayload): boolean {
   if (typeof window === "undefined") {
     return false;
   }
 
-  const bridgeWindow = window as BridgeWindow;
-  const nativeBridge = bridgeWindow.ReactNativeWebView;
+  const nativeBridge = window.ReactNativeWebView;
 
   if (!nativeBridge || typeof nativeBridge.postMessage !== "function") {
     return false;

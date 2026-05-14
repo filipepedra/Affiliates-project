@@ -62,9 +62,7 @@ function isMobileWebView(): boolean {
   if (typeof window === "undefined") {
     return false;
   }
-  return Boolean(
-    (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView
-  );
+  return Boolean(window.ReactNativeWebView);
 }
 
 function formatCooldown(seconds: number): string {

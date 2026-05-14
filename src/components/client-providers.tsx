@@ -10,6 +10,7 @@ import { useState } from "react";
 import { BankSelectionProvider } from "@/contexts/BankSelectionContext";
 import { PostHogProvider } from "./PostHogProvider";
 import { SyncJobProvider } from "@/contexts/sync-job-context";
+import { MobileAppProvider } from "@/hooks/use-is-mobile-app";
 
 export function ClientProviders({ children }: { children: React.ReactNode }) {
   const localization = ptBR as unknown as ComponentProps<
@@ -39,7 +40,7 @@ export function ClientProviders({ children }: { children: React.ReactNode }) {
               disableTransitionOnChange
             >
               <SyncJobProvider>
-                {children}
+                <MobileAppProvider>{children}</MobileAppProvider>
                 <Toaster />
               </SyncJobProvider>
             </ThemeProvider>
