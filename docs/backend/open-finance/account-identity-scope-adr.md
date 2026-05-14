@@ -51,6 +51,16 @@ During account sync, a missing consent `brandId` is treated as a non-fatal accou
 
 Open Finance calls still use the external account ID (`Account.accountId`). Authorization and database writes use the internal account ID (`Account.id` / `accountDbId`).
 
+## Public API contract
+
+Account detail subroutes such as `/api/accounts/[accountId]/balances` now expect `[accountId]` to be the internal `Account.id`, not the external Open Finance `Account.accountId`. Clients that keep using the external provider ID will fail the `UserAccountAccess.userId_accountDbId` lookup and receive `404`.
+
+## Deploy notes
+
+The Prisma migration is intentionally blocking and performs full-table backfills/index changes on `Transaction` and `UnifiedTransactions`. For large production tables, schedule an explicit maintenance window or split the rollout into an operator-run migration plan (nullable column, batched backfill, validated constraints, and concurrent indexes) before applying equivalent DDL.
+
+The `(accountDbId, providerDedupeKey)` unique index now enforces account-scoped provider alias dedupe at the database layer; the Itaú alias guard remains app-level matching logic, but duplicate canonical writes are constrained by the DB.
+
 ## Rollback notes
 
 Rollback is constrained after data is written with multiple rows sharing the same external `accountId` across brands. Dropping `brandId` scoping would require first proving there are no cross-brand collisions or consolidating rows manually. Public browser selectors should not be rolled back to external IDs once clients depend on internal `Account.id`.

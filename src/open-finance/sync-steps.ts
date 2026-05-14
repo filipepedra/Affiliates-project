@@ -73,7 +73,7 @@ import {
 import axios from "axios";
 
 export type SyncedAccount = {
-  id?: string;
+  id: string;
   accountId: string;
   consentId: string;
   lastTransactionUpdate: Date | null;
@@ -1038,18 +1038,13 @@ export async function syncAccountDetailsForUser(
   });
   const existingAccountById: Map<string, (typeof existingAccounts)[number]> =
     new Map(
-      existingAccounts.flatMap(account => [
-        [`${account.brandId}:${account.accountId}`, account] as const,
-        [account.accountId, account] as const,
-      ])
-    );
-  const existingAccountByDbId: Map<string, (typeof existingAccounts)[number]> =
-    new Map(
       existingAccounts.map(account => [
-        account.id ?? account.accountId,
+        `${account.brandId}:${account.accountId}`,
         account,
       ])
     );
+  const existingAccountByDbId: Map<string, (typeof existingAccounts)[number]> =
+    new Map(existingAccounts.map(account => [account.id, account]));
 
   const accountConsents = approvedConsents
     .filter(consent =>
@@ -1121,9 +1116,16 @@ export async function syncAccountDetailsForUser(
       });
 
       for (const row of existingAccessRows) {
-        const rowAccountKey = row.account?.brandId
-          ? `${row.account.brandId}:${row.accountId}`
-          : row.accountId;
+        if (!row.account?.brandId) {
+          captureSyncStepError(
+            new Error("Missing brandId for prefetched account access"),
+            "syncAccountDetailsForUser.accessPrefetchMissingBrandId",
+            { userId, accountId: row.accountId, accountDbId: row.accountDbId },
+            "warning"
+          );
+          continue;
+        }
+        const rowAccountKey = `${row.account.brandId}:${row.accountId}`;
         existingAccessByAccountId.set(rowAccountKey, row);
       }
     } catch (error) {
@@ -1168,10 +1170,7 @@ export async function syncAccountDetailsForUser(
             return { ok: false as const, skippedDueToRejected: true as const };
           }
 
-          if (
-            Object.prototype.hasOwnProperty.call(consent, "brandId") &&
-            !consent.brandId
-          ) {
+          if (!consent.brandId) {
             captureSyncStepError(
               new Error("Missing brandId for account sync consent"),
               "syncAccountDetailsForUser.missingBrandId",
@@ -1181,10 +1180,8 @@ export async function syncAccountDetailsForUser(
             return { ok: false as const };
           }
 
-          const scopedBrandId = consent.brandId ?? consent.consentId;
-          const accountKey: string = consent.brandId
-            ? `${consent.brandId}:${resource.resourceId}`
-            : resource.resourceId;
+          const scopedBrandId = consent.brandId;
+          const accountKey = `${scopedBrandId}:${resource.resourceId}`;
           const existingAccount = existingAccountById.get(accountKey);
           const shouldRefreshDetails = shouldRefreshResourceDetails(
             existingAccount,
@@ -1263,11 +1260,7 @@ export async function syncAccountDetailsForUser(
               );
             }
             existingAccountById.set(accountKey, accountRecord);
-            existingAccountById.set(accountRecord.accountId, accountRecord);
-            existingAccountByDbId.set(
-              accountRecord.id ?? accountRecord.accountId,
-              accountRecord
-            );
+            existingAccountByDbId.set(accountRecord.id, accountRecord);
 
             const incomingAccess: UserAccountAccessConsentCandidate = {
               consentId: consent.consentId,
@@ -1336,7 +1329,7 @@ export async function syncAccountDetailsForUser(
           continue;
         }
 
-        allAccountsById.set(account.id ?? account.accountId, {
+        allAccountsById.set(account.id, {
           id: account.id,
           accountId: account.accountId,
           consentId: result.accessConsentId,
@@ -1359,9 +1352,9 @@ export async function syncAccountDetailsForUser(
       accountDbId: string;
       consentId: string;
     }> = [];
-    const updateRowsByAccountId = new Map<
+    const updateRowsByAccountDbId = new Map<
       string,
-      { accountId: string; consentId: string; previousConsentId: string }
+      { accountDbId: string; consentId: string; previousConsentId: string }
     >();
 
     for (const accountKey of candidateAccounts) {
@@ -1400,15 +1393,15 @@ export async function syncAccountDetailsForUser(
         createRows.push({
           userId,
           accountId: account.accountId,
-          accountDbId: account.id ?? account.accountId,
+          accountDbId: account.id,
           consentId: winner.consentId,
         });
         continue;
       }
 
       if (existing.consentId !== winner.consentId) {
-        updateRowsByAccountId.set(account.id ?? account.accountId, {
-          accountId: account.id ?? account.accountId,
+        updateRowsByAccountDbId.set(account.id, {
+          accountDbId: account.id,
           consentId: winner.consentId,
           previousConsentId: existing.consentId,
         });
@@ -1453,15 +1446,15 @@ export async function syncAccountDetailsForUser(
           if (!allowedConsentIds.has(winner.consentId)) {
             continue;
           }
-          updateRowsByAccountId.set(persistedRow.accountDbId, {
-            accountId: persistedRow.accountDbId,
+          updateRowsByAccountDbId.set(persistedRow.accountDbId, {
+            accountDbId: persistedRow.accountDbId,
             consentId: winner.consentId,
             previousConsentId: persistedRow.consentId,
           });
         }
       }
 
-      const updateRows = Array.from(updateRowsByAccountId.values());
+      const updateRows = Array.from(updateRowsByAccountDbId.values());
       if (updateRows.length > 0) {
         for (let i = 0; i < updateRows.length; i += ACCESS_UPDATE_CHUNK_SIZE) {
           const updateChunk = updateRows.slice(i, i + ACCESS_UPDATE_CHUNK_SIZE);
@@ -1472,7 +1465,7 @@ export async function syncAccountDetailsForUser(
                   tx.userAccountAccess.updateMany({
                     where: {
                       userId,
-                      accountDbId: updateAccess.accountId,
+                      accountDbId: updateAccess.accountDbId,
                       consentId: updateAccess.previousConsentId,
                     },
                     data: { consentId: updateAccess.consentId },
@@ -1495,7 +1488,7 @@ export async function syncAccountDetailsForUser(
           userId,
           candidateAccounts: candidateAccounts.size,
           createCount: createRows.length,
-          updateCount: updateRowsByAccountId.size,
+          updateCount: updateRowsByAccountDbId.size,
         }
       );
       throw error;
@@ -1533,8 +1526,8 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
     const batch = accounts.slice(i, i + BATCH_SIZE);
     const results = await Promise.all(
       batch.map(async account => {
-        const accountDbId = account.id ?? account.accountId;
         try {
+          const accountDbId = account.id;
           const balance = await accountsApi.getBalance(
             account.consentId,
             account.accountId
@@ -1631,15 +1624,11 @@ export async function syncAccountTransactions(
         `${access.userId}:${access.consentId}:${access.accountDbId}`,
         providerName
       );
-      providerNameByAccount.set(
-        `${access.userId}:${access.consentId}:${access.accountId}`,
-        providerName
-      );
     }
   }
 
   for (const account of accounts) {
-    const accountDbId = account.id ?? account.accountId;
+    const accountDbId = account.id;
     const fresh = isFresh(
       account.lastTransactionSync,
       freshnessDays,

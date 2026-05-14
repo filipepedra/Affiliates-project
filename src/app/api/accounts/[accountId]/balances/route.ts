@@ -57,7 +57,7 @@ export async function POST(
   try {
     balance = await accountsApi.getBalance(
       accountAccess.consentId,
-      accountAccess.account?.accountId ?? accountAccess.accountId
+      accountAccess.account.accountId
     );
   } catch (error) {
     logOpenFinanceError(
@@ -73,7 +73,7 @@ export async function POST(
   let updatedAccount;
   try {
     updatedAccount = await prisma.account.update({
-      where: { id: accountAccess.account?.id ?? accountDbId },
+      where: { id: accountAccess.account.id },
       data: {
         availableAmount: parseFloat(balance?.availableAmount?.amount || "0"),
         availableAmountCurrency: balance?.availableAmount?.currency,

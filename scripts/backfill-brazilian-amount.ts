@@ -29,6 +29,8 @@ async function main() {
         transactionId: true,
         brazilianAmount: true,
         createdAt: true,
+        userId: true,
+        creditCardAccountId: true,
       },
     });
 
@@ -38,7 +40,12 @@ async function main() {
 
     for (const tx of transactions) {
       const updated = await prisma.unifiedTransactions.updateMany({
-        where: { transactionId: tx.transactionId },
+        where: {
+          userId: tx.userId,
+          sourceType: "credit_card",
+          accountId: tx.creditCardAccountId,
+          transactionId: tx.transactionId,
+        },
         data: {
           brazilianAmount: tx.brazilianAmount,
           amountAbs: Math.abs(tx.brazilianAmount ?? 0),
@@ -74,6 +81,7 @@ async function main() {
         transactionId: true,
         amount: true,
         createdAt: true,
+        accountDbId: true,
       },
     });
 
@@ -83,7 +91,11 @@ async function main() {
 
     for (const tx of accountTransactions) {
       const updated = await prisma.unifiedTransactions.updateMany({
-        where: { transactionId: tx.transactionId },
+        where: {
+          sourceType: "account",
+          accountDbId: tx.accountDbId,
+          transactionId: tx.transactionId,
+        },
         data: {
           brazilianAmount: tx.amount,
           amountAbs: Math.abs(tx.amount ?? 0),

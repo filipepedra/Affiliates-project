@@ -394,10 +394,10 @@ export async function syncUserPipeline({
 
     const merged = new Map<string, SyncedAccount>();
     for (const dbAccount of accountsForWork) {
-      merged.set(dbAccount.accountId, dbAccount);
+      merged.set(dbAccount.id, dbAccount);
     }
     for (const apiAccount of accounts) {
-      merged.set(apiAccount.accountId, apiAccount);
+      merged.set(apiAccount.id, apiAccount);
     }
     accountsForWork = Array.from(merged.values()).filter(account =>
       availableAccountResourceKeys.has(

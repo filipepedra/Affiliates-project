@@ -341,7 +341,6 @@ model UnifiedTransactions {
   splitSettlement     SplitSettlement?
   bankAccount         Account?           @relation(fields: [accountDbId], references: [id], onDelete: SetNull)
 
-  @@unique([userId, sourceType, transactionId])
   @@unique([userId, sourceType, accountDbId, transactionId])
   @@index([amount])
   @@index([category])

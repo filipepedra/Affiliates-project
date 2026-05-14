@@ -37,7 +37,7 @@ export async function GET(
 
     // Get transactions from database
     const transactions = await prisma.transaction.findMany({
-      where: { accountDbId: accountAccess.account?.id ?? accountDbId },
+      where: { accountDbId: accountAccess.account.id },
       orderBy: { transactionDateTime: "desc" },
     });
 

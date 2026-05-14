@@ -82,7 +82,7 @@ export async function resolveUserAccountAccessByClerkId(
 type UpsertUserAccountAccessInput = {
   userId: string;
   accountId: string;
-  accountDbId?: string;
+  accountDbId: string;
   consentId: string;
   // Must come from a fresh source-of-truth read for this consent (DB/API) in the
   // current sync step; stale caller-provided status can select the wrong winner.
@@ -113,10 +113,14 @@ export function shouldReplaceUserAccountAccessConsent({
   const existingIsAuthorised =
     existing.consentStatus === ConsentStatus.AUTHORISED;
 
+  // Preserve an AUTHORISED consent over newer non-authorised statuses so
+  // transient rejected/failed re-consents do not break active account access.
   if (existingIsAuthorised && !incomingIsAuthorised) {
     return false;
   }
 
+  // Prefer the first AUTHORISED candidate as soon as it appears, even if its
+  // status timestamp is older than the previous non-authorised consent.
   if (!existingIsAuthorised && incomingIsAuthorised) {
     return true;
   }
@@ -126,6 +130,8 @@ export function shouldReplaceUserAccountAccessConsent({
   const existingUpdatedAt =
     existing.consentStatusUpdatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
 
+  // Strictly newer wins; timestamp ties keep the existing row to avoid
+  // flip-flopping between equivalent consent candidates across sync runs.
   return incomingUpdatedAt > existingUpdatedAt;
 }
 
@@ -150,7 +156,6 @@ export async function upsertUserAccountAccessByRecency({
   consentStatusUpdatedAt,
   stage,
 }: UpsertUserAccountAccessInput) {
-  const accountDbIdForAccess = accountDbId ?? accountId;
   const includeConsent = {
     consent: {
       select: {
@@ -167,7 +172,7 @@ export async function upsertUserAccountAccessByRecency({
     where: {
       userId_accountDbId: {
         userId,
-        accountDbId: accountDbIdForAccess,
+        accountDbId,
       },
     },
     include: includeConsent,
@@ -179,7 +184,7 @@ export async function upsertUserAccountAccessByRecency({
         data: {
           userId,
           accountId,
-          accountDbId: accountDbIdForAccess,
+          accountDbId,
           consentId,
         },
         include: includeConsent,
@@ -187,7 +192,7 @@ export async function upsertUserAccountAccessByRecency({
 
       console.info(`[${stage}] Created user account access`, {
         userId,
-        accountDbId: accountDbIdForAccess,
+        accountDbId,
         consentId,
       });
 
@@ -198,7 +203,7 @@ export async function upsertUserAccountAccessByRecency({
           where: {
             userId_accountDbId: {
               userId,
-              accountDbId: accountDbIdForAccess,
+              accountDbId,
             },
           },
           include: includeConsent,
@@ -238,7 +243,7 @@ export async function upsertUserAccountAccessByRecency({
     where: {
       userId_accountDbId: {
         userId,
-        accountDbId: accountDbIdForAccess,
+        accountDbId,
       },
     },
     data: { consentId },
@@ -247,7 +252,7 @@ export async function upsertUserAccountAccessByRecency({
 
   console.info(`[${stage}] Replaced account access consent`, {
     userId,
-    accountDbId: accountDbIdForAccess,
+    accountDbId,
     previousConsentId: existing.consentId,
     consentId,
   });

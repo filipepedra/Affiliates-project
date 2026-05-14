@@ -23,18 +23,21 @@ function buildAccess({
   userId = "user_1",
   accountId = "acc_1",
   consentId = "consent_new",
+  accountDbId = "account-db-1",
   consentStatus = ConsentStatus.AUTHORISED,
   statusUpdateDateTime = new Date("2026-01-01T00:00:00.000Z"),
 }: Partial<{
   userId: string;
   accountId: string;
   consentId: string;
+  accountDbId: string;
   consentStatus: ConsentStatus | null;
   statusUpdateDateTime: Date | null;
 }>) {
   return {
     userId,
     accountId,
+    accountDbId,
     consentId,
     consent: {
       consentId,
@@ -64,6 +67,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const result = await upsertUserAccountAccessByRecency({
       userId: "u1",
       accountId: "a1",
+      accountDbId: "account-db-1",
       consentId: "c1",
       consentStatus: ConsentStatus.AUTHORISED,
       consentStatusUpdatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -75,7 +79,7 @@ describe("upsertUserAccountAccessByRecency", () => {
         data: {
           userId: "u1",
           accountId: "a1",
-          accountDbId: "a1",
+          accountDbId: "account-db-1",
           consentId: "c1",
         },
       })
@@ -87,6 +91,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const existing = buildAccess({
       userId: "u1",
       accountId: "a1",
+      accountDbId: "account-db-1",
       consentId: "c1",
       consentStatus: ConsentStatus.AUTHORISED,
       statusUpdateDateTime: new Date("2026-01-01T00:00:00.000Z"),
@@ -106,6 +111,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const result = await upsertUserAccountAccessByRecency({
       userId: "u1",
       accountId: "a1",
+      accountDbId: "account-db-1",
       consentId: "c1",
       consentStatus: ConsentStatus.AUTHORISED,
       consentStatusUpdatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -124,6 +130,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const result = await upsertUserAccountAccessByRecency({
       userId: existing.userId,
       accountId: existing.accountId,
+      accountDbId: "account-db-1",
       consentId: existing.consentId,
       consentStatus: ConsentStatus.AUTHORISED,
       consentStatusUpdatedAt: new Date("2026-02-01T00:00:00.000Z"),
@@ -145,6 +152,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const result = await upsertUserAccountAccessByRecency({
       userId: existing.userId,
       accountId: existing.accountId,
+      accountDbId: "account-db-1",
       consentId: "c_new",
       consentStatus: ConsentStatus.AUTHORISED,
       consentStatusUpdatedAt: new Date("2026-02-01T00:00:00.000Z"),
@@ -166,6 +174,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const updated = buildAccess({
       userId: existing.userId,
       accountId: existing.accountId,
+      accountDbId: "account-db-1",
       consentId: "c_new",
       consentStatus: ConsentStatus.AUTHORISED,
       statusUpdateDateTime: new Date("2026-03-01T00:00:00.000Z"),
@@ -175,6 +184,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const result = await upsertUserAccountAccessByRecency({
       userId: existing.userId,
       accountId: existing.accountId,
+      accountDbId: "account-db-1",
       consentId: "c_new",
       consentStatus: ConsentStatus.AUTHORISED,
       consentStatusUpdatedAt: new Date("2026-03-01T00:00:00.000Z"),
@@ -200,6 +210,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const result = await upsertUserAccountAccessByRecency({
       userId: existing.userId,
       accountId: existing.accountId,
+      accountDbId: "account-db-1",
       consentId: "c_new",
       consentStatus: ConsentStatus.AUTHORISED,
       consentStatusUpdatedAt: null,
@@ -221,6 +232,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const updated = buildAccess({
       userId: existing.userId,
       accountId: existing.accountId,
+      accountDbId: "account-db-1",
       consentId: "c_authorised",
       consentStatus: ConsentStatus.AUTHORISED,
       statusUpdateDateTime: new Date("2026-01-01T00:00:00.000Z"),
@@ -230,6 +242,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const result = await upsertUserAccountAccessByRecency({
       userId: existing.userId,
       accountId: existing.accountId,
+      accountDbId: "account-db-1",
       consentId: "c_authorised",
       consentStatus: ConsentStatus.AUTHORISED,
       consentStatusUpdatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -251,6 +264,7 @@ describe("upsertUserAccountAccessByRecency", () => {
     const result = await upsertUserAccountAccessByRecency({
       userId: existing.userId,
       accountId: existing.accountId,
+      accountDbId: "account-db-1",
       consentId: "c_rejected",
       consentStatus: ConsentStatus.REJECTED,
       consentStatusUpdatedAt: new Date("2026-03-01T00:00:00.000Z"),

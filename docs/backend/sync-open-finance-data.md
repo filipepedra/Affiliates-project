@@ -100,7 +100,7 @@ Important:
 ## Account ownership model (brand-scoped account + user access link)
 
 - `Account` is a canonical Open Finance bank-account resource keyed by `brandId + accountId`, where `brandId` comes from the approved `Consent` and `accountId` remains the external Open Finance account ID.
-- Browser/API account selectors use internal `Account.id`; serializers still expose the external Open Finance ID as `accountId` for display/debug compatibility.
+- Browser/API account selectors use internal `Account.id`; serializers still expose the external Open Finance ID as `accountId` for display/debug compatibility. `/api/accounts/[accountId]/*` route params are therefore internal account IDs, not external Open Finance IDs.
 - User-level ownership is tracked by `UserAccountAccess` (`userId`, `accountDbId`, `accountId`, `consentId`), with one primary link per `(userId, accountDbId)`.
 - `Transaction` keeps the external `accountId` but persists and dedupes by `accountDbId + transactionId`; downstream user visibility is projected in `UnifiedTransactions` with `accountDbId` for bank-account source filters.
 - When the same brand-scoped account appears through multiple consents for the same user, `UserAccountAccess` applies a status-first replacement rule:
@@ -215,7 +215,7 @@ Flow:
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
 - Full and fallback-full pagination is fail-fast per account when `links.next` repeats (cyclic pagination): the affected account fails immediately with telemetry context (`pageCount`, repeated URL), while other accounts in the same stage run continue.
-- Itaú account transaction persistence has a provider-scoped alias guard for the specific `TRANSACAO_PROCESSANDO` <-> `TRANSACAO_EFETIVADA` drift observed on account credits. It only merges when the provider is Itaú and the account, amount, currency, direction, Open Finance type, normalized name, processing/settled status pair, and 48-hour window all match. The canonical row keeps its original `transactionId`, the merged data prefers the settled side, all observed provider IDs are stored in `Transaction.providerTransactionIds`, and `Transaction.providerDedupeKey` is populated for confirmed alias pairs.
+- Itaú account transaction persistence has a provider-scoped alias guard for the specific `TRANSACAO_PROCESSANDO` <-> `TRANSACAO_EFETIVADA` drift observed on account credits. It only merges when the provider is Itaú and the account, amount, currency, direction, Open Finance type, normalized name, processing/settled status pair, and 48-hour window all match. The canonical row keeps its original `transactionId`, the merged data prefers the settled side, all observed provider IDs are stored in `Transaction.providerTransactionIds`, and `Transaction.providerDedupeKey` is populated for confirmed alias pairs. The `(accountDbId, providerDedupeKey)` unique index now DB-enforces this account-scoped dedupe boundary.
 
 Cursor updates:
 

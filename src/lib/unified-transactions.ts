@@ -779,19 +779,19 @@ type TransactionCursorRow = {
   transactionDate: Date;
 };
 
-async function resolveAccessibleAccountIds(
+async function resolveAccessibleAccountDbIds(
   userId: string,
-  accountIds: string[] | undefined
+  accountDbIds: string[] | undefined
 ) {
-  if (!accountIds || accountIds.length === 0) {
-    return accountIds;
+  if (!accountDbIds || accountDbIds.length === 0) {
+    return accountDbIds;
   }
 
   const accessibleAccounts = await prisma.userAccountAccess.findMany({
     where: {
       userId,
       accountDbId: {
-        in: accountIds,
+        in: accountDbIds,
       },
       consent: {
         status: ConsentStatus.AUTHORISED,
@@ -802,11 +802,13 @@ async function resolveAccessibleAccountIds(
     },
   });
 
-  const accessibleAccountIds = new Set(
+  const accessibleAccountDbIds = new Set(
     accessibleAccounts.map(access => access.accountDbId)
   );
 
-  return accountIds.filter(accountId => accessibleAccountIds.has(accountId));
+  return accountDbIds.filter(accountDbId =>
+    accessibleAccountDbIds.has(accountDbId)
+  );
 }
 
 export async function resolveAccessibleCreditCardAccountIds(
@@ -927,7 +929,7 @@ export async function fetchUnifiedTransactions({
   const categoryFilterLabels = category
     ? getCategoryFilterLabels(category)
     : null;
-  const accessibleAccountIds = await resolveAccessibleAccountIds(
+  const accessibleAccountIds = await resolveAccessibleAccountDbIds(
     userId,
     accountIds
   );
