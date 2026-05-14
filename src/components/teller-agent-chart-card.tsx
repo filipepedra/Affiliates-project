@@ -264,7 +264,9 @@ function CartesianChart({ payload }: { payload: CartesianChartPayload }) {
         config={chartConfig}
         className="h-[16rem] w-full aspect-auto"
         style={
-          chartMinHeight === undefined ? undefined : { minHeight: chartMinHeight }
+          chartMinHeight === undefined
+            ? undefined
+            : { minHeight: chartMinHeight }
         }
       >
         <ChartPrimitive
@@ -285,7 +287,9 @@ function CartesianChart({ payload }: { payload: CartesianChartPayload }) {
                 tickLine={false}
                 axisLine={false}
                 tickMargin={8}
-                tickFormatter={value => formatAxisValue(value, payload.valueFormat)}
+                tickFormatter={value =>
+                  formatAxisValue(value, payload.valueFormat)
+                }
               />
               <YAxis
                 dataKey={TELLER_AGENT_CHART_INTERNAL_X_KEY}
@@ -308,7 +312,9 @@ function CartesianChart({ payload }: { payload: CartesianChartPayload }) {
                 tickLine={false}
                 axisLine={false}
                 tickMargin={8}
-                tickFormatter={value => formatAxisValue(value, payload.valueFormat)}
+                tickFormatter={value =>
+                  formatAxisValue(value, payload.valueFormat)
+                }
                 width={48}
               />
             </>
@@ -377,7 +383,9 @@ function CartesianChart({ payload }: { payload: CartesianChartPayload }) {
               <span
                 aria-hidden="true"
                 className="h-2.5 w-2.5 rounded-[2px]"
-                style={{ backgroundColor: series.color ?? getDefaultColor(index) }}
+                style={{
+                  backgroundColor: series.color ?? getDefaultColor(index),
+                }}
               />
               {series.label}
             </label>
@@ -392,25 +400,25 @@ function DonutChart({ payload }: { payload: DonutChartPayload }) {
   const [selectedPeriodKey, setSelectedPeriodKey] = useState(
     payload.defaultPeriodKey
   );
-  const [visibleSliceKeys, setVisibleSliceKeys] = useState(
-    () => new Set(payload.periods.flatMap(period => period.slices.map(slice => slice.key)))
-  );
-
-  useEffect(() => {
-    setSelectedPeriodKey(current =>
-      payload.periods.some(period => period.key === current)
-        ? current
-        : payload.defaultPeriodKey
-    );
-    setVisibleSliceKeys(
-      new Set(payload.periods.flatMap(period => period.slices.map(slice => slice.key)))
-    );
-  }, [payload.defaultPeriodKey, payload.periods]);
-
   const selectedPeriod =
     payload.periods.find(period => period.key === selectedPeriodKey) ??
     payload.periods.find(period => period.key === payload.defaultPeriodKey) ??
     payload.periods[0];
+  const [visibleSliceKeys, setVisibleSliceKeys] = useState(
+    () => new Set(selectedPeriod.slices.map(slice => slice.key))
+  );
+
+  useEffect(() => {
+    const nextSelectedPeriod =
+      payload.periods.find(period => period.key === selectedPeriodKey) ??
+      payload.periods.find(period => period.key === payload.defaultPeriodKey) ??
+      payload.periods[0];
+
+    setSelectedPeriodKey(nextSelectedPeriod.key);
+    setVisibleSliceKeys(
+      new Set(nextSelectedPeriod.slices.map(slice => slice.key))
+    );
+  }, [payload.defaultPeriodKey, payload.periods, selectedPeriodKey]);
   const visibleSlices = selectedPeriod.slices.filter(slice =>
     visibleSliceKeys.has(slice.key)
   );
@@ -425,10 +433,10 @@ function DonutChart({ payload }: { payload: DonutChartPayload }) {
     [selectedPeriod.slices]
   );
   const centerValue =
-    payload.centerMetric === "none"
+    payload.centerMetric === "none" || visibleSlices.length === 0
       ? null
       : payload.centerMetric === "largestSlice"
-        ? Math.max(0, ...visibleSlices.map(slice => slice.value))
+        ? Math.max(...visibleSlices.map(slice => slice.value))
         : visibleSlices.reduce((total, slice) => total + slice.value, 0);
 
   const toggleSlice = (sliceKey: string) => {
@@ -454,7 +462,10 @@ function DonutChart({ payload }: { payload: DonutChartPayload }) {
       />
 
       <div className="relative">
-        <ChartContainer config={chartConfig} className="h-[16rem] w-full aspect-auto">
+        <ChartContainer
+          config={chartConfig}
+          className="h-[16rem] w-full aspect-auto"
+        >
           <PieChart accessibilityLayer>
             <ChartTooltip
               content={
@@ -481,10 +492,14 @@ function DonutChart({ payload }: { payload: DonutChartPayload }) {
               outerRadius="82%"
               paddingAngle={2}
             >
-              {visibleSlices.map((slice, index) => (
+              {visibleSlices.map(slice => (
                 <Cell
                   key={slice.key}
-                  fill={slice.color ?? getDefaultColor(index)}
+                  fill={
+                    chartConfig[slice.key]?.color ??
+                    slice.color ??
+                    getDefaultColor(0)
+                  }
                 />
               ))}
             </Pie>
@@ -497,7 +512,9 @@ function DonutChart({ payload }: { payload: DonutChartPayload }) {
                 {formatChartValue(centerValue, payload.valueFormat)}
               </div>
               <div className="text-[0.65rem] uppercase tracking-wide text-muted-foreground">
-                {payload.centerMetric === "largestSlice" ? "maior fatia" : "total"}
+                {payload.centerMetric === "largestSlice"
+                  ? "maior fatia"
+                  : "total"}
               </div>
             </div>
           </div>
@@ -546,7 +563,7 @@ function RadialChart({ payload }: { payload: RadialChartPayload }) {
     payload.periods.find(period => period.key === payload.defaultPeriodKey) ??
     payload.periods[0];
   const percentage = selectedPeriod.value / selectedPeriod.maxValue;
-  const visualPercentage = Math.min(1, percentage);
+  const visualPercentage = Math.max(0, Math.min(1, percentage));
   const formattedPercentage = WHOLE_PERCENT_BR_FORMATTER.format(percentage);
   const chartConfig: ChartConfig = {
     value: { label: payload.label, color: payload.color ?? getDefaultColor(0) },
@@ -570,7 +587,10 @@ function RadialChart({ payload }: { payload: RadialChartPayload }) {
       />
 
       <div className="relative">
-        <ChartContainer config={chartConfig} className="h-[16rem] w-full aspect-auto">
+        <ChartContainer
+          config={chartConfig}
+          className="h-[16rem] w-full aspect-auto"
+        >
           <RadialBarChart
             accessibilityLayer
             data={chartData}

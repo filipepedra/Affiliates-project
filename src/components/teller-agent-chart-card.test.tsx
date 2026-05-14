@@ -234,6 +234,57 @@ describe("TellerAgentChartCard", () => {
     );
   });
 
+  it("preserves donut slice colors when earlier slices are hidden", () => {
+    render(<TellerAgentChartCard payload={donutPayload} />);
+
+    fireEvent.click(screen.getByLabelText("Alternar fatia Mercado"));
+
+    expect(screen.getByTestId("chart-cell")).toHaveAttribute(
+      "data-fill",
+      "hsl(var(--chart-2))"
+    );
+  });
+
+  it("resets donut slice visibility when switching periods", () => {
+    render(
+      <TellerAgentChartCard
+        payload={{
+          ...donutPayload,
+          periods: [
+            donutPayload.periods[0],
+            {
+              key: "previous_month",
+              label: "Anterior",
+              slices: [
+                { key: "food", label: "Mercado anterior", value: 300 },
+                { key: "rent", label: "Aluguel", value: 100 },
+              ],
+            },
+          ],
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText("Alternar fatia Mercado"));
+    fireEvent.click(screen.getByText("Anterior"));
+
+    expect(screen.getByText("R$ 400,00")).toBeInTheDocument();
+    expect(screen.getByTestId("chart-pie-value")).toHaveAttribute(
+      "data-chart-data",
+      expect.stringContaining("rent")
+    );
+  });
+
+  it("hides the donut center metric when every visible slice is toggled off", () => {
+    render(<TellerAgentChartCard payload={donutPayload} />);
+
+    fireEvent.click(screen.getByLabelText("Alternar fatia Mercado"));
+    fireEvent.click(screen.getByLabelText("Alternar fatia Transporte"));
+
+    expect(screen.queryByText("R$ 0,00")).not.toBeInTheDocument();
+    expect(screen.queryByText("total")).not.toBeInTheDocument();
+  });
+
   it("supports donut largestSlice and none center metrics", () => {
     const { rerender } = render(
       <TellerAgentChartCard
@@ -245,7 +296,9 @@ describe("TellerAgentChartCard", () => {
     expect(screen.getByText("maior fatia")).toBeInTheDocument();
 
     rerender(
-      <TellerAgentChartCard payload={{ ...donutPayload, centerMetric: "none" }} />
+      <TellerAgentChartCard
+        payload={{ ...donutPayload, centerMetric: "none" }}
+      />
     );
 
     expect(screen.queryByText("R$ 700,00")).not.toBeInTheDocument();
@@ -256,10 +309,27 @@ describe("TellerAgentChartCard", () => {
 
     expect(screen.getByText("118%")).toBeInTheDocument();
     expect(screen.getByText("R$ 1.180,00 de R$ 1.000,00")).toBeInTheDocument();
-    expect(screen.getByTestId("chart-primitive-radial")).toHaveAttribute(
-      "data-chart-data",
-      expect.stringContaining('"visualValue":100')
-    );
+
+    const chartData = JSON.parse(
+      screen
+        .getByTestId("chart-primitive-radial")
+        .getAttribute("data-chart-data") ?? "[]"
+    ) as Array<{ visualValue?: number }>;
+
+    expect(chartData[0]?.visualValue).toBe(100);
+  });
+
+  it("toggles cartesian series visibility from the legend", () => {
+    render(<TellerAgentChartCard payload={stackedAreaPayload} />);
+
+    fireEvent.click(screen.getByLabelText("Alternar serie Fixos"));
+
+    expect(screen.queryByTestId("chart-area-fixed")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chart-area-variable")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Alternar serie Fixos"));
+
+    expect(screen.getByTestId("chart-area-fixed")).toBeInTheDocument();
   });
 
   it("switches radial periods locally", () => {

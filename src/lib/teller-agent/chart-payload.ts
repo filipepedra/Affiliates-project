@@ -1,20 +1,16 @@
 import { z } from "zod";
 
-export const TELLER_AGENT_CHART_TYPES = [
-  "line",
-  "bar",
-  "stackedBar",
-  "area",
-  "stackedArea",
-  "donut",
-  "radial",
-] as const;
 export const TELLER_AGENT_CARTESIAN_CHART_TYPES = [
   "line",
   "bar",
   "stackedBar",
   "area",
   "stackedArea",
+] as const;
+export const TELLER_AGENT_CHART_TYPES = [
+  ...TELLER_AGENT_CARTESIAN_CHART_TYPES,
+  "donut",
+  "radial",
 ] as const;
 export const TELLER_AGENT_CHART_ORIENTATIONS = [
   "vertical",
@@ -37,9 +33,16 @@ export const TELLER_AGENT_DONUT_MIN_SLICES = 2;
 export const TELLER_AGENT_DONUT_MAX_SLICES = 6;
 export const TELLER_AGENT_CHART_INTERNAL_X_KEY = "__x";
 
+const RESERVED_CHART_DATA_KEYS = new Set([
+  TELLER_AGENT_CHART_INTERNAL_X_KEY,
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
 // The generic token pattern allows sentinel-shaped values; payload-specific
 // reserved-key checks live in superRefine where a token can collide with the
-// renderer's internal row key.
+// renderer's internal row key or JavaScript prototype fields.
 const SAFE_CHART_KEY_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const SAFE_CHART_COLOR_PATTERN =
   /^(#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgb|hsl)a?\(\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*[\d.]+%?(?:\s*,\s*(?:0|1|0?\.\d+|[\d.]+%))?\s*\))$/;
@@ -170,6 +173,10 @@ function validateUniquePeriods(
   }
 }
 
+function isReservedChartDataKey(key: string) {
+  return RESERVED_CHART_DATA_KEYS.has(key);
+}
+
 function validateCartesianPayload(
   payload: z.infer<typeof cartesianPayloadBaseSchema>,
   context: z.RefinementCtx
@@ -198,7 +205,7 @@ function validateCartesianPayload(
   const seriesKeys = new Set<string>();
 
   payload.series.forEach((series, seriesIndex) => {
-    if (series.key === TELLER_AGENT_CHART_INTERNAL_X_KEY) {
+    if (isReservedChartDataKey(series.key)) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["series", seriesIndex, "key"],
@@ -218,7 +225,10 @@ function validateCartesianPayload(
   });
 
   payload.periods.forEach((period, periodIndex) => {
-    if (["area", "stackedArea"].includes(payload.type) && period.data.length < 3) {
+    if (
+      ["area", "stackedArea"].includes(payload.type) &&
+      period.data.length < 3
+    ) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["periods", periodIndex, "data"],
@@ -230,7 +240,7 @@ function validateCartesianPayload(
       const rowValueKeys = new Set<string>();
 
       row.values.forEach((rowValue, valueIndex) => {
-        if (rowValue.key === TELLER_AGENT_CHART_INTERNAL_X_KEY) {
+        if (isReservedChartDataKey(rowValue.key)) {
           context.addIssue({
             code: z.ZodIssueCode.custom,
             path: [
@@ -305,6 +315,14 @@ function validateDonutPayload(
     let total = 0;
 
     period.slices.forEach((slice, sliceIndex) => {
+      if (isReservedChartDataKey(slice.key)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["periods", periodIndex, "slices", sliceIndex, "key"],
+          message: "reserved_slice_key",
+        });
+      }
+
       if (sliceKeys.has(slice.key)) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
@@ -349,7 +367,10 @@ const donutPayloadBaseSchema = z
     type: z.literal("donut"),
     ...sharedPayloadFields,
     centerMetric: z.enum(TELLER_AGENT_DONUT_CENTER_METRICS).default("total"),
-    periods: z.array(donutPeriodSchema).min(1).max(TELLER_AGENT_CHART_MAX_PERIODS),
+    periods: z
+      .array(donutPeriodSchema)
+      .min(1)
+      .max(TELLER_AGENT_CHART_MAX_PERIODS),
   })
   .strict();
 
@@ -359,19 +380,29 @@ const radialPayloadBaseSchema = z
     ...sharedPayloadFields,
     label: z.string().min(1),
     color: chartColorSchema.optional(),
-    periods: z.array(radialPeriodSchema).min(1).max(TELLER_AGENT_CHART_MAX_PERIODS),
+    periods: z
+      .array(radialPeriodSchema)
+      .min(1)
+      .max(TELLER_AGENT_CHART_MAX_PERIODS),
   })
   .strict();
 
-export const cartesianChartPayloadSchema = cartesianPayloadBaseSchema.superRefine(
-  validateCartesianPayload
-);
+export const cartesianChartPayloadSchema =
+  cartesianPayloadBaseSchema.superRefine(validateCartesianPayload);
 export const donutChartPayloadSchema =
   donutPayloadBaseSchema.superRefine(validateDonutPayload);
 export const radialChartPayloadSchema = radialPayloadBaseSchema.superRefine(
   (payload, context) =>
     validateUniquePeriods(payload.periods, payload.defaultPeriodKey, context)
 );
+
+export type CartesianChartPayload = z.infer<typeof cartesianChartPayloadSchema>;
+export type DonutChartPayload = z.infer<typeof donutChartPayloadSchema>;
+export type RadialChartPayload = z.infer<typeof radialChartPayloadSchema>;
+export type TellerAgentChartPayload =
+  | CartesianChartPayload
+  | DonutChartPayload
+  | RadialChartPayload;
 
 const providerSafePeriodSchema = z
   .object({
@@ -413,26 +444,23 @@ const providerSafeChartPayloadBaseSchema = z
   })
   .strict();
 
-export type CartesianChartPayload = z.infer<typeof cartesianChartPayloadSchema>;
-export type DonutChartPayload = z.infer<typeof donutChartPayloadSchema>;
-export type RadialChartPayload = z.infer<typeof radialChartPayloadSchema>;
-export type TellerAgentChartPayload =
-  | CartesianChartPayload
-  | DonutChartPayload
-  | RadialChartPayload;
+function parseChartPayloadVariant(
+  payload: z.infer<typeof providerSafeChartPayloadBaseSchema>
+) {
+  if (payload.type === "donut") {
+    return donutChartPayloadSchema.safeParse(payload);
+  }
+
+  if (payload.type === "radial") {
+    return radialChartPayloadSchema.safeParse(payload);
+  }
+
+  return cartesianChartPayloadSchema.safeParse(payload);
+}
 
 export const tellerAgentChartPayloadSchema = providerSafeChartPayloadBaseSchema
   .superRefine((payload, context) => {
-    const variantInput =
-      payload.type === "donut" && payload.centerMetric === undefined
-        ? { ...payload, centerMetric: "total" }
-        : payload;
-    const parsed =
-      payload.type === "donut"
-        ? donutChartPayloadSchema.safeParse(variantInput)
-        : payload.type === "radial"
-          ? radialChartPayloadSchema.safeParse(variantInput)
-          : cartesianChartPayloadSchema.safeParse(variantInput);
+    const parsed = parseChartPayloadVariant(payload);
 
     if (parsed.success) {
       return;
@@ -440,8 +468,14 @@ export const tellerAgentChartPayloadSchema = providerSafeChartPayloadBaseSchema
 
     parsed.error.issues.forEach(issue => context.addIssue(issue));
   })
-  .transform(payload =>
-    payload.type === "donut" && payload.centerMetric === undefined
-      ? { ...payload, centerMetric: "total" }
-      : payload
-  ) as z.ZodType<TellerAgentChartPayload>;
+  .transform((payload, context): TellerAgentChartPayload => {
+    const parsed = parseChartPayloadVariant(payload);
+
+    if (parsed.success) {
+      return parsed.data;
+    }
+
+    parsed.error.issues.forEach(issue => context.addIssue(issue));
+
+    return z.NEVER;
+  });

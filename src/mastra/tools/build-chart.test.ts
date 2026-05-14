@@ -143,7 +143,11 @@ describe("build_chart tool", () => {
     ];
 
     expect(
-      executeBuildChart({ ...basePayload, type: "area", periods: threeRowPeriods })
+      executeBuildChart({
+        ...basePayload,
+        type: "area",
+        periods: threeRowPeriods,
+      })
     ).toMatchObject({ type: "area" });
     expect(
       executeBuildChart({
@@ -178,7 +182,12 @@ describe("build_chart tool", () => {
         valueFormat: "currency",
         defaultPeriodKey: "current_month",
         periods: [
-          { key: "current_month", label: "Mês atual", value: 800, maxValue: 1000 },
+          {
+            key: "current_month",
+            label: "Mês atual",
+            value: 800,
+            maxValue: 1000,
+          },
         ],
       })
     ).toMatchObject({ type: "radial" });
@@ -560,6 +569,22 @@ describe("build_chart tool", () => {
             key: "current_month",
             label: "Mês atual",
             slices: [
+              { key: "__x", label: "Reservada", value: 500 },
+              { key: "transport", label: "Transporte", value: 200 },
+            ],
+          },
+        ],
+      },
+      "reserved_slice_key"
+    );
+    expectFailureCode(
+      {
+        ...donutPayload,
+        periods: [
+          {
+            key: "current_month",
+            label: "Mês atual",
+            slices: [
               { key: "food", label: "Mercado", value: 0 },
               { key: "transport", label: "Transporte", value: 0 },
             ],
@@ -591,6 +616,44 @@ describe("build_chart tool", () => {
     );
   });
 
+  it("rejects non-finite donut numeric values", () => {
+    const donutPayload = {
+      type: "donut",
+      title: "Composição",
+      valueFormat: "currency",
+      defaultPeriodKey: "current_month",
+      periods: [
+        {
+          key: "current_month",
+          label: "Mês atual",
+          slices: [
+            { key: "food", label: "Mercado", value: 500 },
+            { key: "transport", label: "Transporte", value: 200 },
+          ],
+        },
+      ],
+    };
+
+    for (const value of [NaN, Infinity]) {
+      expectFailureCode(
+        {
+          ...donutPayload,
+          periods: [
+            {
+              key: "current_month",
+              label: "Mês atual",
+              slices: [
+                { key: "food", label: "Mercado", value },
+                { key: "transport", label: "Transporte", value: 200 },
+              ],
+            },
+          ],
+        },
+        "non_numeric_series_value"
+      );
+    }
+  });
+
   it("allows radial overflow above maxValue", () => {
     expect(
       executeBuildChart({
@@ -600,7 +663,12 @@ describe("build_chart tool", () => {
         valueFormat: "currency",
         defaultPeriodKey: "current_month",
         periods: [
-          { key: "current_month", label: "Mês atual", value: 1180, maxValue: 1000 },
+          {
+            key: "current_month",
+            label: "Mês atual",
+            value: 1180,
+            maxValue: 1000,
+          },
         ],
       })
     ).toMatchObject({ type: "radial" });
@@ -614,7 +682,12 @@ describe("build_chart tool", () => {
       valueFormat: "currency",
       defaultPeriodKey: "current_month",
       periods: [
-        { key: "current_month", label: "Mês atual", value: 800, maxValue: 1000 },
+        {
+          key: "current_month",
+          label: "Mês atual",
+          value: 800,
+          maxValue: 1000,
+        },
       ],
     };
 
@@ -622,7 +695,12 @@ describe("build_chart tool", () => {
       {
         ...radialPayload,
         periods: [
-          { key: "current_month", label: "Mês atual", value: -1, maxValue: 1000 },
+          {
+            key: "current_month",
+            label: "Mês atual",
+            value: -1,
+            maxValue: 1000,
+          },
         ],
       },
       "negative_chart_value"
@@ -636,6 +714,43 @@ describe("build_chart tool", () => {
       },
       "non_positive_max_value"
     );
+  });
+
+  it("rejects non-finite radial numeric values", () => {
+    const radialPayload = {
+      type: "radial",
+      title: "Uso do orçamento",
+      label: "Orçamento",
+      valueFormat: "currency",
+      defaultPeriodKey: "current_month",
+      periods: [
+        {
+          key: "current_month",
+          label: "Mês atual",
+          value: 800,
+          maxValue: 1000,
+        },
+      ],
+    };
+
+    for (const field of ["value", "maxValue"] as const) {
+      for (const value of [NaN, Infinity]) {
+        expectFailureCode(
+          {
+            ...radialPayload,
+            periods: [
+              {
+                key: "current_month",
+                label: "Mês atual",
+                value: field === "value" ? value : 800,
+                maxValue: field === "maxValue" ? value : 1000,
+              },
+            ],
+          },
+          "non_numeric_series_value"
+        );
+      }
+    }
   });
 
   it("logs privacy-safe summaries for donut and radial payloads", () => {
@@ -662,7 +777,12 @@ describe("build_chart tool", () => {
       valueFormat: "currency",
       defaultPeriodKey: "current_month",
       periods: [
-        { key: "current_month", label: "Mês atual", value: 800, maxValue: 1000 },
+        {
+          key: "current_month",
+          label: "Mês atual",
+          value: 800,
+          maxValue: 1000,
+        },
       ],
     });
 
@@ -674,9 +794,54 @@ describe("build_chart tool", () => {
       "[teller-agent][build_chart] chart_completed",
       { chartType: "radial", periodCount: 1 }
     );
-    expect(JSON.stringify((console.info as jest.Mock).mock.calls)).not.toContain(
-      "Sensitive"
+    expect(
+      JSON.stringify((console.info as jest.Mock).mock.calls)
+    ).not.toContain("Sensitive");
+  });
+
+  it("keeps sensitive donut and radial labels out of validation warnings", () => {
+    expectFailureCode(
+      {
+        type: "donut",
+        title: "Composição",
+        valueFormat: "currency",
+        defaultPeriodKey: "current_month",
+        periods: [
+          {
+            key: "current_month",
+            label: "Mês atual",
+            slices: [
+              { key: "food", label: "transferência X", value: -1 },
+              { key: "transport", label: "Transporte", value: 200 },
+            ],
+          },
+        ],
+      },
+      "negative_chart_value"
     );
+    expectFailureCode(
+      {
+        type: "radial",
+        title: "Saldo sigiloso",
+        label: "Orçamento",
+        valueFormat: "currency",
+        defaultPeriodKey: "current_month",
+        periods: [
+          {
+            key: "current_month",
+            label: "Mês atual",
+            value: -1,
+            maxValue: 1000,
+          },
+        ],
+      },
+      "negative_chart_value"
+    );
+
+    const warningCalls = JSON.stringify((console.warn as jest.Mock).mock.calls);
+
+    expect(warningCalls).not.toContain("transferência X");
+    expect(warningCalls).not.toContain("Saldo sigiloso");
   });
 
   it("rejects more than 50 rows in a period", () => {
@@ -703,9 +868,12 @@ describe("build_chart tool", () => {
     expect(error.code).toBe("invalid_chart_payload");
   });
 
-  it("exposes an Anthropic-safe input schema without object additionalProperties or empty schemas", () => {
+  it("exposes an Anthropic-safe top-level object input schema", () => {
     const jsonSchema = zodSchema(tellerAgentChartPayloadSchema).jsonSchema;
 
+    expect(jsonSchema).toMatchObject({ type: "object" });
+    expect(jsonSchema).not.toHaveProperty("anyOf");
+    expect(jsonSchema).not.toHaveProperty("oneOf");
     expect(collectObjectAdditionalProperties(jsonSchema)).toEqual([]);
     expect(collectEmptySchemas(jsonSchema)).toEqual([]);
   });

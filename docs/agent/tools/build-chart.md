@@ -4,7 +4,7 @@
 
 ## Contract
 
-The tool validates one strict discriminated-union chart payload and returns that same parsed payload so the AI SDK v6 message stream/history can persist it as a `tool-build_chart` part. The discriminator is `type`.
+The tool validates one strict chart payload and returns that same parsed payload so the AI SDK v6 message stream/history can persist it as a `tool-build_chart` part. The semantic contract is a `type`-discriminated union, but the schema exposed to the provider intentionally remains a top-level JSON object because Anthropic strict tool mode rejects root `anyOf`/`oneOf` schemas without `type: "object"`.
 
 Supported chart types:
 
@@ -28,13 +28,13 @@ Additional fields:
 
 - `xAxisLabel`: semantic label for the category/time axis. This replaces the old `xAxisKey` field; the model no longer chooses a dynamic data-row key for the axis.
 - `orientation` (optional): `vertical` or `horizontal` for `bar` and `stackedBar`. Omit it for the default vertical/column rendering. `horizontal` is rejected for `line`, `area`, and `stackedArea`.
-- `series`: one to five series descriptors with `key`, `label`, and optional `color`. Series keys must be safe tokens matching letters, numbers, `_`, or `-`; colors are limited to safe hex/rgb/hsl CSS colors. The frontend-reserved series key `__x` is rejected.
+- `series`: one to five series descriptors with `key`, `label`, and optional `color`. Series keys must be safe tokens matching letters, numbers, `_`, or `-`; colors are limited to safe hex/rgb/hsl CSS colors. Renderer/prototype-reserved series keys such as `__x`, `__proto__`, `constructor`, and `prototype` are rejected.
 - `periods[].data[]`: fixed row objects with `x` and `values` only. `x` is the category/time value shown on the axis. `values` contains exactly one numeric value for every declared `series[].key`.
 
 Cartesian constraints:
 
 - Each period may include 1 to 50 rows.
-- Every row must include exactly one numeric value for each declared series key, with no duplicate, missing, unknown, or reserved `__x` value keys.
+- Every row must include exactly one numeric value for each declared series key, with no duplicate, missing, unknown, or reserved value keys. This exact-match rule is enforced as a `superRefine` invariant after the row array shape accepts one or more entries.
 - `area` and `stackedArea` require at least three rows per period.
 - `stackedArea` requires at least two series.
 
@@ -74,7 +74,7 @@ Additional fields:
 Donut constraints:
 
 - Each period must have 2 to 6 slices.
-- Slice keys must be unique within each period.
+- Slice keys must be unique within each period and cannot use renderer/prototype-reserved keys such as `__x`, `__proto__`, `constructor`, or `prototype`.
 - Slice values must be finite, numeric, and non-negative.
 - Each period total must be greater than zero.
 - Slice colors use the same safe CSS color allowlist as series colors.
@@ -127,7 +127,12 @@ Example:
   "valueFormat": "currency",
   "defaultPeriodKey": "current_month",
   "periods": [
-    { "key": "current_month", "label": "Mês atual", "value": 1180, "maxValue": 1000 }
+    {
+      "key": "current_month",
+      "label": "Mês atual",
+      "value": 1180,
+      "maxValue": 1000
+    }
   ]
 }
 ```
