@@ -111,10 +111,10 @@ describe("UserNav settings drawers", () => {
     );
   });
 
-  it("routes 'Gerenciar conta' to the dedicated /gerenciar-conta page", () => {
+  it("routes 'Perfil' to the dedicated /gerenciar-conta page", () => {
     render(<UserNav />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Gerenciar conta/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Perfil/i }));
 
     expect(mockPush).toHaveBeenCalledWith("/gerenciar-conta");
     expect(mockOpenUserProfile).not.toHaveBeenCalled();
