@@ -6,16 +6,30 @@ jest.mock("@/components/ai-elements/message", () => ({
   Message: ({
     children,
     from,
+    className,
   }: {
     children: React.ReactNode;
     from: string;
-  }) => <div data-from={from}>{children}</div>,
-  MessageContent: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
+    className?: string;
+  }) => (
+    <div className={className} data-from={from} data-testid={`${from}-message`}>
+      {children}
+    </div>
   ),
-  MessageResponse: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
+  MessageContent: ({
+    children,
+    className,
+  }: {
+    children: React.ReactNode;
+    className?: string;
+  }) => <div className={className}>{children}</div>,
+  MessageResponse: ({
+    children,
+    className,
+  }: {
+    children: React.ReactNode;
+    className?: string;
+  }) => <div className={className}>{children}</div>,
 }));
 
 jest.mock("@/components/ai-elements/reasoning", () => ({
@@ -133,6 +147,82 @@ describe("TellerAgentTranscript", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("tool-chevron")).not.toBeInTheDocument();
     expect(screen.getByText("Pronto.")).toBeInTheDocument();
+  });
+
+  it("allows assistant markdown tables to use the full transcript width", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [{ type: "text", text: "| Data | Valor |\n| --- | --- |" }],
+          },
+        ]}
+      />
+    );
+
+    const message = screen.getByTestId("assistant-message");
+    expect(message).toHaveClass("max-w-full");
+    expect(message.firstElementChild).toHaveClass(
+      "group-[.is-assistant]:w-full"
+    );
+    expect(message.firstElementChild?.firstElementChild).toHaveClass(
+      "[&_[data-streamdown=table-wrapper]]:w-full"
+    );
+  });
+
+  it("adds compact top spacing only when a tool follows visible text", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "text", text: "Calculando:" },
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                output: { rows: 1 },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("tool-get_user_data output-available").parentElement
+    ).toHaveClass("mt-2");
+  });
+
+  it("does not add top spacing when a tool is the first visible part", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "reasoning", state: "done", text: "   " },
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                output: { rows: 1 },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("tool-get_user_data output-available").parentElement
+    ).not.toHaveClass("mt-2");
   });
 
   it("renders generic tool debug details in full mode", () => {

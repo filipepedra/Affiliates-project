@@ -75,18 +75,62 @@ function isNonEmptyReasoningPart(part: TellerAgentTranscriptPart) {
   );
 }
 
+function isTextPart(part: TellerAgentTranscriptPart) {
+  return (
+    part.type === "text" &&
+    typeof part.text === "string" &&
+    part.text.trim().length > 0
+  );
+}
+
 function isToolPart(part: TellerAgentTranscriptPart) {
   return part.type.startsWith("tool-");
+}
+
+function isVisibleTranscriptPart(
+  message: TellerAgentTranscriptMessage,
+  part: TellerAgentTranscriptPart
+) {
+  return (
+    (message.role === "assistant" && isNonEmptyReasoningPart(part)) ||
+    isTextPart(part) ||
+    isToolPart(part)
+  );
+}
+
+function getPreviousVisiblePart(
+  message: TellerAgentTranscriptMessage,
+  parts: TellerAgentTranscriptPart[],
+  currentIndex: number
+) {
+  for (let index = currentIndex - 1; index >= 0; index -= 1) {
+    const previousPart = parts[index];
+
+    if (previousPart && isVisibleTranscriptPart(message, previousPart)) {
+      return previousPart;
+    }
+  }
+
+  return null;
+}
+
+function getToolSpacingClass(previousPart: TellerAgentTranscriptPart | null) {
+  return previousPart &&
+    (isTextPart(previousPart) || isNonEmptyReasoningPart(previousPart))
+    ? "mt-2"
+    : undefined;
 }
 
 type TellerAgentTranscriptToolPartProps = {
   toolPart: TellerAgentTranscriptPart;
   toolDebugMode: TellerAgentToolDebugMode;
+  className?: string;
 };
 
 function TellerAgentTranscriptToolPart({
   toolPart,
   toolDebugMode,
+  className,
 }: TellerAgentTranscriptToolPartProps) {
   const toolState = getToolState(toolPart.state);
   const chartPayload = useMemo(
@@ -102,7 +146,7 @@ function TellerAgentTranscriptToolPart({
 
   if (!isFullDebug) {
     return (
-      <div className="not-prose mb-4 w-full rounded-md border">
+      <div className={cn("not-prose mb-4 w-full rounded-md border", className)}>
         <ToolHeader
           type={toolPart.type as ToolUIPart["type"]}
           state={toolState}
@@ -114,7 +158,7 @@ function TellerAgentTranscriptToolPart({
   }
 
   return (
-    <Tool>
+    <Tool className={className}>
       <ToolHeader
         type={toolPart.type as ToolUIPart["type"]}
         state={toolState}
@@ -180,48 +224,86 @@ export function TellerAgentTranscript({
       )}
       data-testid="conversation-messages"
     >
-      {messages.map((message, messageIndex) => (
-        <div key={message.id} className={cn(messageIndex === 0 ? "pt-6" : "")}>
-          {getRenderableParts(message).map((part, index) => {
-            if (message.role === "assistant" && isNonEmptyReasoningPart(part)) {
-              return (
-                <Reasoning
-                  key={`${message.id}-reasoning-${index}`}
-                  defaultOpen
-                  isStreaming={part.state === "streaming"}
-                >
-                  <ReasoningTrigger getThinkingMessage={() => "Raciocínio"} />
-                  <ReasoningContent>
-                    <MessageResponse>{part.text?.trim()}</MessageResponse>
-                  </ReasoningContent>
-                </Reasoning>
-              );
-            }
+      {messages.map((message, messageIndex) => {
+        const parts = getRenderableParts(message);
 
-            if (part.type === "text" && typeof part.text === "string") {
-              return (
-                <Message key={`${message.id}-${index}`} from={message.role}>
-                  <MessageContent className="group-[.is-user]:rounded-[1.5rem]">
-                    <MessageResponse>{part.text}</MessageResponse>
-                  </MessageContent>
-                </Message>
-              );
-            }
+        return (
+          <div
+            key={message.id}
+            className={cn(messageIndex === 0 ? "pt-6" : "")}
+          >
+            {parts.map((part, index) => {
+              if (
+                message.role === "assistant" &&
+                isNonEmptyReasoningPart(part)
+              ) {
+                return (
+                  <Reasoning
+                    key={`${message.id}-reasoning-${index}`}
+                    defaultOpen
+                    isStreaming={part.state === "streaming"}
+                  >
+                    <ReasoningTrigger getThinkingMessage={() => "Raciocínio"} />
+                    <ReasoningContent>
+                      <MessageResponse>{part.text?.trim()}</MessageResponse>
+                    </ReasoningContent>
+                  </Reasoning>
+                );
+              }
 
-            if (isToolPart(part)) {
-              return (
-                <TellerAgentTranscriptToolPart
-                  key={`${message.id}-${index}`}
-                  toolPart={part}
-                  toolDebugMode={toolDebugMode}
-                />
-              );
-            }
+              if (part.type === "text" && typeof part.text === "string") {
+                const isAssistantMessage = message.role === "assistant";
 
-            return null;
-          })}
-        </div>
-      ))}
+                return (
+                  <Message
+                    key={`${message.id}-${index}`}
+                    from={message.role}
+                    className={isAssistantMessage ? "max-w-full" : undefined}
+                  >
+                    <MessageContent
+                      className={cn(
+                        "group-[.is-user]:rounded-[1.5rem]",
+                        isAssistantMessage
+                          ? "group-[.is-assistant]:w-full"
+                          : null
+                      )}
+                    >
+                      <MessageResponse
+                        className={
+                          isAssistantMessage
+                            ? "[&_[data-streamdown=table-wrapper]]:w-full"
+                            : undefined
+                        }
+                      >
+                        {part.text}
+                      </MessageResponse>
+                    </MessageContent>
+                  </Message>
+                );
+              }
+
+              if (isToolPart(part)) {
+                const previousPart = getPreviousVisiblePart(
+                  message,
+                  parts,
+                  index
+                );
+
+                return (
+                  <TellerAgentTranscriptToolPart
+                    key={`${message.id}-${index}`}
+                    toolPart={part}
+                    toolDebugMode={toolDebugMode}
+                    className={getToolSpacingClass(previousPart)}
+                  />
+                );
+              }
+
+              return null;
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }
