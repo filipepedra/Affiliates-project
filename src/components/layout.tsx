@@ -27,11 +27,12 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
   const isMobileApp = useIsMobileApp();
   const isHomeRoute = pathname === "/";
   const shouldHideHeader = isMobileApp && !isHomeRoute;
-  const mainTopPadding = shouldHideHeader
+  const mobileTopPadding = shouldHideHeader
     ? shouldShowSyncBar
-      ? "pt-16 md:pt-20"
-      : "pt-6 md:pt-20"
-    : "pt-14 md:pt-20";
+      ? "pt-16"
+      : "pt-6"
+    : "pt-14";
+  const mainTopPadding = `${mobileTopPadding} md:pt-20`;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FBFCFC]">

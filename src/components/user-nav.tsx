@@ -42,7 +42,12 @@ export function UserNav() {
     useState<DrawerSaveState>(createDefaultSaveState);
 
   if (!isLoaded) {
-    return <Skeleton className="h-8 w-8 rounded-full" aria-label="Perfil" />;
+    return (
+      <Skeleton
+        className="h-8 w-8 rounded-full"
+        aria-label="Carregando perfil"
+      />
+    );
   }
 
   if (!user) return null;

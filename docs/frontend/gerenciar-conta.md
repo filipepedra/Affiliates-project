@@ -1,6 +1,6 @@
 # Página `/gerenciar-conta`
 
-Página dedicada (web + WebView mobile) para que o usuário gerencie a própria conta. Acessível pelo menu da foto de perfil em `src/components/user-nav.tsx` → "Gerenciar conta".
+Página dedicada (web + WebView mobile) para que o usuário gerencie a própria conta. Acessível pelo menu da foto de perfil em `src/components/user-nav.tsx` → "Perfil".
 
 ## Arquivos
 
@@ -12,7 +12,7 @@ Página dedicada (web + WebView mobile) para que o usuário gerencie a própria 
 Usa o mesmo template das páginas internas com back button (ex.: `/notifications`):
 
 - `<Layout showTellerButton={false}>` (sem TellerButton no rodapé porque essa página não é home).
-- `<TitleHeader titleText="Gerenciar conta" backButtonFunction={() => router.push("/")}>` → ícone `ArrowLeft` em círculo branco com borda, canto superior esquerdo.
+- `<TitleHeader titleText="Perfil" backButtonFunction={() => router.push("/")}>` → ícone `ArrowLeft` em círculo branco com borda, canto superior esquerdo.
 - Dois botões empilhados full-width:
   1. **Editar perfil** (primary, azul) → `useClerk().openUserProfile()` abre o modal hosted do Clerk.
   2. **Excluir Conta** (outline branco) → abre `<Drawer>` de confirmação.
