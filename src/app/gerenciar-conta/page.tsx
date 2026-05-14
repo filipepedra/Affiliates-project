@@ -307,7 +307,7 @@ function GerenciarContaPage() {
     <Layout showTellerButton={false}>
       <div className="flex items-center justify-between pb-9">
         <TitleHeader
-          titleText="Gerenciar conta"
+          titleText="Perfil"
           backButtonFunction={() => router.push("/")}
         />
       </div>

@@ -30,7 +30,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
   const mainTopPadding = shouldHideHeader
     ? shouldShowSyncBar
       ? "pt-16 md:pt-20"
-      : "pt-0 md:pt-20"
+      : "pt-6 md:pt-20"
     : "pt-14 md:pt-20";
 
   return (

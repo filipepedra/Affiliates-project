@@ -127,7 +127,7 @@ describe("Layout", () => {
     );
   });
 
-  it("hides the header inside the mobile app on non-home routes and removes top padding when sync bar is hidden", () => {
+  it("hides the header inside the mobile app on non-home routes and keeps a small top padding when sync bar is hidden", () => {
     mockUseIsMobileApp.mockReturnValue(true);
     mockUsePathname.mockReturnValue("/analysis");
     mockUseSyncJobContext.mockReturnValue({
@@ -143,6 +143,6 @@ describe("Layout", () => {
     renderLayout();
 
     expect(screen.queryByRole("banner")).not.toBeInTheDocument();
-    expect(screen.getByRole("main")).toHaveClass("pt-0");
+    expect(screen.getByRole("main")).toHaveClass("pt-6");
   });
 });

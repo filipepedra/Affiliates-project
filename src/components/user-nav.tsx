@@ -129,7 +129,7 @@ export function UserNav() {
             className="cursor-pointer py-3"
           >
             <Settings className="mr-2 h-4 w-4" />
-            <span>Gerenciar conta</span>
+            <span>Perfil</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
