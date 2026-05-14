@@ -1,5 +1,6 @@
-import { createConnection, type Socket } from "node:net";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
+import { createConnection, type Socket } from "node:net";
 
 type ExtensionAPI = {
   events: {
@@ -17,6 +18,12 @@ type CmuxStatusOptions = {
   color?: string;
 };
 
+type CmuxRpcResult = {
+  ok: boolean;
+  result?: unknown;
+  error?: unknown;
+};
+
 type RuntimeState = {
   agentRunning: boolean;
   activeToolCallIds: Set<string>;
@@ -28,6 +35,9 @@ type RuntimeState = {
 const OWNER_SYMBOL = Symbol.for("pi-cmux-status:owner");
 const DEFAULT_SOCKET_PATH = "/tmp/cmux.sock";
 const SOCKET_TIMEOUT_MS = 3_000;
+const RPC_TIMEOUT_MS = 10_000;
+const MULTILINE_IDLE_TIMEOUT_MS = 50;
+const LOCAL_PORT_CHECK_TIMEOUT_MS = 300;
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const SPINNER_INTERVAL_MS = 120;
 const ASK_USER_QUESTION_TOOL_NAME = "ask_user_question";
@@ -115,6 +125,183 @@ function sendSocketTextCommand(
   });
 }
 
+function sendSocketTextCommandMultiline(
+  socketPath: string,
+  command: string
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let buffer = "";
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (idleTimer) clearTimeout(idleTimer);
+      fn();
+    };
+
+    const timeout = setTimeout(() => {
+      settle(() => {
+        socket.destroy();
+        reject(new Error(`cmux text command timeout: ${command}`));
+      });
+    }, RPC_TIMEOUT_MS);
+
+    const socket: Socket = createConnection({ path: socketPath });
+
+    const finishWithBuffer = () => {
+      settle(() => {
+        socket.end();
+        resolve(buffer.trim());
+      });
+    };
+
+    socket.setTimeout(SOCKET_TIMEOUT_MS);
+    socket.on("timeout", () => {
+      settle(() => {
+        socket.destroy();
+        reject(new Error(`cmux connect timeout: ${command}`));
+      });
+    });
+    socket.on("error", error => {
+      settle(() => reject(error));
+    });
+    socket.on("data", chunk => {
+      buffer += chunk.toString();
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(finishWithBuffer, MULTILINE_IDLE_TIMEOUT_MS);
+      idleTimer.unref?.();
+    });
+    socket.on("close", finishWithBuffer);
+    socket.on("connect", () => {
+      socket.setTimeout(0);
+      socket.write(`${command}\n`);
+    });
+  });
+}
+
+function sendSocketRpcCommand(
+  socketPath: string,
+  method: string,
+  params: Record<string, unknown> = {}
+): Promise<unknown> {
+  const id = randomUUID();
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let buffer = "";
+
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      fn();
+    };
+
+    const timeout = setTimeout(() => {
+      settle(() => {
+        socket.destroy();
+        reject(new Error(`cmux RPC timeout: ${method}`));
+      });
+    }, RPC_TIMEOUT_MS);
+
+    const socket: Socket = createConnection({ path: socketPath });
+
+    socket.setTimeout(SOCKET_TIMEOUT_MS);
+    socket.on("timeout", () => {
+      settle(() => {
+        socket.destroy();
+        reject(new Error(`cmux connect timeout: ${method}`));
+      });
+    });
+    socket.on("error", error => {
+      settle(() => reject(error));
+    });
+    socket.on("data", chunk => {
+      buffer += chunk.toString();
+      const newlineIndex = buffer.indexOf("\n");
+      if (newlineIndex === -1) return;
+      const line = buffer.slice(0, newlineIndex);
+      settle(() => {
+        socket.end();
+        try {
+          const response = JSON.parse(line) as CmuxRpcResult;
+          if (response.ok) {
+            resolve(response.result);
+            return;
+          }
+
+          const errorMessage =
+            typeof response.error === "string"
+              ? response.error
+              : response.error != null
+                ? JSON.stringify(response.error)
+                : "unknown";
+          reject(new Error(`cmux RPC error (${method}): ${errorMessage}`));
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : String(error);
+          reject(new Error(`cmux RPC parse error (${method}): ${message}`));
+        }
+      });
+    });
+    socket.on("close", () => {
+      settle(() =>
+        reject(new Error(`cmux socket closed before response: ${method}`))
+      );
+    });
+    socket.on("connect", () => {
+      socket.setTimeout(0);
+      socket.write(`${JSON.stringify({ id, method, params })}\n`);
+    });
+  });
+}
+
+function extractPiStatusSurfaceId(key: string): string | undefined {
+  const match = key.match(/^pi-cmux-status:surface:([^:]+)(?::panel:[^:]+)?$/);
+  return match?.[1];
+}
+
+function parseStatusKeys(rawStatusList: string): string[] {
+  return rawStatusList
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => line.split("=")[0]?.trim())
+    .filter((key): key is string => Boolean(key));
+}
+
+function parseReportedPorts(sidebarState: string): number[] {
+  const portsLine = sidebarState
+    .split(/\r?\n/)
+    .find(line => line.startsWith("ports="));
+  const rawPorts = portsLine?.slice("ports=".length).trim();
+  if (!rawPorts || rawPorts === "none") return [];
+
+  return Array.from(rawPorts.matchAll(/\b\d{1,5}\b/g))
+    .map(match => Number(match[0]))
+    .filter(port => Number.isInteger(port) && port > 0 && port <= 65535);
+}
+
+function extractSurfaceIds(surfacesResult: unknown): Set<string> {
+  const surfaces = Array.isArray(surfacesResult)
+    ? surfacesResult
+    : ((surfacesResult as { surfaces?: unknown[] } | undefined)?.surfaces ??
+      []);
+
+  return new Set(
+    surfaces.flatMap(surface => {
+      if (!surface || typeof surface !== "object") return [];
+      const record = surface as Record<string, unknown>;
+      return [record.id, record.surface_id, record.surface_ref].filter(
+        (id): id is string => typeof id === "string" && id.length > 0
+      );
+    })
+  );
+}
+
 function getOwnerStatusKey(): string | undefined {
   const surfaceId = process.env.CMUX_SURFACE_ID;
   const panelId = process.env.CMUX_PANEL_ID;
@@ -178,8 +365,12 @@ function getToolName(event: unknown): string | undefined {
 }
 
 export const __testables = {
+  extractPiStatusSurfaceId,
+  extractSurfaceIds,
   formatStatusValue,
   getOwnerStatusKey,
+  parseReportedPorts,
+  parseStatusKeys,
   statusKindForState,
 };
 
@@ -237,8 +428,8 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
     return command;
   }
 
-  function buildClearStatusCommand(): string {
-    return `clear_status ${quoteTextCommandArg(statusKey)} --tab=${quoteTextCommandArg(workspaceId)}`;
+  function buildClearStatusCommandForKey(key: string): string {
+    return `clear_status ${quoteTextCommandArg(key)} --tab=${quoteTextCommandArg(workspaceId)}`;
   }
 
   async function executeCmuxCli(args: string[]): Promise<void> {
@@ -298,11 +489,144 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
   }
 
   function clearStatus(): void {
-    void runCmuxCommand(buildClearStatusCommand(), [
+    void clearStatusKey(statusKey);
+  }
+
+  async function clearStatusKey(key: string): Promise<void> {
+    await runCmuxCommand(buildClearStatusCommandForKey(key), [
       "clear_status",
-      statusKey,
+      key,
       `--tab=${workspaceId}`,
     ]);
+  }
+
+  async function runSocketTextCommandMultiline(
+    command: string
+  ): Promise<string> {
+    if (!existsSync(socketPath)) {
+      throw new Error(`cmux socket not found: ${socketPath}`);
+    }
+    return sendSocketTextCommandMultiline(socketPath, command);
+  }
+
+  async function runSocketRpcCommand(
+    method: string,
+    params: Record<string, unknown> = {}
+  ): Promise<unknown> {
+    if (!existsSync(socketPath)) {
+      throw new Error(`cmux socket not found: ${socketPath}`);
+    }
+    return sendSocketRpcCommand(socketPath, method, params);
+  }
+
+  async function getLiveSurfaceIds(): Promise<Set<string>> {
+    const surfaces = await runSocketRpcCommand("surface.list", {
+      workspace_id: workspaceId,
+    });
+    return extractSurfaceIds(surfaces);
+  }
+
+  async function clearStalePiStatusEntries(): Promise<void> {
+    const [rawStatusList, liveSurfaceIds] = await Promise.all([
+      runSocketTextCommandMultiline(
+        `list_status --tab=${quoteTextCommandArg(workspaceId)}`
+      ),
+      getLiveSurfaceIds(),
+    ]);
+
+    const staleStatusKeys = parseStatusKeys(rawStatusList).filter(key => {
+      const statusSurfaceId = extractPiStatusSurfaceId(key);
+      return Boolean(statusSurfaceId && !liveSurfaceIds.has(statusSurfaceId));
+    });
+
+    for (const key of staleStatusKeys) {
+      await clearStatusKey(key);
+    }
+
+    if (staleStatusKeys.length > 0) {
+      log(
+        pi,
+        "stale_pi_status_entries_cleared",
+        {
+          count: staleStatusKeys.length,
+          liveSurfaceCount: liveSurfaceIds.size,
+        },
+        "DEBUG"
+      );
+    }
+  }
+
+  function canConnectToPort(port: number, host: string): Promise<boolean> {
+    return new Promise(resolve => {
+      const socket = createConnection({ host, port });
+      const finish = (listening: boolean) => {
+        socket.removeAllListeners();
+        socket.destroy();
+        resolve(listening);
+      };
+
+      socket.setTimeout(LOCAL_PORT_CHECK_TIMEOUT_MS);
+      socket.on("connect", () => finish(true));
+      socket.on("timeout", () => finish(false));
+      socket.on("error", () => finish(false));
+    });
+  }
+
+  async function isLocalPortListening(port: number): Promise<boolean> {
+    return (
+      (await canConnectToPort(port, "127.0.0.1")) ||
+      (await canConnectToPort(port, "::1"))
+    );
+  }
+
+  async function clearStalePortMetadata(): Promise<void> {
+    const sidebarState = await runSocketTextCommandMultiline(
+      `sidebar_state --tab=${quoteTextCommandArg(workspaceId)}`
+    );
+    const reportedPorts = parseReportedPorts(sidebarState);
+    if (reportedPorts.length === 0) return;
+
+    const listeningChecks = await Promise.all(
+      reportedPorts.map(port => isLocalPortListening(port))
+    );
+    if (listeningChecks.some(Boolean)) return;
+
+    await runCmuxCommand(
+      `clear_ports --tab=${quoteTextCommandArg(workspaceId)}`,
+      ["clear_ports", `--tab=${workspaceId}`]
+    );
+    log(pi, "stale_port_metadata_cleared", { ports: reportedPorts }, "DEBUG");
+  }
+
+  async function runStartupCleanup(): Promise<void> {
+    try {
+      await clearStalePiStatusEntries();
+    } catch (error) {
+      log(
+        pi,
+        "stale_pi_status_cleanup_failed",
+        { error: error instanceof Error ? error.message : String(error) },
+        "WARN"
+      );
+    }
+
+    try {
+      await clearStalePortMetadata();
+    } catch (error) {
+      log(
+        pi,
+        "stale_port_metadata_cleanup_failed",
+        { error: error instanceof Error ? error.message : String(error) },
+        "WARN"
+      );
+    }
+  }
+
+  function scheduleStartupCleanup(): void {
+    void runStartupCleanup();
+    setTimeout(() => {
+      void runStartupCleanup();
+    }, 1_500).unref?.();
   }
 
   function statusOptions(kind: StatusKind): CmuxStatusOptions {
@@ -396,6 +720,7 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
     lastStatusValue = undefined;
     lastStatusKind = undefined;
     renderStatus(true);
+    scheduleStartupCleanup();
   });
 
   pi.on("input", () => {
@@ -463,4 +788,5 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
   pi.events.on("subagents:failed", event => markSubagentInactive(event, true));
 
   renderStatus(true);
+  scheduleStartupCleanup();
 }
