@@ -36,7 +36,6 @@ import {
   SYNC_FAILURE_REASON_AUTHORISED_CONSENT_WITH_ZERO_RESOURCES,
   type SyncJobMeta,
 } from "@/open-finance/sync-job-meta";
-const DEGRADED_CONSENT_SAMPLE_SIZE = 5;
 
 const STEP_PROGRESS: Record<SyncStep, number> = {
   consents: 10,
@@ -54,6 +53,13 @@ const STEP_PROGRESS: Record<SyncStep, number> = {
 
 // Fatal steps are required for downstream processing; failures stop the pipeline.
 const FATAL_STEPS = new Set<SyncStep>(["consents", "unified"]);
+
+function summarizeModeCounts(modes: Record<string, string>) {
+  return Object.values(modes).reduce<Record<string, number>>((counts, mode) => {
+    counts[mode] = (counts[mode] ?? 0) + 1;
+    return counts;
+  }, {});
+}
 
 export interface SyncUserPipelineInput {
   jobId: string;
@@ -322,8 +328,6 @@ export async function syncUserPipeline({
           resourcesSummary.refreshFailedConsentIds.length,
         resourcesReauthorizationRequiredCount:
           resourcesSummary.reauthorizationRequiredConsentIds.length,
-        resourcesRefreshFailedConsentIdsSample:
-          resourcesSummary.refreshFailedConsentIds.slice(0, 5),
       },
     });
     resourcesAvailableAccounts = resourcesSummary.resourcesAvailableAccounts;
@@ -336,7 +340,7 @@ export async function syncUserPipeline({
         );
       }
       throw new Error(
-        `Resource refresh failed for ${resourcesSummary.refreshFailedConsentIds.length} consent(s): ${resourcesSummary.refreshFailedConsentIds.join(", ")}`
+        `Resource refresh failed for ${resourcesSummary.refreshFailedConsentIds.length} consent(s)`
       );
     }
 
@@ -445,7 +449,7 @@ export async function syncUserPipeline({
       message: `Account transactions synced: ${txResult.synced}`,
       meta: {
         accountTransactionsSynced: txResult.synced,
-        accountTransactionModes: txResult.modes,
+        accountTransactionModeCounts: summarizeModeCounts(txResult.modes),
       },
     });
   });
@@ -531,13 +535,6 @@ export async function syncUserPipeline({
     creditCardsForWork.length === 0;
 
   if (hasAuthorisedConsentsWithZeroResources) {
-    const consentIdsSample = approvedConsents
-      .map(consent => consent.consentId)
-      .filter(
-        consentId => typeof consentId === "string" && consentId.length > 0
-      )
-      .slice(0, DEGRADED_CONSENT_SAMPLE_SIZE);
-
     await updateJob(jobId, {
       meta: {
         syncFailureReason:
@@ -553,7 +550,6 @@ export async function syncUserPipeline({
           accountsForWork.length,
         degradedAuthorisedZeroResourcesCreditCardsTotalForWork:
           creditCardsForWork.length,
-        degradedAuthorisedZeroResourcesConsentIdsSample: consentIdsSample,
       },
     });
 
@@ -588,7 +584,6 @@ export async function syncUserPipeline({
         resourcesAvailableCards,
         accountsTotalForWork: accountsForWork.length,
         creditCardsTotalForWork: creditCardsForWork.length,
-        consentIdsSample,
       }
     );
   }
@@ -645,8 +640,8 @@ export async function syncUserPipeline({
       message: `Card transactions synced: ${txResult.synced}`,
       meta: {
         creditCardTransactionsSynced: txResult.synced,
-        creditCardTransactionModes: txResult.modes,
-        creditCardFallbacks: txResult.fallbacks,
+        creditCardTransactionModeCounts: summarizeModeCounts(txResult.modes),
+        creditCardFallbackCounts: summarizeModeCounts(txResult.fallbacks),
       },
     });
   });

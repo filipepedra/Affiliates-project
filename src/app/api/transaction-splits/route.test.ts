@@ -959,13 +959,11 @@ describeIfDb("POST /api/transaction-splits", () => {
       manualRecordId = manualRecord?.id;
       expect(manualRecord).not.toBeNull();
 
-      const unifiedProjection = await prisma.unifiedTransactions.findUnique({
+      const unifiedProjection = await prisma.unifiedTransactions.findFirst({
         where: {
-          userId_sourceType_transactionId: {
-            userId: seedContext.userId,
-            sourceType: "manual",
-            transactionId: manualRecord!.id,
-          },
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: manualRecord!.id,
         },
       });
       unifiedProjectionId = unifiedProjection?.id;

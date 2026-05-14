@@ -190,11 +190,7 @@ export async function upsertUserAccountAccessByRecency({
         include: includeConsent,
       });
 
-      console.info(`[${stage}] Created user account access`, {
-        userId,
-        accountDbId,
-        consentId,
-      });
+      console.info(`[${stage}] Created user account access`);
 
       return created;
     } catch (error) {
@@ -250,12 +246,7 @@ export async function upsertUserAccountAccessByRecency({
     include: includeConsent,
   });
 
-  console.info(`[${stage}] Replaced account access consent`, {
-    userId,
-    accountDbId,
-    previousConsentId: existing.consentId,
-    consentId,
-  });
+  console.info(`[${stage}] Replaced account access consent`);
 
   return updated;
 }

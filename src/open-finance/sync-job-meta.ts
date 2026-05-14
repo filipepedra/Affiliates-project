@@ -29,7 +29,6 @@ export type SyncJobMeta = Prisma.JsonObject &
     resourcesUnavailable?: number;
     resourcesRefreshFailedCount?: number;
     resourcesReauthorizationRequiredCount?: number;
-    resourcesRefreshFailedConsentIdsSample?: string[];
     accountsSynced?: number;
     accountsDetailsRefreshed?: number;
     accountsDetailsSkippedFresh?: number;
@@ -38,10 +37,7 @@ export type SyncJobMeta = Prisma.JsonObject &
     accountBalancesSynced?: number;
     accountBalancesFailed?: number;
     accountTransactionsSynced?: number;
-    accountTransactionModes?: Record<
-      string,
-      "incremental" | "full" | "fallback_full"
-    >;
+    accountTransactionModeCounts?: Record<string, number>;
     creditCardsSynced?: number;
     creditCardsDetailsRefreshed?: number;
     creditCardsDetailsSkippedFresh?: number;
@@ -53,8 +49,8 @@ export type SyncJobMeta = Prisma.JsonObject &
     creditCardLimitsSynced?: number;
     creditCardLimitsFailed?: number;
     creditCardTransactionsSynced?: number;
-    creditCardTransactionModes?: Record<string, string>;
-    creditCardFallbacks?: Record<string, string>;
+    creditCardTransactionModeCounts?: Record<string, number>;
+    creditCardFallbackCounts?: Record<string, number>;
     categorizationTotal?: number;
     categorizationRetriesExhausted?: boolean;
     categorizationRetriesExhaustedAt?: string;
@@ -67,7 +63,6 @@ export type SyncJobMeta = Prisma.JsonObject &
     degradedAuthorisedZeroResourcesResourcesAvailableCards?: number;
     degradedAuthorisedZeroResourcesAccountsTotalForWork?: number;
     degradedAuthorisedZeroResourcesCreditCardsTotalForWork?: number;
-    degradedAuthorisedZeroResourcesConsentIdsSample?: string[];
   };
 
 export function normalizeSyncJobMeta(meta: unknown): Prisma.JsonObject {

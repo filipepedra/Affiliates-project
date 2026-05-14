@@ -106,6 +106,10 @@ Important:
 - When the same brand-scoped account appears through multiple consents for the same user, `UserAccountAccess` applies a status-first replacement rule:
   authorized consents always beat non-authorized ones; when both sides have the same authorization class, the newer `Consent.statusUpdateDateTime` wins; ties keep the existing link.
 
+## Observability and metadata hygiene
+
+Sync logs and public job metadata must not include raw Open Finance account IDs, consent IDs, resource IDs, or transaction IDs. Runtime logs should use counts, stages, booleans, and coarse mode summaries. Stored `SyncJob.meta` should expose aggregate mode counts rather than maps keyed by provider/account identifiers; legacy raw-ID fields are stripped by the sync-job serializer if present on older records.
+
 ## Inngest event and orchestration
 
 - The Inngest function `open-finance-sync-user` consumes the `open-finance/sync.requested` event.

@@ -355,13 +355,11 @@ export async function updateManualTransaction(params: {
       return null;
     }
 
-    const projection = await tx.unifiedTransactions.findUnique({
+    const projection = await tx.unifiedTransactions.findFirst({
       where: {
-        userId_sourceType_transactionId: {
-          userId: params.userId,
-          sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
-          transactionId: current.id,
-        },
+        userId: params.userId,
+        sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
+        transactionId: current.id,
       },
       select: { id: true },
     });
@@ -396,13 +394,7 @@ export async function updateManualTransaction(params: {
 
     try {
       await tx.unifiedTransactions.update({
-        where: {
-          userId_sourceType_transactionId: {
-            userId: params.userId,
-            sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
-            transactionId: manualTransaction.id,
-          },
-        },
+        where: { id: projection.id },
         data: buildUnifiedProjectionUpdateData(manualTransaction),
       });
     } catch (error) {
@@ -457,14 +449,23 @@ export async function deleteManualTransaction(params: {
     });
 
     try {
-      await tx.unifiedTransactions.delete({
+      const projection = await tx.unifiedTransactions.findFirst({
         where: {
-          userId_sourceType_transactionId: {
-            userId: params.userId,
-            sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
-            transactionId: current.id,
-          },
+          userId: params.userId,
+          sourceType: MANUAL_TRANSACTION_SOURCE_TYPE,
+          transactionId: current.id,
         },
+        select: { id: true },
+      });
+
+      if (!projection) {
+        throw new ManualTransactionInvariantError(
+          `Missing unified projection for manual transaction ${current.id}`
+        );
+      }
+
+      await tx.unifiedTransactions.delete({
+        where: { id: projection.id },
       });
     } catch (error) {
       if (

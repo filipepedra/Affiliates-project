@@ -46,6 +46,13 @@ const { getAvailableResourceIdsForConsent } = jest.requireMock(
   "@/open-finance/resources-inventory"
 );
 
+jest.mock("@/lib/telemetry/sync-errors", () => ({
+  SyncTelemetry: {
+    captureStepError: jest.fn(),
+  },
+}));
+const { SyncTelemetry } = jest.requireMock("@/lib/telemetry/sync-errors");
+
 jest.mock("@/lib/serializers/account", () => ({
   serializeAccount: jest.fn((account: unknown) => account),
 }));
@@ -180,6 +187,37 @@ describe("POST /api/accounts", () => {
       "consent-1",
       "acc-1"
     );
+  });
+
+  it("skips account sync when consent brandId is missing", async () => {
+    prisma.consent.findUnique.mockResolvedValueOnce({
+      consentId: "consent-1",
+      userId: "user-1",
+      brandId: null,
+    });
+
+    const request = new Request("http://localhost/api/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ consentId: "consent-1" }),
+    });
+
+    const response = await POST(request);
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.updatedCount).toBe(0);
+    expect(payload.failedToUpdateCount).toBe(1);
+    expect(SyncTelemetry.captureStepError).toHaveBeenCalledWith(
+      "POST /api/accounts.missingBrandId",
+      expect.any(Error),
+      { userId: "user-1", consentId: "consent-1" },
+      "warning"
+    );
+    expect(accountsApi.getAccountById).not.toHaveBeenCalled();
+    expect(accountsApi.getBalance).not.toHaveBeenCalled();
+    expect(prisma.account.upsert).not.toHaveBeenCalled();
+    expect(upsertUserAccountAccessByRecency).not.toHaveBeenCalled();
   });
 
   it("returns 404 when consent does not belong to authenticated user", async () => {

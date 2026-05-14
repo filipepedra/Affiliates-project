@@ -32,7 +32,7 @@ export async function POST(
   let accountAccess;
   let dbUser;
   try {
-    console.log("🔄 Getting user from database for account", accountDbId);
+    console.log("Resolving authenticated account access for balance refresh");
     const resolved = await resolveUserAccountAccessByClerkId(
       session.userId,
       accountDbId
@@ -60,10 +60,7 @@ export async function POST(
       accountAccess.account.accountId
     );
   } catch (error) {
-    logOpenFinanceError(
-      `Error fetching balance for account ${accountDbId}`,
-      error
-    );
+    logOpenFinanceError("Error fetching account balance", error);
     return new NextResponse("Erro ao buscar saldo no Open Finance", {
       status: 500,
     });

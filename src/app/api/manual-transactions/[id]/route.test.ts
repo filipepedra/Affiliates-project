@@ -221,13 +221,11 @@ describeIfDb("manual transaction detail route", () => {
     });
     expect(manualRecord?.amount.toNumber()).toBe(99.9);
 
-    const unifiedProjection = await prisma.unifiedTransactions.findUnique({
+    const unifiedProjection = await prisma.unifiedTransactions.findFirst({
       where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
-        },
+        userId: seedContext.userId,
+        sourceType: "manual",
+        transactionId: transaction.id,
       },
     });
     expect(unifiedProjection).toMatchObject({
@@ -293,16 +291,15 @@ describeIfDb("manual transaction detail route", () => {
       },
     });
 
-    const unifiedProjection =
-      await prisma.unifiedTransactions.findUniqueOrThrow({
+    const unifiedProjection = await prisma.unifiedTransactions.findFirstOrThrow(
+      {
         where: {
-          userId_sourceType_transactionId: {
-            userId: seedContext.userId,
-            sourceType: "manual",
-            transactionId: transaction.id,
-          },
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
         },
-      });
+      }
+    );
 
     const group = await prisma.splitGroup.create({
       data: {
@@ -359,13 +356,11 @@ describeIfDb("manual transaction detail route", () => {
     });
     expect(manualRecord?.description).toBe("Despesa dividida");
 
-    const unifiedProjectionAfter = await prisma.unifiedTransactions.findUnique({
+    const unifiedProjectionAfter = await prisma.unifiedTransactions.findFirst({
       where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
-        },
+        userId: seedContext.userId,
+        sourceType: "manual",
+        transactionId: transaction.id,
       },
       select: { transactionName: true },
     });
@@ -385,16 +380,15 @@ describeIfDb("manual transaction detail route", () => {
       },
     });
 
-    const unifiedProjection =
-      await prisma.unifiedTransactions.findUniqueOrThrow({
+    const unifiedProjection = await prisma.unifiedTransactions.findFirstOrThrow(
+      {
         where: {
-          userId_sourceType_transactionId: {
-            userId: seedContext.userId,
-            sourceType: "manual",
-            transactionId: transaction.id,
-          },
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
         },
-      });
+      }
+    );
 
     const group = await prisma.splitGroup.create({
       data: {
@@ -445,13 +439,11 @@ describeIfDb("manual transaction detail route", () => {
     });
     expect(manualRecord?.description).toBe("Despesa conciliada");
 
-    const unifiedProjectionAfter = await prisma.unifiedTransactions.findUnique({
+    const unifiedProjectionAfter = await prisma.unifiedTransactions.findFirst({
       where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
-        },
+        userId: seedContext.userId,
+        sourceType: "manual",
+        transactionId: transaction.id,
       },
       select: { transactionName: true },
     });
@@ -471,13 +463,11 @@ describeIfDb("manual transaction detail route", () => {
       },
     });
 
-    await prisma.unifiedTransactions.delete({
+    await prisma.unifiedTransactions.deleteMany({
       where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
-        },
+        userId: seedContext.userId,
+        sourceType: "manual",
+        transactionId: transaction.id,
       },
     });
 
@@ -541,13 +531,11 @@ describeIfDb("manual transaction detail route", () => {
     });
     expect(manualRecord?.deletedAt).toBeInstanceOf(Date);
 
-    const unifiedProjection = await prisma.unifiedTransactions.findUnique({
+    const unifiedProjection = await prisma.unifiedTransactions.findFirst({
       where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
-        },
+        userId: seedContext.userId,
+        sourceType: "manual",
+        transactionId: transaction.id,
       },
     });
     expect(unifiedProjection).toBeNull();
@@ -569,16 +557,15 @@ describeIfDb("manual transaction detail route", () => {
       },
     });
 
-    const unifiedProjection =
-      await prisma.unifiedTransactions.findUniqueOrThrow({
+    const unifiedProjection = await prisma.unifiedTransactions.findFirstOrThrow(
+      {
         where: {
-          userId_sourceType_transactionId: {
-            userId: seedContext.userId,
-            sourceType: "manual",
-            transactionId: transaction.id,
-          },
+          userId: seedContext.userId,
+          sourceType: "manual",
+          transactionId: transaction.id,
         },
-      });
+      }
+    );
 
     const group = await prisma.splitGroup.create({
       data: {
@@ -620,13 +607,11 @@ describeIfDb("manual transaction detail route", () => {
     });
     expect(manualRecord?.deletedAt).toBeNull();
 
-    const unifiedProjectionAfter = await prisma.unifiedTransactions.findUnique({
+    const unifiedProjectionAfter = await prisma.unifiedTransactions.findFirst({
       where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
-        },
+        userId: seedContext.userId,
+        sourceType: "manual",
+        transactionId: transaction.id,
       },
     });
     expect(unifiedProjectionAfter).not.toBeNull();
@@ -645,13 +630,11 @@ describeIfDb("manual transaction detail route", () => {
       },
     });
 
-    await prisma.unifiedTransactions.delete({
+    await prisma.unifiedTransactions.deleteMany({
       where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: transaction.id,
-        },
+        userId: seedContext.userId,
+        sourceType: "manual",
+        transactionId: transaction.id,
       },
     });
 

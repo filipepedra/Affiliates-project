@@ -3127,9 +3127,9 @@ describe("sync-steps transactions pagination", () => {
           severity: "non-fatal",
         }),
         extra: expect.objectContaining({
-          accountId: "acc-1",
+          accountId: "[REDACTED]",
           userId: "user-1",
-          consentId: "consent-1",
+          consentId: "[REDACTED]",
           errorType: "Error",
           errorMessage: expect.stringContaining(
             "pagination exceeded 100 pages"
@@ -3201,8 +3201,8 @@ describe("sync-steps transactions pagination", () => {
           severity: "non-fatal",
         }),
         extra: expect.objectContaining({
-          accountId: "acc-1",
-          consentId: "consent-1",
+          accountId: "[REDACTED]",
+          consentId: "[REDACTED]",
           userId: "user-1",
           pageCount: 2,
           repeatedNextLink: sanitizedRepeatedNextLink,
@@ -3424,8 +3424,8 @@ describe("sync-steps credit card transactions pagination", () => {
           severity: "non-fatal",
         }),
         extra: expect.objectContaining({
-          creditCardAccountId: "card-3",
-          consentId: "consent-3",
+          creditCardAccountId: "[REDACTED]",
+          consentId: "[REDACTED]",
           userId: "user-3",
           pageCount: 2,
           repeatedNextLink: sanitizedRepeatedNextLink,

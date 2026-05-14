@@ -131,7 +131,6 @@ type BillIdReconciliationLogPayload = {
   source: BillIdReconciliationLogSource;
   reconciledBillIds: number;
   reconciledBillPlaceholders: number;
-  creditCardAccountId?: string;
 };
 
 function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
@@ -294,14 +293,10 @@ function filterBillIdsWithinDueDateWindow(
 
 function logExpectedBillTransactionsQueryLimit(
   operation: string,
-  creditCardAccountId: string,
-  billId: string,
   error: unknown
 ) {
   logOpenFinanceError(operation, error, {
     expectedError: "bill_transactions_query_limit",
-    creditCardAccountId,
-    billId,
   });
 }
 
@@ -400,9 +395,9 @@ function normalizeResourceInventoryEntry(
       },
       "warning"
     );
-    console.warn(
-      `Skipping unsupported resource type ${resource.type} for consent ${consentId} resource ${resource.resourceId}`
-    );
+    console.warn("Skipping unsupported resource type", {
+      resourceType: resource.type,
+    });
     return null;
   }
 
@@ -418,9 +413,9 @@ function normalizeResourceInventoryEntry(
       },
       "warning"
     );
-    console.warn(
-      `Skipping unsupported resource status ${resource.status} for consent ${consentId} resource ${resource.resourceId}`
-    );
+    console.warn("Skipping unsupported resource status", {
+      resourceStatus: resource.status,
+    });
     return null;
   }
 
@@ -576,12 +571,14 @@ async function rejectConsentAndInvalidateResources(
       return markConsentResourcesUnavailable(consentId, tx);
     });
 
-    console.info(
-      `Consent ${consentId} was set to REJECTED at ${stage}; invalidated ${invalidatedCount} resources`
-    );
+    console.info("Consent was set to REJECTED; resources invalidated", {
+      stage,
+      invalidatedCount,
+    });
     if (invalidatedCount === 0) {
       console.warn(
-        `Consent ${consentId} was rejected at ${stage} with no active resources to invalidate`
+        "Consent was rejected with no active resources to invalidate",
+        { stage }
       );
     }
 
@@ -593,9 +590,9 @@ async function rejectConsentAndInvalidateResources(
       { consentId, stage },
       "warning"
     );
-    console.warn(
-      `Failed to atomically reject consent ${consentId} and invalidate resources at ${stage}`
-    );
+    console.warn("Failed to reject consent and invalidate resources", {
+      stage,
+    });
     return { ok: false as const, invalidatedCount: 0 };
   }
 }
@@ -763,7 +760,7 @@ export async function syncResourcesInventoryForConsents(
             "warning"
           );
           console.warn(
-            `Resource inventory refresh failed for consent ${consentId}; using persisted snapshot.`,
+            "Resource inventory refresh failed; using persisted snapshot.",
             error
           );
 
@@ -865,14 +862,17 @@ async function invalidateConsentResourcesForNonAuthorisedStatus(
     const invalidatedCount = await markConsentResourcesUnavailable(consentId);
     if (invalidatedCount === 0) {
       console.warn(
-        `Consent ${consentId} is ${status}; no active resources required invalidation (${stage})`
+        "Non-authorised consent had no active resources to invalidate",
+        { status, stage }
       );
       return;
     }
 
-    console.info(
-      `Consent ${consentId} is ${status}; invalidated ${invalidatedCount} resources (${stage})`
-    );
+    console.info("Invalidated resources for non-authorised consent", {
+      status,
+      stage,
+      invalidatedCount,
+    });
   } catch (error) {
     captureSyncStepError(
       error,
@@ -1120,7 +1120,7 @@ export async function syncAccountDetailsForUser(
           captureSyncStepError(
             new Error("Missing brandId for prefetched account access"),
             "syncAccountDetailsForUser.accessPrefetchMissingBrandId",
-            { userId, accountId: row.accountId, accountDbId: row.accountDbId },
+            { userId },
             "warning"
           );
           continue;
@@ -1373,12 +1373,7 @@ export async function syncAccountDetailsForUser(
           "warning"
         );
         console.warn(
-          "[syncAccountDetailsForUser] skipped invalid winner consent",
-          {
-            userId,
-            accountKey,
-            consentId: winner.consentId,
-          }
+          "[syncAccountDetailsForUser] skipped invalid winner consent"
         );
         continue;
       }
@@ -1498,7 +1493,6 @@ export async function syncAccountDetailsForUser(
     console.info(
       "[syncAccountDetailsForUser] user-account-access batch summary",
       {
-        userId,
         candidateAccounts: candidateAccounts.size,
         created,
         updated,
@@ -1565,10 +1559,7 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
               consentId: account.consentId,
             }
           );
-          logOpenFinanceError(
-            `Error fetching/updating balance for ID: ${account.accountId}`,
-            error
-          );
+          logOpenFinanceError("Error fetching/updating account balance", error);
           return false;
         }
       })
@@ -1975,14 +1966,14 @@ export async function syncAccountTransactions(
           const currentTransactions = response.data ?? [];
           if (currentTransactions.length === 0) {
             console.info(
-              `transactions-current returned empty for account ${account.accountId}, skipping full sync`
+              "transactions-current returned empty; skipping full sync"
             );
           } else {
             await processTransactions(currentTransactions);
           }
         } catch (error) {
           console.warn(
-            `transactions-current failed for account ${account.accountId}, falling back to full`,
+            "transactions-current failed; falling back to full sync",
             error
           );
           modeUsed = "fallback_full";
@@ -2006,7 +1997,7 @@ export async function syncAccountTransactions(
         while (hasMore) {
           if (pageCount >= MAX_TRANSACTION_PAGES) {
             throw new Error(
-              `Account transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages for account ${account.accountId}`
+              `Account transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages`
             );
           }
           pageCount++;
@@ -2027,9 +2018,7 @@ export async function syncAccountTransactions(
             pageCountUsed = pageCount;
             repeatedNextLinkUsed =
               sanitizeNextLinkForTelemetry(responseNextLink);
-            throw new Error(
-              `Cyclic account transactions pagination detected for account ${account.accountId}`
-            );
+            throw new Error("Cyclic account transactions pagination detected");
           }
           if (responseNextLink) {
             visitedNextLinks.add(responseNextLink);
@@ -2089,10 +2078,7 @@ export async function syncAccountTransactions(
         newTransactionsCount,
         latestTransactionTimestampMs: latestTransactionDateTimeMs,
       });
-      console.debug(
-        `Error syncing transactions for account ${account.accountId}:`,
-        error
-      );
+      console.debug("Error syncing account transactions", error);
       totalFailed++;
     }
   }
@@ -2381,7 +2367,7 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
             userId: card.userId,
             billId: bill.billId,
           });
-          console.debug(`Error saving bill ${bill.billId}:`, error);
+          console.debug("Error saving credit card bill", error);
           failed++;
         }
       }
@@ -2390,10 +2376,7 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
         creditCardAccountId: card.creditCardAccountId,
         userId: card.userId,
       });
-      console.debug(
-        `Error fetching bills for card ${card.creditCardAccountId}:`,
-        error
-      );
+      console.debug("Error fetching credit card bills", error);
       failed++;
     }
   }
@@ -2471,8 +2454,6 @@ export async function reconcileCreditCardBillTransactions(
         if (isExpectedBillTransactionsQueryLimitError(error)) {
           logExpectedBillTransactionsQueryLimit(
             "reconcileCreditCardBillTransactions.fetchBillTransactions",
-            card.creditCardAccountId,
-            billId,
             error
           );
           continue;
@@ -2487,10 +2468,7 @@ export async function reconcileCreditCardBillTransactions(
             billId,
           }
         );
-        console.warn(
-          `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
-          error
-        );
+        console.warn("Error fetching bill transactions for card", error);
       }
     }
 
@@ -2605,10 +2583,7 @@ export async function syncCreditCardLimits(
                 userId: card.userId,
                 batchSize: limitsBatch.length,
               });
-              console.debug(
-                `Error saving limits batch for card ${card.creditCardAccountId}:`,
-                error
-              );
+              console.debug("Error saving credit card limits batch", error);
               failed += limitsBatch.length;
             }
           }
@@ -2620,10 +2595,7 @@ export async function syncCreditCardLimits(
             userId: card.userId,
             consentId: card.consentId,
           });
-          logOpenFinanceError(
-            `Error fetching limits for card ${card.creditCardAccountId}`,
-            error
-          );
+          logOpenFinanceError("Error fetching credit card limits", error);
           return false;
         }
       })
@@ -2661,7 +2633,6 @@ function getBillIdsWithinTransactionQueryWindow(
       skippedBillsCount: skippedOutOfWindowBills,
       cutoffDate: dueDateCutoffUtcDay.toISOString().slice(0, 10),
       windowDays: BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS,
-      creditCardAccountId: card.creditCardAccountId,
     });
   }
 
@@ -2686,8 +2657,6 @@ async function fetchBillTransactions(
       if (isExpectedBillTransactionsQueryLimitError(error)) {
         logExpectedBillTransactionsQueryLimit(
           "fetchBillTransactions.fetch",
-          card.creditCardAccountId,
-          billId,
           error
         );
         continue;
@@ -2699,10 +2668,7 @@ async function fetchBillTransactions(
         consentId: card.consentId,
         billId,
       });
-      console.warn(
-        `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
-        error
-      );
+      console.warn("Error fetching bill transactions for card", error);
     }
   }
   return billTransactions;
@@ -2971,7 +2937,7 @@ export async function syncCreditCardTransactions(
             apiTransaction.amount.amount === undefined
           ) {
             console.warn(
-              `Skipping credit card transaction ${apiTransaction.transactionId} for card ${card.creditCardAccountId}: missing amount`
+              "Skipping credit card transaction with missing amount"
             );
             continue;
           }
@@ -3139,7 +3105,7 @@ export async function syncCreditCardTransactions(
           );
           fallbacks[card.creditCardAccountId] = "current_error";
           console.warn(
-            `transactions-current failed for card ${card.creditCardAccountId}, trying bills/full`,
+            "transactions-current failed for card; trying bills/full",
             error
           );
         }
@@ -3184,7 +3150,7 @@ export async function syncCreditCardTransactions(
           while (hasMore) {
             if (pageCount >= MAX_TRANSACTION_PAGES) {
               throw new Error(
-                `Credit card transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages for card ${card.creditCardAccountId}`
+                `Credit card transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages`
               );
             }
             pageCount++;
@@ -3206,7 +3172,7 @@ export async function syncCreditCardTransactions(
               repeatedNextLinkUsed =
                 sanitizeNextLinkForTelemetry(responseNextLink);
               throw new Error(
-                `Cyclic credit card transactions pagination detected for card ${card.creditCardAccountId}`
+                "Cyclic credit card transactions pagination detected"
               );
             }
             if (responseNextLink) {
@@ -3280,7 +3246,6 @@ export async function syncCreditCardTransactions(
         logBillIdReconciliation({
           event: "billId_reconciliation",
           source: "card_transactions",
-          creditCardAccountId: card.creditCardAccountId,
           reconciledBillIds,
           reconciledBillPlaceholders,
         });
@@ -3294,7 +3259,6 @@ export async function syncCreditCardTransactions(
         console.info(
           JSON.stringify({
             event: "credit_card_transaction_provider_dedupe",
-            creditCardAccountId: card.creditCardAccountId,
             providerDedupeKeysGenerated,
             providerAliasesMerged,
             billFieldsEnriched,
@@ -3316,10 +3280,7 @@ export async function syncCreditCardTransactions(
         pageCount: pageCountUsed,
         repeatedNextLink: repeatedNextLinkUsed,
       });
-      console.debug(
-        `Error syncing credit card transactions for account ${card.creditCardAccountId}:`,
-        error
-      );
+      console.debug("Error syncing credit card transactions", error);
       failed++;
     }
   }

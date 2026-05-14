@@ -241,7 +241,7 @@ model Resource {
 
 model Transaction {
   id                             String                     @id @default(cuid())
-  transactionId                  String                     @unique
+  transactionId                  String
   providerDedupeKey              String?
   providerTransactionIds         String[]                   @default([])
   createdAt                      DateTime                   @default(now())
