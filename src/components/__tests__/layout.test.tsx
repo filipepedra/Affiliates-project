@@ -89,6 +89,7 @@ describe("Layout", () => {
 
     expect(screen.getByRole("banner")).toBeInTheDocument();
     expect(screen.getByTestId("main-nav")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveClass("pt-14");
   });
 
   it("shows the header for PWA or mobile browser routes", () => {
@@ -109,7 +110,7 @@ describe("Layout", () => {
     expect(screen.getByRole("banner")).toBeInTheDocument();
   });
 
-  it("hides the header inside the mobile app on non-home routes and removes mobile top padding", () => {
+  it("hides the header inside the mobile app on non-home routes and offsets main below the sync bar", () => {
     mockUseIsMobileApp.mockReturnValue(true);
     mockUsePathname.mockReturnValue("/analysis");
 
@@ -118,11 +119,30 @@ describe("Layout", () => {
     expect(screen.queryByRole("banner")).not.toBeInTheDocument();
     expect(screen.queryByTestId("main-nav")).not.toBeInTheDocument();
     expect(screen.getByRole("main")).not.toHaveClass("py-14");
-    expect(screen.getByRole("main")).toHaveClass("pt-0");
+    expect(screen.getByRole("main")).toHaveClass("pt-16");
     expect(screen.getByRole("button", { name: "Teller" })).toBeInTheDocument();
     expect(screen.getByTestId("sync-progress-bar")).toHaveAttribute(
       "data-visible",
       "true"
     );
+  });
+
+  it("hides the header inside the mobile app on non-home routes and removes top padding when sync bar is hidden", () => {
+    mockUseIsMobileApp.mockReturnValue(true);
+    mockUsePathname.mockReturnValue("/analysis");
+    mockUseSyncJobContext.mockReturnValue({
+      status: "IDLE",
+      progressPct: 0,
+      step: null,
+      error: null,
+      message: null,
+      categorizationPhase: null,
+      isVisible: false,
+    });
+
+    renderLayout();
+
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveClass("pt-0");
   });
 });

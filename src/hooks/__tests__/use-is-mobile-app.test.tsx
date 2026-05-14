@@ -13,12 +13,10 @@ function Probe({ values }: { values: boolean[] }) {
 describe("useIsMobileApp", () => {
   beforeEach(() => {
     delete window.ReactNativeWebView;
-    jest.spyOn(console, "info").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     delete window.ReactNativeWebView;
-    jest.restoreAllMocks();
   });
 
   it("returns false on first render when ReactNativeWebView is absent", () => {
@@ -51,9 +49,5 @@ describe("useIsMobileApp", () => {
     });
 
     expect(values).toContain(true);
-    expect(console.info).toHaveBeenCalledWith(
-      "mobile_app.detection_late_attach",
-      { detected: true }
-    );
   });
 });

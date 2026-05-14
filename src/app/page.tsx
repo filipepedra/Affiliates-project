@@ -58,8 +58,7 @@ function DashboardPage() {
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn) return;
-    const bridgeWindow = window as Window & { ReactNativeWebView?: unknown };
-    if (!bridgeWindow.ReactNativeWebView) return;
+    if (!window.ReactNativeWebView) return;
     posthog.capture(POSTHOG_MOBILE_BRIDGE_DASHBOARD_MOUNTED);
   }, [isLoaded, isSignedIn, posthog]);
 
