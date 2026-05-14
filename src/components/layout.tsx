@@ -12,6 +12,8 @@ import { SyncProgressBar } from "@/components/sync-progress-bar";
 import { useSyncJobContext } from "@/contexts/sync-job-context";
 import { MobileBridgeAuthEmitter } from "@/components/mobile-bridge-auth-emitter";
 import { BridgeTimeoutGuard } from "@/components/bridge-timeout-guard";
+import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
+import { usePathname } from "next/navigation";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -21,6 +23,11 @@ interface LayoutProps {
 export function Layout({ children, showTellerButton = true }: LayoutProps) {
   const syncJob = useSyncJobContext();
   const shouldShowSyncBar = syncJob.isVisible;
+  const pathname = usePathname();
+  const isMobileApp = useIsMobileApp();
+  const isHomeRoute = pathname === "/";
+  const shouldHideHeader = isMobileApp && !isHomeRoute;
+  const mainTopPadding = shouldHideHeader ? "pt-0 md:pt-20" : "py-14 md:py-20";
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FBFCFC]">
@@ -36,20 +43,24 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         categorizationPhase={syncJob.categorizationPhase}
         isVisible={shouldShowSyncBar}
       />
-      <header
-        className={`sticky z-40 border-b bg-background safe-area-top ${
-          shouldShowSyncBar ? "top-[64px]" : "top-0"
-        }`}
-      >
-        <div className="container px-3 md:px-8 flex h-16 items-center justify-between py-4">
-          <div className="flex items-center md:hidden">
-            <Logo />
+      {!shouldHideHeader && (
+        <header
+          className={`sticky z-40 border-b bg-background safe-area-top ${
+            shouldShowSyncBar ? "top-[64px]" : "top-0"
+          }`}
+        >
+          <div className="container px-3 md:px-8 flex h-16 items-center justify-between py-4">
+            <div className="flex items-center md:hidden">
+              <Logo />
+            </div>
+            <MainNav />
+            <UserNav />
           </div>
-          <MainNav />
-          <UserNav />
-        </div>
-      </header>
-      <main className="flex-1 container px-6 md:px-12 py-14 md:py-20 pb-32 md:pb-32 flex flex-col">
+        </header>
+      )}
+      <main
+        className={`flex-1 container px-6 md:px-12 ${mainTopPadding} pb-32 md:pb-32 flex flex-col`}
+      >
         <Suspense
           fallback={
             <div className="flex items-center justify-center min-h-[400px]">
