@@ -39,6 +39,19 @@ FROM (
 ) brand_scope
 WHERE account."accountId" = brand_scope."accountId";
 
+-- Preserve legacy Account rows that no longer have user access links by isolating
+-- them in a synthetic brand scope. They are not visible through UserAccountAccess,
+-- but keeping them avoids destructive preview/production migrations and lets any
+-- linked historical Transaction rows continue to point at their original account.
+UPDATE "Account" account
+SET "brandId" = 'legacy-orphan:' || account."id"
+WHERE account."brandId" IS NULL
+  AND NOT EXISTS (
+    SELECT 1
+    FROM "UserAccountAccess" uaa
+    WHERE uaa."accountId" = account."accountId"
+  );
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "Account" WHERE "brandId" IS NULL) THEN

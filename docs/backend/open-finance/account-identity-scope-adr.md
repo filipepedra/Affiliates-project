@@ -43,6 +43,8 @@ Before applying the schema migration in production, run read-only checks and req
 
 The migration intentionally raises deploy-blocking errors if these invariants are violated.
 
+Legacy `Account` rows with no `UserAccountAccess` are preserved under a synthetic `legacy-orphan:<account.id>` brand scope instead of being deleted. They remain invisible to users because access is still controlled by `UserAccountAccess`, but any historical `Transaction` rows can continue to reference their original account during and after the migration.
+
 ## Runtime behavior
 
 During account sync, a missing consent `brandId` is treated as a non-fatal account-resource failure and captured as a Sentry warning with non-PII context. The affected account is skipped while the rest of the sync can continue.

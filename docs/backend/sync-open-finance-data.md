@@ -195,6 +195,7 @@ At the end, it marks the SyncJob as `SUCCESS`.
 - Even when details are skipped as fresh, the account still participates in this in-memory access resolution and can update its primary consent link.
 - Hydrate each account via `/accounts/{id}` only when refresh is required; balances still sync via `/accounts/{id}/balances`.
 - Accounts are upserted from per-ID responses by scoped identity (`where: { brandId_accountId }`), while per-user access is tracked separately.
+- During the account-identity migration, legacy `Account` rows without any `UserAccountAccess` are isolated under `legacy-orphan:<account.id>` instead of deleted; they remain non-user-visible unless a future sync creates a proper access link through a real consent brand.
 
 ### Stage 5: account-transactions (incremental vs full)
 
