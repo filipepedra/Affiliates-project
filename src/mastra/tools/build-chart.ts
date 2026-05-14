@@ -37,6 +37,70 @@ function summarizeValidationFailure(error: unknown) {
   return "schema_validation_failed";
 }
 
+function getArrayCount(input: unknown, key: string) {
+  if (!input || typeof input !== "object" || !(key in input)) {
+    return 0;
+  }
+
+  const value = (input as Record<string, unknown>)[key];
+
+  return Array.isArray(value) ? value.length : 0;
+}
+
+function summarizeInputForLogs(input: unknown) {
+  const chartType =
+    input && typeof input === "object" && "type" in input
+      ? (input as { type?: unknown }).type
+      : "unknown";
+  const periods =
+    input &&
+    typeof input === "object" &&
+    "periods" in input &&
+    Array.isArray((input as { periods?: unknown }).periods)
+      ? ((input as { periods: unknown[] }).periods)
+      : [];
+  const periodCount = periods.length;
+  const seriesCount = getArrayCount(input, "series");
+  const maxSliceCount = periods.reduce<number>((maxCount, period) => {
+    if (!period || typeof period !== "object" || !("slices" in period)) {
+      return maxCount;
+    }
+
+    const slices = (period as { slices?: unknown }).slices;
+
+    return Array.isArray(slices) ? Math.max(maxCount, slices.length) : maxCount;
+  }, 0);
+
+  return maxSliceCount > 0
+    ? { chartType, periodCount, seriesCount, maxSliceCount }
+    : { chartType, periodCount, seriesCount };
+}
+
+function summarizeParsedPayloadForLogs(payload: TellerAgentChartPayload) {
+  const summary = {
+    chartType: payload.type,
+    periodCount: payload.periods.length,
+  };
+
+  if (payload.type === "donut") {
+    return {
+      ...summary,
+      maxSliceCount: Math.max(
+        ...payload.periods.map(period => period.slices.length)
+      ),
+    };
+  }
+
+  if (payload.type === "radial") {
+    return summary;
+  }
+
+  return {
+    ...summary,
+    seriesCount: payload.series.length,
+  };
+}
+
 export function executeBuildChart(input: unknown): TellerAgentChartPayload {
   const parsed = tellerAgentChartPayloadSchema.safeParse(input);
 
@@ -44,25 +108,8 @@ export function executeBuildChart(input: unknown): TellerAgentChartPayload {
     const failureCode = summarizeValidationFailure(parsed.error);
 
     console.warn("[teller-agent][build_chart] validation_failed", {
-      chartType:
-        input && typeof input === "object" && "type" in input
-          ? input.type
-          : "unknown",
+      ...summarizeInputForLogs(input),
       failureCode,
-      periodCount:
-        input &&
-        typeof input === "object" &&
-        "periods" in input &&
-        Array.isArray(input.periods)
-          ? input.periods.length
-          : 0,
-      seriesCount:
-        input &&
-        typeof input === "object" &&
-        "series" in input &&
-        Array.isArray(input.series)
-          ? input.series.length
-          : 0,
     });
 
     throw new BuildChartToolError(
@@ -71,11 +118,10 @@ export function executeBuildChart(input: unknown): TellerAgentChartPayload {
     );
   }
 
-  console.info("[teller-agent][build_chart] chart_completed", {
-    chartType: parsed.data.type,
-    periodCount: parsed.data.periods.length,
-    seriesCount: parsed.data.series.length,
-  });
+  console.info(
+    "[teller-agent][build_chart] chart_completed",
+    summarizeParsedPayloadForLogs(parsed.data)
+  );
 
   return parsed.data;
 }
@@ -83,7 +129,7 @@ export function executeBuildChart(input: unknown): TellerAgentChartPayload {
 export const buildChartTool = createTool({
   id: "build_chart",
   description:
-    'Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado. Use o formato fixo: {"type":"bar","title":"Gastos por categoria","xAxisLabel":"Categoria","valueFormat":"currency","series":[{"key":"expenses","label":"Gastos"}],"defaultPeriodKey":"current_month","periods":[{"key":"current_month","label":"Mês atual","data":[{"x":"Mercado","values":[{"key":"expenses","value":1200}]}]}]}. Cada row usa x para o eixo de categorias/tempo e values[].key deve referenciar series[].key.',
+    'Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado. Tipos: line, area, stackedArea, bar, stackedBar, donut e radial. Use formatos fixos: cartesianos usam xAxisLabel, series e periods[].data[] com {x, values}; donut usa periods[].slices[] com {key,label,value,color?}; radial usa label e periods[] com {key,label,value,maxValue}. Nao use linhas dinamicas.',
   inputSchema: tellerAgentChartPayloadSchema,
   outputSchema: tellerAgentChartPayloadSchema,
   strict: true,

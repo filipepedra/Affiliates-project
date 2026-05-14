@@ -424,7 +424,10 @@ import {
   useUserChatToolDebugMode,
 } from "@/hooks/use-user-chat-tool-debug-mode";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
-import type { TellerAgentChartPayload } from "@/lib/teller-agent/chart-payload";
+import type {
+  CartesianChartPayload,
+  TellerAgentChartPayload,
+} from "@/lib/teller-agent/chart-payload";
 import { AgentChatPage } from "./agent-chat-page";
 
 const mockUseUserChatToolDebugMode =
@@ -486,9 +489,7 @@ const chartPayload: TellerAgentChartPayload = {
   ],
 };
 
-function toRenderedChartData(
-  period: TellerAgentChartPayload["periods"][number]
-) {
+function toRenderedChartData(period: CartesianChartPayload["periods"][number]) {
   return period.data.map(row => ({
     __x: row.x,
     ...Object.fromEntries(row.values.map(value => [value.key, value.value])),

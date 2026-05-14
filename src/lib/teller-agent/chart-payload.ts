@@ -1,6 +1,21 @@
 import { z } from "zod";
 
-export const TELLER_AGENT_CHART_TYPES = ["line", "bar", "stackedBar"] as const;
+export const TELLER_AGENT_CHART_TYPES = [
+  "line",
+  "bar",
+  "stackedBar",
+  "area",
+  "stackedArea",
+  "donut",
+  "radial",
+] as const;
+export const TELLER_AGENT_CARTESIAN_CHART_TYPES = [
+  "line",
+  "bar",
+  "stackedBar",
+  "area",
+  "stackedArea",
+] as const;
 export const TELLER_AGENT_CHART_ORIENTATIONS = [
   "vertical",
   "horizontal",
@@ -10,9 +25,16 @@ export const TELLER_AGENT_CHART_VALUE_FORMATS = [
   "number",
   "percent",
 ] as const;
+export const TELLER_AGENT_DONUT_CENTER_METRICS = [
+  "total",
+  "largestSlice",
+  "none",
+] as const;
 export const TELLER_AGENT_CHART_MAX_PERIODS = 3;
 export const TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD = 50;
 export const TELLER_AGENT_CHART_MAX_SERIES = 5;
+export const TELLER_AGENT_DONUT_MIN_SLICES = 2;
+export const TELLER_AGENT_DONUT_MAX_SLICES = 6;
 export const TELLER_AGENT_CHART_INTERNAL_X_KEY = "__x";
 
 // The generic token pattern allows sentinel-shaped values; payload-specific
@@ -42,6 +64,16 @@ const chartNumericValueSchema = z
   .number({ invalid_type_error: "non_numeric_series_value" })
   .finite("non_numeric_series_value");
 
+const nonNegativeNumericValueSchema = z
+  .number({ invalid_type_error: "non_numeric_series_value" })
+  .finite("non_numeric_series_value")
+  .min(0, "negative_chart_value");
+
+const positiveNumericValueSchema = z
+  .number({ invalid_type_error: "non_numeric_series_value" })
+  .finite("non_numeric_series_value")
+  .gt(0, "non_positive_max_value");
+
 const chartSeriesSchema = z
   .object({
     key: chartTokenSchema,
@@ -64,7 +96,7 @@ const chartDataRowSchema = z
   })
   .strict();
 
-const chartPeriodSchema = z
+const cartesianPeriodSchema = z
   .object({
     key: z.string().min(1),
     label: z.string().min(1),
@@ -75,130 +107,341 @@ const chartPeriodSchema = z
   })
   .strict();
 
-export const tellerAgentChartPayloadSchema = z
+const donutSliceSchema = z
   .object({
-    type: z.enum(TELLER_AGENT_CHART_TYPES),
-    title: z.string().min(1),
+    key: chartTokenSchema,
+    label: z.string().min(1),
+    value: nonNegativeNumericValueSchema,
+    color: chartColorSchema.optional(),
+  })
+  .strict();
+
+const donutPeriodSchema = z
+  .object({
+    key: z.string().min(1),
+    label: z.string().min(1),
+    slices: z
+      .array(donutSliceSchema)
+      .min(TELLER_AGENT_DONUT_MIN_SLICES, "too_few_donut_slices")
+      .max(TELLER_AGENT_DONUT_MAX_SLICES, "too_many_donut_slices"),
+  })
+  .strict();
+
+const radialPeriodSchema = z
+  .object({
+    key: z.string().min(1),
+    label: z.string().min(1),
+    value: nonNegativeNumericValueSchema,
+    maxValue: positiveNumericValueSchema,
+  })
+  .strict();
+
+const sharedPayloadFields = {
+  title: z.string().min(1),
+  valueFormat: z.enum(TELLER_AGENT_CHART_VALUE_FORMATS),
+  defaultPeriodKey: z.string().min(1),
+} as const;
+
+function validateUniquePeriods(
+  periods: Array<{ key: string }>,
+  defaultPeriodKey: string,
+  context: z.RefinementCtx
+) {
+  const periodKeys = new Set<string>();
+
+  periods.forEach((period, periodIndex) => {
+    if (periodKeys.has(period.key)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["periods", periodIndex, "key"],
+        message: "duplicate_period_key",
+      });
+    }
+
+    periodKeys.add(period.key);
+  });
+
+  if (!periodKeys.has(defaultPeriodKey)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["defaultPeriodKey"],
+      message: "default_period_not_found",
+    });
+  }
+}
+
+function validateCartesianPayload(
+  payload: z.infer<typeof cartesianPayloadBaseSchema>,
+  context: z.RefinementCtx
+) {
+  validateUniquePeriods(payload.periods, payload.defaultPeriodKey, context);
+
+  if (
+    ["line", "area", "stackedArea"].includes(payload.type) &&
+    payload.orientation === "horizontal"
+  ) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["orientation"],
+      message: "horizontal_orientation_requires_bar_chart",
+    });
+  }
+
+  if (payload.type === "stackedArea" && payload.series.length < 2) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["series"],
+      message: "stacked_area_requires_multiple_series",
+    });
+  }
+
+  const seriesKeys = new Set<string>();
+
+  payload.series.forEach((series, seriesIndex) => {
+    if (series.key === TELLER_AGENT_CHART_INTERNAL_X_KEY) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["series", seriesIndex, "key"],
+        message: "reserved_series_key",
+      });
+    }
+
+    if (seriesKeys.has(series.key)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["series", seriesIndex, "key"],
+        message: "duplicate_series_key",
+      });
+    }
+
+    seriesKeys.add(series.key);
+  });
+
+  payload.periods.forEach((period, periodIndex) => {
+    if (["area", "stackedArea"].includes(payload.type) && period.data.length < 3) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["periods", periodIndex, "data"],
+        message: "area_requires_at_least_three_rows",
+      });
+    }
+
+    period.data.forEach((row, rowIndex) => {
+      const rowValueKeys = new Set<string>();
+
+      row.values.forEach((rowValue, valueIndex) => {
+        if (rowValue.key === TELLER_AGENT_CHART_INTERNAL_X_KEY) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [
+              "periods",
+              periodIndex,
+              "data",
+              rowIndex,
+              "values",
+              valueIndex,
+              "key",
+            ],
+            message: "reserved_series_key",
+          });
+        }
+
+        if (rowValueKeys.has(rowValue.key)) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [
+              "periods",
+              periodIndex,
+              "data",
+              rowIndex,
+              "values",
+              valueIndex,
+              "key",
+            ],
+            message: "duplicate_series_value_key",
+          });
+        }
+
+        rowValueKeys.add(rowValue.key);
+
+        if (!seriesKeys.has(rowValue.key)) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [
+              "periods",
+              periodIndex,
+              "data",
+              rowIndex,
+              "values",
+              valueIndex,
+              "key",
+            ],
+            message: "unknown_series_value_key",
+          });
+        }
+      });
+
+      payload.series.forEach(series => {
+        if (!rowValueKeys.has(series.key)) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["periods", periodIndex, "data", rowIndex, "values"],
+            message: "missing_series_value_key",
+          });
+        }
+      });
+    });
+  });
+}
+
+function validateDonutPayload(
+  payload: z.infer<typeof donutPayloadBaseSchema>,
+  context: z.RefinementCtx
+) {
+  validateUniquePeriods(payload.periods, payload.defaultPeriodKey, context);
+
+  payload.periods.forEach((period, periodIndex) => {
+    const sliceKeys = new Set<string>();
+    let total = 0;
+
+    period.slices.forEach((slice, sliceIndex) => {
+      if (sliceKeys.has(slice.key)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["periods", periodIndex, "slices", sliceIndex, "key"],
+          message: "duplicate_slice_key",
+        });
+      }
+
+      sliceKeys.add(slice.key);
+      total += slice.value;
+    });
+
+    if (total <= 0) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["periods", periodIndex, "slices"],
+        message: "donut_total_must_be_positive",
+      });
+    }
+  });
+}
+
+const cartesianPayloadBaseSchema = z
+  .object({
+    type: z.enum(TELLER_AGENT_CARTESIAN_CHART_TYPES),
+    ...sharedPayloadFields,
     xAxisLabel: z.string().min(1),
-    valueFormat: z.enum(TELLER_AGENT_CHART_VALUE_FORMATS),
     orientation: z.enum(TELLER_AGENT_CHART_ORIENTATIONS).optional(),
     series: z
       .array(chartSeriesSchema)
       .min(1)
       .max(TELLER_AGENT_CHART_MAX_SERIES, "too_many_chart_series"),
-    defaultPeriodKey: z.string().min(1),
     periods: z
-      .array(chartPeriodSchema)
+      .array(cartesianPeriodSchema)
       .min(1)
       .max(TELLER_AGENT_CHART_MAX_PERIODS),
   })
-  .strict()
+  .strict();
+
+const donutPayloadBaseSchema = z
+  .object({
+    type: z.literal("donut"),
+    ...sharedPayloadFields,
+    centerMetric: z.enum(TELLER_AGENT_DONUT_CENTER_METRICS).default("total"),
+    periods: z.array(donutPeriodSchema).min(1).max(TELLER_AGENT_CHART_MAX_PERIODS),
+  })
+  .strict();
+
+const radialPayloadBaseSchema = z
+  .object({
+    type: z.literal("radial"),
+    ...sharedPayloadFields,
+    label: z.string().min(1),
+    color: chartColorSchema.optional(),
+    periods: z.array(radialPeriodSchema).min(1).max(TELLER_AGENT_CHART_MAX_PERIODS),
+  })
+  .strict();
+
+export const cartesianChartPayloadSchema = cartesianPayloadBaseSchema.superRefine(
+  validateCartesianPayload
+);
+export const donutChartPayloadSchema =
+  donutPayloadBaseSchema.superRefine(validateDonutPayload);
+export const radialChartPayloadSchema = radialPayloadBaseSchema.superRefine(
+  (payload, context) =>
+    validateUniquePeriods(payload.periods, payload.defaultPeriodKey, context)
+);
+
+const providerSafePeriodSchema = z
+  .object({
+    key: z.string().min(1),
+    label: z.string().min(1),
+    data: z
+      .array(chartDataRowSchema)
+      .min(1)
+      .max(TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD, "too_many_chart_rows")
+      .optional(),
+    slices: z
+      .array(donutSliceSchema)
+      .min(TELLER_AGENT_DONUT_MIN_SLICES, "too_few_donut_slices")
+      .max(TELLER_AGENT_DONUT_MAX_SLICES, "too_many_donut_slices")
+      .optional(),
+    value: nonNegativeNumericValueSchema.optional(),
+    maxValue: positiveNumericValueSchema.optional(),
+  })
+  .strict();
+
+const providerSafeChartPayloadBaseSchema = z
+  .object({
+    type: z.enum(TELLER_AGENT_CHART_TYPES),
+    ...sharedPayloadFields,
+    xAxisLabel: z.string().min(1).optional(),
+    orientation: z.enum(TELLER_AGENT_CHART_ORIENTATIONS).optional(),
+    series: z
+      .array(chartSeriesSchema)
+      .min(1)
+      .max(TELLER_AGENT_CHART_MAX_SERIES, "too_many_chart_series")
+      .optional(),
+    centerMetric: z.enum(TELLER_AGENT_DONUT_CENTER_METRICS).optional(),
+    label: z.string().min(1).optional(),
+    color: chartColorSchema.optional(),
+    periods: z
+      .array(providerSafePeriodSchema)
+      .min(1)
+      .max(TELLER_AGENT_CHART_MAX_PERIODS),
+  })
+  .strict();
+
+export type CartesianChartPayload = z.infer<typeof cartesianChartPayloadSchema>;
+export type DonutChartPayload = z.infer<typeof donutChartPayloadSchema>;
+export type RadialChartPayload = z.infer<typeof radialChartPayloadSchema>;
+export type TellerAgentChartPayload =
+  | CartesianChartPayload
+  | DonutChartPayload
+  | RadialChartPayload;
+
+export const tellerAgentChartPayloadSchema = providerSafeChartPayloadBaseSchema
   .superRefine((payload, context) => {
-    const periodKeys = new Set<string>();
+    const variantInput =
+      payload.type === "donut" && payload.centerMetric === undefined
+        ? { ...payload, centerMetric: "total" }
+        : payload;
+    const parsed =
+      payload.type === "donut"
+        ? donutChartPayloadSchema.safeParse(variantInput)
+        : payload.type === "radial"
+          ? radialChartPayloadSchema.safeParse(variantInput)
+          : cartesianChartPayloadSchema.safeParse(variantInput);
 
-    payload.periods.forEach((period, periodIndex) => {
-      if (periodKeys.has(period.key)) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["periods", periodIndex, "key"],
-          message: "duplicate_period_key",
-        });
-      }
-
-      periodKeys.add(period.key);
-    });
-
-    if (payload.type === "line" && payload.orientation === "horizontal") {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["orientation"],
-        message: "horizontal_orientation_requires_bar_chart",
-      });
+    if (parsed.success) {
+      return;
     }
 
-    if (!periodKeys.has(payload.defaultPeriodKey)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["defaultPeriodKey"],
-        message: "default_period_not_found",
-      });
-    }
-
-    const seriesKeys = new Set<string>();
-
-    payload.series.forEach((series, seriesIndex) => {
-      if (series.key === TELLER_AGENT_CHART_INTERNAL_X_KEY) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["series", seriesIndex, "key"],
-          message: "reserved_series_key",
-        });
-      }
-
-      if (seriesKeys.has(series.key)) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["series", seriesIndex, "key"],
-          message: "duplicate_series_key",
-        });
-      }
-
-      seriesKeys.add(series.key);
-    });
-
-    payload.periods.forEach((period, periodIndex) => {
-      period.data.forEach((row, rowIndex) => {
-        const rowValueKeys = new Set<string>();
-
-        row.values.forEach((rowValue, valueIndex) => {
-          if (rowValueKeys.has(rowValue.key)) {
-            context.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: [
-                "periods",
-                periodIndex,
-                "data",
-                rowIndex,
-                "values",
-                valueIndex,
-                "key",
-              ],
-              message: "duplicate_series_value_key",
-            });
-          }
-
-          rowValueKeys.add(rowValue.key);
-
-          if (!seriesKeys.has(rowValue.key)) {
-            context.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: [
-                "periods",
-                periodIndex,
-                "data",
-                rowIndex,
-                "values",
-                valueIndex,
-                "key",
-              ],
-              message: "unknown_series_value_key",
-            });
-          }
-        });
-
-        payload.series.forEach(series => {
-          if (!rowValueKeys.has(series.key)) {
-            context.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: ["periods", periodIndex, "data", rowIndex, "values"],
-              message: "missing_series_value_key",
-            });
-          }
-        });
-      });
-    });
-  });
-
-export type TellerAgentChartPayload = z.infer<
-  typeof tellerAgentChartPayloadSchema
->;
+    parsed.error.issues.forEach(issue => context.addIssue(issue));
+  })
+  .transform(payload =>
+    payload.type === "donut" && payload.centerMetric === undefined
+      ? { ...payload, centerMetric: "total" }
+      : payload
+  ) as z.ZodType<TellerAgentChartPayload>;
