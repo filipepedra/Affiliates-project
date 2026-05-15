@@ -47,17 +47,21 @@ function ConnectBankPage() {
 
   return (
     <Layout showTellerButton={false}>
+      {isMobileApp && (
+        <TitleHeader
+          titleText="Conectar banco"
+          backButtonFunction={safeBack}
+        />
+      )}
       <div className="space-y-6">
-        {isMobileApp && (
-          <TitleHeader
-            titleText="Conectar banco"
-            backButtonFunction={safeBack}
-          />
+        {!isMobileApp && (
+          <>
+            <h1 className="text-3xl font-bold">Conectar Banco</h1>
+            <p className="text-muted-foreground">
+              Conecte sua conta bancária via Open Finance
+            </p>
+          </>
         )}
-        <h1 className="text-3xl font-bold">Conectar Banco</h1>
-        <p className="text-muted-foreground">
-          Conecte sua conta bancária via Open Finance
-        </p>
 
         <Card>
           <CardHeader>

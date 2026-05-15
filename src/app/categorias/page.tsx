@@ -17,14 +17,18 @@ function CategoriesPage() {
 
   return (
     <Layout>
+      {isMobileApp && (
+        <TitleHeader titleText="Categorias" backButtonFunction={safeBack} />
+      )}
       <div className="space-y-6">
-        {isMobileApp && (
-          <TitleHeader titleText="Categorias" backButtonFunction={safeBack} />
+        {!isMobileApp && (
+          <>
+            <h1 className="text-3xl font-bold">Categorias de Gastos</h1>
+            <p className="text-muted-foreground">
+              Visualize seus gastos por categoria
+            </p>
+          </>
         )}
-        <h1 className="text-3xl font-bold">Categorias de Gastos</h1>
-        <p className="text-muted-foreground">
-          Visualize seus gastos por categoria
-        </p>
 
         <SpendingCategories />
 

@@ -20,6 +20,10 @@ jest.mock("next/navigation", () => ({
   }),
 }));
 
+jest.mock("@/hooks/use-safe-back", () => ({
+  useSafeBack: () => jest.fn(),
+}));
+
 jest.mock("next/image", () => ({
   __esModule: true,
   default: (props: Record<string, unknown>) => <img alt="" {...props} />,

@@ -22,11 +22,13 @@ function BankConnectionsPage() {
 
   return (
     <Layout showTellerButton={false}>
+      {isMobileApp && (
+        <TitleHeader titleText="Conexões" backButtonFunction={safeBack} />
+      )}
       <div className="space-y-10">
-        {isMobileApp && (
-          <TitleHeader titleText="Conexões" backButtonFunction={safeBack} />
+        {!isMobileApp && (
+          <h1 className="text-3xl font-bold">Conexões bancos</h1>
         )}
-        <h1 className="text-3xl font-bold">Conexões bancos</h1>
         <div className="flex flex-col gap-10">
           <ConnectedConsentList />
           {approvedConsents && approvedConsents.length > 0 && (

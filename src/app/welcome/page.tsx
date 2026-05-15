@@ -26,7 +26,6 @@ import { useCurrentUser } from "@/hooks/use-current-user";
 import { Layout } from "@/components/layout";
 import { TitleHeader } from "@/components/title-header";
 import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
-import { useSafeBack } from "@/hooks/use-safe-back";
 import { MonthStartDayPicker } from "@/components/month-start-day-picker";
 import { isValidCpf } from "@/lib/validations/cpf";
 
@@ -43,7 +42,6 @@ function WelcomePage() {
   const { isLoaded } = useUser();
   const router = useRouter();
   const isMobileApp = useIsMobileApp();
-  const safeBack = useSafeBack();
 
   const { user, isLoading } = useCurrentUser();
 
@@ -89,9 +87,7 @@ function WelcomePage() {
 
   return (
     <Layout showTellerButton={false}>
-      {isMobileApp && (
-        <TitleHeader titleText="Bem-vindo" backButtonFunction={safeBack} />
-      )}
+      {isMobileApp && <TitleHeader titleText="Bem-vindo" />}
       <div className="mx-auto w-full max-w-md">
         <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
           <CardHeader className="text-center pt-8 p-0 md:p-6 md:pt-8">

@@ -17,6 +17,10 @@ jest.mock("next/navigation", () => ({
   }),
 }));
 
+jest.mock("@/hooks/use-safe-back", () => ({
+  useSafeBack: () => jest.fn(),
+}));
+
 jest.mock("@sentry/nextjs", () => ({
   captureException: jest.fn(),
   captureMessage: jest.fn(),
