@@ -220,6 +220,57 @@ describe("build_chart tool", () => {
     });
   });
 
+  it("normalizes radial payloads that omit label by using the title", () => {
+    expect(
+      executeBuildChart({
+        type: "radial",
+        title: "Uso vs média mensal",
+        valueFormat: "currency",
+        defaultPeriodKey: "last_closed",
+        periods: [
+          {
+            key: "last_closed",
+            label: "Abril/2026 vs média 6m",
+            value: 8162.23,
+            maxValue: 9540.47,
+          },
+        ],
+      })
+    ).toMatchObject({
+      type: "radial",
+      title: "Uso vs média mensal",
+      label: "Uso vs média mensal",
+    });
+  });
+
+  it("normalizes horizontal bar payloads that omit xAxisLabel and include donut-only fields", () => {
+    expect(
+      executeBuildChart({
+        type: "bar",
+        title: "Gastos por categoria",
+        valueFormat: "currency",
+        defaultPeriodKey: "2026-04",
+        orientation: "horizontal",
+        centerMetric: "none",
+        series: [{ key: "total", label: "Gasto no mês" }],
+        periods: [
+          {
+            key: "2026-04",
+            label: "Abril/2026",
+            data: [
+              { x: "Mercado", values: [{ key: "total", value: 2485.39 }] },
+            ],
+          },
+        ],
+      })
+    ).toMatchObject({
+      type: "bar",
+      orientation: "horizontal",
+      xAxisLabel: "Categoria",
+      series: [{ key: "total", label: "Gasto no mês" }],
+    });
+  });
+
   it("accepts horizontal orientation for bar payloads", () => {
     expect(
       executeBuildChart({

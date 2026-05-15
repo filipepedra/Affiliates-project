@@ -26,7 +26,7 @@ Cartesian payloads use `line`, `bar`, `stackedBar`, `area`, or `stackedArea`.
 
 Additional fields:
 
-- `xAxisLabel`: semantic label for the category/time axis. This replaces the old `xAxisKey` field; the model no longer chooses a dynamic data-row key for the axis.
+- `xAxisLabel`: semantic label for the category/time axis. This replaces the old `xAxisKey` field; the model no longer chooses a dynamic data-row key for the axis. Preferred payloads always include it; for resilience, Cartesian payloads that omit `xAxisLabel` are normalized with a generic fallback (`Categoria` for horizontal bars, `Eixo X` for vertical bars, or `Período` for time-series charts).
 - `orientation` (optional): `vertical` or `horizontal` for `bar` and `stackedBar`. Omit it for the default vertical/column rendering. `horizontal` is rejected for `line`, `area`, and `stackedArea`.
 - `series`: one to six series descriptors with `key`, `label`, and optional `color`. Series keys must be safe tokens matching letters, numbers, `_`, or `-`; colors are limited to safe hex/rgb/hsl CSS colors. Renderer/prototype-reserved series keys such as `__x`, `__proto__`, `constructor`, and `prototype` are rejected. Preferred payloads always include `series`; for resilience, single-series Cartesian payloads that omit `series` but include one consistent `values[].key` across all rows are normalized by inferring that series and applying a root-level `color` when present.
 - `periods[].data[]`: fixed row objects with `x` and `values` only. `x` is the category/time value shown on the axis. `values` contains exactly one numeric value for every declared `series[].key`.
@@ -107,7 +107,7 @@ Radial payloads use `type: "radial"` and model progress against a budget, limit,
 
 Additional fields:
 
-- `label`: metric label.
+- `label`: metric label. Preferred payloads always include it; for resilience, radial payloads that omit `label` are normalized by reusing `title` as the metric label.
 - `color` (optional): safe CSS color for the arc.
 - `periods[]`: fixed period objects with `key`, `label`, `value`, and `maxValue`.
 
@@ -141,7 +141,7 @@ Example:
 
 Dynamic object rows are forbidden. The previous contract used `xAxisKey` plus arbitrary row objects such as `{ "month": "Jan", "expenses": 1200 }`, implemented with `z.record(...)`. That generated a tool JSON schema with object-valued `additionalProperties`, which Anthropic rejects before answering any message because all tools are sent with every request.
 
-The current union keeps every variant provider-safe with fixed row, slice, and period shapes. Legacy dynamic-row payloads are not supported; invalid old persisted `tool-build_chart` outputs fall back to the generic tool renderer instead of rendering a chart card. Persisted tool parts whose output is a validation-error wrapper can still render when the original tool input is recoverable by the same provider-safe chart parser (for example, a single-series area chart with omitted `series`, or a six-series stacked area chart rejected by the previous five-series limit).
+The current union keeps every variant provider-safe with fixed row, slice, and period shapes. Legacy dynamic-row payloads are not supported; invalid old persisted `tool-build_chart` outputs fall back to the generic tool renderer instead of rendering a chart card. Persisted tool parts whose output is a validation-error wrapper can still render when the original tool input is recoverable by the same provider-safe chart parser (for example, a single-series area chart with omitted `series`, a Cartesian chart with omitted `xAxisLabel` or irrelevant variant-only fields, a radial chart with omitted `label`, or a six-series stacked area chart rejected by the previous five-series limit).
 
 ## Usage matrix
 

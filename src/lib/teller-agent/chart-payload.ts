@@ -468,14 +468,33 @@ function getSingleCartesianValueKey(
   return valueKeys.size === 1 ? [...valueKeys][0] : null;
 }
 
+function getFallbackCartesianXAxisLabel(
+  payload: z.infer<typeof providerSafeChartPayloadBaseSchema>
+) {
+  if (payload.type === "bar" || payload.type === "stackedBar") {
+    return payload.orientation === "horizontal" ? "Categoria" : "Eixo X";
+  }
+
+  return "Período";
+}
+
 function normalizeProviderSafePayloadForVariant(
   payload: z.infer<typeof providerSafeChartPayloadBaseSchema>
 ) {
-  if (payload.type === "donut" || payload.type === "radial") {
+  if (payload.type === "donut") {
     return payload;
   }
 
-  const { color, ...cartesianPayload } = payload;
+  if (payload.type === "radial") {
+    return payload.label ? payload : { ...payload, label: payload.title };
+  }
+
+  const {
+    centerMetric: _centerMetric,
+    color,
+    label: _label,
+    ...cartesianPayload
+  } = payload;
   let series = payload.series;
 
   if (!series) {
@@ -498,7 +517,12 @@ function normalizeProviderSafePayloadForVariant(
     );
   }
 
-  return { ...cartesianPayload, series };
+  return {
+    ...cartesianPayload,
+    xAxisLabel:
+      cartesianPayload.xAxisLabel ?? getFallbackCartesianXAxisLabel(payload),
+    series,
+  };
 }
 
 function parseChartPayloadVariant(

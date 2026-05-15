@@ -242,6 +242,100 @@ describe("TellerAgentTranscript", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("renders a horizontal bar chart from input when stored output rejected missing xAxisLabel", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: {
+                  type: "bar",
+                  title: "Gastos por categoria — abril/2026",
+                  valueFormat: "currency",
+                  defaultPeriodKey: "2026-04",
+                  orientation: "horizontal",
+                  centerMetric: "none",
+                  series: [{ key: "total", label: "Gasto no mês" }],
+                  periods: [
+                    {
+                      key: "2026-04",
+                      label: "Abril/2026",
+                      data: [
+                        {
+                          x: "Mercado",
+                          values: [{ key: "total", value: 2485.39 }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+                output: {
+                  error: true,
+                  message: "xAxisLabel: Required; centerMetric invalid",
+                },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(
+      screen.getByText("Gastos por categoria — abril/2026")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("tool-build_chart output-available")
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders a radial chart from input when stored output rejected a missing label", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: {
+                  type: "radial",
+                  title: "Uso vs média mensal",
+                  valueFormat: "currency",
+                  defaultPeriodKey: "last_closed",
+                  periods: [
+                    {
+                      key: "last_closed",
+                      label: "Abril/2026 vs média 6m",
+                      value: 8162.23,
+                      maxValue: 9540.47,
+                    },
+                  ],
+                },
+                output: { error: true, message: "label: Required" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(screen.getByText("Uso vs média mensal")).toBeInTheDocument();
+    expect(
+      screen.queryByText("tool-build_chart output-available")
+    ).not.toBeInTheDocument();
+  });
+
   it("renders a six-series stackedArea from input when stored output rejected the old series limit", () => {
     const series = Array.from({ length: 6 }, (_, index) => ({
       key: `categoria_${index}`,
