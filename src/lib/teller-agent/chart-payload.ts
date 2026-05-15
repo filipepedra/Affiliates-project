@@ -28,7 +28,7 @@ export const TELLER_AGENT_DONUT_CENTER_METRICS = [
 ] as const;
 export const TELLER_AGENT_CHART_MAX_PERIODS = 3;
 export const TELLER_AGENT_CHART_MAX_ROWS_PER_PERIOD = 50;
-export const TELLER_AGENT_CHART_MAX_SERIES = 5;
+export const TELLER_AGENT_CHART_MAX_SERIES = 6;
 export const TELLER_AGENT_DONUT_MIN_SLICES = 2;
 export const TELLER_AGENT_DONUT_MAX_SLICES = 6;
 export const TELLER_AGENT_CHART_INTERNAL_X_KEY = "__x";
@@ -444,18 +444,77 @@ const providerSafeChartPayloadBaseSchema = z
   })
   .strict();
 
+function formatInferredSeriesLabel(key: string) {
+  const label = key.replace(/[-_]+/g, " ").trim();
+
+  return label ? `${label.charAt(0).toUpperCase()}${label.slice(1)}` : "Valor";
+}
+
+function getSingleCartesianValueKey(
+  periods: z.infer<typeof providerSafeChartPayloadBaseSchema>["periods"]
+) {
+  const valueKeys = new Set<string>();
+
+  for (const period of periods) {
+    if (!period.data) {
+      return null;
+    }
+
+    for (const row of period.data) {
+      row.values.forEach(value => valueKeys.add(value.key));
+    }
+  }
+
+  return valueKeys.size === 1 ? [...valueKeys][0] : null;
+}
+
+function normalizeProviderSafePayloadForVariant(
+  payload: z.infer<typeof providerSafeChartPayloadBaseSchema>
+) {
+  if (payload.type === "donut" || payload.type === "radial") {
+    return payload;
+  }
+
+  const { color, ...cartesianPayload } = payload;
+  let series = payload.series;
+
+  if (!series) {
+    const inferredSeriesKey = getSingleCartesianValueKey(payload.periods);
+
+    if (!inferredSeriesKey) {
+      return cartesianPayload;
+    }
+
+    series = [
+      {
+        key: inferredSeriesKey,
+        label: formatInferredSeriesLabel(inferredSeriesKey),
+        ...(color ? { color } : {}),
+      },
+    ];
+  } else if (color && series.length > 0 && !series[0]?.color) {
+    series = series.map((item, index) =>
+      index === 0 ? { ...item, color } : item
+    );
+  }
+
+  return { ...cartesianPayload, series };
+}
+
 function parseChartPayloadVariant(
   payload: z.infer<typeof providerSafeChartPayloadBaseSchema>
 ) {
-  if (payload.type === "donut") {
-    return donutChartPayloadSchema.safeParse(payload);
+  const normalizedPayload = normalizeProviderSafePayloadForVariant(payload);
+
+  if (normalizedPayload.type === "donut") {
+    return donutChartPayloadSchema.safeParse(normalizedPayload);
   }
 
-  if (payload.type === "radial") {
-    return radialChartPayloadSchema.safeParse(payload);
+  if (normalizedPayload.type === "radial") {
+    return radialChartPayloadSchema.safeParse(normalizedPayload);
   }
 
-  return cartesianChartPayloadSchema.safeParse(payload);
+  return cartesianChartPayloadSchema.safeParse(normalizedPayload);
 }
 
 export const tellerAgentChartPayloadSchema = providerSafeChartPayloadBaseSchema

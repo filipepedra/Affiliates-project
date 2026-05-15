@@ -89,13 +89,19 @@ function TellerAgentTranscriptToolPart({
   toolDebugMode,
 }: TellerAgentTranscriptToolPartProps) {
   const toolState = getToolState(toolPart.state);
-  const chartPayload = useMemo(
-    () =>
-      toolPart.type === "tool-build_chart" && toolState === "output-available"
-        ? parseTellerAgentChartPayload(toolPart.output)
-        : null,
-    [toolPart.output, toolPart.type, toolState]
-  );
+  const chartPayload = useMemo(() => {
+    if (
+      toolPart.type !== "tool-build_chart" ||
+      toolState !== "output-available"
+    ) {
+      return null;
+    }
+
+    return (
+      parseTellerAgentChartPayload(toolPart.output) ??
+      parseTellerAgentChartPayload(toolPart.input)
+    );
+  }, [toolPart.input, toolPart.output, toolPart.type, toolState]);
 
   if (chartPayload) {
     return <TellerAgentChartCard payload={chartPayload} />;

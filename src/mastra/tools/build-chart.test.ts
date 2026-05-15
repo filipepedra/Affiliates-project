@@ -193,6 +193,33 @@ describe("build_chart tool", () => {
     ).toMatchObject({ type: "radial" });
   });
 
+  it("normalizes single-series cartesian payloads that omit series", () => {
+    expect(
+      executeBuildChart({
+        type: "area",
+        title: "Evolução mensal de gastos",
+        valueFormat: "currency",
+        defaultPeriodKey: "last6",
+        xAxisLabel: "Mês",
+        color: "#6366f1",
+        periods: [
+          {
+            key: "last6",
+            label: "Últimos 6 meses",
+            data: [
+              { x: "Jan", values: [{ key: "gastos", value: 100 }] },
+              { x: "Fev", values: [{ key: "gastos", value: 200 }] },
+              { x: "Mar", values: [{ key: "gastos", value: 150 }] },
+            ],
+          },
+        ],
+      })
+    ).toMatchObject({
+      type: "area",
+      series: [{ key: "gastos", label: "Gastos", color: "#6366f1" }],
+    });
+  });
+
   it("accepts horizontal orientation for bar payloads", () => {
     expect(
       executeBuildChart({
@@ -290,11 +317,41 @@ describe("build_chart tool", () => {
     );
   });
 
-  it("rejects more than 5 series", () => {
+  it("accepts up to 6 series for stackedArea composition charts", () => {
+    const series = Array.from({ length: 6 }, (_, index) => ({
+      key: `series_${index}`,
+      label: `Série ${index + 1}`,
+    }));
+
+    expect(
+      executeBuildChart({
+        ...basePayload,
+        type: "stackedArea",
+        series,
+        periods: [
+          {
+            ...basePayload.periods[0],
+            data: [
+              ...basePayload.periods[0].data,
+              { x: "Mar", values: [] },
+            ].map(row => ({
+              ...row,
+              values: series.map((item, index) => ({
+                key: item.key,
+                value: index + 1,
+              })),
+            })),
+          },
+        ],
+      })
+    ).toMatchObject({ type: "stackedArea", series });
+  });
+
+  it("rejects more than 6 series", () => {
     expectFailureCode(
       {
         ...basePayload,
-        series: Array.from({ length: 6 }, (_, index) => ({
+        series: Array.from({ length: 7 }, (_, index) => ({
           key: `series_${index}`,
           label: `Série ${index + 1}`,
         })),
