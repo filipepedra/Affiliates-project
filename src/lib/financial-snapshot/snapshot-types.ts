@@ -1,6 +1,6 @@
 import { SnapshotGranularity } from "@prisma/client";
 
-export const FINANCIAL_SNAPSHOT_SCHEMA_VERSION = "1";
+export const FINANCIAL_SNAPSHOT_SCHEMA_VERSION = "2";
 
 export interface SnapshotCategoryBreakdownItem {
   category: string;
@@ -11,6 +11,7 @@ export interface SnapshotCategoryBreakdownItem {
 
 export interface SnapshotAccountBreakdownItem {
   accountId: string;
+  accountDbId?: string | null;
   institutionName: string;
   sourceType: string;
   totalExpensesCents: number;

@@ -99,6 +99,7 @@ function expectCandidateSql(
   if (sourceType === "credit_card") {
     expect(sql).toContain('ON cc."id" = cct."creditCardId"');
     expect(sql).toContain('AND cc."userId" = cct."userId"');
+    expect(sql).toContain('ut."accountId" = cct."creditCardAccountId"');
   }
   expect(values).toEqual(expect.arrayContaining([userId, userId]));
 }

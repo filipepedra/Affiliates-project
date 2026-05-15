@@ -29,8 +29,8 @@ describe("GET /api/accounts/[accountId]/transactions", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.transaction.findMany.mockResolvedValue([
-      { transactionId: "tx-1", accountId: "acc-shared" },
-      { transactionId: "tx-2", accountId: "acc-shared" },
+      { transactionId: "tx-1", accountDbId: "account-db-shared" },
+      { transactionId: "tx-2", accountDbId: "account-db-shared" },
     ]);
   });
 
@@ -41,28 +41,46 @@ describe("GET /api/accounts/[accountId]/transactions", () => {
     resolveUserAccountAccessByClerkId
       .mockResolvedValueOnce({
         user: { id: "user-a" },
-        accountAccess: { accountId: "acc-shared", consentId: "consent-a" },
+        accountAccess: {
+          accountId: "external-shared",
+          accountDbId: "account-db-shared",
+          consentId: "consent-a",
+          account: { id: "account-db-shared", accountId: "external-shared" },
+        },
       })
       .mockResolvedValueOnce({
         user: { id: "user-b" },
-        accountAccess: { accountId: "acc-shared", consentId: "consent-b" },
+        accountAccess: {
+          accountId: "external-shared",
+          accountDbId: "account-db-shared",
+          consentId: "consent-b",
+          account: { id: "account-db-shared", accountId: "external-shared" },
+        },
       });
 
     const responseA = await GET(new Request("http://localhost"), {
-      params: { accountId: "acc-shared" },
+      params: { accountId: "account-db-shared" },
     });
     const payloadA = await responseA.json();
 
     const responseB = await GET(new Request("http://localhost"), {
-      params: { accountId: "acc-shared" },
+      params: { accountId: "account-db-shared" },
     });
     const payloadB = await responseB.json();
 
     expect(responseA.status).toBe(200);
     expect(responseB.status).toBe(200);
     expect(payloadA.transactions).toEqual(payloadB.transactions);
+    expect(resolveUserAccountAccessByClerkId).toHaveBeenCalledWith(
+      "clerk-a",
+      "account-db-shared"
+    );
+    expect(resolveUserAccountAccessByClerkId).toHaveBeenCalledWith(
+      "clerk-b",
+      "account-db-shared"
+    );
     expect(prisma.transaction.findMany).toHaveBeenCalledWith({
-      where: { accountDbId: "acc-shared" },
+      where: { accountDbId: "account-db-shared" },
       orderBy: { transactionDateTime: "desc" },
     });
   });

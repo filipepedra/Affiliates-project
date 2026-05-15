@@ -146,6 +146,7 @@ async function findNewCreditCardTransactions(userId: string) {
         FROM "UnifiedTransactions" ut
         WHERE ut."userId" = ${userId}
           AND ut."sourceType" = 'credit_card'
+          AND ut."accountId" = cct."creditCardAccountId"
           AND ut."transactionId" = cct."transactionId"
       )
   `;

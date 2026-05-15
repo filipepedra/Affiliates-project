@@ -129,8 +129,8 @@ async function deleteAllUserData(
       return;
     }
 
-    const userAccountIds = Array.from(
-      new Set(user.userAccountAccesses.map(access => access.accountId))
+    const userAccountDbIds = Array.from(
+      new Set(user.userAccountAccesses.map(access => access.accountDbId))
     );
     const accountTransactionsCount = await prisma.transaction.count({
       where: {
@@ -339,24 +339,24 @@ async function deleteAllUserData(
 
     // 2.7 Deletar contas órfãs (sem nenhum usuário vinculado)
     console.log("  🏦 Deleting orphan global accounts...");
-    const orphanAccountIds = (
+    const orphanAccountDbIds = (
       await prisma.account.findMany({
         where: {
-          accountId: { in: userAccountIds },
+          id: { in: userAccountDbIds },
           userAccesses: { none: {} },
         },
-        select: { accountId: true },
+        select: { id: true },
       })
-    ).map(account => account.accountId);
+    ).map(account => account.id);
 
-    if (orphanAccountIds.length > 0) {
+    if (orphanAccountDbIds.length > 0) {
       await prisma.transaction.deleteMany({
-        where: { accountId: { in: orphanAccountIds } },
+        where: { accountDbId: { in: orphanAccountDbIds } },
       });
     }
 
     const deletedAccounts = await prisma.account.deleteMany({
-      where: { accountId: { in: orphanAccountIds } },
+      where: { id: { in: orphanAccountDbIds } },
     });
     console.log(`    ✅ ${deletedAccounts.count} orphan accounts deleted`);
 

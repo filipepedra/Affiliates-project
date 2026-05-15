@@ -36,6 +36,7 @@ export type SnapshotTransaction = {
   creditDebitType: string;
   category?: string | null;
   accountId?: string | null;
+  accountDbId?: string | null;
   bankName?: string | null;
   isInstallment: boolean;
   chargeIdentificator?: number | null;
@@ -105,14 +106,18 @@ function addAccountAmount(
   accountInstitutionLookup: AccountInstitutionLookup
 ) {
   const accountId = transaction.accountId ?? "unknown";
+  const accountDbId = transaction.accountDbId ?? null;
   const sourceType = transaction.sourceType;
-  const key = `${sourceType}:${accountId}`;
+  const accountIdentityKey = accountDbId ?? accountId;
+  const key = `${sourceType}:${accountIdentityKey}`;
   const current =
     accountBreakdown.get(key) ??
     ({
       accountId,
+      accountDbId,
       institutionName:
         transaction.bankName ??
+        accountInstitutionLookup.get(accountIdentityKey) ??
         accountInstitutionLookup.get(accountId) ??
         "Unknown institution",
       sourceType,
@@ -314,6 +319,7 @@ async function getAccountInstitutionLookup(
       where: { userId },
       select: {
         accountId: true,
+        accountDbId: true,
         account: { select: { brandName: true } },
       },
     }),
@@ -325,6 +331,7 @@ async function getAccountInstitutionLookup(
 
   for (const access of accountAccesses) {
     if (access.account.brandName) {
+      lookup.set(access.accountDbId, access.account.brandName);
       lookup.set(access.accountId, access.account.brandName);
     }
   }

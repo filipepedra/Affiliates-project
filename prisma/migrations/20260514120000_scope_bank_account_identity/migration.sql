@@ -84,6 +84,25 @@ BEGIN
   IF EXISTS (SELECT 1 FROM "Transaction" WHERE "accountDbId" IS NULL) THEN
     RAISE EXCEPTION 'Cannot scope bank accounts: Transaction.accountDbId backfill left null rows';
   END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM "UnifiedTransactions"
+    WHERE "sourceType" = 'account'
+      AND "accountDbId" IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Cannot scope bank accounts: UnifiedTransactions.accountDbId backfill left account rows null';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM "UnifiedTransactions"
+    WHERE "sourceType" = 'manual'
+    GROUP BY "userId", "sourceType", "transactionId"
+    HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Cannot scope bank accounts: duplicate manual UnifiedTransactions rows exist';
+  END IF;
 END $$;
 
 ALTER TABLE "Account" ALTER COLUMN "brandId" SET NOT NULL;
@@ -113,7 +132,8 @@ CREATE UNIQUE INDEX "UserAccountAccess_userId_accountDbId_key" ON "UserAccountAc
 CREATE INDEX "UserAccountAccess_accountDbId_idx" ON "UserAccountAccess"("accountDbId");
 
 CREATE UNIQUE INDEX "UnifiedTransactions_userId_sourceType_accountDbId_transactionId_key" ON "UnifiedTransactions"("userId", "sourceType", "accountDbId", "transactionId");
-CREATE UNIQUE INDEX "UnifiedTransactions_non_account_source_identity_key" ON "UnifiedTransactions"("userId", "sourceType", "accountId", "transactionId") WHERE "sourceType" <> 'account';
+CREATE UNIQUE INDEX "UnifiedTransactions_manual_source_identity_key" ON "UnifiedTransactions"("userId", "sourceType", "transactionId") WHERE "sourceType" = 'manual';
+CREATE UNIQUE INDEX "UnifiedTransactions_non_account_source_identity_key" ON "UnifiedTransactions"("userId", "sourceType", "accountId", "transactionId") WHERE "sourceType" <> 'account' AND "sourceType" <> 'manual';
 CREATE INDEX "UnifiedTransactions_accountDbId_idx" ON "UnifiedTransactions"("accountDbId");
 DROP INDEX IF EXISTS "UnifiedTransactions_userId_sourceType_transactionId_key";
 

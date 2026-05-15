@@ -39,7 +39,8 @@ Before applying the schema migration in production, run read-only checks and req
 
 1. zero account-linked `UserAccountAccess` rows whose linked `Consent.brandId` is null;
 2. zero existing external `accountId` values linked to more than one distinct `brandId`;
-3. all existing `Transaction` and account-source `UnifiedTransactions` rows can be backfilled from their linked `Account` row.
+3. all existing `Transaction` and account-source `UnifiedTransactions` rows can be backfilled from their linked `Account` row;
+4. zero duplicate manual `UnifiedTransactions` projections exist for the same `userId + sourceType + transactionId`.
 
 The migration intentionally raises deploy-blocking errors if these invariants are violated.
 
@@ -59,7 +60,7 @@ Account detail subroutes such as `/api/accounts/[accountId]/balances` now expect
 
 The Prisma migration is intentionally blocking and performs full-table backfills/index changes on `Transaction` and `UnifiedTransactions`. For large production tables, schedule an explicit maintenance window or split the rollout into an operator-run migration plan (nullable column, batched backfill, validated constraints, and concurrent indexes) before applying equivalent DDL.
 
-The `(accountDbId, providerDedupeKey)` unique index now enforces account-scoped provider alias dedupe at the database layer; the Itaú alias guard remains app-level matching logic, but duplicate canonical writes are constrained by the DB.
+The `(accountDbId, providerDedupeKey)` unique index now enforces account-scoped provider alias dedupe at the database layer; the Itaú alias guard remains app-level matching logic, but duplicate canonical writes are constrained by the DB. Manual unified projections keep a separate partial unique index on `userId + sourceType + transactionId` because their `accountId`/`accountDbId` fields are null.
 
 ## Rollback notes
 
