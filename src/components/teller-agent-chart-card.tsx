@@ -233,10 +233,7 @@ function CartesianChart({ payload }: { payload: CartesianChartPayload }) {
     (payload.type === "bar" || payload.type === "stackedBar") &&
     payload.orientation === "horizontal";
   const chartMinHeight = isHorizontalBar
-    ? Math.min(
-        HORIZONTAL_BAR_MAX_HEIGHT,
-        Math.max(256, chartRows.length * 40)
-      )
+    ? Math.min(HORIZONTAL_BAR_MAX_HEIGHT, Math.max(256, chartRows.length * 40))
     : undefined;
 
   const toggleSeries = (seriesKey: string) => {

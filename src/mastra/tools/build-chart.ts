@@ -57,7 +57,7 @@ function summarizeInputForLogs(input: unknown) {
     typeof input === "object" &&
     "periods" in input &&
     Array.isArray((input as { periods?: unknown }).periods)
-      ? ((input as { periods: unknown[] }).periods)
+      ? (input as { periods: unknown[] }).periods
       : [];
   const periodCount = periods.length;
   const datasetCount = periodCount;
@@ -164,7 +164,7 @@ export function executeBuildChart(input: unknown): TellerAgentChartPayload {
 export const buildChartTool = createTool({
   id: "build_chart",
   description:
-    'Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado. Tipos: line, area, stackedArea, bar, stackedBar, donut e radial. Use formatos fixos: cartesianos usam xAxisLabel, series e periods[].data[] com {x, values}; donut usa periods[].slices[] com {key,label,value,color?}; radial usa label e periods[] com {key,label,value,maxValue}. Nao use linhas dinamicas.',
+    "Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado. Tipos: line, area, stackedArea, bar, stackedBar, donut e radial. Use formatos fixos: cartesianos usam xAxisLabel, series e periods[].data[] com {x, values}; donut usa periods[].slices[] com {key,label,value,color?}; radial usa label e periods[] com {key,label,value,maxValue}. Nao use linhas dinamicas.",
   inputSchema: tellerAgentChartPayloadSchema,
   outputSchema: tellerAgentChartPayloadSchema,
   strict: true,

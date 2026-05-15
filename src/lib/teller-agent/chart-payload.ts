@@ -500,12 +500,13 @@ function normalizeProviderSafePayloadForVariant(
     return payload.label ? payload : { ...payload, label: payload.title };
   }
 
-  const {
-    centerMetric: _centerMetric,
-    color,
-    label: _label,
-    ...cartesianPayload
-  } = payload;
+  const { color } = payload;
+  const cartesianPayload = { ...payload };
+
+  delete cartesianPayload.centerMetric;
+  delete cartesianPayload.color;
+  delete cartesianPayload.label;
+
   let series = payload.series;
 
   if (!series) {
