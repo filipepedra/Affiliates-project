@@ -631,7 +631,7 @@ export function TellerAgentChartCard({
   return (
     <div
       className={cn(
-        "my-3 overflow-hidden rounded-lg border border-border bg-card shadow-sm",
+        "my-4 overflow-hidden rounded-lg border border-border bg-card shadow-sm",
         className
       )}
       data-testid="teller-agent-chart-card"
