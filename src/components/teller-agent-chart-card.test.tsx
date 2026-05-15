@@ -230,21 +230,74 @@ describe("TellerAgentChartCard", () => {
     );
   });
 
-  it("renders local period chips for single-period monthly cartesian charts", () => {
+  it("does not render front-generated period chips for single-period monthly cartesian charts", () => {
     render(<TellerAgentChartCard payload={sixMonthAreaPayload} />);
+
+    expect(screen.queryByText("3 meses")).not.toBeInTheDocument();
+    expect(screen.queryByText("6 meses")).not.toBeInTheDocument();
+  });
+
+  it("does not render front-generated period chips for long single-period monthly cartesian charts", () => {
+    render(
+      <TellerAgentChartCard
+        payload={{
+          ...areaPayload,
+          defaultPeriodKey: "last_13_months",
+          periods: [
+            {
+              key: "last_13_months",
+              label: "13 meses",
+              data: Array.from({ length: 13 }, (_, index) => ({
+                x: `M${index + 1}`,
+                values: [{ key: "expenses", value: 100 + index }],
+              })),
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.queryByText("3 meses")).not.toBeInTheDocument();
+    expect(screen.queryByText("6 meses")).not.toBeInTheDocument();
+    expect(screen.queryByText("12 meses")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tudo")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chart-primitive-area")).toHaveAttribute(
+      "data-chart-data",
+      expect.stringContaining('"M1"')
+    );
+  });
+
+  it("renders only AI-provided period chips for multi-period cartesian charts", () => {
+    render(
+      <TellerAgentChartCard
+        payload={{
+          ...areaPayload,
+          defaultPeriodKey: "last_3_months",
+          periods: [
+            {
+              key: "last_3_months",
+              label: "3 meses",
+              data: [
+                { x: "Abr", values: [{ key: "expenses", value: 130 }] },
+                { x: "Mai", values: [{ key: "expenses", value: 110 }] },
+                { x: "Jun", values: [{ key: "expenses", value: 140 }] },
+              ],
+            },
+            sixMonthAreaPayload.periods[0],
+          ],
+        }}
+      />
+    );
 
     expect(screen.getByText("3 meses")).toBeInTheDocument();
     expect(screen.getByText("6 meses")).toBeInTheDocument();
+    expect(screen.queryByText("12 meses")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("3 meses"));
+    fireEvent.click(screen.getByText("6 meses"));
 
     expect(screen.getByTestId("chart-primitive-area")).toHaveAttribute(
       "data-chart-data",
-      expect.not.stringContaining("Jan")
-    );
-    expect(screen.getByTestId("chart-primitive-area")).toHaveAttribute(
-      "data-chart-data",
-      expect.stringContaining("Abr")
+      expect.stringContaining('"Jan"')
     );
   });
 

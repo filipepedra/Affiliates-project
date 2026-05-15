@@ -125,6 +125,45 @@ describe("build_chart tool", () => {
     }
   });
 
+  it("decodes escaped unicode in display text before rendering charts", () => {
+    expect(
+      executeBuildChart({
+        type: "bar",
+        title: "Transa\\u00e7\\u00f5es por categoria",
+        valueFormat: "number",
+        defaultPeriodKey: "current_month",
+        xAxisLabel: "Categoria",
+        orientation: "horizontal",
+        series: [{ key: "count", label: "Transa\\u00e7\\u00f5es" }],
+        periods: [
+          {
+            key: "current_month",
+            label: "M\\u00eas atual",
+            data: [
+              {
+                x: "fer\\u00eancias",
+                values: [{ key: "count", value: 4 }],
+              },
+              {
+                x: "Sa\\u00fade",
+                values: [{ key: "count", value: 3 }],
+              },
+            ],
+          },
+        ],
+      })
+    ).toMatchObject({
+      title: "Transações por categoria",
+      series: [{ key: "count", label: "Transações" }],
+      periods: [
+        {
+          label: "Mês atual",
+          data: [{ x: "ferências" }, { x: "Saúde" }],
+        },
+      ],
+    });
+  });
+
   it("accepts valid area, stackedArea, donut, and radial payloads", () => {
     const threeRowPeriods = [
       {

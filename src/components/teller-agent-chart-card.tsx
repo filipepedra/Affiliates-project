@@ -43,7 +43,6 @@ const DEFAULT_CHART_COLORS = [
   "hsl(var(--chart-5))",
 ];
 const HORIZONTAL_BAR_MAX_HEIGHT = 640;
-const CARTESIAN_ROW_WINDOW_COUNTS = [3, 6, 12] as const;
 
 const CURRENCY_BRL_FORMATTER = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -130,82 +129,6 @@ function getDefaultColor(index: number) {
   return DEFAULT_CHART_COLORS[index % DEFAULT_CHART_COLORS.length];
 }
 
-function normalizeLabelForMatching(label: string) {
-  return label
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-}
-
-function isTimeLikeAxisLabel(label: string) {
-  const normalizedLabel = normalizeLabelForMatching(label);
-
-  return /\b(mes|periodo|data|dia|semana|trimestre|ano)s?\b/.test(
-    normalizedLabel
-  );
-}
-
-function getRowWindowUnitLabel(axisLabel: string) {
-  const normalizedLabel = normalizeLabelForMatching(axisLabel);
-
-  if (/\bmes(es)?\b/.test(normalizedLabel)) {
-    return "meses";
-  }
-
-  if (/\bdia(s)?\b|\bdata(s)?\b/.test(normalizedLabel)) {
-    return "dias";
-  }
-
-  if (/\bsemana(s)?\b/.test(normalizedLabel)) {
-    return "semanas";
-  }
-
-  if (/\btrimestre(s)?\b/.test(normalizedLabel)) {
-    return "trimestres";
-  }
-
-  if (/\bano(s)?\b/.test(normalizedLabel)) {
-    return "anos";
-  }
-
-  return "períodos";
-}
-
-type RowWindowPeriodOption = {
-  key: string;
-  label: string;
-  rowCount: number;
-};
-
-function getCartesianRowWindowPeriodOptions({
-  hasSinglePeriod,
-  rowCount,
-  xAxisLabel,
-}: {
-  hasSinglePeriod: boolean;
-  rowCount: number;
-  xAxisLabel: string;
-}): RowWindowPeriodOption[] {
-  if (!hasSinglePeriod || rowCount <= 3 || !isTimeLikeAxisLabel(xAxisLabel)) {
-    return [];
-  }
-
-  const counts = CARTESIAN_ROW_WINDOW_COUNTS.filter(
-    count => count < rowCount
-  );
-  const optionCounts = [...counts, rowCount];
-  const unitLabel = getRowWindowUnitLabel(xAxisLabel);
-
-  return optionCounts.map(count => ({
-    key: `last_${count}_rows`,
-    label:
-      count === rowCount && count > CARTESIAN_ROW_WINDOW_COUNTS.at(-1)!
-        ? "Tudo"
-        : `${count} ${unitLabel}`,
-    rowCount: count,
-  }));
-}
-
 export function parseTellerAgentChartPayload(
   output: unknown
 ): TellerAgentChartPayload | null {
@@ -286,35 +209,7 @@ function CartesianChart({ payload }: { payload: CartesianChartPayload }) {
       ),
     [payload.series]
   );
-  const rowWindowPeriodOptions = useMemo(
-    () =>
-      getCartesianRowWindowPeriodOptions({
-        hasSinglePeriod: payload.periods.length === 1,
-        rowCount: selectedPeriod.data.length,
-        xAxisLabel: payload.xAxisLabel,
-      }),
-    [payload.periods.length, payload.xAxisLabel, selectedPeriod.data.length]
-  );
-  const defaultRowWindowPeriodKey = rowWindowPeriodOptions.at(-1)?.key ?? null;
-  const [selectedRowWindowPeriodKey, setSelectedRowWindowPeriodKey] = useState<
-    string | null
-  >(defaultRowWindowPeriodKey);
-
-  useEffect(() => {
-    setSelectedRowWindowPeriodKey(current =>
-      current && rowWindowPeriodOptions.some(option => option.key === current)
-        ? current
-        : (rowWindowPeriodOptions.at(-1)?.key ?? null)
-    );
-  }, [rowWindowPeriodOptions]);
-
-  const selectedRowWindowPeriod =
-    rowWindowPeriodOptions.find(
-      option => option.key === selectedRowWindowPeriodKey
-    ) ?? rowWindowPeriodOptions.at(-1);
-  const chartRows = selectedRowWindowPeriod
-    ? selectedPeriod.data.slice(-selectedRowWindowPeriod.rowCount)
-    : selectedPeriod.data;
+  const chartRows = selectedPeriod.data;
   const chartData = useMemo(
     () =>
       chartRows.map(row => ({
@@ -366,15 +261,7 @@ function CartesianChart({ payload }: { payload: CartesianChartPayload }) {
           selectedPeriodKey={selectedPeriod.key}
           onSelectPeriod={setSelectedPeriodKey}
         />
-      ) : (
-        <PeriodSelector
-          periods={rowWindowPeriodOptions}
-          selectedPeriodKey={
-            selectedRowWindowPeriod?.key ?? defaultRowWindowPeriodKey ?? ""
-          }
-          onSelectPeriod={setSelectedRowWindowPeriodKey}
-        />
-      )}
+      ) : null}
 
       <ChartContainer
         config={chartConfig}

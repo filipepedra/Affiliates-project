@@ -47,6 +47,17 @@ const SAFE_CHART_KEY_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const SAFE_CHART_COLOR_PATTERN =
   /^(#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgb|hsl)a?\(\s*[\d.]+%?\s*,\s*[\d.]+%?\s*,\s*[\d.]+%?(?:\s*,\s*(?:0|1|0?\.\d+|[\d.]+%))?\s*\))$/;
 
+function decodeEscapedUnicodeText(value: string) {
+  return value.replace(/\\u([0-9a-fA-F]{4})/g, (_, codePoint: string) =>
+    String.fromCharCode(Number.parseInt(codePoint, 16))
+  );
+}
+
+const chartTextSchema = z.string().min(1).transform(decodeEscapedUnicodeText);
+const chartRenderableStringSchema = z
+  .string()
+  .transform(decodeEscapedUnicodeText);
+
 const chartTokenSchema = z
   .string()
   .min(1)
@@ -58,7 +69,7 @@ const chartColorSchema = z
   .regex(SAFE_CHART_COLOR_PATTERN, "invalid_series_color");
 
 const chartRenderableValueSchema = z.union([
-  z.string(),
+  chartRenderableStringSchema,
   z.number().finite(),
   z.boolean(),
 ]);
@@ -80,7 +91,7 @@ const positiveNumericValueSchema = z
 const chartSeriesSchema = z
   .object({
     key: chartTokenSchema,
-    label: z.string().min(1),
+    label: chartTextSchema,
     color: chartColorSchema.optional(),
   })
   .strict();
@@ -102,7 +113,7 @@ const chartDataRowSchema = z
 const cartesianPeriodSchema = z
   .object({
     key: z.string().min(1),
-    label: z.string().min(1),
+    label: chartTextSchema,
     data: z
       .array(chartDataRowSchema)
       .min(1)
@@ -113,7 +124,7 @@ const cartesianPeriodSchema = z
 const donutSliceSchema = z
   .object({
     key: chartTokenSchema,
-    label: z.string().min(1),
+    label: chartTextSchema,
     value: nonNegativeNumericValueSchema,
     color: chartColorSchema.optional(),
   })
@@ -122,7 +133,7 @@ const donutSliceSchema = z
 const donutPeriodSchema = z
   .object({
     key: z.string().min(1),
-    label: z.string().min(1),
+    label: chartTextSchema,
     slices: z
       .array(donutSliceSchema)
       .min(TELLER_AGENT_DONUT_MIN_SLICES, "too_few_donut_slices")
@@ -133,14 +144,14 @@ const donutPeriodSchema = z
 const radialPeriodSchema = z
   .object({
     key: z.string().min(1),
-    label: z.string().min(1),
+    label: chartTextSchema,
     value: nonNegativeNumericValueSchema,
     maxValue: positiveNumericValueSchema,
   })
   .strict();
 
 const sharedPayloadFields = {
-  title: z.string().min(1),
+  title: chartTextSchema,
   valueFormat: z.enum(TELLER_AGENT_CHART_VALUE_FORMATS),
   defaultPeriodKey: z.string().min(1),
 } as const;
@@ -349,7 +360,7 @@ const cartesianPayloadBaseSchema = z
   .object({
     type: z.enum(TELLER_AGENT_CARTESIAN_CHART_TYPES),
     ...sharedPayloadFields,
-    xAxisLabel: z.string().min(1),
+    xAxisLabel: chartTextSchema,
     orientation: z.enum(TELLER_AGENT_CHART_ORIENTATIONS).optional(),
     series: z
       .array(chartSeriesSchema)
@@ -378,7 +389,7 @@ const radialPayloadBaseSchema = z
   .object({
     type: z.literal("radial"),
     ...sharedPayloadFields,
-    label: z.string().min(1),
+    label: chartTextSchema,
     color: chartColorSchema.optional(),
     periods: z
       .array(radialPeriodSchema)
@@ -427,7 +438,7 @@ const providerSafeChartPayloadBaseSchema = z
   .object({
     type: z.enum(TELLER_AGENT_CHART_TYPES),
     ...sharedPayloadFields,
-    xAxisLabel: z.string().min(1).optional(),
+    xAxisLabel: chartTextSchema.optional(),
     orientation: z.enum(TELLER_AGENT_CHART_ORIENTATIONS).optional(),
     series: z
       .array(chartSeriesSchema)
@@ -435,7 +446,7 @@ const providerSafeChartPayloadBaseSchema = z
       .max(TELLER_AGENT_CHART_MAX_SERIES, "too_many_chart_series")
       .optional(),
     centerMetric: z.enum(TELLER_AGENT_DONUT_CENTER_METRICS).optional(),
-    label: z.string().min(1).optional(),
+    label: chartTextSchema.optional(),
     color: chartColorSchema.optional(),
     periods: z
       .array(providerSafePeriodSchema)
