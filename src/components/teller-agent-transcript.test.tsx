@@ -847,7 +847,7 @@ describe("TellerAgentTranscript", () => {
     expect(screen.getByText("Não consegui consultar os dados.")).toBeInTheDocument();
   });
 
-  it("reveals completed chart artifacts only after hiding the transient chart tool card", () => {
+  it("replaces completed chart tool cards with chart artifacts immediately in transient mode", () => {
     jest.useFakeTimers();
 
     render(
@@ -872,18 +872,15 @@ describe("TellerAgentTranscript", () => {
       />
     );
 
-    expect(screen.getByText("Gerar gráfico output-available")).toBeInTheDocument();
     expect(
-      screen.queryByTestId("teller-agent-chart-card")
+      screen.queryByText("Gerar gráfico output-available")
     ).not.toBeInTheDocument();
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
 
     act(() => {
       jest.advanceTimersByTime(500);
     });
 
-    expect(
-      screen.queryByText("Gerar gráfico output-available")
-    ).not.toBeInTheDocument();
     expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
 
     jest.useRealTimers();
