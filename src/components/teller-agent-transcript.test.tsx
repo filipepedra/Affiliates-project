@@ -196,6 +196,46 @@ describe("TellerAgentTranscript", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("renders only the first valid build_chart card in one assistant response", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { error: true, message: "periods: Required" },
+              },
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: chartOutput,
+              },
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { ...chartOutput, title: "Duplicado" },
+              },
+              { type: "text", text: "Resumo final." },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getAllByTestId("teller-agent-chart-card")).toHaveLength(1);
+    expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
+    expect(screen.queryByText("Duplicado")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("tool-build_chart output-available")
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Resumo final.")).toBeInTheDocument();
+  });
+
   it("renders a chart from valid build_chart input when the stored output is a validation error", () => {
     render(
       <TellerAgentTranscript

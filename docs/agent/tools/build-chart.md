@@ -159,14 +159,17 @@ The current union keeps every variant provider-safe with fixed row, slice, and p
 - The agent should call `build_chart` only after data is already available and a chart improves the answer.
 - Explanatory text should live in the assistant message before or alongside the chart, not inside the chart payload/card.
 - Generate at most one chart per response.
+- After the first successful `build_chart` result in a turn, the chat route disables `build_chart` for the remaining model steps so the model can only finish with text or other non-chart tools.
+- After two `build_chart` validation/tool failures in the same turn, the chat route also disables `build_chart` for the remaining model steps so the response can recover in text instead of looping on invalid payloads.
 - If data is weak, ambiguous, incomplete, or not useful as a visualization, answer in text only.
 - Use horizontal bar orientation for rankings or category labels that are easier to read on the vertical axis; use the default vertical orientation for traditional column charts.
 - The frontend renders at most one chart per `tool-build_chart` output because the output schema is a single chart object, not an array.
+- If a single persisted assistant message contains multiple `tool-build_chart` parts and at least one valid chart payload, the transcript defensively renders only the first valid chart card and suppresses the other chart-tool parts for that message.
 - Local UI state such as the selected period, hidden series, or hidden donut slices is never persisted.
 
 ## Rendering
 
-`src/components/teller-agent-chart-card.tsx` validates persisted tool output client-side before rendering. Successful `tool-build_chart` parts show the polished chart card instead of the generic tool debug panel. Pending, invalid, failed, or legacy dynamic-row tool parts still fall back to the generic tool renderer in `AgentChatPage`.
+`src/components/teller-agent-chart-card.tsx` validates persisted tool output client-side before rendering. Successful `tool-build_chart` parts show the polished chart card instead of the generic tool debug panel. Pending, invalid, failed, or legacy dynamic-row tool parts still fall back to the generic tool renderer in `AgentChatPage` when the same assistant message has no valid chart payload. When at least one valid chart payload exists in the message, only the first valid chart is rendered and the other `tool-build_chart` parts are hidden to avoid duplicate chart cards after tool-retry recovery.
 
 Cartesian charts keep the existing period selector and series visibility toggles. `line` uses Recharts `LineChart`; `bar` and `stackedBar` use `BarChart`; `area` and `stackedArea` use `AreaChart`. `stackedBar` and `stackedArea` use `stackId="total"`. Horizontal bar charts are rendered with Recharts `layout="vertical"`, numeric values on the X axis, and the internal `__x` category key on the Y axis, with rendered height capped at 640 px.
 
