@@ -4,6 +4,7 @@ import {
   type BillPaymentProviderScope,
   type UnifiedTransaction,
 } from "./bill-payment-identifier";
+import { buildProviderScopeByTransactionId } from "./bill-payment-provider-scope";
 
 function transaction(
   overrides: Partial<UnifiedTransaction> = {}
@@ -267,11 +268,13 @@ describe("identifyBillPayment", () => {
     ).toBe(false);
   });
 
-  it("uses source-type scoped provider keys when processing colliding transaction ids", () => {
+  it("uses scoped provider keys when processing colliding transaction ids", () => {
     const [accountRow, cardRow] = processBillPayments(
       [
         transaction({
           sourceType: "account",
+          accountDbId: "account-db-1",
+          accountId: "shared-external-account",
           transactionId: "shared-id",
           transactionName: "DEB AUT CARTAO ITAU",
           creditDebitType: "DEBITO",
@@ -279,6 +282,7 @@ describe("identifyBillPayment", () => {
         }),
         transaction({
           sourceType: "credit_card",
+          accountId: "card-1",
           transactionId: "shared-id",
           transactionName: "TOTAL FATURA ITAUCARD",
           creditDebitType: "CREDITO",
@@ -287,13 +291,46 @@ describe("identifyBillPayment", () => {
       ],
       {
         providerScopeByTransactionId: new Map([
-          ["account:shared-id", "other"],
-          ["credit_card:shared-id", "itau"],
+          ["account:account-db-1:shared-id", "other"],
+          ["credit_card:card-1:shared-id", "itau"],
         ]),
       }
     );
 
     expect(accountRow.isBillPayment).toBe(false);
     expect(cardRow.isBillPayment).toBe(true);
+  });
+
+  it("keeps provider scope separate for same provider transaction id across bank accounts", () => {
+    const transactions = [
+      transaction({
+        sourceType: "account",
+        accountDbId: "account-db-itau",
+        accountId: "same-external-id",
+        transactionId: "same-provider-tx",
+        transactionName: "DEB AUT CARTAO ITAU",
+        creditDebitType: "DEBITO",
+        transactionType: null,
+        bankName: "Itaú",
+      }),
+      transaction({
+        sourceType: "account",
+        accountDbId: "account-db-other",
+        accountId: "same-external-id",
+        transactionId: "same-provider-tx",
+        transactionName: "DEB AUT CARTAO ITAU",
+        creditDebitType: "DEBITO",
+        transactionType: null,
+        bankName: "Other Bank",
+      }),
+    ];
+
+    const [itauRow, otherRow] = processBillPayments(transactions, {
+      providerScopeByTransactionId:
+        buildProviderScopeByTransactionId(transactions),
+    });
+
+    expect(itauRow.isBillPayment).toBe(true);
+    expect(otherRow.isBillPayment).toBe(false);
   });
 });

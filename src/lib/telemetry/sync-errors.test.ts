@@ -113,6 +113,18 @@ describe("sync telemetry sanitizers", () => {
     expect(result).toContain("[REDACTED_NUMBER]");
   });
 
+  it("redacts scoped account keys by key name", () => {
+    const result = sanitizeSyncTelemetryExtra({
+      accountKey: "brand-1:external-account-123",
+      safeCount: 2,
+    }) as Record<string, unknown>;
+
+    expect(result).toEqual({
+      accountKey: "[REDACTED]",
+      safeCount: 2,
+    });
+  });
+
   it("truncates deep objects", () => {
     const result = sanitizeSyncTelemetryExtra(
       {

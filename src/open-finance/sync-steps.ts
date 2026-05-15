@@ -1369,7 +1369,13 @@ export async function syncAccountDetailsForUser(
         captureSyncStepError(
           ownershipError,
           "syncAccountDetailsForUser.invalidAccessWinner",
-          { userId, accountKey, consentId: winner.consentId },
+          {
+            userId,
+            candidateAccountCount: candidateAccounts.size,
+            allowedConsentCount: allowedConsentIds.size,
+            hasAccountKey: Boolean(accountKey),
+            consentId: winner.consentId,
+          },
           "warning"
         );
         console.warn(
