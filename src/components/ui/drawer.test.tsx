@@ -45,6 +45,14 @@ jest.mock("vaul", () => {
     ),
     Overlay: withRef<HTMLDivElement>("div"),
     Content: withRef<HTMLDivElement>("div"),
+    Handle: React.forwardRef<
+      HTMLDivElement,
+      React.HTMLAttributes<HTMLDivElement>
+    >(({ children, ...props }, ref) => (
+      <div data-testid="drawer-handle" {...props} ref={ref}>
+        {children}
+      </div>
+    )),
     Title: withRef<HTMLHeadingElement>("h2"),
     Description: withRef<HTMLParagraphElement>("p"),
   };
@@ -148,19 +156,22 @@ describe("DrawerContent sticky footer", () => {
     ).toBeInTheDocument();
   });
 
-  it("uses the base handle dimensions", () => {
-    const { container } = render(
+  it("renders the Vaul handle with the base dimensions", () => {
+    render(
       <DrawerContent>
         <div>Conteúdo</div>
       </DrawerContent>
     );
 
-    const handle = container.querySelector(
-      ".h-\\[0\\.3rem\\].w-\\[36px\\]"
-    ) as HTMLElement | null;
+    const handle = screen.getByTestId("drawer-handle");
 
-    expect(handle).not.toBeNull();
-    expect(handle).toHaveClass("h-[0.3rem]", "w-[36px]");
+    expect(handle).toHaveClass(
+      "mx-auto",
+      "mt-4",
+      "rounded-full",
+      "bg-zinc-200"
+    );
+    expect(handle).toHaveStyle({ height: "0.3rem", width: "36px" });
   });
 });
 

@@ -401,12 +401,15 @@ const DrawerContent = React.forwardRef<
         <DrawerPrimitive.Content
           ref={ref}
           className={cn(
-            "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background px-4 md:px-[10%] lg:px-[30%]",
+            "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background px-4 outline-none focus:outline-none focus-visible:outline-none md:px-[10%] lg:px-[30%]",
             className
           )}
           {...props}
         >
-          <div className="mx-auto mt-4 h-[0.3rem] w-[36px] rounded-full bg-zinc-200" />
+          <DrawerPrimitive.Handle
+            className="mx-auto mt-4 rounded-full bg-zinc-200 outline-none focus:outline-none focus-visible:outline-none"
+            style={{ height: "0.3rem", width: 36 }}
+          />
           <motion.div
             ref={contentContainerRef}
             initial={false}
