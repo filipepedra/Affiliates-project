@@ -441,6 +441,10 @@ export function AgentChatPage({
                   <TellerAgentTranscript
                     messages={messages}
                     toolDebugMode={toolDebugMode}
+                    toolDisplayMode="transient_user_sequence"
+                    status={status}
+                    generationRunId={generationRunId}
+                    messageStartIndex={progressMessageStartIndex}
                   />
                   <div className={isEmptyBootstrap ? "mt-6" : undefined}>
                     <TellerAgentStreamingIndicator label={indicatorLabel} />

@@ -78,7 +78,13 @@ jest.mock("@ai-sdk/react", () => {
         mockSendMessage({ text });
 
         if (mockSendMessageImpl) {
-          return mockSendMessageImpl({ text });
+          const result = mockSendMessageImpl({ text });
+
+          if (Array.isArray(result)) {
+            setMessages(result as typeof mockInitialMessages);
+          }
+
+          return result;
         }
 
         setMessagesState(currentMessages => [
@@ -543,6 +549,88 @@ describe("AgentChatPage", () => {
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it("hides completed tool progress one by one before revealing final assistant text", async () => {
+    const existingMessage = {
+      id: "existing-user",
+      role: "user" as const,
+      parts: [{ type: "text", text: "Mensagem anterior" }],
+    };
+    mockResolvedThreadFetch([existingMessage]);
+    mockSendMessageImpl = () => [
+      existingMessage,
+      {
+        id: "assistant-tools",
+        role: "assistant",
+        parts: [
+          { type: "tool-get_user_data", state: "output-available" },
+          { type: "tool-firecrawl_search", state: "output-available" },
+          { type: "tool-firecrawl_extract", state: "output-available" },
+          { type: "text", text: "Aqui está a análise final." },
+        ],
+      },
+    ];
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText("Fale com a Teller")).not.toBeDisabled();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Fale com a Teller"), {
+      target: { value: "Analise meus dados" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("submit-button")).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("submit-button"));
+    });
+
+    expect(mockSendMessage).toHaveBeenCalledWith({ text: "Analise meus dados" });
+    expect(mockSetMessages).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "assistant-tools" }),
+      ])
+    );
+
+    expect(await screen.findByText("Consultar dados")).toBeInTheDocument();
+    expect(screen.getByText("Buscar na web")).toBeInTheDocument();
+    expect(screen.getByText("Ler página")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Aqui está a análise final.")
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      await new Promise(resolve => window.setTimeout(resolve, 520));
+    });
+
+    expect(screen.queryByText("Consultar dados")).not.toBeInTheDocument();
+    expect(screen.getByText("Buscar na web")).toBeInTheDocument();
+    expect(screen.getByText("Ler página")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Aqui está a análise final.")
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      await new Promise(resolve => window.setTimeout(resolve, 100));
+    });
+
+    expect(screen.queryByText("Buscar na web")).not.toBeInTheDocument();
+    expect(screen.getByText("Ler página")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Aqui está a análise final.")
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      await new Promise(resolve => window.setTimeout(resolve, 100));
+    });
+
+    expect(screen.queryByText("Ler página")).not.toBeInTheDocument();
+    expect(screen.getByText("Aqui está a análise final.")).toBeInTheDocument();
   });
 
   it("shows the neutral composer controls by default", async () => {

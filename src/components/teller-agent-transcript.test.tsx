@@ -1,5 +1,5 @@
 import type React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { TellerAgentTranscript } from "./teller-agent-transcript";
 
 jest.mock("@/components/ai-elements/message", () => ({
@@ -270,10 +270,11 @@ describe("TellerAgentTranscript", () => {
     expect(transcript.getByTestId("tool-chevron")).toBeInTheDocument();
   });
 
-  it("renders valid build_chart output as the shared chart card", () => {
+  it("renders valid build_chart output as both the tool card and shared chart card in persistent mode", () => {
     render(
       <TellerAgentTranscript
         toolDebugMode="full"
+        toolDisplayMode="persistent_timeline"
         messages={[
           {
             id: "m1",
@@ -282,6 +283,7 @@ describe("TellerAgentTranscript", () => {
               {
                 type: "tool-build_chart",
                 state: "output-available",
+                input: { title: "Gastos" },
                 output: chartOutput,
               },
             ],
@@ -293,8 +295,11 @@ describe("TellerAgentTranscript", () => {
     expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
     expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
     expect(
-      screen.queryByText("tool-build_chart output-available")
-    ).not.toBeInTheDocument();
+      screen.getByText("Gerar gráfico output-available")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(JSON.stringify({ title: "Gastos" }))
+    ).toBeInTheDocument();
   });
 
   it("renders only the first valid build_chart card in one assistant response", () => {
@@ -612,5 +617,275 @@ describe("TellerAgentTranscript", () => {
     expect(
       screen.queryByText(JSON.stringify({ title: "Gastos" }))
     ).not.toBeInTheDocument();
+  });
+
+  it("shows running tool cards in transient user mode", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "input-streaming",
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("Consultar dados input-streaming")
+    ).toBeInTheDocument();
+  });
+
+  it("removes completed generic tools after the transient delay and stagger", () => {
+    jest.useFakeTimers();
+
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("Consultar dados output-available")
+    ).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(499);
+    });
+
+    expect(
+      screen.getByText("Consultar dados output-available")
+    ).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+
+    expect(
+      screen.queryByText("Consultar dados output-available")
+    ).not.toBeInTheDocument();
+
+    jest.useRealTimers();
+  });
+
+  it("keeps multiple completed tools visible until the last tool completes", () => {
+    jest.useFakeTimers();
+
+    const messages = [
+      {
+        id: "m1",
+        role: "assistant" as const,
+        parts: [
+          { type: "tool-get_user_data", state: "output-available" },
+          { type: "tool-firecrawl_search", state: "input-available" },
+        ],
+      },
+    ];
+
+    const { rerender } = render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={messages}
+      />
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(
+      screen.getByText("Consultar dados output-available")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Buscar na web input-available")).toBeInTheDocument();
+
+    rerender(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "tool-get_user_data", state: "output-available" },
+              { type: "tool-firecrawl_search", state: "output-available" },
+            ],
+          },
+        ]}
+      />
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(
+      screen.queryByText("Consultar dados output-available")
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Buscar na web output-available")).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(80);
+    });
+
+    expect(
+      screen.queryByText("Buscar na web output-available")
+    ).not.toBeInTheDocument();
+
+    jest.useRealTimers();
+  });
+
+  it("hides only assistant text after transient completed tools until removal", () => {
+    jest.useFakeTimers();
+
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "text", text: "Vou montar um gráfico." },
+              { type: "tool-get_user_data", state: "output-available" },
+              { type: "text", text: "Resposta final." },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Vou montar um gráfico.")).toBeInTheDocument();
+    expect(screen.queryByText("Resposta final.")).not.toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(screen.getByText("Vou montar um gráfico.")).toBeInTheDocument();
+    expect(screen.getByText("Resposta final.")).toBeInTheDocument();
+
+    jest.useRealTimers();
+  });
+
+  it("keeps error tool cards visible until a later assistant text appears", () => {
+    const { rerender } = render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [{ type: "tool-get_user_data", state: "output-error" }],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+
+    rerender(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "tool-get_user_data", state: "output-error" },
+              { type: "text", text: "Não consegui consultar os dados." },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.queryByText("Consultar dados output-error")
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Não consegui consultar os dados.")).toBeInTheDocument();
+  });
+
+  it("reveals completed chart artifacts only after hiding the transient chart tool card", () => {
+    jest.useFakeTimers();
+
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: chartOutput,
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Gerar gráfico output-available")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("teller-agent-chart-card")
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(
+      screen.queryByText("Gerar gráfico output-available")
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+
+    jest.useRealTimers();
   });
 });
