@@ -55,6 +55,36 @@ import { TitleHeader } from "@/components/title-header";
 />;
 ```
 
+## useSafeBack
+
+**Import**: `@/hooks/use-safe-back`
+
+**Signature**: `useSafeBack(fallback?: string): () => void`
+
+**Behavior**
+
+- Returns a callback that calls `router.back()` when `window.history.length > 1`, otherwise routes to `fallback` (default: `"/"`).
+- `window.history.length` is shared with the surrounding tab session, so it can be `> 1` on a cold deep-link into the app. The heuristic is best-effort.
+- For onboarding/entry-point routes where there is no meaningful destination to go back to (for example `/welcome`), omit `backButtonFunction` on `TitleHeader` instead of relying on the fallback.
+
+**Mobile `TitleHeader` convention**
+
+For non-home authenticated pages added after the mobile chrome change (see `useIsMobileApp`), the canonical pattern is to render `<TitleHeader>` only on mobile, since the desktop top header is already shown:
+
+```tsx
+const isMobileApp = useIsMobileApp();
+const safeBack = useSafeBack();
+
+return (
+  <Layout>
+    {isMobileApp && (
+      <TitleHeader titleText="Categorias" backButtonFunction={safeBack} />
+    )}
+    {/* page body */}
+  </Layout>
+);
+```
+
 ## BoxButton
 
 **Name**: `BoxButton`

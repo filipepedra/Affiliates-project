@@ -18,6 +18,10 @@ jest.mock("next/image", () => ({
   default: (props: Record<string, unknown>) => <img alt="" {...props} />,
 }));
 
+jest.mock("@/hooks/use-safe-back", () => ({
+  useSafeBack: () => jest.fn(),
+}));
+
 jest.mock("@/components/layout", () => ({
   Layout: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));

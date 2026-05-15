@@ -24,6 +24,8 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { Layout } from "@/components/layout";
+import { TitleHeader } from "@/components/title-header";
+import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
 import { MonthStartDayPicker } from "@/components/month-start-day-picker";
 import { isValidCpf } from "@/lib/validations/cpf";
 
@@ -39,6 +41,7 @@ type FormData = z.infer<typeof formSchema>;
 function WelcomePage() {
   const { isLoaded } = useUser();
   const router = useRouter();
+  const isMobileApp = useIsMobileApp();
 
   const { user, isLoading } = useCurrentUser();
 
@@ -84,6 +87,7 @@ function WelcomePage() {
 
   return (
     <Layout showTellerButton={false}>
+      {isMobileApp && <TitleHeader titleText="Bem-vindo" />}
       <div className="mx-auto w-full max-w-md">
         <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
           <CardHeader className="text-center pt-8 p-0 md:p-6 md:pt-8">

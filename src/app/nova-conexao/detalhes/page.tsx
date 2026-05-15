@@ -3,6 +3,9 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
+import { TitleHeader } from "@/components/title-header";
+import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
+import { useSafeBack } from "@/hooks/use-safe-back";
 import { Database, BarChart3, Clock, Bell, Wallet } from "lucide-react";
 import Image from "next/image";
 import {
@@ -39,6 +42,8 @@ import { DUPLICATE_BANK_CONNECTION_MESSAGE } from "@/lib/consents/reconnect-mess
 
 function DadosPage() {
   const { user } = useCurrentUser();
+  const isMobileApp = useIsMobileApp();
+  const safeBack = useSafeBack();
   const { selectedBank } = useBankSelection();
   const { connectBank, isConnecting } = useBankConnection();
   const [connectionDuration, setConnectionDuration] = useState("indeterminado");
@@ -102,6 +107,12 @@ function DadosPage() {
   };
   return (
     <Layout showTellerButton={false}>
+      {isMobileApp && (
+        <TitleHeader
+          titleText="Detalhes da conexão"
+          backButtonFunction={safeBack}
+        />
+      )}
       <div className="mx-auto w-full max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
           <CardHeader className="text-center pt-4 sm:pt-16 px-0 lg:px-6">

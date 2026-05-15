@@ -2,6 +2,9 @@
 
 import { withAuth } from "@/hoc/withAuth";
 import { Layout } from "@/components/layout";
+import { TitleHeader } from "@/components/title-header";
+import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
+import { useSafeBack } from "@/hooks/use-safe-back";
 import {
   Card,
   CardContent,
@@ -16,6 +19,8 @@ import { useRouter } from "next/navigation";
 
 function ConnectBankErrorPage() {
   const router = useRouter();
+  const isMobileApp = useIsMobileApp();
+  const safeBack = useSafeBack();
 
   const handleTryAgain = () => {
     router.push("/nova-conexao");
@@ -27,6 +32,12 @@ function ConnectBankErrorPage() {
 
   return (
     <Layout>
+      {isMobileApp && (
+        <TitleHeader
+          titleText="Erro de conexão"
+          backButtonFunction={safeBack}
+        />
+      )}
       <div className="mx-auto max-w-2xl">
         <Card>
           <CardHeader>
