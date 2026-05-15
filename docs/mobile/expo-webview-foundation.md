@@ -83,3 +83,10 @@ Typed contracts live in `apps/mobile/src/bridge/contracts.ts`:
 - Internal logs are centralized in `apps/mobile/src/observability/internal-logger.ts`.
 - Wrapper bootstrap, WebView load failures, and unrecoverable retry exhaustion call `captureWrapperError` (`apps/mobile/src/observability/sentry.ts`).
 - Sentry initialization uses `EXPO_PUBLIC_SENTRY_DSN` and disables `sendDefaultPii`.
+
+## Safe-area handling (web layout under WebView)
+
+- The WebView wrapper in `apps/mobile/App.tsx` uses `SafeAreaView edges={["top"]}` from `react-native-safe-area-context` (provider registered in `apps/mobile/index.ts`). This keeps the top inset native (status bar / notch) while letting CSS own the bottom area so `env(safe-area-inset-bottom)` resolves correctly inside the web layer.
+- Convention: every fixed/bottom UI in the web layout must add `env(safe-area-inset-bottom, 0px)` to its `bottom` offset, and `<main>` reserves space with `pb-[calc(8rem+env(safe-area-inset-bottom,0px))]`. On desktop and PWA browser the inset resolves to `0`, so layout is unchanged.
+- Helpers: `src/app/globals.css` exposes `.safe-area-top` and `.safe-area-bottom` for the simpler padding-only cases. Use them when a component just needs to pad by the inset instead of stacking offsets.
+- Current sites following the convention: `src/components/layout.tsx` (TellerButton wrapper + `<main>` padding), `src/components/network-status.tsx`, `src/components/pwa-install-prompt.tsx`. Header (`safe-area-top`) consumes the top inset on the web side, complementing the native `edges={["top"]}` configuration.

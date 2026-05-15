@@ -64,7 +64,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         </header>
       )}
       <main
-        className={`flex-1 container px-6 md:px-12 ${mainTopPadding} pb-[calc(8rem+env(safe-area-inset-bottom,0px))] md:pb-[calc(8rem+env(safe-area-inset-bottom,0px))] flex flex-col`}
+        className={`flex-1 container px-6 md:px-12 ${mainTopPadding} pb-[calc(8rem+env(safe-area-inset-bottom,0px))] flex flex-col`}
       >
         <Suspense
           fallback={
