@@ -24,7 +24,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/categorization-architecture.md`](./backend/categorization-architecture.md) - Detailed architecture documentation for the categorization system
 - [`backend/expense-splitting.md`](./backend/expense-splitting.md) - Backend design for expense splitting with groups and transaction splits
 - [`backend/financial-snapshots.md`](./backend/financial-snapshots.md) - Persisted per-user financial aggregates, retention, rebuild jobs, and backfill
-- [`backend/sync-open-finance-data.md`](./backend/sync-open-finance-data.md) - Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay, and global-account + UserAccountAccess model)
+- [`backend/sync-open-finance-data.md`](./backend/sync-open-finance-data.md) - Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay, and brand-scoped account + UserAccountAccess model)
 - [`backend/sync-job-state-and-progress.md`](./backend/sync-job-state-and-progress.md) - SyncJob state semantics and mode transitions
 - [`backend/inngest-jobs.md`](./backend/inngest-jobs.md) - Inngest categorization fanout + chunk worker flow
 - [`backend/manual-transactions.md`](./backend/manual-transactions.md) - Manual transaction backend flow (validation, CRUD API, unified projection, and split eligibility)
@@ -36,6 +36,7 @@ A banking service built on top of Open Finance APIs to centralize user financial
 - [`backend/notifications-whatsapp-delivery.md`](./backend/notifications-whatsapp-delivery.md) - Meta Cloud WhatsApp delivery adapter, template mapping, inbound webhook flow, readiness diagnostics, and normalized provider outcomes/errors
 - [`backend/open-finance/open-finance-transactions.md`](./backend/open-finance/open-finance-transactions.md) - Open Finance transactions endpoint limits, windows, and quotas
 - [`backend/open-finance/open-finance-tokens.md`](./backend/open-finance/open-finance-tokens.md) - Open Finance token model and flows
+- [`backend/open-finance/account-identity-scope-adr.md`](./backend/open-finance/account-identity-scope-adr.md) - ADR for bank-account identity scoping by `brandId + accountId` and internal account selectors
 - [`backend/open-finance/dcr-dcm-notes.md`](./backend/open-finance/dcr-dcm-notes.md) - DCR/DCM notes and ERRO_FLUXO_DCM handling
 - [`backend/open-finance/consent-callback.md`](./backend/open-finance/consent-callback.md) - Consent callback parsing (FAPI fragment mode, hash scrubbing, outcome resolution, awaited best-effort sync, state-only callback key fallback)
 - [`backend/open-finance/itau-callback-root-cause-spec.md`](./backend/open-finance/itau-callback-root-cause-spec.md) - Root cause analysis and fix spec for the Itaú "Falha ao concluir autorização" error (RC-1: fire-and-forget sync, RC-2: missing consentId in FAPI fragment, RC-3: Sentry diagnostics)

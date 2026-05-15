@@ -1,5 +1,9 @@
 import axios from "axios";
 import queryString from "query-string";
+import {
+  sanitizeSyncTelemetryExtra,
+  sanitizeSyncTelemetryString,
+} from "@/lib/telemetry/sync-errors";
 
 const baseURL = process.env.NEXT_PUBLIC_CELCOIN_API_URL;
 // Server-only credentials for Open Finance token requests
@@ -125,16 +129,21 @@ export function logOpenFinanceError(
 ) {
   const hasExtra = extra !== undefined;
   const { expectedError, ...loggedExtra } = extra ?? {};
+  const safeContext = sanitizeSyncTelemetryString(context);
+  const safeLoggedExtra = sanitizeSyncTelemetryExtra(loggedExtra) as Record<
+    string,
+    unknown
+  >;
   const expectedQueryLimitError =
     expectedError === "bill_transactions_query_limit"
       ? getExpectedBillTransactionsQueryLimitErrorMetadata(error)
       : null;
   if (expectedQueryLimitError) {
     console.warn(
-      `[Open Finance Expected Error] ${context}:`,
+      `[Open Finance Expected Error] ${safeContext}:`,
       JSON.stringify({
         ...expectedQueryLimitError,
-        ...loggedExtra,
+        ...safeLoggedExtra,
       })
     );
     return;
@@ -143,23 +152,27 @@ export function logOpenFinanceError(
   const axiosError = getAxiosLikeError(error);
   if (axiosError) {
     console.error(
-      `[Open Finance Error] ${context}:`,
+      `[Open Finance Error] ${safeContext}:`,
       JSON.stringify({
         status: axiosError.response?.status,
-        message:
+        message: sanitizeSyncTelemetryExtra(
           (isRecord(axiosError.response?.data) &&
             axiosError.response.data.message) ||
-          axiosError.response?.data ||
-          axiosError.message,
-        data: axiosError.response?.data,
-        ...loggedExtra,
+            axiosError.response?.data ||
+            axiosError.message,
+          "message"
+        ),
+        data: sanitizeSyncTelemetryExtra(axiosError.response?.data, "data"),
+        ...safeLoggedExtra,
       })
     );
   } else {
     console.error(
-      `[Open Finance Error] ${context}:`,
-      error,
-      hasExtra ? loggedExtra : ""
+      `[Open Finance Error] ${safeContext}:`,
+      error instanceof Error
+        ? sanitizeSyncTelemetryString(error.message)
+        : sanitizeSyncTelemetryExtra(error, "error"),
+      hasExtra ? safeLoggedExtra : ""
     );
   }
 }

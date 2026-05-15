@@ -554,6 +554,7 @@ describe("sync-steps consent updates", () => {
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-unhealthy",
+        brandId: "consent-unhealthy",
         resourceId: "acc-1",
         type: "ACCOUNT",
         status: "AVAILABLE",
@@ -565,6 +566,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-unhealthy",
+          brandId: "consent-unhealthy",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -602,6 +604,7 @@ describe("sync-steps consent updates", () => {
       },
       {
         consentId: "consent-unhealthy",
+        brandId: "consent-unhealthy",
         resourceId: "acc-2",
         type: "ACCOUNT",
         status: "AVAILABLE",
@@ -613,6 +616,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-unhealthy",
+          brandId: "consent-unhealthy",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -666,6 +670,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-unhealthy",
+          brandId: "consent-unhealthy",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -686,6 +691,7 @@ describe("sync-steps consent updates", () => {
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-string-error",
+        brandId: "consent-string-error",
         resourceId: "acc-1",
         type: "ACCOUNT",
         status: "AVAILABLE",
@@ -699,6 +705,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-string-error",
+          brandId: "consent-string-error",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -723,6 +730,7 @@ describe("sync-steps consent updates", () => {
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-non-auth-expired",
+        brandId: "consent-non-auth-expired",
         resourceId: "acc-1",
         type: "ACCOUNT",
         status: "AVAILABLE",
@@ -736,6 +744,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-non-auth-expired",
+          brandId: "consent-non-auth-expired",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -1186,6 +1195,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -1227,7 +1237,9 @@ describe("sync-steps consent updates", () => {
       currency: "BRL",
     });
     prisma.account.upsert.mockResolvedValue({
+      id: "acc-1",
       accountId: "acc-1",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
     });
@@ -1236,6 +1248,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -1292,6 +1305,7 @@ describe("sync-steps consent updates", () => {
       currency: "BRL",
     });
     prisma.account.upsert.mockResolvedValue({
+      id: "shared-acc-1",
       accountId: "shared-acc-1",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
@@ -1299,6 +1313,7 @@ describe("sync-steps consent updates", () => {
     const approved = [
       {
         consentId: "consent-a",
+        brandId: "consent-a",
         statusUpdatedAt: new Date("2025-01-01T00:00:00Z"),
         permissions: [
           "ACCOUNTS_READ",
@@ -1321,7 +1336,12 @@ describe("sync-steps consent updates", () => {
 
     expect(prisma.account.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { accountId: "shared-acc-1" },
+        where: {
+          brandId_accountId: {
+            brandId: "consent-a",
+            accountId: "shared-acc-1",
+          },
+        },
       })
     );
     expect(prisma.userAccountAccess.createMany).toHaveBeenCalledTimes(2);
@@ -1349,10 +1369,129 @@ describe("sync-steps consent updates", () => {
     );
   });
 
+  it("syncAccountDetailsForUser keeps cross-brand accountId collisions as separate accounts", async () => {
+    const resourceInventory = new Map([
+      [
+        "consent-brand-a",
+        [
+          {
+            consentId: "consent-brand-a",
+            resourceId: "shared-external-account",
+            type: ResourceType.ACCOUNT,
+            status: ResourceStatus.AVAILABLE,
+          },
+        ],
+      ],
+      [
+        "consent-brand-b",
+        [
+          {
+            consentId: "consent-brand-b",
+            resourceId: "shared-external-account",
+            type: ResourceType.ACCOUNT,
+            status: ResourceStatus.AVAILABLE,
+          },
+        ],
+      ],
+    ]);
+    accountsApi.getAccountById.mockResolvedValue({
+      type: "CONTA",
+      compeCode: "001",
+      number: "123",
+      checkDigit: "0",
+      branchCode: "0001",
+      subtype: "CONTA_DEPOSITO_A_VISTA",
+      currency: "BRL",
+    });
+    prisma.account.upsert.mockImplementation(
+      ({
+        where,
+      }: {
+        where: { brandId_accountId: { brandId: string; accountId: string } };
+      }) =>
+        Promise.resolve({
+          id: `db-${where.brandId_accountId.brandId}`,
+          accountId: where.brandId_accountId.accountId,
+          brandId: where.brandId_accountId.brandId,
+          lastTransactionUpdate: null,
+          lastTransactionSync: null,
+        })
+    );
+
+    const result = await syncAccountDetailsForUser(
+      [
+        {
+          consentId: "consent-brand-a",
+          brandId: "brand-a",
+          status: ConsentStatus.AUTHORISED,
+          statusUpdatedAt: new Date("2025-01-01T00:00:00Z"),
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+        {
+          consentId: "consent-brand-b",
+          brandId: "brand-b",
+          status: ConsentStatus.AUTHORISED,
+          statusUpdatedAt: new Date("2025-01-02T00:00:00Z"),
+          permissions: [
+            "ACCOUNTS_READ",
+            "ACCOUNTS_BALANCES_READ",
+            "ACCOUNTS_TRANSACTIONS_READ",
+          ],
+        },
+      ],
+      "user-1",
+      resourceInventory
+    );
+
+    expect(prisma.account.upsert).toHaveBeenCalledTimes(2);
+    expect(prisma.account.upsert).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: {
+          brandId_accountId: {
+            brandId: "brand-a",
+            accountId: "shared-external-account",
+          },
+        },
+      })
+    );
+    expect(prisma.account.upsert).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: {
+          brandId_accountId: {
+            brandId: "brand-b",
+            accountId: "shared-external-account",
+          },
+        },
+      })
+    );
+    expect(result.accounts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "db-brand-a",
+          accountId: "shared-external-account",
+          consentId: "consent-brand-a",
+        }),
+        expect.objectContaining({
+          id: "db-brand-b",
+          accountId: "shared-external-account",
+          consentId: "consent-brand-b",
+        }),
+      ])
+    );
+  });
+
   it("syncAccountDetailsForUser skips refresh for fresh details within 7-day window", async () => {
     prisma.account.findMany.mockResolvedValueOnce([
       {
+        id: "acc-1",
         accountId: "acc-1",
+        brandId: "consent-new",
         consentId: "consent-new",
         detailsSyncedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
         lastTransactionUpdate: null,
@@ -1363,6 +1502,7 @@ describe("sync-steps consent updates", () => {
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-new",
+        brandId: "consent-new",
         resourceId: "acc-1",
         type: "ACCOUNT",
         status: "AVAILABLE",
@@ -1373,6 +1513,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -1401,7 +1542,9 @@ describe("sync-steps consent updates", () => {
     );
     prisma.account.findMany.mockResolvedValueOnce([
       {
+        id: "acc-1",
         accountId: "acc-1",
+        brandId: "consent-new",
         consentId: "consent-new",
         detailsSyncedAt: new Date(nowUtcDay - 7 * 24 * 60 * 60 * 1000),
         lastTransactionUpdate: null,
@@ -1427,8 +1570,10 @@ describe("sync-steps consent updates", () => {
       currency: "BRL",
     });
     prisma.account.upsert.mockResolvedValueOnce({
+      id: "acc-1",
       accountId: "acc-1",
       consentId: "consent-new",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-1",
@@ -1438,6 +1583,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -1459,7 +1605,9 @@ describe("sync-steps consent updates", () => {
   it("syncAccountDetailsForUser refreshes when existing detailsSyncedAt is null", async () => {
     prisma.account.findMany.mockResolvedValueOnce([
       {
+        id: "acc-1",
         accountId: "acc-1",
+        brandId: "consent-new",
         consentId: "consent-new",
         detailsSyncedAt: null,
         lastTransactionUpdate: null,
@@ -1485,8 +1633,10 @@ describe("sync-steps consent updates", () => {
       currency: "BRL",
     });
     prisma.account.upsert.mockResolvedValueOnce({
+      id: "acc-1",
       accountId: "acc-1",
       consentId: "consent-new",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-1",
@@ -1496,6 +1646,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -1517,7 +1668,9 @@ describe("sync-steps consent updates", () => {
   it("syncAccountDetailsForUser refreshes when details are stale", async () => {
     prisma.account.findMany.mockResolvedValueOnce([
       {
+        id: "acc-1",
         accountId: "acc-1",
+        brandId: "consent-new",
         consentId: "consent-new",
         detailsSyncedAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
         lastTransactionUpdate: null,
@@ -1543,8 +1696,10 @@ describe("sync-steps consent updates", () => {
       currency: "BRL",
     });
     prisma.account.upsert.mockResolvedValueOnce({
+      id: "acc-1",
       accountId: "acc-1",
       consentId: "consent-new",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-1",
@@ -1554,6 +1709,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "ACCOUNTS_READ",
             "ACCOUNTS_BALANCES_READ",
@@ -1580,7 +1736,9 @@ describe("sync-steps consent updates", () => {
   it("syncAccountDetailsForUser keeps details fresh but updates account access to newer consent", async () => {
     prisma.account.findMany.mockResolvedValueOnce([
       {
+        id: "acc-1",
         accountId: "acc-1",
+        brandId: "consent-new",
         detailsSyncedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
         lastTransactionUpdate: null,
         lastTransactionSync: null,
@@ -1590,7 +1748,9 @@ describe("sync-steps consent updates", () => {
       {
         userId: "user-1",
         accountId: "acc-1",
+        accountDbId: "acc-1",
         consentId: "consent-old",
+        account: { brandId: "consent-new" },
         consent: {
           status: ConsentStatus.AUTHORISED,
           statusUpdateDateTime: new Date("2025-01-01T00:00:00Z"),
@@ -1601,6 +1761,7 @@ describe("sync-steps consent updates", () => {
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-new",
+        brandId: "consent-new",
         resourceId: "acc-1",
         type: "ACCOUNT",
         status: "AVAILABLE",
@@ -1611,6 +1772,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           status: ConsentStatus.AUTHORISED,
           statusUpdatedAt: new Date("2025-01-10T00:00:00Z"),
           permissions: [
@@ -1629,7 +1791,7 @@ describe("sync-steps consent updates", () => {
       expect.objectContaining({
         where: {
           userId: "user-1",
-          accountId: "acc-1",
+          accountDbId: "acc-1",
           consentId: "consent-old",
         },
         data: { consentId: "consent-new" },
@@ -1656,12 +1818,16 @@ describe("sync-steps consent updates", () => {
     ]);
     prisma.account.upsert
       .mockResolvedValueOnce({
+        id: "acc-1",
         accountId: "acc-1",
+        brandId: "consent-new",
         lastTransactionUpdate: null,
         lastTransactionSync: null,
       })
       .mockResolvedValueOnce({
+        id: "acc-2",
         accountId: "acc-2",
+        brandId: "consent-new",
         lastTransactionUpdate: null,
         lastTransactionSync: null,
       });
@@ -1680,6 +1846,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           status: ConsentStatus.AUTHORISED,
           statusUpdatedAt: new Date("2025-01-10T00:00:00Z"),
           permissions: [
@@ -1752,7 +1919,9 @@ describe("sync-steps consent updates", () => {
         },
       ]);
     prisma.account.upsert.mockResolvedValue({
+      id: "acc-1",
       accountId: "acc-1",
+      brandId: "brand-shared",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
     });
@@ -1769,7 +1938,9 @@ describe("sync-steps consent updates", () => {
       {
         userId: "user-1",
         accountId: "acc-1",
+        accountDbId: "acc-1",
         consentId: "consent-rejected-newer",
+        account: { brandId: "brand-shared" },
         consent: {
           status: ConsentStatus.REJECTED,
           statusUpdateDateTime: new Date("2025-01-20T00:00:00Z"),
@@ -1781,6 +1952,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-rejected-newer",
+          brandId: "brand-shared",
           status: ConsentStatus.REJECTED,
           statusUpdatedAt: new Date("2025-01-20T00:00:00Z"),
           permissions: [
@@ -1791,6 +1963,7 @@ describe("sync-steps consent updates", () => {
         },
         {
           consentId: "consent-authorised-older",
+          brandId: "brand-shared",
           status: ConsentStatus.AUTHORISED,
           statusUpdatedAt: new Date("2025-01-01T00:00:00Z"),
           permissions: [
@@ -1808,7 +1981,7 @@ describe("sync-steps consent updates", () => {
       expect.objectContaining({
         where: {
           userId: "user-1",
-          accountId: "acc-1",
+          accountDbId: "acc-1",
           consentId: "consent-rejected-newer",
         },
         data: { consentId: "consent-authorised-older" },
@@ -1844,7 +2017,9 @@ describe("sync-steps consent updates", () => {
         },
       ]);
     prisma.account.upsert.mockResolvedValue({
+      id: "acc-1",
       accountId: "acc-1",
+      brandId: "brand-shared",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
     });
@@ -1861,7 +2036,9 @@ describe("sync-steps consent updates", () => {
       {
         userId: "user-1",
         accountId: "acc-1",
+        accountDbId: "acc-1",
         consentId: "consent-authorised-older",
+        account: { brandId: "brand-shared" },
         consent: {
           status: ConsentStatus.AUTHORISED,
           statusUpdateDateTime: new Date("2025-01-01T00:00:00Z"),
@@ -1873,6 +2050,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-authorised-older",
+          brandId: "brand-shared",
           status: ConsentStatus.AUTHORISED,
           statusUpdatedAt: new Date("2025-01-01T00:00:00Z"),
           permissions: [
@@ -1883,6 +2061,7 @@ describe("sync-steps consent updates", () => {
         },
         {
           consentId: "consent-authorised-newer",
+          brandId: "brand-shared",
           status: ConsentStatus.AUTHORISED,
           statusUpdatedAt: new Date("2025-01-20T00:00:00Z"),
           permissions: [
@@ -1899,7 +2078,7 @@ describe("sync-steps consent updates", () => {
       expect.objectContaining({
         where: {
           userId: "user-1",
-          accountId: "acc-1",
+          accountDbId: "acc-1",
           consentId: "consent-authorised-older",
         },
         data: { consentId: "consent-authorised-newer" },
@@ -1920,7 +2099,9 @@ describe("sync-steps consent updates", () => {
       },
     ]);
     prisma.account.upsert.mockResolvedValueOnce({
+      id: "acc-1",
       accountId: "acc-1",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
     });
@@ -1941,6 +2122,7 @@ describe("sync-steps consent updates", () => {
         [
           {
             consentId: "consent-new",
+            brandId: "consent-new",
             status: ConsentStatus.AUTHORISED,
             statusUpdatedAt: new Date("2025-01-10T00:00:00Z"),
             permissions: [
@@ -1999,6 +2181,7 @@ describe("sync-steps consent updates", () => {
       id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-1",
@@ -2008,6 +2191,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -2095,6 +2279,7 @@ describe("sync-steps consent updates", () => {
       id: "card-2",
       creditCardAccountId: "card-2",
       consentId: "consent-new",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-1",
@@ -2104,6 +2289,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -2145,6 +2331,7 @@ describe("sync-steps consent updates", () => {
     prisma.resource.findMany.mockResolvedValueOnce([
       {
         consentId: "consent-new",
+        brandId: "consent-new",
         resourceId: "card-1",
         type: "CREDIT_CARD_ACCOUNT",
         status: "AVAILABLE",
@@ -2155,6 +2342,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -2219,6 +2407,7 @@ describe("sync-steps consent updates", () => {
       id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-1",
@@ -2228,6 +2417,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -2279,6 +2469,7 @@ describe("sync-steps consent updates", () => {
       id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-1",
@@ -2288,6 +2479,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -2339,6 +2531,7 @@ describe("sync-steps consent updates", () => {
       id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-1",
@@ -2348,6 +2541,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -2399,6 +2593,7 @@ describe("sync-steps consent updates", () => {
       id: "card-1",
       creditCardAccountId: "card-1",
       consentId: "consent-new",
+      brandId: "consent-new",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-1",
@@ -2408,6 +2603,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -2448,6 +2644,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-new",
+          brandId: "consent-new",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -2501,6 +2698,7 @@ describe("sync-steps consent updates", () => {
       [
         {
           consentId: "consent-card-unhealthy",
+          brandId: "consent-card-unhealthy",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -2599,6 +2797,7 @@ describe("sync-steps transactions pagination", () => {
         userId: "user-1",
         consentId: "consent-1",
         accountId: "acc-1",
+        accountDbId: "account-db-1",
         account: { brandName: "Itaú" },
         consent: { organizationName: "Itaú Unibanco" },
       },
@@ -2619,6 +2818,7 @@ describe("sync-steps transactions pagination", () => {
           currency: "BRL",
           transactionDateTime: new Date("2026-05-04T10:00:00.000Z"),
           accountId: "acc-1",
+          accountDbId: "account-db-1",
           partieCnpjCpf: null,
           partiePersonType: null,
           partieCompeCode: null,
@@ -2650,6 +2850,7 @@ describe("sync-steps transactions pagination", () => {
 
     const result = await syncAccountTransactions([
       {
+        id: "account-db-1",
         accountId: "acc-1",
         consentId: "consent-1",
         lastTransactionUpdate: new Date("2026-05-04T00:00:00.000Z"),
@@ -2680,6 +2881,7 @@ describe("sync-steps transactions pagination", () => {
         userId: "user-1",
         consentId: "consent-1",
         accountId: "acc-1",
+        accountDbId: "account-db-1",
         account: { brandName: "Other Bank" },
         consent: { organizationName: "Other Bank" },
       },
@@ -2708,6 +2910,7 @@ describe("sync-steps transactions pagination", () => {
 
     await syncAccountTransactions([
       {
+        id: "account-db-1",
         accountId: "acc-1",
         consentId: "consent-1",
         lastTransactionUpdate: new Date("2026-05-04T00:00:00.000Z"),
@@ -2726,6 +2929,7 @@ describe("sync-steps transactions pagination", () => {
         userId: "user-1",
         consentId: "consent-1",
         accountId: "acc-1",
+        accountDbId: "account-db-1",
         account: { brandName: "Itaú" },
         consent: { organizationName: "Itaú Unibanco" },
       },
@@ -2746,6 +2950,7 @@ describe("sync-steps transactions pagination", () => {
           currency: "BRL",
           transactionDateTime: new Date("2026-05-05T09:00:00.000Z"),
           accountId: "acc-1",
+          accountDbId: "account-db-1",
           partieCnpjCpf: null,
           partiePersonType: null,
           partieCompeCode: null,
@@ -2777,6 +2982,7 @@ describe("sync-steps transactions pagination", () => {
 
     const result = await syncAccountTransactions([
       {
+        id: "account-db-1",
         accountId: "acc-1",
         consentId: "consent-1",
         lastTransactionUpdate: new Date("2026-05-04T00:00:00.000Z"),
@@ -2807,6 +3013,7 @@ describe("sync-steps transactions pagination", () => {
         userId: "user-1",
         consentId: "consent-1",
         accountId: "acc-1",
+        accountDbId: "account-db-1",
         account: { brandName: "Other Bank" },
         consent: { organizationName: "Other Bank" },
       },
@@ -2826,6 +3033,7 @@ describe("sync-steps transactions pagination", () => {
       currency: "BRL",
       transactionDateTime: new Date("2026-05-05T09:00:00.000Z"),
       accountId: "acc-1",
+      accountDbId: "account-db-1",
       partieCnpjCpf: null,
       partiePersonType: null,
       partieCompeCode: null,
@@ -2856,6 +3064,7 @@ describe("sync-steps transactions pagination", () => {
 
     const result = await syncAccountTransactions([
       {
+        id: "account-db-1",
         accountId: "acc-1",
         consentId: "consent-1",
         lastTransactionUpdate: new Date("2026-05-04T00:00:00.000Z"),
@@ -2865,6 +3074,16 @@ describe("sync-steps transactions pagination", () => {
     ]);
 
     expect(result.failed).toBe(0);
+    expect(prisma.transaction.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          accountDbId_transactionId: {
+            accountDbId: "account-db-1",
+            transactionId: "race-tx",
+          },
+        },
+      })
+    );
     expect(prisma.transaction.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: "raced-row" },
@@ -2887,6 +3106,7 @@ describe("sync-steps transactions pagination", () => {
 
     const result = await syncAccountTransactions([
       {
+        id: "account-db-1",
         accountId: "acc-1",
         consentId: "consent-1",
         lastTransactionUpdate: null,
@@ -2907,9 +3127,9 @@ describe("sync-steps transactions pagination", () => {
           severity: "non-fatal",
         }),
         extra: expect.objectContaining({
-          accountId: "acc-1",
+          accountId: "[REDACTED]",
           userId: "user-1",
-          consentId: "consent-1",
+          consentId: "[REDACTED]",
           errorType: "Error",
           errorMessage: expect.stringContaining(
             "pagination exceeded 100 pages"
@@ -2928,6 +3148,7 @@ describe("sync-steps transactions pagination", () => {
 
     const result = await syncAccountTransactions([
       {
+        id: "account-db-2",
         accountId: "acc-2",
         consentId: "consent-2",
         lastTransactionUpdate: null,
@@ -2959,6 +3180,7 @@ describe("sync-steps transactions pagination", () => {
 
     const result = await syncAccountTransactions([
       {
+        id: "account-db-1",
         accountId: "acc-1",
         consentId: "consent-1",
         lastTransactionUpdate: null,
@@ -2979,8 +3201,8 @@ describe("sync-steps transactions pagination", () => {
           severity: "non-fatal",
         }),
         extra: expect.objectContaining({
-          accountId: "acc-1",
-          consentId: "consent-1",
+          accountId: "[REDACTED]",
+          consentId: "[REDACTED]",
           userId: "user-1",
           pageCount: 2,
           repeatedNextLink: sanitizedRepeatedNextLink,
@@ -3015,6 +3237,7 @@ describe("sync-steps transactions pagination", () => {
 
     const result = await syncAccountTransactions([
       {
+        id: "account-db-3",
         accountId: "acc-3",
         consentId: "consent-3",
         lastTransactionUpdate: null,
@@ -3060,6 +3283,7 @@ describe("sync-steps transactions pagination", () => {
 
     const result = await syncAccountTransactions([
       {
+        id: "account-db-1",
         accountId: "acc-1",
         consentId: "consent-1",
         lastTransactionUpdate: null,
@@ -3067,6 +3291,7 @@ describe("sync-steps transactions pagination", () => {
         userId: "user-1",
       },
       {
+        id: "account-db-2",
         accountId: "acc-2",
         consentId: "consent-2",
         lastTransactionUpdate: null,
@@ -3080,7 +3305,7 @@ describe("sync-steps transactions pagination", () => {
     expect(prisma.account.update).toHaveBeenCalledTimes(1);
     expect(prisma.account.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { accountId: "acc-2" },
+        where: { id: "account-db-2" },
         data: expect.objectContaining({
           lastTransactionSync: expect.any(Date),
         }),
@@ -3199,8 +3424,8 @@ describe("sync-steps credit card transactions pagination", () => {
           severity: "non-fatal",
         }),
         extra: expect.objectContaining({
-          creditCardAccountId: "card-3",
-          consentId: "consent-3",
+          creditCardAccountId: "[REDACTED]",
+          consentId: "[REDACTED]",
           userId: "user-3",
           pageCount: 2,
           repeatedNextLink: sanitizedRepeatedNextLink,
@@ -3388,6 +3613,7 @@ describe("sync-steps credit card limits", () => {
       [
         {
           consentId: "consent-1",
+          brandId: "consent-1",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",
@@ -3481,9 +3707,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: expectedBillPostDate,
           providerDedupeKey: "tx-1",
           providerTransactionIds: ["tx-1"],
@@ -3537,9 +3761,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     );
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: expectedBillPostDate,
           providerDedupeKey: "tx-2",
           providerTransactionIds: ["tx-2"],
@@ -3577,9 +3799,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(1);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: expectedBillPostDate,
           providerDedupeKey: "tx-3",
           providerTransactionIds: ["tx-3"],
@@ -3618,9 +3838,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: null,
           providerDedupeKey: "tx-4",
           providerTransactionIds: ["tx-4"],
@@ -3659,9 +3877,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billPostDate: null,
           providerDedupeKey: "tx-5",
           providerTransactionIds: ["tx-5"],
@@ -3699,9 +3915,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billId: null,
           creditCardBillId: null,
           billIdPlaceholder: "missing-bill",
@@ -3750,9 +3964,7 @@ describe("sync-steps credit card transaction billPostDate persistence", () => {
     expect(result.failed).toBe(0);
     expect(prisma.creditCardTransaction.create).toHaveBeenCalledWith(
       expect.objectContaining({
-
         data: expect.objectContaining({
-
           billId: "resolved-bill",
           creditCardBillId: "internal-bill-resolved",
           billIdPlaceholder: "resolved-bill",
@@ -5181,6 +5393,7 @@ describe("#912 credit card internal identity", () => {
       id: "internal-card-912",
       creditCardAccountId: "external-card-912",
       consentId: "consent-card-912",
+      brandId: "consent-card-912",
       lastTransactionUpdate: null,
       lastTransactionSync: null,
       userId: "user-912",
@@ -5190,6 +5403,7 @@ describe("#912 credit card internal identity", () => {
       [
         {
           consentId: "consent-card-912",
+          brandId: "consent-card-912",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
@@ -5259,6 +5473,7 @@ describe("#912 credit card internal identity", () => {
       [
         {
           consentId: "consent-card-912",
+          brandId: "consent-card-912",
           permissions: [
             "CREDIT_CARDS_ACCOUNTS_READ",
             "CREDIT_CARDS_ACCOUNTS_LIMITS_READ",

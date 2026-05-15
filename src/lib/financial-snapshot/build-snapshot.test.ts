@@ -100,6 +100,49 @@ describe("buildFinancialSnapshot", () => {
     expect(snapshot.accountBreakdown[0].institutionName).toBe("Lookup Bank");
   });
 
+  test("groups bank account breakdowns by accountDbId", () => {
+    const snapshot = build({
+      transactions: [
+        tx({
+          id: "tx-a",
+          amount: 10,
+          accountId: "shared-external-account",
+          accountDbId: "account-db-a",
+          bankName: null,
+        }),
+        tx({
+          id: "tx-b",
+          amount: 20,
+          accountId: "shared-external-account",
+          accountDbId: "account-db-b",
+          bankName: null,
+        }),
+      ],
+      accountInstitutionLookup: new Map([
+        ["account-db-a", "Bank A"],
+        ["account-db-b", "Bank B"],
+      ]),
+    });
+
+    expect(snapshot.accountBreakdown).toHaveLength(2);
+    expect(snapshot.accountBreakdown).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          accountId: "shared-external-account",
+          accountDbId: "account-db-a",
+          institutionName: "Bank A",
+          totalExpensesCents: 1000,
+        }),
+        expect.objectContaining({
+          accountId: "shared-external-account",
+          accountDbId: "account-db-b",
+          institutionName: "Bank B",
+          totalExpensesCents: 2000,
+        }),
+      ])
+    );
+  });
+
   test("computes previous-period expense delta", () => {
     const snapshot = build({
       transactions: [tx({ amount: 30 })],

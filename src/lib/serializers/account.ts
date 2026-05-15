@@ -29,8 +29,8 @@ export const AccountSchema = z
       account.brandName ?? account.consent.organizationName ?? "Banco";
 
     return {
-      // accountId is the external ID
-      id: account.accountId,
+      id: account.id,
+      accountId: account.accountId,
       consentId: account.consentId,
       brandName: resolvedBrandName,
       type: account.type,

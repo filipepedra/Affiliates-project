@@ -83,6 +83,8 @@ describe("categorize transactions helpers", () => {
     expect(plan.hasMore).toBe(true);
     expect(plan.nextCursorId).toBe("id-200");
     expect(plan.transactionIds[limit - 1]).toBe("tx-200");
+    expect(plan.unifiedTransactionIds[limit - 1]).toBe("id-200");
+    expect(plan.chunks[0][0]).toBe("id-1");
     expect(plan.chunks.length).toBe(34);
   });
 
@@ -159,6 +161,72 @@ describe("categorize transactions helpers", () => {
     expect(result.totalInChunk).toBe(3);
     expect(result.categorized).toBe(2);
     expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  test("categorizeChunkBody scopes updates by unified row id when provided", async () => {
+    const mockPrisma = {
+      unifiedTransactions: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: "db-1", transactionId: "shared-provider-tx" },
+          { id: "db-2", transactionId: "shared-provider-tx" },
+        ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const categorizeTransactionsBatch = jest.fn() as jest.MockedFunction<
+      typeof categorizeTransactionsBatchType
+    >;
+    categorizeTransactionsBatch.mockResolvedValue({
+      categoryMap: new Map([
+        ["db-1", "Alimentação"],
+        ["db-2", "Compras"],
+      ]),
+      stats: {
+        total: 2,
+        processed: 2,
+        skipped: 0,
+        cacheHits: 0,
+        llmCalls: 0,
+        duration: 123,
+      },
+      meta: {
+        processedTransactionIds: ["db-1", "db-2"],
+        timeBudgetExceeded: false,
+      },
+    });
+
+    const result = await categorizeChunkBody(
+      { userId: "user-1", unifiedTransactionIds: ["db-1", "db-2"] },
+      {
+        prisma: mockPrisma as unknown as typeof prisma,
+        categorizeTransactionsBatch,
+        timeBudgetMs: 12345,
+      }
+    );
+
+    expect(mockPrisma.unifiedTransactions.findMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        userId: "user-1",
+        id: { in: ["db-1", "db-2"] },
+      }),
+    });
+    expect(categorizeTransactionsBatch).toHaveBeenCalledWith(
+      [
+        { id: "db-1", transactionId: "db-1" },
+        { id: "db-2", transactionId: "db-2" },
+      ],
+      expect.any(Object)
+    );
+    expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", id: { in: ["db-1"] } },
+      data: { category: "Restaurantes e bares" },
+    });
+    expect(mockPrisma.unifiedTransactions.updateMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", id: { in: ["db-2"] } },
+      data: { category: "Compras" },
+    });
+    expect(result.remainingIdKind).toBe("unifiedTransactionId");
   });
 
   test("categorizeChunkBody persists canonical Outros for uncategorized LLM output", async () => {
@@ -1581,17 +1649,17 @@ describe("categorization runtime env config", () => {
         name: "transaction/categorize.chunk",
         data: expect.objectContaining({
           userId: "user-1",
-          transactionIds: [
-            "tx-1",
-            "tx-2",
-            "tx-3",
-            "tx-4",
-            "tx-5",
-            "tx-6",
-            "tx-7",
-            "tx-8",
-            "tx-9",
-            "tx-10",
+          unifiedTransactionIds: [
+            "db-1",
+            "db-2",
+            "db-3",
+            "db-4",
+            "db-5",
+            "db-6",
+            "db-7",
+            "db-8",
+            "db-9",
+            "db-10",
           ],
         }),
       }),
@@ -1599,7 +1667,7 @@ describe("categorization runtime env config", () => {
         name: "transaction/categorize.chunk",
         data: expect.objectContaining({
           userId: "user-1",
-          transactionIds: ["tx-11"],
+          unifiedTransactionIds: ["db-11"],
         }),
       }),
     ]);

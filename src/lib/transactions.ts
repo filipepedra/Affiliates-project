@@ -31,17 +31,17 @@ export async function updateTransactions({
   searchParams,
   next,
 }: UpdateTransactionsParams) {
-  console.log(`🔄 Starting transaction update for account ${accountId}`);
+  console.log("Starting transaction update request");
 
   // Handle authentication and authorization
   let session;
   try {
     session = await auth();
     if (!session?.userId) {
-      console.log("❌ Unauthorized: No session found");
+      console.log("Unauthorized transaction update request");
       return new NextResponse("Não autorizado", { status: 401 });
     }
-    console.log("✅ Authenticated user:", session.userId);
+    console.log("Authenticated transaction update request");
   } catch (error) {
     console.error("❌ Error authenticating user:", error);
     return new NextResponse("Erro de autenticação", { status: 401 });
@@ -59,9 +59,7 @@ export async function updateTransactions({
     dbUser = resolved.user;
 
     if (!dbUser) {
-      console.log(
-        `❌ User not found in database for user ${session.userId}, account ${accountId}`
-      );
+      console.log("User not found for transaction update request");
       return new NextResponse("Usuário não encontrado", { status: 404 });
     }
 
@@ -71,7 +69,7 @@ export async function updateTransactions({
 
     account = resolved.accountAccess.account;
     consentId = resolved.accountAccess.consentId;
-    console.log("✅ Found account:", accountId, "with consent:", consentId);
+    console.log("Resolved account access for transaction update");
   } catch (error) {
     console.error("❌ Error fetching user and account:", error);
     return new NextResponse("Erro no banco de dados", { status: 500 });
@@ -81,21 +79,20 @@ export async function updateTransactions({
   let transactions: Transaction[];
   let links: Links;
   try {
-    console.log("🔄 Fetching transactions from API...");
+    console.log("Fetching transactions from Open Finance API");
     const data = await getTransactionsFn(
       consentId,
-      accountId,
+      account.accountId,
       searchParams,
       next
     );
     transactions = data.data;
     links = data.links;
-    console.log(`✅ Found ${transactions.length} transactions from API`);
+    console.log("Fetched transactions from Open Finance API", {
+      transactionCount: transactions.length,
+    });
   } catch (error) {
-    console.error(
-      `[Open Finance Error] ❌ Error fetching transactions for account ${accountId}:`,
-      error
-    );
+    console.error("[Open Finance Error] Error fetching transactions:", error);
     return new NextResponse(`[Open Finance Error] ${errorMessage}`, {
       status: 500,
     });
@@ -107,11 +104,11 @@ export async function updateTransactions({
   // Update transactions in database
   let updatedTransactions;
   try {
-    console.log("🔄 Updating transactions in database...");
+    console.log("Updating transactions in database", {
+      transactionCount: transactions.length,
+    });
     updatedTransactions = await Promise.all(
       transactions.map(async transaction => {
-        console.log(`📝 Processing transaction: ${transaction.transactionId}`);
-
         const data = {
           completedAuthorisedPaymentType:
             transaction.completedAuthorisedPaymentType,
@@ -128,10 +125,16 @@ export async function updateTransactions({
           partieNumber: transaction?.partieNumber,
           partieCheckDigit: transaction?.partieCheckDigit,
           accountId: account.accountId,
+          accountDbId: account.id,
         };
 
         return prisma.transaction.upsert({
-          where: { transactionId: transaction.transactionId },
+          where: {
+            accountDbId_transactionId: {
+              accountDbId: account.id,
+              transactionId: transaction.transactionId,
+            },
+          },
           create: {
             transactionId: transaction.transactionId,
             ...data,
@@ -142,9 +145,9 @@ export async function updateTransactions({
         });
       })
     );
-    console.log(
-      `✅ Successfully updated ${updatedTransactions.length} transactions`
-    );
+    console.log("Successfully updated transactions", {
+      transactionCount: updatedTransactions.length,
+    });
   } catch (error) {
     console.error("❌ Error updating transactions in database:", error);
     return new NextResponse("Erro no banco de dados", { status: 500 });
@@ -152,14 +155,14 @@ export async function updateTransactions({
 
   // Update account's lastTransactionUpdate
   try {
-    console.log("🔄 Updating account's lastTransactionSync/Update...");
+    console.log("Updating account transaction sync cursor");
     const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
       latestTransactionDateTimeMs,
       account.lastTransactionUpdate
     );
 
     await prisma.account.update({
-      where: { accountId },
+      where: { id: account.id },
       data: {
         lastTransactionSync: new Date(),
         ...(shouldAdvanceLastTransactionUpdate
@@ -167,9 +170,9 @@ export async function updateTransactions({
           : {}),
       },
     });
-    console.log(
-      `✅ Successfully updated lastTransactionSync (and lastTransactionUpdate=${shouldAdvanceLastTransactionUpdate})`
-    );
+    console.log("Successfully updated account transaction sync cursor", {
+      advancedLastTransactionUpdate: shouldAdvanceLastTransactionUpdate,
+    });
   } catch (error) {
     console.error(
       "❌ Error updating account's lastTransactionSync/Update:",
@@ -180,10 +183,10 @@ export async function updateTransactions({
 
   // Serialize and return transactions
   try {
-    console.log("🔄 Serializing transactions...");
+    console.log("Serializing updated transactions");
     const serializedTransactions =
       updatedTransactions.map(serializeTransaction);
-    console.log("✅ Successfully serialized transactions");
+    console.log("Successfully serialized transactions");
 
     return NextResponse.json({
       message: successMessage,

@@ -5,9 +5,21 @@ import type {
 } from "./bill-payment-identifier";
 
 export function buildBillPaymentProviderScopeKey(
-  transaction: Pick<UnifiedTransaction, "sourceType" | "transactionId">
+  transaction: Pick<
+    UnifiedTransaction,
+    "sourceType" | "transactionId" | "accountId" | "accountDbId"
+  >
 ) {
-  return `${transaction.sourceType}:${transaction.transactionId}`;
+  if (transaction.sourceType === "account") {
+    const accountIdentity = transaction.accountDbId ?? transaction.accountId;
+    return accountIdentity
+      ? `${transaction.sourceType}:${accountIdentity}:${transaction.transactionId}`
+      : `${transaction.sourceType}:${transaction.transactionId}`;
+  }
+
+  return transaction.accountId
+    ? `${transaction.sourceType}:${transaction.accountId}:${transaction.transactionId}`
+    : `${transaction.sourceType}:${transaction.transactionId}`;
 }
 
 export function buildProviderScopeByTransactionId(

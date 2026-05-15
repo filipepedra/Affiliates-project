@@ -173,11 +173,12 @@ docs/
 │   ├── notifications-operational-persistence.md # Notifications operational schema (run/delivery, dedupe, statuses)
 │   ├── notifications-whatsapp-delivery.md     # Meta Cloud WhatsApp delivery adapter plus inbound webhook/readiness diagnostics and normalized provider outcomes
 │   ├── open-finance/
+│   │   ├── account-identity-scope-adr.md      # ADR for bank-account identity scoping by brandId + external accountId, internal account selectors, and migration guardrails
 │   │   ├── dcr-dcm-notes.md                   # DCR/DCM concepts, Celcoin flow, and ERRO_FLUXO_DCM handling notes
 │   │   ├── itau-credit-card-bill-total-spec.md # Itaú-only root-cause and fix spec for leaked credit-card bill totals in income/expenses
 │   │   ├── open-finance-tokens.md             # Token model (system vs consent), flows, and where it lives in code
 │   │   └── open-finance-transactions.md       # Transaction endpoints, date windows, quotas, and internal usage
-│   ├── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay, and global-account + UserAccountAccess model)
+│   ├── sync-open-finance-data.md              # Open Finance sync pipeline (jobs, steps, progress, modes, consent-triggered immediate replay, and brand-scoped account + UserAccountAccess model)
 │   └── sync-job-state-and-progress.md          # SyncJob state semantics and mode transitions
 ├── frontend/
 │   ├── components.md                          # Frontend component docs (EmptyState, etc.)

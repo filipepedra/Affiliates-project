@@ -9,8 +9,9 @@ async function main() {
   let lastAccountCursor: { createdAt: Date; transactionId: string } | undefined;
   let totalUpdated = 0;
   let totalAccountUpdated = 0;
+  let hasMoreCreditCardTransactions = true;
 
-  while (true) {
+  while (hasMoreCreditCardTransactions) {
     const transactions = await prisma.creditCardTransaction.findMany({
       where: lastCursor
         ? {
@@ -29,16 +30,24 @@ async function main() {
         transactionId: true,
         brazilianAmount: true,
         createdAt: true,
+        userId: true,
+        creditCardAccountId: true,
       },
     });
 
     if (transactions.length === 0) {
-      break;
+      hasMoreCreditCardTransactions = false;
+      continue;
     }
 
     for (const tx of transactions) {
       const updated = await prisma.unifiedTransactions.updateMany({
-        where: { transactionId: tx.transactionId },
+        where: {
+          userId: tx.userId,
+          sourceType: "credit_card",
+          accountId: tx.creditCardAccountId,
+          transactionId: tx.transactionId,
+        },
         data: {
           brazilianAmount: tx.brazilianAmount,
           amountAbs: Math.abs(tx.brazilianAmount ?? 0),
@@ -55,7 +64,9 @@ async function main() {
   }
 
   // Backfill account transactions (already in BRL)
-  while (true) {
+  let hasMoreAccountTransactions = true;
+
+  while (hasMoreAccountTransactions) {
     const accountTransactions = await prisma.transaction.findMany({
       where: lastAccountCursor
         ? {
@@ -74,16 +85,22 @@ async function main() {
         transactionId: true,
         amount: true,
         createdAt: true,
+        accountDbId: true,
       },
     });
 
     if (accountTransactions.length === 0) {
-      break;
+      hasMoreAccountTransactions = false;
+      continue;
     }
 
     for (const tx of accountTransactions) {
       const updated = await prisma.unifiedTransactions.updateMany({
-        where: { transactionId: tx.transactionId },
+        where: {
+          sourceType: "account",
+          accountDbId: tx.accountDbId,
+          transactionId: tx.transactionId,
+        },
         data: {
           brazilianAmount: tx.amount,
           amountAbs: Math.abs(tx.amount ?? 0),

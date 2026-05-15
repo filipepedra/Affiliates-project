@@ -99,6 +99,7 @@ function expectCandidateSql(
   if (sourceType === "credit_card") {
     expect(sql).toContain('ON cc."id" = cct."creditCardId"');
     expect(sql).toContain('AND cc."userId" = cct."userId"');
+    expect(sql).toContain('ut."accountId" = cct."creditCardAccountId"');
   }
   expect(values).toEqual(expect.arrayContaining([userId, userId]));
 }
@@ -409,7 +410,7 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
           ...tx,
           isBillPayment:
             options.providerScopeByTransactionId.get(
-              `${tx.sourceType}:${tx.transactionId}`
+              `${tx.sourceType}:${tx.accountId}:${tx.transactionId}`
             ) === "itau",
         }))
     );
@@ -418,7 +419,9 @@ describe("syncNewUnifiedTransactionsWithoutCategories", () => {
 
     const [, options] = processBillPayments.mock.calls[0];
     expect(
-      options.providerScopeByTransactionId.get("credit_card:tx-itau-card-bill")
+      options.providerScopeByTransactionId.get(
+        "credit_card:card-1:tx-itau-card-bill"
+      )
     ).toBe("itau");
     expect(processInvestments).toHaveBeenCalledWith([
       expect.objectContaining({

@@ -205,7 +205,6 @@ describe("syncUserPipeline (smoke)", () => {
             degradedAuthorisedZeroResourcesResourcesAvailableCards: 0,
             degradedAuthorisedZeroResourcesAccountsTotalForWork: 0,
             degradedAuthorisedZeroResourcesCreditCardsTotalForWork: 0,
-            degradedAuthorisedZeroResourcesConsentIdsSample: ["consent-1"],
           }),
         }),
       })
@@ -433,7 +432,6 @@ describe("syncUserPipeline (smoke)", () => {
           meta: expect.objectContaining({
             resourcesRefreshFailedCount: 1,
             resourcesReauthorizationRequiredCount: 1,
-            resourcesRefreshFailedConsentIdsSample: ["consent-1"],
           }),
         }),
       })

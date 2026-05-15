@@ -146,13 +146,11 @@ describeIfDb("manual transactions collection route", () => {
     expect(manualRecord?.category).toBe("Restaurantes e bares");
     expect(manualRecord?.amount.toNumber()).toBe(57.9);
 
-    const unifiedProjection = await prisma.unifiedTransactions.findUnique({
+    const unifiedProjection = await prisma.unifiedTransactions.findFirst({
       where: {
-        userId_sourceType_transactionId: {
-          userId: seedContext.userId,
-          sourceType: "manual",
-          transactionId: payload.data.id,
-        },
+        userId: seedContext.userId,
+        sourceType: "manual",
+        transactionId: payload.data.id,
       },
     });
 

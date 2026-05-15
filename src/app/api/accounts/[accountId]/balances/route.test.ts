@@ -44,8 +44,13 @@ describe("POST /api/accounts/[accountId]/balances", () => {
     resolveUserAccountAccessByClerkId.mockResolvedValue({
       user: { id: "user-1" },
       accountAccess: {
-        accountId: "acc-1",
+        accountId: "external-acc-1",
+        accountDbId: "account-db-1",
         consentId: "consent-1",
+        account: {
+          id: "account-db-1",
+          accountId: "external-acc-1",
+        },
         consent: {
           organizationName: "Banco Teste",
           organizationLogo: "logo",
@@ -59,7 +64,8 @@ describe("POST /api/accounts/[accountId]/balances", () => {
       updateDateTime: "2026-03-31T10:00:00.000Z",
     });
     prisma.account.update.mockResolvedValue({
-      accountId: "acc-1",
+      id: "account-db-1",
+      accountId: "external-acc-1",
       availableAmount: 100.5,
       blockedAmount: 20,
       automaticallyInvestedAmount: 0,
@@ -70,7 +76,7 @@ describe("POST /api/accounts/[accountId]/balances", () => {
     auth.mockResolvedValueOnce({ userId: null });
 
     const response = await POST(new Request("http://localhost"), {
-      params: { accountId: "acc-1" },
+      params: { accountId: "account-db-1" },
     });
 
     expect(response.status).toBe(401);
@@ -84,7 +90,7 @@ describe("POST /api/accounts/[accountId]/balances", () => {
     });
 
     const response = await POST(new Request("http://localhost"), {
-      params: { accountId: "acc-1" },
+      params: { accountId: "account-db-1" },
     });
 
     expect(response.status).toBe(404);
@@ -93,7 +99,7 @@ describe("POST /api/accounts/[accountId]/balances", () => {
 
   it("updates and returns serialized account using resolved account access", async () => {
     const response = await POST(new Request("http://localhost"), {
-      params: { accountId: "acc-1" },
+      params: { accountId: "account-db-1" },
     });
     const payload = await response.json();
 
@@ -101,11 +107,14 @@ describe("POST /api/accounts/[accountId]/balances", () => {
     expect(resolveUserAccountAccessByClerkId).toHaveBeenCalledTimes(1);
     expect(resolveUserAccountAccessByClerkId).toHaveBeenCalledWith(
       "clerk-1",
-      "acc-1"
+      "account-db-1"
     );
-    expect(accountsApi.getBalance).toHaveBeenCalledWith("consent-1", "acc-1");
+    expect(accountsApi.getBalance).toHaveBeenCalledWith(
+      "consent-1",
+      "external-acc-1"
+    );
     expect(prisma.account.update).toHaveBeenCalledWith({
-      where: { accountId: "acc-1" },
+      where: { id: "account-db-1" },
       data: {
         availableAmount: 100.5,
         availableAmountCurrency: "BRL",
@@ -124,7 +133,7 @@ describe("POST /api/accounts/[accountId]/balances", () => {
     accountsApi.getBalance.mockRejectedValueOnce(new Error("boom"));
 
     const response = await POST(new Request("http://localhost"), {
-      params: { accountId: "acc-1" },
+      params: { accountId: "account-db-1" },
     });
 
     expect(response.status).toBe(500);

@@ -385,8 +385,8 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
         }))
     );
     mockPrisma.userAccountAccess.findMany.mockImplementation(
-      async ({ where }: { where?: { accountId?: { in?: string[] } } }) =>
-        (where?.accountId?.in ?? []).map(accountId => ({ accountId }))
+      async ({ where }: { where?: { accountDbId?: { in?: string[] } } }) =>
+        (where?.accountDbId?.in ?? []).map(accountDbId => ({ accountDbId }))
     );
     (
       internalGroupTransfer.buildActiveGroupMembersByCpf as jest.Mock
@@ -805,7 +805,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     ).toEqual(
       expect.objectContaining({
         sourceType: "account",
-        accountId: { in: ["account-1", "account-2"] },
+        accountDbId: { in: ["account-1", "account-2"] },
       })
     );
 
@@ -853,7 +853,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
 
   it("intersects requested account ids with accessible account ids", async () => {
     mockPrisma.userAccountAccess.findMany.mockResolvedValue([
-      { accountId: "account-1" },
+      { accountDbId: "account-1" },
     ]);
     mockPrisma.unifiedTransactions.findMany.mockResolvedValue([]);
 
@@ -868,7 +868,7 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
     expect(mockPrisma.userAccountAccess.findMany).toHaveBeenCalledWith({
       where: {
         userId: "user-1",
-        accountId: {
+        accountDbId: {
           in: ["account-1", "account-2"],
         },
         consent: {
@@ -876,14 +876,14 @@ describe("fetchUnifiedTransactions with eligibleOnly and days", () => {
         },
       },
       select: {
-        accountId: true,
+        accountDbId: true,
       },
     });
     expect(
       mockPrisma.unifiedTransactions.findMany.mock.calls[0][0].where
     ).toEqual(
       expect.objectContaining({
-        accountId: { in: ["account-1"] },
+        accountDbId: { in: ["account-1"] },
       })
     );
   });

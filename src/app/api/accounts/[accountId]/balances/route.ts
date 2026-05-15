@@ -26,16 +26,16 @@ export async function POST(
     return new NextResponse("Erro de autenticação", { status: 401 });
   }
 
-  const { accountId } = context.params;
+  const { accountId: accountDbId } = context.params;
 
   // Get user from database and verify account belongs to user
   let accountAccess;
   let dbUser;
   try {
-    console.log("🔄 Getting user from database for account", accountId);
+    console.log("Resolving authenticated account access for balance refresh");
     const resolved = await resolveUserAccountAccessByClerkId(
       session.userId,
-      accountId
+      accountDbId
     );
     dbUser = resolved.user;
     accountAccess = resolved.accountAccess;
@@ -55,12 +55,12 @@ export async function POST(
   // Fetch balance from API
   let balance;
   try {
-    balance = await accountsApi.getBalance(accountAccess.consentId, accountId);
-  } catch (error) {
-    logOpenFinanceError(
-      `Error fetching balance for account ${accountId}`,
-      error
+    balance = await accountsApi.getBalance(
+      accountAccess.consentId,
+      accountAccess.account.accountId
     );
+  } catch (error) {
+    logOpenFinanceError("Error fetching account balance", error);
     return new NextResponse("Erro ao buscar saldo no Open Finance", {
       status: 500,
     });
@@ -70,7 +70,7 @@ export async function POST(
   let updatedAccount;
   try {
     updatedAccount = await prisma.account.update({
-      where: { accountId },
+      where: { id: accountAccess.account.id },
       data: {
         availableAmount: parseFloat(balance?.availableAmount?.amount || "0"),
         availableAmountCurrency: balance?.availableAmount?.currency,

@@ -9,6 +9,7 @@ import { getAvailableResourceIdsForConsent } from "@/open-finance/resources-inve
 import { ConsentStatus, ResourceType } from "@prisma/client";
 import { upsertUserAccountAccessByRecency } from "@/lib/user-account-access";
 import { requireUser } from "@/lib/auth-helpers";
+import { SyncTelemetry } from "@/lib/telemetry/sync-errors";
 import {
   assertCompleteAccountDetails,
   buildAccountDetailsSyncData,
@@ -20,7 +21,7 @@ const syncAccountsSchema = z.object({
 
 // Sync accounts from the Open Finance API to the database
 export async function POST(request: Request) {
-  console.log("🔍 Starting POST /api/accounts");
+  console.log("Starting account sync request");
 
   // Handle authentication and authorization
   const authResult = await requireUser({
@@ -39,7 +40,9 @@ export async function POST(request: Request) {
     const result = syncAccountsSchema.safeParse(body);
 
     if (!result.success) {
-      console.log("❌ Validation error:", result.error.flatten().fieldErrors);
+      console.log("Invalid account sync request body", {
+        fields: Object.keys(result.error.flatten().fieldErrors),
+      });
       return NextResponse.json(
         {
           message: "Corpo da requisição inválido",
@@ -50,7 +53,7 @@ export async function POST(request: Request) {
     }
 
     validatedData = result.data;
-    console.log("✅ Valid sync accounts request");
+    console.log("Valid account sync request");
   } catch (error) {
     console.error("Error validating request body:", error);
     return new NextResponse("Corpo da requisição inválido", { status: 400 });
@@ -68,11 +71,12 @@ export async function POST(request: Request) {
         statusUpdateDateTime: true,
         organizationName: true,
         organizationLogo: true,
+        brandId: true,
       },
     });
 
     if (!consentRecord) {
-      console.log("❌ Consent not found for authenticated user");
+      console.log("Consent not found for authenticated user");
       return new NextResponse("Consentimento não encontrado", { status: 404 });
     }
   } catch (error) {
@@ -107,23 +111,33 @@ export async function POST(request: Request) {
   // Process each account
   let results;
   try {
-    console.log("🔄 Starting account processing...");
+    console.log("Starting account resource processing", {
+      accountResourceCount: accountResourceIds.length,
+    });
     results = await Promise.all(
       accountResourceIds.map(async accountId => {
         try {
-          console.log(`📝 Processing account: ${accountId}`);
+          if (!consentRecord.brandId) {
+            SyncTelemetry.captureStepError(
+              "POST /api/accounts.missingBrandId",
+              new Error("Missing brandId for account sync consent"),
+              { userId: dbUser.id, consentId },
+              "warning"
+            );
+            return null;
+          }
           // Get detailed account information and balance concurrently
           const [accountDetails, balance] = await Promise.all([
             accountsApi.getAccountById(consentId, accountId).catch(error => {
               logOpenFinanceError(
-                `❌ Error fetching account details for ID: ${accountId}`,
+                "Error fetching account details during account sync",
                 error
               );
               return null;
             }),
             accountsApi.getBalance(consentId, accountId).catch(error => {
               logOpenFinanceError(
-                `❌ Error fetching balance for ID: ${accountId}`,
+                "Error fetching account balance during account sync",
                 error
               );
               return null;
@@ -134,13 +148,14 @@ export async function POST(request: Request) {
           const accountDetailsData =
             buildAccountDetailsSyncData(accountDetails);
 
-          console.log(`✅ Fetched details for account ${accountId}:`, {
+          console.log("Fetched account details and balance", {
             hasDetails: !!accountDetails,
             hasBalance: !!balance,
           });
 
           const data = {
             accountId,
+            brandId: consentRecord.brandId,
             brandName: null,
             companyCnpj: null,
             ...accountDetailsData,
@@ -162,7 +177,12 @@ export async function POST(request: Request) {
           };
 
           const result = await prisma.account.upsert({
-            where: { accountId },
+            where: {
+              brandId_accountId: {
+                brandId: consentRecord.brandId,
+                accountId,
+              },
+            },
             create: {
               ...data,
             },
@@ -189,13 +209,14 @@ export async function POST(request: Request) {
           const accountAccess = await upsertUserAccountAccessByRecency({
             userId: dbUser.id,
             accountId,
+            accountDbId: result.id,
             consentId,
             consentStatus: consentRecord.status,
             consentStatusUpdatedAt: consentRecord.statusUpdateDateTime,
             stage: "POST /api/accounts",
           });
 
-          console.log(`✅ Successfully upserted account: ${accountId}`);
+          console.log("Successfully upserted account resource");
           return serializeAccount({
             ...result,
             consentId: accountAccess.consentId,
@@ -205,7 +226,7 @@ export async function POST(request: Request) {
             },
           });
         } catch (error) {
-          console.error(`❌ Error processing account ${accountId}:`, error);
+          console.error("Error processing account resource:", error);
           return null;
         }
       })
@@ -220,7 +241,7 @@ export async function POST(request: Request) {
     const successfulResults = results.filter(result => result !== null);
     const failedResults = results.filter(result => result === null);
 
-    console.log("📊 Sync results:", {
+    console.log("Account sync results", {
       successful: successfulResults.length,
       failed: failedResults.length,
     });

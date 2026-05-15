@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 type AccountAccessWithRelations = {
   accountId: string;
+  accountDbId: string;
   consentId: string;
   userId: string;
   account: {
@@ -33,7 +34,7 @@ type AccountAccessWithRelations = {
 
 export async function resolveUserAccountAccessByClerkId(
   clerkUserId: string,
-  accountId: string
+  accountDbId: string
 ) {
   const user = await prisma.user.findUnique({
     where: { clerkId: clerkUserId },
@@ -49,9 +50,9 @@ export async function resolveUserAccountAccessByClerkId(
 
   const accountAccess = await prisma.userAccountAccess.findUnique({
     where: {
-      userId_accountId: {
+      userId_accountDbId: {
         userId: user.id,
-        accountId,
+        accountDbId,
       },
     },
     include: {
@@ -81,6 +82,7 @@ export async function resolveUserAccountAccessByClerkId(
 type UpsertUserAccountAccessInput = {
   userId: string;
   accountId: string;
+  accountDbId: string;
   consentId: string;
   // Must come from a fresh source-of-truth read for this consent (DB/API) in the
   // current sync step; stale caller-provided status can select the wrong winner.
@@ -111,13 +113,14 @@ export function shouldReplaceUserAccountAccessConsent({
   const existingIsAuthorised =
     existing.consentStatus === ConsentStatus.AUTHORISED;
 
-  // Prefer AUTHORISED consents over non-authorised ones, even if they're older.
-  // This prevents the access link from getting stuck on a rejected/revoked consent and
-  // breaking account visibility + downstream token usage.
+  // Preserve an AUTHORISED consent over newer non-authorised statuses so
+  // transient rejected/failed re-consents do not break active account access.
   if (existingIsAuthorised && !incomingIsAuthorised) {
     return false;
   }
 
+  // Prefer the first AUTHORISED candidate as soon as it appears, even if its
+  // status timestamp is older than the previous non-authorised consent.
   if (!existingIsAuthorised && incomingIsAuthorised) {
     return true;
   }
@@ -127,7 +130,8 @@ export function shouldReplaceUserAccountAccessConsent({
   const existingUpdatedAt =
     existing.consentStatusUpdatedAt?.getTime() ?? Number.NEGATIVE_INFINITY;
 
-  // Keep existing on tie so two "equal recency" consents don't cause flip-flopping.
+  // Strictly newer wins; timestamp ties keep the existing row to avoid
+  // flip-flopping between equivalent consent candidates across sync runs.
   return incomingUpdatedAt > existingUpdatedAt;
 }
 
@@ -146,6 +150,7 @@ function isPrismaUniqueConstraintError(
 export async function upsertUserAccountAccessByRecency({
   userId,
   accountId,
+  accountDbId,
   consentId,
   consentStatus,
   consentStatusUpdatedAt,
@@ -165,9 +170,9 @@ export async function upsertUserAccountAccessByRecency({
 
   let existing = await prisma.userAccountAccess.findUnique({
     where: {
-      userId_accountId: {
+      userId_accountDbId: {
         userId,
-        accountId,
+        accountDbId,
       },
     },
     include: includeConsent,
@@ -176,24 +181,25 @@ export async function upsertUserAccountAccessByRecency({
   if (!existing) {
     try {
       const created = await prisma.userAccountAccess.create({
-        data: { userId, accountId, consentId },
+        data: {
+          userId,
+          accountId,
+          accountDbId,
+          consentId,
+        },
         include: includeConsent,
       });
 
-      console.info(`[${stage}] Created user account access`, {
-        userId,
-        accountId,
-        consentId,
-      });
+      console.info(`[${stage}] Created user account access`);
 
       return created;
     } catch (error) {
       if (isPrismaUniqueConstraintError(error)) {
         existing = await prisma.userAccountAccess.findUnique({
           where: {
-            userId_accountId: {
+            userId_accountDbId: {
               userId,
-              accountId,
+              accountDbId,
             },
           },
           include: includeConsent,
@@ -231,21 +237,16 @@ export async function upsertUserAccountAccessByRecency({
 
   const updated = await prisma.userAccountAccess.update({
     where: {
-      userId_accountId: {
+      userId_accountDbId: {
         userId,
-        accountId,
+        accountDbId,
       },
     },
     data: { consentId },
     include: includeConsent,
   });
 
-  console.info(`[${stage}] Replaced account access consent`, {
-    userId,
-    accountId,
-    previousConsentId: existing.consentId,
-    consentId,
-  });
+  console.info(`[${stage}] Replaced account access consent`);
 
   return updated;
 }

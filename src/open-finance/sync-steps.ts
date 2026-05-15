@@ -73,6 +73,7 @@ import {
 import axios from "axios";
 
 export type SyncedAccount = {
+  id: string;
   accountId: string;
   consentId: string;
   lastTransactionUpdate: Date | null;
@@ -93,6 +94,7 @@ export type SyncedCreditCard = {
 type ConsentWithPermissions = {
   consentId: string;
   permissions: string[];
+  brandId?: string | null;
   status?: ConsentStatus | null;
   statusUpdatedAt?: Date | null;
 };
@@ -129,7 +131,6 @@ type BillIdReconciliationLogPayload = {
   source: BillIdReconciliationLogSource;
   reconciledBillIds: number;
   reconciledBillPlaceholders: number;
-  creditCardAccountId?: string;
 };
 
 function logBillIdReconciliation(payload: BillIdReconciliationLogPayload) {
@@ -158,6 +159,7 @@ type ExistingAccountTransactionForDedupe = {
   currency: string;
   transactionDateTime: Date;
   accountId: string;
+  accountDbId: string;
   partieCnpjCpf: string | null;
   partiePersonType: TransactionPersonType | null;
   partieCompeCode: string | null;
@@ -291,14 +293,10 @@ function filterBillIdsWithinDueDateWindow(
 
 function logExpectedBillTransactionsQueryLimit(
   operation: string,
-  creditCardAccountId: string,
-  billId: string,
   error: unknown
 ) {
   logOpenFinanceError(operation, error, {
     expectedError: "bill_transactions_query_limit",
-    creditCardAccountId,
-    billId,
   });
 }
 
@@ -359,7 +357,11 @@ type SyncCreditCardDetailsResult = {
 
 type ExistingUserAccountAccessRow = {
   accountId: string;
+  accountDbId: string;
   consentId: string;
+  account: {
+    brandId: string;
+  };
   consent: {
     status: ConsentStatus | null;
     statusUpdateDateTime: Date | null;
@@ -393,9 +395,9 @@ function normalizeResourceInventoryEntry(
       },
       "warning"
     );
-    console.warn(
-      `Skipping unsupported resource type ${resource.type} for consent ${consentId} resource ${resource.resourceId}`
-    );
+    console.warn("Skipping unsupported resource type", {
+      resourceType: resource.type,
+    });
     return null;
   }
 
@@ -411,9 +413,9 @@ function normalizeResourceInventoryEntry(
       },
       "warning"
     );
-    console.warn(
-      `Skipping unsupported resource status ${resource.status} for consent ${consentId} resource ${resource.resourceId}`
-    );
+    console.warn("Skipping unsupported resource status", {
+      resourceStatus: resource.status,
+    });
     return null;
   }
 
@@ -569,12 +571,14 @@ async function rejectConsentAndInvalidateResources(
       return markConsentResourcesUnavailable(consentId, tx);
     });
 
-    console.info(
-      `Consent ${consentId} was set to REJECTED at ${stage}; invalidated ${invalidatedCount} resources`
-    );
+    console.info("Consent was set to REJECTED; resources invalidated", {
+      stage,
+      invalidatedCount,
+    });
     if (invalidatedCount === 0) {
       console.warn(
-        `Consent ${consentId} was rejected at ${stage} with no active resources to invalidate`
+        "Consent was rejected with no active resources to invalidate",
+        { stage }
       );
     }
 
@@ -586,9 +590,9 @@ async function rejectConsentAndInvalidateResources(
       { consentId, stage },
       "warning"
     );
-    console.warn(
-      `Failed to atomically reject consent ${consentId} and invalidate resources at ${stage}`
-    );
+    console.warn("Failed to reject consent and invalidate resources", {
+      stage,
+    });
     return { ok: false as const, invalidatedCount: 0 };
   }
 }
@@ -756,7 +760,7 @@ export async function syncResourcesInventoryForConsents(
             "warning"
           );
           console.warn(
-            `Resource inventory refresh failed for consent ${consentId}; using persisted snapshot.`,
+            "Resource inventory refresh failed; using persisted snapshot.",
             error
           );
 
@@ -858,14 +862,17 @@ async function invalidateConsentResourcesForNonAuthorisedStatus(
     const invalidatedCount = await markConsentResourcesUnavailable(consentId);
     if (invalidatedCount === 0) {
       console.warn(
-        `Consent ${consentId} is ${status}; no active resources required invalidation (${stage})`
+        "Non-authorised consent had no active resources to invalidate",
+        { status, stage }
       );
       return;
     }
 
-    console.info(
-      `Consent ${consentId} is ${status}; invalidated ${invalidatedCount} resources (${stage})`
-    );
+    console.info("Invalidated resources for non-authorised consent", {
+      status,
+      stage,
+      invalidatedCount,
+    });
   } catch (error) {
     captureSyncStepError(
       error,
@@ -1021,15 +1028,23 @@ export async function syncAccountDetailsForUser(
       userAccesses: { some: { userId } },
     },
     select: {
+      id: true,
       accountId: true,
+      brandId: true,
       detailsSyncedAt: true,
       lastTransactionUpdate: true,
       lastTransactionSync: true,
     },
   });
-  const existingAccountById = new Map(
-    existingAccounts.map(account => [account.accountId, account] as const)
-  );
+  const existingAccountById: Map<string, (typeof existingAccounts)[number]> =
+    new Map(
+      existingAccounts.map(account => [
+        `${account.brandId}:${account.accountId}`,
+        account,
+      ])
+    );
+  const existingAccountByDbId: Map<string, (typeof existingAccounts)[number]> =
+    new Map(existingAccounts.map(account => [account.id, account]));
 
   const accountConsents = approvedConsents
     .filter(consent =>
@@ -1086,7 +1101,11 @@ export async function syncAccountDetailsForUser(
         },
         select: {
           accountId: true,
+          accountDbId: true,
           consentId: true,
+          account: {
+            select: { brandId: true },
+          },
           consent: {
             select: {
               status: true,
@@ -1097,7 +1116,17 @@ export async function syncAccountDetailsForUser(
       });
 
       for (const row of existingAccessRows) {
-        existingAccessByAccountId.set(row.accountId, row);
+        if (!row.account?.brandId) {
+          captureSyncStepError(
+            new Error("Missing brandId for prefetched account access"),
+            "syncAccountDetailsForUser.accessPrefetchMissingBrandId",
+            { userId },
+            "warning"
+          );
+          continue;
+        }
+        const rowAccountKey = `${row.account.brandId}:${row.accountId}`;
+        existingAccessByAccountId.set(rowAccountKey, row);
       }
     } catch (error) {
       captureSyncStepError(error, "syncAccountDetailsForUser.accessPrefetch", {
@@ -1141,7 +1170,19 @@ export async function syncAccountDetailsForUser(
             return { ok: false as const, skippedDueToRejected: true as const };
           }
 
-          const existingAccount = existingAccountById.get(resource.resourceId);
+          if (!consent.brandId) {
+            captureSyncStepError(
+              new Error("Missing brandId for account sync consent"),
+              "syncAccountDetailsForUser.missingBrandId",
+              { userId, consentId: consent.consentId },
+              "warning"
+            );
+            return { ok: false as const };
+          }
+
+          const scopedBrandId = consent.brandId;
+          const accountKey = `${scopedBrandId}:${resource.resourceId}`;
+          const existingAccount = existingAccountById.get(accountKey);
           const shouldRefreshDetails = shouldRefreshResourceDetails(
             existingAccount,
             DETAILS_FRESHNESS_DAYS,
@@ -1178,9 +1219,15 @@ export async function syncAccountDetailsForUser(
                 };
               }
               accountRecord = await prisma.account.upsert({
-                where: { accountId: resource.resourceId },
+                where: {
+                  brandId_accountId: {
+                    brandId: scopedBrandId,
+                    accountId: resource.resourceId,
+                  },
+                },
                 create: {
                   accountId: resource.resourceId,
+                  brandId: scopedBrandId,
                   brandName: null,
                   companyCnpj: null,
                   ...accountData,
@@ -1212,7 +1259,8 @@ export async function syncAccountDetailsForUser(
                 `Unable to resolve account ${resource.resourceId} for user access link`
               );
             }
-            existingAccountById.set(resource.resourceId, accountRecord);
+            existingAccountById.set(accountKey, accountRecord);
+            existingAccountByDbId.set(accountRecord.id, accountRecord);
 
             const incomingAccess: UserAccountAccessConsentCandidate = {
               consentId: consent.consentId,
@@ -1220,9 +1268,7 @@ export async function syncAccountDetailsForUser(
               consentStatusUpdatedAt:
                 (consent.statusUpdatedAt as Date | null | undefined) ?? null,
             };
-            const existingWinner = winningAccessByAccountId.get(
-              resource.resourceId
-            );
+            const existingWinner = winningAccessByAccountId.get(accountKey);
             const winner =
               existingWinner &&
               !shouldReplaceUserAccountAccessConsent({
@@ -1231,8 +1277,8 @@ export async function syncAccountDetailsForUser(
               })
                 ? existingWinner
                 : incomingAccess;
-            winningAccessByAccountId.set(resource.resourceId, winner);
-            candidateAccounts.add(resource.resourceId);
+            winningAccessByAccountId.set(accountKey, winner);
+            candidateAccounts.add(accountKey);
 
             return {
               ok: true as const,
@@ -1283,7 +1329,8 @@ export async function syncAccountDetailsForUser(
           continue;
         }
 
-        allAccountsById.set(account.accountId, {
+        allAccountsById.set(account.id, {
+          id: account.id,
           accountId: account.accountId,
           consentId: result.accessConsentId,
           lastTransactionUpdate: account.lastTransactionUpdate,
@@ -1302,15 +1349,16 @@ export async function syncAccountDetailsForUser(
     const createRows: Array<{
       userId: string;
       accountId: string;
+      accountDbId: string;
       consentId: string;
     }> = [];
-    const updateRowsByAccountId = new Map<
+    const updateRowsByAccountDbId = new Map<
       string,
-      { accountId: string; consentId: string; previousConsentId: string }
+      { accountDbId: string; consentId: string; previousConsentId: string }
     >();
 
-    for (const accountId of candidateAccounts) {
-      const winner = winningAccessByAccountId.get(accountId);
+    for (const accountKey of candidateAccounts) {
+      const winner = winningAccessByAccountId.get(accountKey);
       if (!winner) {
         continue;
       }
@@ -1321,33 +1369,40 @@ export async function syncAccountDetailsForUser(
         captureSyncStepError(
           ownershipError,
           "syncAccountDetailsForUser.invalidAccessWinner",
-          { userId, accountId, consentId: winner.consentId },
+          {
+            userId,
+            candidateAccountCount: candidateAccounts.size,
+            allowedConsentCount: allowedConsentIds.size,
+            hasAccountKey: Boolean(accountKey),
+            consentId: winner.consentId,
+          },
           "warning"
         );
         console.warn(
-          "[syncAccountDetailsForUser] skipped invalid winner consent",
-          {
-            userId,
-            accountId,
-            consentId: winner.consentId,
-          }
+          "[syncAccountDetailsForUser] skipped invalid winner consent"
         );
         continue;
       }
 
-      const existing = existingAccessByAccountId.get(accountId);
+      const account = existingAccountById.get(accountKey);
+      if (!account) {
+        continue;
+      }
+
+      const existing = existingAccessByAccountId.get(accountKey);
       if (!existing) {
         createRows.push({
           userId,
-          accountId,
+          accountId: account.accountId,
+          accountDbId: account.id,
           consentId: winner.consentId,
         });
         continue;
       }
 
       if (existing.consentId !== winner.consentId) {
-        updateRowsByAccountId.set(accountId, {
-          accountId,
+        updateRowsByAccountDbId.set(account.id, {
+          accountDbId: account.id,
           consentId: winner.consentId,
           previousConsentId: existing.consentId,
         });
@@ -1365,10 +1420,11 @@ export async function syncAccountDetailsForUser(
         const persistedCreateRows = await prisma.userAccountAccess.findMany({
           where: {
             userId,
-            accountId: { in: createRows.map(row => row.accountId) },
+            accountDbId: { in: createRows.map(row => row.accountDbId) },
           },
           select: {
             accountId: true,
+            accountDbId: true,
             consentId: true,
             consent: {
               select: {
@@ -1380,22 +1436,26 @@ export async function syncAccountDetailsForUser(
         });
 
         for (const persistedRow of persistedCreateRows) {
-          const winner = winningAccessByAccountId.get(persistedRow.accountId);
+          const account = existingAccountByDbId.get(persistedRow.accountDbId);
+          const accountKey = account
+            ? `${account.brandId}:${account.accountId}`
+            : "";
+          const winner = winningAccessByAccountId.get(accountKey);
           if (!winner || winner.consentId === persistedRow.consentId) {
             continue;
           }
           if (!allowedConsentIds.has(winner.consentId)) {
             continue;
           }
-          updateRowsByAccountId.set(persistedRow.accountId, {
-            accountId: persistedRow.accountId,
+          updateRowsByAccountDbId.set(persistedRow.accountDbId, {
+            accountDbId: persistedRow.accountDbId,
             consentId: winner.consentId,
             previousConsentId: persistedRow.consentId,
           });
         }
       }
 
-      const updateRows = Array.from(updateRowsByAccountId.values());
+      const updateRows = Array.from(updateRowsByAccountDbId.values());
       if (updateRows.length > 0) {
         for (let i = 0; i < updateRows.length; i += ACCESS_UPDATE_CHUNK_SIZE) {
           const updateChunk = updateRows.slice(i, i + ACCESS_UPDATE_CHUNK_SIZE);
@@ -1406,7 +1466,7 @@ export async function syncAccountDetailsForUser(
                   tx.userAccountAccess.updateMany({
                     where: {
                       userId,
-                      accountId: updateAccess.accountId,
+                      accountDbId: updateAccess.accountDbId,
                       consentId: updateAccess.previousConsentId,
                     },
                     data: { consentId: updateAccess.consentId },
@@ -1429,7 +1489,7 @@ export async function syncAccountDetailsForUser(
           userId,
           candidateAccounts: candidateAccounts.size,
           createCount: createRows.length,
-          updateCount: updateRowsByAccountId.size,
+          updateCount: updateRowsByAccountDbId.size,
         }
       );
       throw error;
@@ -1439,7 +1499,6 @@ export async function syncAccountDetailsForUser(
     console.info(
       "[syncAccountDetailsForUser] user-account-access batch summary",
       {
-        userId,
         candidateAccounts: candidateAccounts.size,
         created,
         updated,
@@ -1468,13 +1527,14 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
     const results = await Promise.all(
       batch.map(async account => {
         try {
+          const accountDbId = account.id;
           const balance = await accountsApi.getBalance(
             account.consentId,
             account.accountId
           );
 
           await prisma.account.update({
-            where: { accountId: account.accountId },
+            where: { id: accountDbId },
             data: {
               availableAmount: parseFloat(
                 balance?.availableAmount?.amount ?? "0"
@@ -1505,10 +1565,7 @@ export async function syncAccountBalances(accounts: SyncedAccount[]) {
               consentId: account.consentId,
             }
           );
-          logOpenFinanceError(
-            `Error fetching/updating balance for ID: ${account.accountId}`,
-            error
-          );
+          logOpenFinanceError("Error fetching/updating account balance", error);
           return false;
         }
       })
@@ -1544,27 +1601,31 @@ export async function syncAccountTransactions(
         OR: accounts.map(account => ({
           userId: account.userId,
           consentId: account.consentId,
-          accountId: account.accountId,
+          accountDbId: account.id,
         })),
       },
       select: {
         userId: true,
         consentId: true,
         accountId: true,
+        accountDbId: true,
         account: { select: { brandName: true } },
         consent: { select: { organizationName: true } },
       },
     });
 
     for (const access of accountAccesses) {
+      const providerName =
+        access.consent.organizationName ?? access.account.brandName ?? null;
       providerNameByAccount.set(
-        `${access.userId}:${access.consentId}:${access.accountId}`,
-        access.consent.organizationName ?? access.account.brandName ?? null
+        `${access.userId}:${access.consentId}:${access.accountDbId}`,
+        providerName
       );
     }
   }
 
   for (const account of accounts) {
+    const accountDbId = account.id;
     const fresh = isFresh(
       account.lastTransactionSync,
       freshnessDays,
@@ -1595,7 +1656,7 @@ export async function syncAccountTransactions(
         const transactionIds = transactions.map(t => t.transactionId);
         const providerName =
           providerNameByAccount.get(
-            `${account.userId}:${account.consentId}:${account.accountId}`
+            `${account.userId}:${account.consentId}:${accountDbId}`
           ) ?? null;
         const itauScoped = isItauAccountProvider(providerName);
         const selectExisting = {
@@ -1611,6 +1672,7 @@ export async function syncAccountTransactions(
           currency: true,
           transactionDateTime: true,
           accountId: true,
+          accountDbId: true,
           partieCnpjCpf: true,
           partiePersonType: true,
           partieCompeCode: true,
@@ -1668,6 +1730,7 @@ export async function syncAccountTransactions(
             ? preferItauAccountAliasData(
                 {
                   accountId: existing.accountId,
+                  accountDbId: existing.accountDbId,
                   completedAuthorisedPaymentType:
                     existing.completedAuthorisedPaymentType,
                   creditDebitType: existing.creditDebitType,
@@ -1712,7 +1775,10 @@ export async function syncAccountTransactions(
         };
         if (transactionIds.length > 0) {
           const existing = await prisma.transaction.findMany({
-            where: { transactionId: { in: transactionIds } },
+            where: {
+              accountDbId,
+              transactionId: { in: transactionIds },
+            },
             select: selectExisting,
           });
           for (const row of existing) {
@@ -1736,7 +1802,7 @@ export async function syncAccountTransactions(
             const maxDate = new Date(maxMs + 48 * 60 * 60 * 1000);
             existingAliasCandidates = await prisma.transaction.findMany({
               where: {
-                accountId: account.accountId,
+                accountDbId,
                 transactionId: { notIn: transactionIds },
                 transactionDateTime: { gte: minDate, lte: maxDate },
                 completedAuthorisedPaymentType: {
@@ -1754,6 +1820,7 @@ export async function syncAccountTransactions(
         for (const apiTransaction of transactions) {
           const data = {
             accountId: account.accountId,
+            accountDbId,
             completedAuthorisedPaymentType:
               apiTransaction.completedAuthorisedPaymentType,
             creditDebitType: apiTransaction.creditDebitType,
@@ -1839,7 +1906,12 @@ export async function syncAccountTransactions(
                 );
                 const racedByTransactionId =
                   await prisma.transaction.findUnique({
-                    where: { transactionId: apiTransaction.transactionId },
+                    where: {
+                      accountDbId_transactionId: {
+                        accountDbId,
+                        transactionId: apiTransaction.transactionId,
+                      },
+                    },
                     select: selectExisting,
                   });
                 if (racedByTransactionId) {
@@ -1856,8 +1928,8 @@ export async function syncAccountTransactions(
                 if (providerDedupeKey) {
                   const racedRow = await prisma.transaction.findUnique({
                     where: {
-                      accountId_providerDedupeKey: {
-                        accountId: account.accountId,
+                      accountDbId_providerDedupeKey: {
+                        accountDbId,
                         providerDedupeKey,
                       },
                     },
@@ -1900,14 +1972,14 @@ export async function syncAccountTransactions(
           const currentTransactions = response.data ?? [];
           if (currentTransactions.length === 0) {
             console.info(
-              `transactions-current returned empty for account ${account.accountId}, skipping full sync`
+              "transactions-current returned empty; skipping full sync"
             );
           } else {
             await processTransactions(currentTransactions);
           }
         } catch (error) {
           console.warn(
-            `transactions-current failed for account ${account.accountId}, falling back to full`,
+            "transactions-current failed; falling back to full sync",
             error
           );
           modeUsed = "fallback_full";
@@ -1931,7 +2003,7 @@ export async function syncAccountTransactions(
         while (hasMore) {
           if (pageCount >= MAX_TRANSACTION_PAGES) {
             throw new Error(
-              `Account transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages for account ${account.accountId}`
+              `Account transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages`
             );
           }
           pageCount++;
@@ -1952,9 +2024,7 @@ export async function syncAccountTransactions(
             pageCountUsed = pageCount;
             repeatedNextLinkUsed =
               sanitizeNextLinkForTelemetry(responseNextLink);
-            throw new Error(
-              `Cyclic account transactions pagination detected for account ${account.accountId}`
-            );
+            throw new Error("Cyclic account transactions pagination detected");
           }
           if (responseNextLink) {
             visitedNextLinks.add(responseNextLink);
@@ -1974,7 +2044,7 @@ export async function syncAccountTransactions(
       );
 
       await prisma.account.update({
-        where: { accountId: account.accountId },
+        where: { id: accountDbId },
         data: {
           lastTransactionSync: new Date(),
           ...(newTransactionsCount > 0 &&
@@ -2014,10 +2084,7 @@ export async function syncAccountTransactions(
         newTransactionsCount,
         latestTransactionTimestampMs: latestTransactionDateTimeMs,
       });
-      console.debug(
-        `Error syncing transactions for account ${account.accountId}:`,
-        error
-      );
+      console.debug("Error syncing account transactions", error);
       totalFailed++;
     }
   }
@@ -2306,7 +2373,7 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
             userId: card.userId,
             billId: bill.billId,
           });
-          console.debug(`Error saving bill ${bill.billId}:`, error);
+          console.debug("Error saving credit card bill", error);
           failed++;
         }
       }
@@ -2315,10 +2382,7 @@ export async function syncCreditCardBills(creditCards: SyncedCreditCard[]) {
         creditCardAccountId: card.creditCardAccountId,
         userId: card.userId,
       });
-      console.debug(
-        `Error fetching bills for card ${card.creditCardAccountId}:`,
-        error
-      );
+      console.debug("Error fetching credit card bills", error);
       failed++;
     }
   }
@@ -2396,8 +2460,6 @@ export async function reconcileCreditCardBillTransactions(
         if (isExpectedBillTransactionsQueryLimitError(error)) {
           logExpectedBillTransactionsQueryLimit(
             "reconcileCreditCardBillTransactions.fetchBillTransactions",
-            card.creditCardAccountId,
-            billId,
             error
           );
           continue;
@@ -2412,10 +2474,7 @@ export async function reconcileCreditCardBillTransactions(
             billId,
           }
         );
-        console.warn(
-          `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
-          error
-        );
+        console.warn("Error fetching bill transactions for card", error);
       }
     }
 
@@ -2530,10 +2589,7 @@ export async function syncCreditCardLimits(
                 userId: card.userId,
                 batchSize: limitsBatch.length,
               });
-              console.debug(
-                `Error saving limits batch for card ${card.creditCardAccountId}:`,
-                error
-              );
+              console.debug("Error saving credit card limits batch", error);
               failed += limitsBatch.length;
             }
           }
@@ -2545,10 +2601,7 @@ export async function syncCreditCardLimits(
             userId: card.userId,
             consentId: card.consentId,
           });
-          logOpenFinanceError(
-            `Error fetching limits for card ${card.creditCardAccountId}`,
-            error
-          );
+          logOpenFinanceError("Error fetching credit card limits", error);
           return false;
         }
       })
@@ -2586,7 +2639,6 @@ function getBillIdsWithinTransactionQueryWindow(
       skippedBillsCount: skippedOutOfWindowBills,
       cutoffDate: dueDateCutoffUtcDay.toISOString().slice(0, 10),
       windowDays: BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS,
-      creditCardAccountId: card.creditCardAccountId,
     });
   }
 
@@ -2611,8 +2663,6 @@ async function fetchBillTransactions(
       if (isExpectedBillTransactionsQueryLimitError(error)) {
         logExpectedBillTransactionsQueryLimit(
           "fetchBillTransactions.fetch",
-          card.creditCardAccountId,
-          billId,
           error
         );
         continue;
@@ -2624,10 +2674,7 @@ async function fetchBillTransactions(
         consentId: card.consentId,
         billId,
       });
-      console.warn(
-        `Error fetching bill ${billId} transactions for card ${card.creditCardAccountId}`,
-        error
-      );
+      console.warn("Error fetching bill transactions for card", error);
     }
   }
   return billTransactions;
@@ -2896,7 +2943,7 @@ export async function syncCreditCardTransactions(
             apiTransaction.amount.amount === undefined
           ) {
             console.warn(
-              `Skipping credit card transaction ${apiTransaction.transactionId} for card ${card.creditCardAccountId}: missing amount`
+              "Skipping credit card transaction with missing amount"
             );
             continue;
           }
@@ -3064,7 +3111,7 @@ export async function syncCreditCardTransactions(
           );
           fallbacks[card.creditCardAccountId] = "current_error";
           console.warn(
-            `transactions-current failed for card ${card.creditCardAccountId}, trying bills/full`,
+            "transactions-current failed for card; trying bills/full",
             error
           );
         }
@@ -3109,7 +3156,7 @@ export async function syncCreditCardTransactions(
           while (hasMore) {
             if (pageCount >= MAX_TRANSACTION_PAGES) {
               throw new Error(
-                `Credit card transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages for card ${card.creditCardAccountId}`
+                `Credit card transactions pagination exceeded ${MAX_TRANSACTION_PAGES} pages`
               );
             }
             pageCount++;
@@ -3131,7 +3178,7 @@ export async function syncCreditCardTransactions(
               repeatedNextLinkUsed =
                 sanitizeNextLinkForTelemetry(responseNextLink);
               throw new Error(
-                `Cyclic credit card transactions pagination detected for card ${card.creditCardAccountId}`
+                "Cyclic credit card transactions pagination detected"
               );
             }
             if (responseNextLink) {
@@ -3205,7 +3252,6 @@ export async function syncCreditCardTransactions(
         logBillIdReconciliation({
           event: "billId_reconciliation",
           source: "card_transactions",
-          creditCardAccountId: card.creditCardAccountId,
           reconciledBillIds,
           reconciledBillPlaceholders,
         });
@@ -3219,7 +3265,6 @@ export async function syncCreditCardTransactions(
         console.info(
           JSON.stringify({
             event: "credit_card_transaction_provider_dedupe",
-            creditCardAccountId: card.creditCardAccountId,
             providerDedupeKeysGenerated,
             providerAliasesMerged,
             billFieldsEnriched,
@@ -3241,10 +3286,7 @@ export async function syncCreditCardTransactions(
         pageCount: pageCountUsed,
         repeatedNextLink: repeatedNextLinkUsed,
       });
-      console.debug(
-        `Error syncing credit card transactions for account ${card.creditCardAccountId}:`,
-        error
-      );
+      console.debug("Error syncing credit card transactions", error);
       failed++;
     }
   }

@@ -17,7 +17,7 @@ Snapshots are stored in `user_financial_snapshots` through the Prisma model
   previous-period expense total, expense delta, and three-month monthly average.
 - JSON payloads store category breakdown, account breakdown, future
   installments, and intra-period patterns.
-- `schemaVersion` starts at `"1"` and gates future incompatible JSON changes.
+- `schemaVersion` is `"2"`; version 2 groups bank-account breakdowns by internal `accountDbId` to preserve brand-scoped account identity.
 - `computedAt` records when the row was rebuilt; `dataAsOf` records the latest
   transaction timestamp represented by the snapshot.
 
@@ -35,7 +35,7 @@ The first version intentionally ignores `User.monthStartDay`.
 
 ## Aggregation Rules
 
-Version 1 reads from `UnifiedTransactions` for transaction data, and enriches
+Version 2 reads from `UnifiedTransactions` for transaction data, and enriches
 account metadata from `UserAccountAccess -> Account.brandName` and
 `CreditCard.brandName`.
 
@@ -57,6 +57,9 @@ label.
 Account breakdowns prefer `UnifiedTransactions.bankName`, then fall back to the
 institution lookup built from `UserAccountAccess -> Account.brandName` (for
 account transactions) and `CreditCard.brandName` (for credit-card transactions).
+Bank-account rows are grouped by `UnifiedTransactions.accountDbId` when present,
+with external `accountId` retained as display metadata/fallback. Credit-card rows
+continue to group by their external credit-card account ID.
 
 `futureInstallments` is computed only for `MONTH` and `YEAR` snapshots. It
 queries `UnifiedTransactions` where `transactionDateTime >= periodEnd` and

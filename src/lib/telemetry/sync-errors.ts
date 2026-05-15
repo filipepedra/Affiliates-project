@@ -12,7 +12,7 @@ const SENTRY_LEVEL_BY_SEVERITY: Record<SyncSeverity, SentryLevel> = {
 };
 
 const SENSITIVE_EXTRA_KEY =
-  /(cpf|cnpj|document|token|secret|authorization|password|number|checkdigit|branchcode|partie|identification|transactionname)/i;
+  /(accountid|accountdbid|accountkey|creditcardaccountid|consentid|resourceid|transactionid|billid|cpf|cnpj|document|token|secret|authorization|password|number|checkdigit|branchcode|partie|identification|transactionname)/i;
 const EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const CPF_PATTERN = /\b\d{11}\b/g;
 const CNPJ_PATTERN = /\b\d{14}\b/g;

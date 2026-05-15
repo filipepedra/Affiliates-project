@@ -122,6 +122,7 @@ export interface FanoutRecord {
 
 export interface FanoutPlan {
   transactionIds: string[];
+  unifiedTransactionIds: string[];
   chunks: string[][];
   hasMore: boolean;
   nextCursorId?: string;
@@ -139,9 +140,10 @@ export function planFanoutPage({
 }): FanoutPlan {
   const enqueuedBatch = fetched.slice(0, limit);
   const transactionIds = enqueuedBatch.map(record => record.transactionId);
+  const unifiedTransactionIds = enqueuedBatch.map(record => record.id);
   const chunks: string[][] = [];
-  for (let i = 0; i < transactionIds.length; i += chunkSize) {
-    chunks.push(transactionIds.slice(i, i + chunkSize));
+  for (let i = 0; i < unifiedTransactionIds.length; i += chunkSize) {
+    chunks.push(unifiedTransactionIds.slice(i, i + chunkSize));
   }
   const hasMore = fetched.length > limit;
   const nextCursorId = enqueuedBatch.length
@@ -149,10 +151,11 @@ export function planFanoutPage({
     : undefined;
   return {
     transactionIds,
+    unifiedTransactionIds,
     chunks,
     hasMore,
     nextCursorId,
-    enqueuedCount: transactionIds.length,
+    enqueuedCount: unifiedTransactionIds.length,
   };
 }
 
@@ -186,6 +189,7 @@ export interface CategorizeChunkResult {
   remainingCount: number;
   totalInChunk: number;
   remainingIds: string[];
+  remainingIdKind?: "unifiedTransactionId" | "transactionId";
 }
 
 export interface ChunkRetryDeps {
@@ -214,6 +218,9 @@ interface CategorizeChunkPayload {
   userId: string;
   jobId?: string;
   syncRunId?: string;
+  /** UnifiedTransactions.id values. Preferred for account-scoped identity. */
+  unifiedTransactionIds?: string[];
+  /** Legacy provider transaction IDs. Kept only for in-flight/backward-compatible events. */
   transactionIds?: string[];
   retryCount?: number;
 }
@@ -686,13 +693,13 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
         await inngest.send(
           fanoutPlan.chunks.map(chunk => ({
             name: "transaction/categorize.chunk",
-            data: { userId, jobId, syncRunId, transactionIds: chunk },
+            data: { userId, jobId, syncRunId, unifiedTransactionIds: chunk },
           }))
         );
         const fanoutMetrics = {
           userId,
           chunks: fanoutPlan.chunks.length,
-          transactions: fanoutPlan.transactionIds.length,
+          transactions: fanoutPlan.unifiedTransactionIds.length,
           hasNextPage: fanoutPlan.hasMore,
         };
         console.info("[Fanout Metrics]", fanoutMetrics);
@@ -705,7 +712,7 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
       });
 
       console.log(
-        `🚀 Fanout: enqueued ${fanoutPlan.chunks.length} chunks (${fanoutPlan.transactionIds.length} transactions) for user ${userId}`
+        `🚀 Fanout: enqueued ${fanoutPlan.chunks.length} chunks (${fanoutPlan.unifiedTransactionIds.length} transactions) for user ${userId}`
       );
 
       const shouldEnqueueNextPage = shouldEnqueueNextFanoutPage({
@@ -782,10 +789,24 @@ export const categorizeUncategorizedTransactionsFanout = inngest.createFunction(
 );
 
 export async function categorizeChunkBody(
-  { userId, transactionIds }: { userId: string; transactionIds?: string[] },
+  {
+    userId,
+    unifiedTransactionIds,
+    transactionIds,
+  }: {
+    userId: string;
+    unifiedTransactionIds?: string[];
+    transactionIds?: string[];
+  },
   deps: CategorizeChunkDeps
 ): Promise<CategorizeChunkResult> {
-  if (!transactionIds?.length) {
+  const usesUnifiedTransactionIds = Boolean(unifiedTransactionIds?.length);
+  const chunkIdentifiers = unifiedTransactionIds ?? transactionIds;
+  const remainingIdKind = usesUnifiedTransactionIds
+    ? "unifiedTransactionId"
+    : "transactionId";
+
+  if (!chunkIdentifiers?.length) {
     console.log(
       `Chunk vazio recebido para usuário ${userId}; nada para categorizar.`
     );
@@ -803,7 +824,9 @@ export async function categorizeChunkBody(
     const uncategorized = await deps.prisma.unifiedTransactions.findMany({
       where: {
         userId,
-        transactionId: { in: transactionIds },
+        ...(usesUnifiedTransactionIds
+          ? { id: { in: chunkIdentifiers } }
+          : { transactionId: { in: chunkIdentifiers } }),
         category: null,
         isInvestment: false,
         sameHolder: false,
@@ -838,9 +861,14 @@ export async function categorizeChunkBody(
         )}${chunkTransactionIds.length > 5 ? `... (+${chunkTransactionIds.length - 5} mais)` : ""}`
     );
 
-    // Categorizar este chunk
+    // Categorizar este chunk. The categorizer returns maps keyed by transactionId,
+    // so for the account-scoped path we pass UnifiedTransactions.id as the opaque
+    // transaction identifier and persist results by that same row id.
+    const categorizationInput = usesUnifiedTransactionIds
+      ? uncategorized.map(tx => ({ ...tx, transactionId: tx.id }))
+      : uncategorized;
     const categorizationResult = await deps.categorizeTransactionsBatch(
-      uncategorized,
+      categorizationInput,
       {
         verbose: true,
         timeBudgetMs: deps.timeBudgetMs,
@@ -869,18 +897,21 @@ export async function categorizeChunkBody(
     const failureReasonSamples = new Map<string, string[]>();
 
     uncategorized.forEach(tx => {
-      const category = categorizationResult.categoryMap.get(tx.transactionId);
+      const categorizationKey = usesUnifiedTransactionIds
+        ? tx.id
+        : tx.transactionId;
+      const category = categorizationResult.categoryMap.get(categorizationKey);
       if (category) {
         const normalizedCategory = normalizeCategoryForStorage(category);
         if (!updatesByCategory.has(normalizedCategory)) {
           updatesByCategory.set(normalizedCategory, []);
         }
-        updatesByCategory.get(normalizedCategory)!.push(tx.transactionId);
+        updatesByCategory.get(normalizedCategory)!.push(categorizationKey);
       } else {
         // Registrar transações que não foram categorizadas
-        const wasProcessed = processedTransactionIds.has(tx.transactionId);
-        const hasRetryableError = failedTransactionIds.has(tx.transactionId);
-        const retryableReason = failedTransactionReasons[tx.transactionId];
+        const wasProcessed = processedTransactionIds.has(categorizationKey);
+        const hasRetryableError = failedTransactionIds.has(categorizationKey);
+        const retryableReason = failedTransactionReasons[categorizationKey];
         const reason = hasRetryableError
           ? (retryableReason ?? "llm_retryable_error")
           : !wasProcessed && timeBudgetExceeded
@@ -894,10 +925,10 @@ export async function categorizeChunkBody(
         );
         const samples = failureReasonSamples.get(reason) ?? [];
         if (samples.length < 5) {
-          samples.push(tx.transactionId);
+          samples.push(categorizationKey);
           failureReasonSamples.set(reason, samples);
         }
-        uncategorizedInChunk.push(tx.transactionId);
+        uncategorizedInChunk.push(categorizationKey);
       }
     });
 
@@ -908,11 +939,13 @@ export async function categorizeChunkBody(
     for (let i = 0; i < categories.length; i += CATEGORY_UPDATE_CONCURRENCY) {
       const batch = categories.slice(i, i + CATEGORY_UPDATE_CONCURRENCY);
       await Promise.all(
-        batch.map(([category, transactionIds]) =>
+        batch.map(([category, identifiers]) =>
           deps.prisma.unifiedTransactions.updateMany({
             where: {
               userId,
-              transactionId: { in: transactionIds },
+              ...(usesUnifiedTransactionIds
+                ? { id: { in: identifiers } }
+                : { transactionId: { in: identifiers } }),
             },
             data: { category },
           })
@@ -1058,6 +1091,7 @@ export async function categorizeChunkBody(
       remainingCount: remainingIds.length,
       totalInChunk: uncategorized.length,
       remainingIds,
+      remainingIdKind,
     };
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
@@ -1074,7 +1108,7 @@ export async function categorizeChunkBody(
       captured instanceof LLMCategorizationError
         ? captured.originalError
         : null;
-    const chunkTransactionSample = transactionIds
+    const chunkTransactionSample = chunkIdentifiers
       .slice(0, MAX_TRANSACTION_ID_SAMPLE_SIZE)
       .join(", ");
     Sentry.addBreadcrumb({
@@ -1083,13 +1117,13 @@ export async function categorizeChunkBody(
       level: "error",
       data: {
         userId,
-        transactionCount: transactionIds.length,
+        transactionCount: chunkIdentifiers.length,
         llmErrorReason: llmErrorReason ?? "none",
       },
     });
     const baseChunkErrorContext = {
       userId,
-      transactionCount: transactionIds.length,
+      transactionCount: chunkIdentifiers.length,
       chunkTransactionSample,
       errorName: captured.name,
       errorMessage: truncateForLogs(captured.message),
@@ -1125,7 +1159,7 @@ export async function categorizeChunkBody(
       fingerprint: buildCategorizationFingerprint([
         "chunk-fatal",
         userId,
-        transactionIds.length,
+        chunkIdentifiers.length,
       ]),
       tags: {
         domain: "categorization",
@@ -1137,7 +1171,7 @@ export async function categorizeChunkBody(
       },
       extra: {
         userId,
-        transactionCount: transactionIds.length,
+        transactionCount: chunkIdentifiers.length,
         chunkTransactionSample,
         llmErrorReason,
         llmErrorDetails,
@@ -1157,12 +1191,14 @@ export async function handleChunkRetries(
     jobId,
     syncRunId,
     remainingIds,
+    remainingIdKind = "transactionId",
     retryCount,
   }: {
     userId: string;
     jobId?: string;
     syncRunId?: string;
     remainingIds?: string[];
+    remainingIdKind?: "unifiedTransactionId" | "transactionId";
     retryCount?: number;
   },
   deps: ChunkRetryDeps
@@ -1180,7 +1216,9 @@ export async function handleChunkRetries(
       userId,
       ...(jobId ? { jobId } : {}),
       ...(syncRunId ? { syncRunId } : {}),
-      transactionIds: remainingIds,
+      ...(remainingIdKind === "unifiedTransactionId"
+        ? { unifiedTransactionIds: remainingIds }
+        : { transactionIds: remainingIds }),
       retryCount: nextRetry,
     });
     console.log(
@@ -1236,8 +1274,14 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
   },
   { event: "transaction/categorize.chunk" },
   async ({ event, step }) => {
-    const { userId, jobId, syncRunId, transactionIds, retryCount } =
-      event.data as CategorizeChunkPayload;
+    const {
+      userId,
+      jobId,
+      syncRunId,
+      unifiedTransactionIds,
+      transactionIds,
+      retryCount,
+    } = event.data as CategorizeChunkPayload;
     if (!hasLoggedRuntimeConfig) {
       console.info(
         "[Categorization Runtime Config]",
@@ -1251,6 +1295,7 @@ export const categorizeUncategorizedTransactions = inngest.createFunction(
         userId,
         jobId,
         syncRunId,
+        unifiedTransactionIds,
         transactionIds,
         retryCount,
       },
@@ -1285,6 +1330,7 @@ type CategorizationChunkWorkerDeps = {
   sendChunkEvent: (payload: CategorizeChunkPayload) => Promise<unknown>;
   categorizeChunk: (params: {
     userId: string;
+    unifiedTransactionIds?: string[];
     transactionIds?: string[];
   }) => Promise<CategorizeChunkResult>;
   finalizeSuccess: (params: {
@@ -1446,11 +1492,18 @@ export async function executeCategorizationChunkWorker(
   payload: CategorizeChunkPayload,
   deps: CategorizationChunkWorkerDeps
 ) {
-  const { userId, jobId, syncRunId, transactionIds, retryCount } = payload;
+  const {
+    userId,
+    jobId,
+    syncRunId,
+    unifiedTransactionIds,
+    transactionIds,
+    retryCount,
+  } = payload;
   let result: CategorizeChunkResult;
   try {
     result = (await deps.runStep("categorize-chunk", () =>
-      deps.categorizeChunk({ userId, transactionIds })
+      deps.categorizeChunk({ userId, unifiedTransactionIds, transactionIds })
     )) as CategorizeChunkResult;
   } catch (error) {
     const captured = error instanceof Error ? error : new Error(String(error));
@@ -1494,6 +1547,7 @@ export async function executeCategorizationChunkWorker(
         syncRunId,
         retryCount,
         remainingIds: result.remainingIds,
+        remainingIdKind: result.remainingIdKind,
       },
       {
         sleep: deps.sleepStep,
