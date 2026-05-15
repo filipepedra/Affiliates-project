@@ -48,10 +48,7 @@ function ConnectBankPage() {
   return (
     <Layout showTellerButton={false}>
       {isMobileApp && (
-        <TitleHeader
-          titleText="Conectar banco"
-          backButtonFunction={safeBack}
-        />
+        <TitleHeader titleText="Conectar banco" backButtonFunction={safeBack} />
       )}
       <div className="space-y-6">
         {!isMobileApp && (
