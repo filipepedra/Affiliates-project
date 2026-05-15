@@ -202,7 +202,7 @@ describe("TellerAgentTranscript", () => {
 
     expect(
       screen.getByText("Consultar dados output-available").parentElement
-    ).toHaveClass("mt-2");
+    ).toHaveClass("mt-4");
   });
 
   it("does not add top spacing when a tool is the first visible part", () => {
@@ -801,7 +801,9 @@ describe("TellerAgentTranscript", () => {
     jest.useRealTimers();
   });
 
-  it("keeps error tool cards visible until a later assistant text appears", () => {
+  it("removes error tool cards after the transient delay when later assistant text appears", () => {
+    jest.useFakeTimers();
+
     const { rerender } = render(
       <TellerAgentTranscript
         toolDebugMode="summary"
@@ -842,12 +844,33 @@ describe("TellerAgentTranscript", () => {
     );
 
     expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Não consegui consultar os dados.")).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(499);
+    });
+
+    expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+
+    expect(
       screen.queryByText("Consultar dados output-error")
     ).not.toBeInTheDocument();
     expect(screen.getByText("Não consegui consultar os dados.")).toBeInTheDocument();
+
+    jest.useRealTimers();
   });
 
-  it("replaces error tool cards when a later tool starts", () => {
+  it("removes error tool cards after the transient delay when a later tool starts", () => {
+    jest.useFakeTimers();
+
     render(
       <TellerAgentTranscript
         toolDebugMode="summary"
@@ -868,11 +891,24 @@ describe("TellerAgentTranscript", () => {
     );
 
     expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Consultar dados input-available")
+    ).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(
       screen.queryByText("Consultar dados output-error")
     ).not.toBeInTheDocument();
     expect(
       screen.getByText("Consultar dados input-available")
     ).toBeInTheDocument();
+
+    jest.useRealTimers();
   });
 
   it("replaces completed chart tool cards with chart artifacts immediately in transient mode", () => {
