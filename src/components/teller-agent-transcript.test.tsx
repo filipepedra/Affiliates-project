@@ -847,6 +847,34 @@ describe("TellerAgentTranscript", () => {
     expect(screen.getByText("Não consegui consultar os dados.")).toBeInTheDocument();
   });
 
+  it("replaces error tool cards when a later tool starts", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "tool-get_user_data", state: "output-error" },
+              { type: "tool-get_user_data", state: "input-available" },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.queryByText("Consultar dados output-error")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Consultar dados input-available")
+    ).toBeInTheDocument();
+  });
+
   it("replaces completed chart tool cards with chart artifacts immediately in transient mode", () => {
     jest.useFakeTimers();
 
