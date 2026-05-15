@@ -3,6 +3,10 @@ import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
 import type React from "react";
 import { Layout } from "@/components/layout";
+import {
+  MAIN_SAFE_BOTTOM_PADDING_CLASS,
+  TELLER_BUTTON_WRAPPER_CLASS,
+} from "@/components/layout-classes";
 import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
 import { usePathname } from "next/navigation";
 
@@ -125,6 +129,16 @@ describe("Layout", () => {
       "data-visible",
       "true"
     );
+  });
+
+  it("wires the shared safe-area classes into the TellerButton wrapper and main padding", () => {
+    renderLayout();
+
+    const wrapper = screen.getByTestId("teller-button-wrapper");
+    expect(wrapper.className).toBe(TELLER_BUTTON_WRAPPER_CLASS);
+
+    const main = screen.getByRole("main");
+    expect(main.className).toContain(MAIN_SAFE_BOTTOM_PADDING_CLASS);
   });
 
   it("hides the header inside the mobile app on non-home routes and keeps a small top padding when sync bar is hidden", () => {

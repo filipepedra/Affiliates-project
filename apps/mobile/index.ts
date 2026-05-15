@@ -2,6 +2,7 @@ import { registerRootComponent } from "expo";
 import { ClerkProvider } from "@clerk/clerk-expo";
 import * as WebBrowser from "expo-web-browser";
 import { createElement, type ComponentType, type ReactNode } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import App from "./App";
 import { ClerkBoundApp } from "./src/auth/clerk-bound-app";
@@ -18,6 +19,7 @@ function Root() {
   const appProfile = process.env.EXPO_PUBLIC_APP_PROFILE;
   const releaseProfile = isReleaseProfile(appProfile);
 
+  let inner: ReactNode;
   if (!publishableKey) {
     if (releaseProfile) {
       throw new Error(
@@ -28,22 +30,24 @@ function Root() {
     console.info(
       `[mobile] auth.bridge.disabled {"profile":"${appProfile ?? "development"}","reason":"missing_clerk_publishable_key"}`
     );
-    return createElement(App);
+    inner = createElement(App);
+  } else {
+    console.info(
+      `[mobile] auth.bridge.enabled {"profile":"${appProfile ?? "development"}"}`
+    );
+
+    inner = createElement(
+      ClerkProvider as unknown as ComponentType<{
+        publishableKey: string;
+        tokenCache: typeof tokenCache;
+        children?: ReactNode;
+      }>,
+      { publishableKey, tokenCache },
+      createElement(ClerkBoundApp)
+    );
   }
 
-  console.info(
-    `[mobile] auth.bridge.enabled {"profile":"${appProfile ?? "development"}"}`
-  );
-
-  return createElement(
-    ClerkProvider as unknown as ComponentType<{
-      publishableKey: string;
-      tokenCache: typeof tokenCache;
-      children?: ReactNode;
-    }>,
-    { publishableKey, tokenCache },
-    createElement(ClerkBoundApp)
-  );
+  return createElement(SafeAreaProvider, null, inner);
 }
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);

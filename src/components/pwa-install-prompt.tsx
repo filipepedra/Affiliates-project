@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Download, X } from "lucide-react";
+import { FLOATING_BANNER_SAFE_BOTTOM_CLASS } from "@/components/layout-classes";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -98,7 +99,9 @@ export function PWAInstallPrompt() {
   if (!showPrompt || hidePWAInstallPrompt) return null;
 
   return (
-    <Card className="fixed bottom-20 left-4 right-4 z-50 bg-primary text-primary-foreground md:left-auto md:right-4 md:w-80">
+    <Card
+      className={`fixed ${FLOATING_BANNER_SAFE_BOTTOM_CLASS} left-4 right-4 z-50 bg-primary text-primary-foreground md:left-auto md:right-4 md:w-80`}
+    >
       <CardContent className="p-4">
         <Button
           variant="ghost"

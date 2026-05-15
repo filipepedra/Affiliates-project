@@ -18,6 +18,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { SafeAreaView as SafeAreaViewCtx } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as Application from "expo-application";
 import * as SplashScreen from "expo-splash-screen";
@@ -2085,7 +2086,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   return (
     <>
       <StatusBar style="dark" />
-      <SafeAreaView style={styles.fullscreen}>
+      <SafeAreaViewCtx style={styles.fullscreen} edges={["top"]}>
         <WebAppContainer
           ref={webAppRef}
           webAppUrl={resolvedWebAppUrl}
@@ -2109,7 +2110,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             );
           }}
         />
-      </SafeAreaView>
+      </SafeAreaViewCtx>
     </>
   );
 }

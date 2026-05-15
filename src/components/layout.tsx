@@ -14,6 +14,10 @@ import { MobileBridgeAuthEmitter } from "@/components/mobile-bridge-auth-emitter
 import { BridgeTimeoutGuard } from "@/components/bridge-timeout-guard";
 import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
 import { usePathname } from "next/navigation";
+import {
+  MAIN_SAFE_BOTTOM_PADDING_CLASS,
+  TELLER_BUTTON_WRAPPER_CLASS,
+} from "@/components/layout-classes";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -64,7 +68,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         </header>
       )}
       <main
-        className={`flex-1 container px-6 md:px-12 ${mainTopPadding} pb-32 md:pb-32 flex flex-col`}
+        className={`flex-1 container px-6 md:px-12 ${mainTopPadding} ${MAIN_SAFE_BOTTOM_PADDING_CLASS} flex flex-col`}
       >
         <Suspense
           fallback={
@@ -82,7 +86,10 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         </Suspense>
       </main>
       {showTellerButton && (
-        <div className="fixed bottom-10 md:bottom-12 left-1/2 transform -translate-x-1/2 z-50">
+        <div
+          data-testid="teller-button-wrapper"
+          className={TELLER_BUTTON_WRAPPER_CLASS}
+        >
           <TellerButton />
         </div>
       )}

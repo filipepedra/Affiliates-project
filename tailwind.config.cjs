@@ -71,6 +71,12 @@ const config = {
       boxShadow: {
         soft: "0 1px 4px rgba(0, 0, 0, 0.05)",
       },
+      spacing: {
+        "safe-10": "calc(2.5rem + env(safe-area-inset-bottom, 0px))",
+        "safe-12": "calc(3rem + env(safe-area-inset-bottom, 0px))",
+        "safe-20": "calc(5rem + env(safe-area-inset-bottom, 0px))",
+        "safe-32": "calc(8rem + env(safe-area-inset-bottom, 0px))",
+      },
       keyframes: {
         "accordion-down": {
           from: {
