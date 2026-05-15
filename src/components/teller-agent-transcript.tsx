@@ -90,11 +90,8 @@ function TellerAgentTranscriptToolPart({
 }: TellerAgentTranscriptToolPartProps) {
   const toolState = getToolState(toolPart.state);
   const chartPayload = useMemo(
-    () =>
-      toolPart.type === "tool-build_chart" && toolState === "output-available"
-        ? parseTellerAgentChartPayload(toolPart.output)
-        : null,
-    [toolPart.output, toolPart.type, toolState]
+    () => getChartPayloadFromPart(toolPart),
+    [toolPart]
   );
 
   if (chartPayload) {
@@ -132,12 +129,42 @@ function TellerAgentTranscriptToolPart({
   );
 }
 
-function getRenderableParts(message: TellerAgentTranscriptMessage) {
-  if (message.parts?.length) {
-    return message.parts;
+function getChartPayloadFromPart(part: TellerAgentTranscriptPart) {
+  const toolState = getToolState(part.state);
+
+  if (part.type !== "tool-build_chart" || toolState !== "output-available") {
+    return null;
   }
 
-  return message.text ? [{ type: "text", text: message.text }] : [];
+  return (
+    parseTellerAgentChartPayload(part.output) ??
+    parseTellerAgentChartPayload(part.input)
+  );
+}
+
+function getRenderableParts(message: TellerAgentTranscriptMessage) {
+  const parts = message.parts?.length
+    ? message.parts
+    : message.text
+      ? [{ type: "text", text: message.text }]
+      : [];
+
+  if (message.role !== "assistant") {
+    return parts;
+  }
+
+  const firstRenderableChartIndex = parts.findIndex(part =>
+    Boolean(getChartPayloadFromPart(part))
+  );
+
+  if (firstRenderableChartIndex === -1) {
+    return parts;
+  }
+
+  return parts.filter(
+    (part, index) =>
+      part.type !== "tool-build_chart" || index === firstRenderableChartIndex
+  );
 }
 
 export function TellerAgentTranscript({

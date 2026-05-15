@@ -170,12 +170,16 @@ import { Layout } from "@/components/layout";
 
 **Behavior**
 
-- Renders a compact chart card with the payload title, then `line`, `bar`, or `stackedBar` content through the existing shadcn/Recharts chart wrapper.
-- Supports `orientation: "horizontal"` for `bar` and `stackedBar` payloads by using Recharts `layout="vertical"`, swapping the category/value axes, and capping the computed chart height.
-- Starts from `defaultPeriodKey` whenever a persisted chart is rehydrated from chat history, and realigns selected-period / visible-series state if a rehydration replaces the payload for an existing card.
-- Keeps period selection and series visibility local to the component; those controls do not send chat messages or call the API.
-- Shows series visibility controls only when the payload has more than one series.
+- Renders a compact chart card with the payload title for the strict `build_chart` union: cartesian (`line`, `bar`, `stackedBar`, `area`, `stackedArea`), composition (`donut`), and progress (`radial`).
+- Cartesian charts render through the existing shadcn/Recharts wrapper. `area` and `stackedArea` use `AreaChart`/`Area`; `stackedBar` and `stackedArea` use `stackId="total"`.
+- Supports `orientation: "horizontal"` for `bar` and `stackedBar` payloads by using Recharts `layout="vertical"`, swapping the category/value axes, and capping the computed chart height. `line`, `area`, and `stackedArea` never render horizontally because the schema rejects that orientation.
+- Donut charts use `PieChart`/`Pie` with an inner radius, local slice visibility toggles, and a frontend-calculated center metric (`total`, `largestSlice`, or hidden with `none`).
+- Radial charts use `RadialBarChart`/`RadialBar`, calculate `value / maxValue` in the frontend, cap only the visual arc at 100%, and show the real percentage plus formatted `value` versus `maxValue`.
+- Starts from `defaultPeriodKey` whenever a persisted chart is rehydrated from chat history, and realigns selected-period / visibility state if a rehydration replaces the payload for an existing card.
+- Keeps period selection, series visibility, and donut slice visibility local to the component; those controls do not send chat messages or call the API.
+- Shows series visibility controls only when a cartesian payload has more than one series. Radial charts have no visibility toggles because the contract supports one primary metric only.
 - Does not render payload description/explanation copy; explanatory text belongs in the surrounding assistant message.
+- Invalid or legacy dynamic-row persisted outputs fail `parseTellerAgentChartPayload` and remain on the generic tool renderer.
 
 **Usage**
 

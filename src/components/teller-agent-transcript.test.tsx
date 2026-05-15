@@ -196,6 +196,241 @@ describe("TellerAgentTranscript", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("renders only the first valid build_chart card in one assistant response", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { error: true, message: "periods: Required" },
+              },
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: chartOutput,
+              },
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { ...chartOutput, title: "Duplicado" },
+              },
+              { type: "text", text: "Resumo final." },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getAllByTestId("teller-agent-chart-card")).toHaveLength(1);
+    expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
+    expect(screen.queryByText("Duplicado")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("tool-build_chart output-available")
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Resumo final.")).toBeInTheDocument();
+  });
+
+  it("renders a chart from valid build_chart input when the stored output is a validation error", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: {
+                  type: "area",
+                  title: "Evolução mensal de gastos",
+                  valueFormat: "currency",
+                  defaultPeriodKey: "last6",
+                  xAxisLabel: "Mês",
+                  color: "#6366f1",
+                  periods: [
+                    {
+                      key: "last6",
+                      label: "Últimos 6 meses",
+                      data: [
+                        { x: "Jan", values: [{ key: "gastos", value: 100 }] },
+                        { x: "Fev", values: [{ key: "gastos", value: 200 }] },
+                        { x: "Mar", values: [{ key: "gastos", value: 150 }] },
+                      ],
+                    },
+                  ],
+                },
+                output: { error: true, message: "series: Required" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(screen.getByText("Evolução mensal de gastos")).toBeInTheDocument();
+    expect(
+      screen.queryByText("tool-build_chart output-available")
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders a horizontal bar chart from input when stored output rejected missing xAxisLabel", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: {
+                  type: "bar",
+                  title: "Gastos por categoria — abril/2026",
+                  valueFormat: "currency",
+                  defaultPeriodKey: "2026-04",
+                  orientation: "horizontal",
+                  centerMetric: "none",
+                  series: [{ key: "total", label: "Gasto no mês" }],
+                  periods: [
+                    {
+                      key: "2026-04",
+                      label: "Abril/2026",
+                      data: [
+                        {
+                          x: "Mercado",
+                          values: [{ key: "total", value: 2485.39 }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+                output: {
+                  error: true,
+                  message: "xAxisLabel: Required; centerMetric invalid",
+                },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(
+      screen.getByText("Gastos por categoria — abril/2026")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("tool-build_chart output-available")
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders a radial chart from input when stored output rejected a missing label", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: {
+                  type: "radial",
+                  title: "Uso vs média mensal",
+                  valueFormat: "currency",
+                  defaultPeriodKey: "last_closed",
+                  periods: [
+                    {
+                      key: "last_closed",
+                      label: "Abril/2026 vs média 6m",
+                      value: 8162.23,
+                      maxValue: 9540.47,
+                    },
+                  ],
+                },
+                output: { error: true, message: "label: Required" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(screen.getByText("Uso vs média mensal")).toBeInTheDocument();
+    expect(
+      screen.queryByText("tool-build_chart output-available")
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders a six-series stackedArea from input when stored output rejected the old series limit", () => {
+    const series = Array.from({ length: 6 }, (_, index) => ({
+      key: `categoria_${index}`,
+      label: `Categoria ${index + 1}`,
+    }));
+
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: {
+                  type: "stackedArea",
+                  title: "Composição mensal por categoria",
+                  valueFormat: "currency",
+                  defaultPeriodKey: "last6",
+                  xAxisLabel: "Mês",
+                  series,
+                  periods: [
+                    {
+                      key: "last6",
+                      label: "Últimos 6 meses",
+                      data: ["Jan", "Fev", "Mar"].map(month => ({
+                        x: month,
+                        values: series.map((item, index) => ({
+                          key: item.key,
+                          value: index + 1,
+                        })),
+                      })),
+                    },
+                  ],
+                },
+                output: { error: true, message: "too_many_chart_series" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
+    expect(
+      screen.getByText("Composição mensal por categoria")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("tool-build_chart output-available")
+    ).not.toBeInTheDocument();
+  });
+
   it("renders generic tool errors in full mode", () => {
     render(
       <TellerAgentTranscript

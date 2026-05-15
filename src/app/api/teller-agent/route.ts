@@ -18,11 +18,17 @@ import {
   validateUserThread,
 } from "@/lib/teller-agent/runtime";
 import { mastra } from "@/mastra";
+import { FIRECRAWL_TOOL_NAMES } from "@/mastra/tools/web-search";
 
 export const maxDuration = 300;
 
 const TELLER_AGENT_MAX_STEPS = 20;
+const TELLER_AGENT_MAX_BUILD_CHART_FAILURES = 2;
 const TELLER_AGENT_STREAM_WINDOW_MS = maxDuration * 1000;
+const TELLER_AGENT_TOOLS_WITHOUT_BUILD_CHART = [
+  "get_user_data",
+  ...FIRECRAWL_TOOL_NAMES,
+];
 const emptyChatParamsSchema = z.object({
   messages: z.array(z.custom<UIMessage>()).default([]),
   threadId: z.string().min(1).optional(),
@@ -44,6 +50,32 @@ function getLatestUserMessages(messages: UIMessage[]) {
     .find(message => message.role === "user");
 
   return latestUserMessage ? [latestUserMessage] : [];
+}
+
+type MastraToolResultLike = {
+  payload?: {
+    toolName?: unknown;
+    result?: unknown;
+    isError?: unknown;
+  };
+};
+
+function getBuildChartToolResult(toolResult: unknown) {
+  const payload = (toolResult as MastraToolResultLike | undefined)?.payload;
+
+  if (!payload || payload.toolName !== "build_chart") {
+    return null;
+  }
+
+  return payload;
+}
+
+function isToolResultError(result: unknown) {
+  if (!result || typeof result !== "object") {
+    return false;
+  }
+
+  return (result as { error?: unknown }).error === true;
 }
 
 export async function POST(request: Request) {
@@ -151,6 +183,8 @@ export async function POST(request: Request) {
     }
 
     const latestMessages = getLatestUserMessages(params.messages);
+    let hasCompletedBuildChartThisTurn = false;
+    let buildChartFailureCountThisTurn = 0;
     requestContext.set(
       FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.startedAtMs,
       Date.now()
@@ -173,6 +207,38 @@ export async function POST(request: Request) {
           resource: memoryScope.resource,
         },
         providerOptions: TELLER_AGENT_PROVIDER_OPTIONS,
+        prepareStep: () => {
+          if (
+            hasCompletedBuildChartThisTurn ||
+            buildChartFailureCountThisTurn >=
+              TELLER_AGENT_MAX_BUILD_CHART_FAILURES
+          ) {
+            return {
+              activeTools: TELLER_AGENT_TOOLS_WITHOUT_BUILD_CHART,
+            };
+          }
+
+          return undefined;
+        },
+        onStepFinish: event => {
+          for (const toolResult of event.toolResults ?? []) {
+            const buildChartToolResult = getBuildChartToolResult(toolResult);
+
+            if (!buildChartToolResult) {
+              continue;
+            }
+
+            if (
+              buildChartToolResult.isError === true ||
+              isToolResultError(buildChartToolResult.result)
+            ) {
+              buildChartFailureCountThisTurn += 1;
+              continue;
+            }
+
+            hasCompletedBuildChartThisTurn = true;
+          }
+        },
       },
       onError: error => {
         void captureServerException(error, {

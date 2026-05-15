@@ -288,6 +288,100 @@ describe("/api/teller-agent", () => {
     expect(params).not.toHaveProperty("activeTools");
   });
 
+  it("disables build_chart after the first successful chart in a turn", async () => {
+    mockAuthenticatedUser();
+    mockThreadMemory();
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [
+            { role: "user", parts: [{ type: "text", text: "grafico" }] },
+          ],
+        }),
+      })
+    );
+
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
+
+    expect(params.prepareStep()).toBeUndefined();
+
+    params.onStepFinish({
+      toolResults: [
+        {
+          payload: {
+            toolName: "build_chart",
+            result: { type: "bar", periods: [] },
+          },
+        },
+      ],
+    });
+
+    expect(params.prepareStep()).toEqual({
+      activeTools: [
+        "get_user_data",
+        "firecrawl_search",
+        "firecrawl_scrape",
+        "firecrawl_extract",
+      ],
+    });
+  });
+
+  it("disables build_chart after repeated chart validation failures in a turn", async () => {
+    mockAuthenticatedUser();
+    mockThreadMemory();
+    (handleChatStream as jest.Mock).mockResolvedValue("mock-stream");
+
+    await POST(
+      new Request("http://localhost/api/teller-agent", {
+        method: "POST",
+        body: JSON.stringify({
+          threadId: "thread-1",
+          messages: [
+            { role: "user", parts: [{ type: "text", text: "grafico" }] },
+          ],
+        }),
+      })
+    );
+
+    const params = (handleChatStream as jest.Mock).mock.calls[0][0].params;
+
+    params.onStepFinish({
+      toolResults: [
+        {
+          payload: {
+            toolName: "build_chart",
+            result: { error: true, message: "periods: Required" },
+          },
+        },
+      ],
+    });
+    expect(params.prepareStep()).toBeUndefined();
+
+    params.onStepFinish({
+      toolResults: [
+        {
+          payload: {
+            toolName: "build_chart",
+            result: { error: true, message: "series: Required" },
+          },
+        },
+      ],
+    });
+
+    expect(params.prepareStep()).toEqual({
+      activeTools: [
+        "get_user_data",
+        "firecrawl_search",
+        "firecrawl_scrape",
+        "firecrawl_extract",
+      ],
+    });
+  });
+
   it("allowlists only message params in POST chat streaming", async () => {
     (requireUser as jest.Mock).mockResolvedValue({
       channel: "web_session",

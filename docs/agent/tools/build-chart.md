@@ -4,25 +4,39 @@
 
 ## Contract
 
-The tool validates one chart payload and returns that same payload so the AI SDK v6 message stream/history can persist it as a `tool-build_chart` part.
+The tool validates one strict chart payload and returns that same parsed payload so the AI SDK v6 message stream/history can persist it as a `tool-build_chart` part. The semantic contract is a `type`-discriminated union, but the schema exposed to the provider intentionally remains a top-level JSON object because Anthropic strict tool mode rejects root `anyOf`/`oneOf` schemas without `type: "object"`.
 
 Supported chart types:
 
-- `line`
-- `bar`
-- `stackedBar`
+- Cartesian: `line`, `bar`, `stackedBar`, `area`, `stackedArea`
+- Composition: `donut`
+- Progress: `radial`
 
-Payload fields:
+Shared fields:
 
 - `type`: chart type.
 - `title`: user-facing chart title shown in the chart card.
-- `xAxisLabel`: semantic label for the category/time axis. This replaces the old `xAxisKey` field; the model no longer chooses a dynamic data-row key for the axis.
 - `valueFormat`: `currency`, `number`, or `percent`.
-- `orientation` (optional): `vertical` or `horizontal` for `bar` and `stackedBar`. Omit it for the default vertical/column rendering. `horizontal` is rejected for `line` charts.
-- `series`: one to five series descriptors with `key`, `label`, and optional `color`. Series keys must be safe tokens matching letters, numbers, `_`, or `-`; colors are limited to safe hex/rgb/hsl CSS colors. The frontend-reserved series key `__x` is rejected.
 - `defaultPeriodKey`: period selected when the chart is first rendered or rehydrated from history.
-- `periods`: one to three preloaded datasets. Each period may include up to 50 rows.
-- `periods[].data[]`: fixed row objects with `x` and `values` only. `x` is the category/time value shown on the axis. `values` contains one numeric value for every declared `series[].key`.
+- `periods`: one to three preloaded datasets. Period keys must be unique, and `defaultPeriodKey` must match one existing period.
+
+### Cartesian payloads
+
+Cartesian payloads use `line`, `bar`, `stackedBar`, `area`, or `stackedArea`.
+
+Additional fields:
+
+- `xAxisLabel`: semantic label for the category/time axis. This replaces the old `xAxisKey` field; the model no longer chooses a dynamic data-row key for the axis. Preferred payloads always include it; for resilience, Cartesian payloads that omit `xAxisLabel` are normalized with a generic fallback (`Categoria` for horizontal bars, `Eixo X` for vertical bars, or `Período` for time-series charts).
+- `orientation` (optional): `vertical` or `horizontal` for `bar` and `stackedBar`. Omit it for the default vertical/column rendering. `horizontal` is rejected for `line`, `area`, and `stackedArea`.
+- `series`: one to six series descriptors with `key`, `label`, and optional `color`. Series keys must be safe tokens matching letters, numbers, `_`, or `-`; colors are limited to safe hex/rgb/hsl CSS colors. Renderer/prototype-reserved series keys such as `__x`, `__proto__`, `constructor`, and `prototype` are rejected. Preferred payloads always include `series`; for resilience, single-series Cartesian payloads that omit `series` but include one consistent `values[].key` across all rows are normalized by inferring that series and applying a root-level `color` when present.
+- `periods[].data[]`: fixed row objects with `x` and `values` only. `x` is the category/time value shown on the axis. `values` contains exactly one numeric value for every declared `series[].key`.
+
+Cartesian constraints:
+
+- Each period may include 1 to 50 rows.
+- Every row must include exactly one numeric value for each declared series key, with no duplicate, missing, unknown, or reserved value keys. This exact-match rule is enforced as a `superRefine` invariant after the row array shape accepts one or more entries.
+- `area` and `stackedArea` require at least three rows per period.
+- `stackedArea` requires at least two series.
 
 Example:
 
@@ -48,41 +62,130 @@ Example:
 }
 ```
 
-## Why fixed rows are required
+### Donut payloads
+
+Donut payloads use `type: "donut"` and model selected-period composition.
+
+Additional fields:
+
+- `centerMetric` (optional): `total`, `largestSlice`, or `none`. It defaults to `total`.
+- `periods[].slices[]`: fixed slice objects with `key`, `label`, `value`, and optional `color`.
+
+Donut constraints:
+
+- Each period must have 2 to 6 slices.
+- Slice keys must be unique within each period and cannot use renderer/prototype-reserved keys such as `__x`, `__proto__`, `constructor`, or `prototype`.
+- Slice values must be finite, numeric, and non-negative.
+- Each period total must be greater than zero.
+- Slice colors use the same safe CSS color allowlist as series colors.
+
+Example:
+
+```json
+{
+  "type": "donut",
+  "title": "Composição de gastos",
+  "valueFormat": "currency",
+  "centerMetric": "total",
+  "defaultPeriodKey": "current_month",
+  "periods": [
+    {
+      "key": "current_month",
+      "label": "Mês atual",
+      "slices": [
+        { "key": "food", "label": "Mercado", "value": 1250.5 },
+        { "key": "transport", "label": "Transporte", "value": 420 }
+      ]
+    }
+  ]
+}
+```
+
+### Radial payloads
+
+Radial payloads use `type: "radial"` and model progress against a budget, limit, or goal.
+
+Additional fields:
+
+- `label`: metric label. Preferred payloads always include it; for resilience, radial payloads that omit `label` are normalized by reusing `title` as the metric label.
+- `color` (optional): safe CSS color for the arc.
+- `periods[]`: fixed period objects with `key`, `label`, `value`, and `maxValue`.
+
+Radial constraints:
+
+- `value` must be finite, numeric, and `>= 0`.
+- `maxValue` must be finite, numeric, and `> 0`.
+- `value` may exceed `maxValue`; the frontend caps only the visual arc at 100% while showing the real percentage.
+
+Example:
+
+```json
+{
+  "type": "radial",
+  "title": "Uso do orçamento",
+  "label": "Orçamento mensal",
+  "valueFormat": "currency",
+  "defaultPeriodKey": "current_month",
+  "periods": [
+    {
+      "key": "current_month",
+      "label": "Mês atual",
+      "value": 1180,
+      "maxValue": 1000
+    }
+  ]
+}
+```
+
+## Why fixed rows and slices are required
 
 Dynamic object rows are forbidden. The previous contract used `xAxisKey` plus arbitrary row objects such as `{ "month": "Jan", "expenses": 1200 }`, implemented with `z.record(...)`. That generated a tool JSON schema with object-valued `additionalProperties`, which Anthropic rejects before answering any message because all tools are sent with every request.
 
-The current `{ x, values }` row shape keeps the schema provider-safe and makes payloads easier for the model to generate reliably. Legacy dynamic-row payloads are not supported; invalid old persisted `tool-build_chart` outputs fall back to the generic tool renderer instead of rendering a chart card.
+The current union keeps every variant provider-safe with fixed row, slice, and period shapes. Legacy dynamic-row payloads are not supported; invalid old persisted `tool-build_chart` outputs fall back to the generic tool renderer instead of rendering a chart card. Persisted tool parts whose output is a validation-error wrapper can still render when the original tool input is recoverable by the same provider-safe chart parser (for example, a single-series area chart with omitted `series`, a Cartesian chart with omitted `xAxisLabel` or irrelevant variant-only fields, a radial chart with omitted `label`, or a six-series stacked area chart rejected by the previous five-series limit).
+
+## Usage matrix
+
+- `line`: precise time trend.
+- `area`: time trend with volume emphasis.
+- `stackedArea`: composition changing over time.
+- `bar`: ranking or point comparison.
+- `stackedBar`: discrete composition by period.
+- `donut`: selected-period composition.
+- `radial`: progress against budget, limit, or goal.
 
 ## Guardrails
 
 - `get_user_data` remains the only data-reading tool.
 - The agent should call `build_chart` only after data is already available and a chart improves the answer.
 - Explanatory text should live in the assistant message before or alongside the chart, not inside the chart payload/card.
-- Time-series evolution with at least three points should use `line`; one- or two-point comparisons should use `bar` because a line chart is visually weak with too few points; compositions should use `stackedBar`.
+- Generate at most one chart per response.
+- After the first successful `build_chart` result in a turn, the chat route disables `build_chart` for the remaining model steps so the model can only finish with text or other non-chart tools.
+- After two `build_chart` validation/tool failures in the same turn, the chat route also disables `build_chart` for the remaining model steps so the response can recover in text instead of looping on invalid payloads.
+- If data is weak, ambiguous, incomplete, or not useful as a visualization, answer in text only.
 - Use horizontal bar orientation for rankings or category labels that are easier to read on the vertical axis; use the default vertical orientation for traditional column charts.
 - The frontend renders at most one chart per `tool-build_chart` output because the output schema is a single chart object, not an array.
-- The default period must exist in `periods`.
-- Period options are capped at three, and period keys must be unique.
-- Each period dataset is capped at 50 rows so horizontal charts cannot create unbounded chat content or oversized Recharts SVGs.
-- Payloads are capped at five series.
-- Every row must include exactly one numeric value for each declared series key, with no duplicate or unknown `values[].key` entries.
-- Chart keys and colors are constrained before rendering because they flow into chart CSS custom properties and inline legend markers.
-- Local UI state such as the selected period or hidden series is never persisted.
+- If a single persisted assistant message contains multiple `tool-build_chart` parts and at least one valid chart payload, the transcript defensively renders only the first valid chart card and suppresses the other chart-tool parts for that message.
+- Local UI state such as the selected period, hidden series, or hidden donut slices is never persisted.
 
 ## Rendering
 
-`src/components/teller-agent-chart-card.tsx` validates persisted tool output client-side before rendering. Successful `tool-build_chart` parts show the polished chart card instead of the generic tool debug panel. Pending, invalid, failed, or legacy dynamic-row tool parts still fall back to the generic tool renderer in `AgentChatPage`.
+`src/components/teller-agent-chart-card.tsx` validates persisted tool output client-side before rendering. Successful `tool-build_chart` parts show the polished chart card instead of the generic tool debug panel. Pending, invalid, failed, or legacy dynamic-row tool parts still fall back to the generic tool renderer in `AgentChatPage` when the same assistant message has no valid chart payload. When at least one valid chart payload exists in the message, only the first valid chart is rendered and the other `tool-build_chart` parts are hidden to avoid duplicate chart cards after tool-retry recovery. Display text in the payload is normalized by decoding literal `\\uXXXX` Unicode escape sequences before rendering labels/titles, so provider-escaped Portuguese accents render as normal text.
 
-Before handing data to Recharts, the frontend adapts each fixed row into an internal rendering row: `{ "__x": row.x, [seriesKey]: value }`. The internal `__x` key is reserved for the axis and cannot be used as a series key. `xAxisLabel` is metadata for the semantic payload contract; it is not currently rendered as a visible axis label.
+Cartesian charts keep the existing period selector and series visibility toggles. The period selector is rendered only when the chart payload includes multiple `periods`; it switches between those preloaded datasets exactly as provided by the agent. The frontend does not generate local range chips from row count, so a single-period chart with 6, 12, or more rows renders without a period selector unless the agent explicitly sends multiple periods. `line` uses Recharts `LineChart`; `bar` and `stackedBar` use `BarChart`; `area` and `stackedArea` use `AreaChart`. `stackedBar` and `stackedArea` use `stackId="total"`. Horizontal bar charts are rendered with Recharts `layout="vertical"`, numeric values on the X axis, and the internal `__x` category key on the Y axis, with rendered height capped at 640 px.
 
-Period switching and series visibility are local-only interactions over the preloaded payload. They do not call `sendMessage`, `fetch`, or any backend route. When a rehydrated message swaps in a different payload for the same card instance, the component realigns local selected-period and visible-series state to the new payload. Horizontal bar charts are rendered with Recharts `layout="vertical"`, numeric values on the X axis, and the internal `__x` category key on the Y axis, with rendered height capped at 640 px.
+Before handing cartesian data to Recharts, the frontend adapts each fixed row into an internal rendering row: `{ "__x": row.x, [seriesKey]: value }`. The internal `__x` key is reserved for the axis and cannot be used as a series or value key. `xAxisLabel` is metadata for the semantic payload contract; it is not currently rendered as a visible axis label.
+
+Donut charts render with Recharts `PieChart`/`Pie` and an inner radius. Slice visibility toggles are local, and the center metric is calculated from the visible slices in the selected period: `total` sums visible slices, `largestSlice` shows the largest visible slice, and `none` hides the center metric.
+
+Radial charts render with Recharts `RadialBarChart`/`RadialBar`. The frontend calculates `value / maxValue`, caps the visual arc at 100%, shows the real percentage in the center including overflow such as `118%`, and shows formatted `value` versus formatted `maxValue` below the percentage. Radial charts intentionally have no visibility toggles because the contract supports one primary metric only.
+
+Period switching, series visibility, and slice visibility are local-only interactions over the preloaded payload. They do not call `sendMessage`, `fetch`, or any backend route. When a rehydrated message swaps in a different payload for the same card instance, the component realigns local selected-period and visibility state to the new payload.
 
 ## Observability
 
-No Sentry or PostHog events are added for chart rendering in V1. The tool logs only privacy-safe summaries:
+No Sentry or PostHog events are added for chart rendering in V2. Expected chart validation failures are model/tool contract errors and should not be captured in Sentry. The tool logs only privacy-safe summaries:
 
-- success: chart type, period count, and series count;
-- validation failure: chart type when present, period count, series count, and a failure code.
+- success: chart type, `datasetCount` (the number of preloaded `periods` datasets), deprecated compatibility `periodCount`, series count for cartesian charts, cartesian `maxDataPointCount`/`totalDataPointCount`, and max slice count for donut charts;
+- validation failure: chart type when present, `datasetCount`, deprecated compatibility `periodCount`, series/slice/data-point counts when safely derivable, and a failure code.
 
-It must not log raw datasets, SQL, transaction names, internal IDs, or sensitive financial values.
+It must not log raw labels, data rows, SQL, prompts, transaction names, internal IDs, or sensitive financial values.
