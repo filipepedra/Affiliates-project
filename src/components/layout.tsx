@@ -64,7 +64,7 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         </header>
       )}
       <main
-        className={`flex-1 container px-6 md:px-12 ${mainTopPadding} pb-32 md:pb-32 flex flex-col`}
+        className={`flex-1 container px-6 md:px-12 ${mainTopPadding} pb-[calc(8rem+env(safe-area-inset-bottom,0px))] md:pb-[calc(8rem+env(safe-area-inset-bottom,0px))] flex flex-col`}
       >
         <Suspense
           fallback={
@@ -82,7 +82,10 @@ export function Layout({ children, showTellerButton = true }: LayoutProps) {
         </Suspense>
       </main>
       {showTellerButton && (
-        <div className="fixed bottom-10 md:bottom-12 left-1/2 transform -translate-x-1/2 z-50">
+        <div
+          data-testid="teller-button-wrapper"
+          className="fixed bottom-[calc(2.5rem+env(safe-area-inset-bottom,0px))] md:bottom-[calc(3rem+env(safe-area-inset-bottom,0px))] left-1/2 transform -translate-x-1/2 z-50"
+        >
           <TellerButton />
         </div>
       )}

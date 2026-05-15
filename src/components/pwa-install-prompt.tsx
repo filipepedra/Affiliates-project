@@ -98,7 +98,7 @@ export function PWAInstallPrompt() {
   if (!showPrompt || hidePWAInstallPrompt) return null;
 
   return (
-    <Card className="fixed bottom-20 left-4 right-4 z-50 bg-primary text-primary-foreground md:left-auto md:right-4 md:w-80">
+    <Card className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-50 bg-primary text-primary-foreground md:left-auto md:right-4 md:w-80">
       <CardContent className="p-4">
         <Button
           variant="ghost"

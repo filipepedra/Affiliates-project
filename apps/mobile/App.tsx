@@ -2085,7 +2085,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
   return (
     <>
       <StatusBar style="dark" />
-      <SafeAreaView style={styles.fullscreen}>
+      <View style={styles.fullscreen}>
         <WebAppContainer
           ref={webAppRef}
           webAppUrl={resolvedWebAppUrl}
@@ -2109,7 +2109,7 @@ export default function App({ nativeAuth = NOOP_NATIVE_AUTH }: AppProps) {
             );
           }}
         />
-      </SafeAreaView>
+      </View>
     </>
   );
 }

@@ -127,6 +127,23 @@ describe("Layout", () => {
     );
   });
 
+  it("applies safe-area-inset-bottom to the TellerButton wrapper and main padding", () => {
+    renderLayout();
+
+    const wrapper = screen.getByTestId("teller-button-wrapper");
+    expect(wrapper.className).toContain(
+      "bottom-[calc(2.5rem+env(safe-area-inset-bottom,0px))]"
+    );
+    expect(wrapper.className).toContain(
+      "md:bottom-[calc(3rem+env(safe-area-inset-bottom,0px))]"
+    );
+
+    const main = screen.getByRole("main");
+    expect(main.className).toContain(
+      "pb-[calc(8rem+env(safe-area-inset-bottom,0px))]"
+    );
+  });
+
   it("hides the header inside the mobile app on non-home routes and keeps a small top padding when sync bar is hidden", () => {
     mockUseIsMobileApp.mockReturnValue(true);
     mockUsePathname.mockReturnValue("/analysis");
