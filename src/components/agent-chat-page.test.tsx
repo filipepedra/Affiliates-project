@@ -749,7 +749,7 @@ describe("AgentChatPage", () => {
     );
   });
 
-  it("renders all Firecrawl tool parts as web_search", async () => {
+  it("renders all Firecrawl tool parts with friendly labels", async () => {
     const firecrawlToolTypes = [
       "tool-firecrawl_search",
       "tool-firecrawl_scrape",
@@ -771,9 +771,8 @@ describe("AgentChatPage", () => {
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(await screen.findAllByText("web_search")).toHaveLength(
-      firecrawlToolTypes.length
-    );
+    expect(await screen.findAllByText("Buscar na web")).toHaveLength(2);
+    expect(screen.getByText("Ler página")).toBeInTheDocument();
     for (const type of firecrawlToolTypes) {
       expect(screen.queryByText(type)).not.toBeInTheDocument();
     }
@@ -1548,9 +1547,7 @@ describe("AgentChatPage", () => {
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(
-      screen.getByText("tool-get_user_data output-available")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Consultar dados")).toBeInTheDocument();
     expect(screen.getByText(JSON.stringify({ rows: 1 }))).toBeInTheDocument();
     expect(
       screen.getByText(JSON.stringify({ query: "SELECT 1" }))
@@ -1578,9 +1575,7 @@ describe("AgentChatPage", () => {
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(
-      screen.getByText("tool-get_user_data output-available")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Consultar dados")).toBeInTheDocument();
     expect(
       screen.queryByText(JSON.stringify({ rows: 1 }))
     ).not.toBeInTheDocument();
@@ -2172,9 +2167,7 @@ describe("AgentChatPage", () => {
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(
-      await screen.findByText("tool-build_chart output-available")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Gerar gráfico")).toBeInTheDocument();
     expect(
       screen.queryByTestId("teller-agent-chart-card")
     ).not.toBeInTheDocument();
@@ -2197,9 +2190,7 @@ describe("AgentChatPage", () => {
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(
-      await screen.findByText("tool-build_chart input-streaming")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Gerar gráfico")).toBeInTheDocument();
     expect(
       screen.queryByTestId("teller-agent-chart-card")
     ).not.toBeInTheDocument();

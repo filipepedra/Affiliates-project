@@ -3,6 +3,12 @@
 import { useMemo } from "react";
 import type { ToolUIPart } from "ai";
 import {
+  ChartNoAxesColumnIncreasingIcon,
+  DatabaseIcon,
+  FileSearchIcon,
+  SearchIcon,
+} from "lucide-react";
+import {
   Message,
   MessageContent,
   MessageResponse,
@@ -121,6 +127,28 @@ function getToolSpacingClass(previousPart: TellerAgentTranscriptPart | null) {
     : undefined;
 }
 
+const TOOL_ICON_CLASS_NAME = "size-4 text-muted-foreground";
+
+function getTellerAgentToolIcon(type: string) {
+  if (type === "tool-get_user_data") {
+    return <DatabaseIcon className={TOOL_ICON_CLASS_NAME} />;
+  }
+
+  if (type === "tool-build_chart") {
+    return <ChartNoAxesColumnIncreasingIcon className={TOOL_ICON_CLASS_NAME} />;
+  }
+
+  if (type === "tool-firecrawl_search" || type === "tool-firecrawl_scrape") {
+    return <SearchIcon className={TOOL_ICON_CLASS_NAME} />;
+  }
+
+  if (type === "tool-firecrawl_extract") {
+    return <FileSearchIcon className={TOOL_ICON_CLASS_NAME} />;
+  }
+
+  return undefined;
+}
+
 type TellerAgentTranscriptToolPartProps = {
   toolPart: TellerAgentTranscriptPart;
   toolDebugMode: TellerAgentToolDebugMode;
@@ -151,6 +179,7 @@ function TellerAgentTranscriptToolPart({
           type={toolPart.type as ToolUIPart["type"]}
           state={toolState}
           title={getTellerAgentToolLabel(toolPart.type)}
+          icon={getTellerAgentToolIcon(toolPart.type)}
           isInteractive={false}
         />
       </div>
@@ -163,6 +192,7 @@ function TellerAgentTranscriptToolPart({
         type={toolPart.type as ToolUIPart["type"]}
         state={toolState}
         title={getTellerAgentToolLabel(toolPart.type)}
+        icon={getTellerAgentToolIcon(toolPart.type)}
         className="cursor-pointer [&>div:first-child>*:last-child]:ml-auto [&>div:first-child]:flex-1"
       />
       <ToolContent>

@@ -235,7 +235,7 @@ describe("AdminTellerAgentConversationsPage", () => {
       messages.getByText("Vou consultar os dados antes de responder.")
     ).toBeInTheDocument();
     expect(
-      messages.getByText("web_search output-available")
+      messages.getByText("Buscar na web output-available")
     ).toBeInTheDocument();
     expect(messages.getAllByText(/redacted/)).toHaveLength(2);
     expect(messages.getByText(/"keys":\["query"\]/)).toBeInTheDocument();

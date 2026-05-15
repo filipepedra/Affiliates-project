@@ -58,15 +58,18 @@ jest.mock("@/components/ai-elements/tool", () => ({
     type,
     state,
     className,
+    icon,
     isInteractive = true,
   }: {
     title?: string;
     type: string;
     state: string;
     className?: string;
+    icon?: React.ReactNode;
     isInteractive?: boolean;
   }) => (
     <div className={className} data-testid="tool-header">
+      {icon ? <span data-testid="tool-icon">{icon}</span> : null}
       {title ?? type} {state}
       {isInteractive ? <span data-testid="tool-chevron">chevron</span> : null}
     </div>
@@ -139,8 +142,9 @@ describe("TellerAgentTranscript", () => {
     expect(screen.getByText("Raciocínio")).toBeInTheDocument();
     expect(screen.getByText("Vou analisar.")).toBeInTheDocument();
     expect(
-      screen.getByText("tool-get_user_data output-available")
+      screen.getByText("Consultar dados output-available")
     ).toBeInTheDocument();
+    expect(screen.getByTestId("tool-icon")).toBeInTheDocument();
     expect(
       screen.queryByText(JSON.stringify({ query: "SELECT 1" }))
     ).not.toBeInTheDocument();
@@ -197,7 +201,7 @@ describe("TellerAgentTranscript", () => {
     );
 
     expect(
-      screen.getByText("tool-get_user_data output-available").parentElement
+      screen.getByText("Consultar dados output-available").parentElement
     ).toHaveClass("mt-2");
   });
 
@@ -223,7 +227,7 @@ describe("TellerAgentTranscript", () => {
     );
 
     expect(
-      screen.getByText("tool-get_user_data output-available").parentElement
+      screen.getByText("Consultar dados output-available").parentElement
     ).not.toHaveClass("mt-2");
   });
 
@@ -250,8 +254,9 @@ describe("TellerAgentTranscript", () => {
 
     const transcript = within(screen.getByTestId("conversation-messages"));
     expect(
-      transcript.getByText("tool-get_user_data output-available")
+      transcript.getByText("Consultar dados output-available")
     ).toBeInTheDocument();
+    expect(transcript.getByTestId("tool-icon")).toBeInTheDocument();
     expect(
       transcript.getByText(JSON.stringify({ query: "SELECT 1" }))
     ).toBeInTheDocument();
@@ -571,7 +576,7 @@ describe("TellerAgentTranscript", () => {
     );
 
     expect(
-      screen.getByText("tool-build_chart output-available")
+      screen.getByText("Gerar gráfico output-available")
     ).toBeInTheDocument();
     expect(
       screen.queryByTestId("teller-agent-chart-card")
@@ -599,7 +604,7 @@ describe("TellerAgentTranscript", () => {
     );
 
     expect(
-      screen.getByText("tool-build_chart input-streaming")
+      screen.getByText("Gerar gráfico input-streaming")
     ).toBeInTheDocument();
     expect(
       screen.queryByTestId("teller-agent-chart-card")
