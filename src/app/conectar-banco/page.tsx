@@ -2,6 +2,9 @@
 
 import { withAuth } from "@/hoc/withAuth";
 import { Layout } from "@/components/layout";
+import { TitleHeader } from "@/components/title-header";
+import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
+import { useSafeBack } from "@/hooks/use-safe-back";
 import {
   Card,
   CardHeader,
@@ -25,6 +28,8 @@ const LIST_ITEMS = [
 function ConnectBankPage() {
   const router = useRouter();
   const { syncConsents, consents } = useConsents();
+  const isMobileApp = useIsMobileApp();
+  const safeBack = useSafeBack();
 
   useEffect(() => {
     syncConsents();
@@ -43,6 +48,12 @@ function ConnectBankPage() {
   return (
     <Layout showTellerButton={false}>
       <div className="space-y-6">
+        {isMobileApp && (
+          <TitleHeader
+            titleText="Conectar banco"
+            backButtonFunction={safeBack}
+          />
+        )}
         <h1 className="text-3xl font-bold">Conectar Banco</h1>
         <p className="text-muted-foreground">
           Conecte sua conta bancária via Open Finance

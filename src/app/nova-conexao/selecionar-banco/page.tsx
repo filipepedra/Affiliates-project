@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
+import { TitleHeader } from "@/components/title-header";
+import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
+import { useSafeBack } from "@/hooks/use-safe-back";
 import { Landmark, X } from "lucide-react";
 import { useInstitutions } from "@/hooks/use-institutions";
 import { useBankConnection } from "@/hooks/use-bank-connection";
@@ -35,6 +38,8 @@ const normalizeText = (text: string): string => {
 
 function EscolherBancoPage() {
   const router = useRouter();
+  const isMobileApp = useIsMobileApp();
+  const safeBack = useSafeBack();
   const { data: institutions, isLoading } = useInstitutions();
   const { isConnecting } = useBankConnection();
   const { selectedBank, setSelectedBank } = useBankSelection();
@@ -114,6 +119,12 @@ function EscolherBancoPage() {
 
   return (
     <Layout showTellerButton={false}>
+      {isMobileApp && (
+        <TitleHeader
+          titleText="Selecionar banco"
+          backButtonFunction={safeBack}
+        />
+      )}
       <div className="mx-auto w-full max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border w-full">
           <CardHeader className="text-center pt-4 sm:pt-12 px-0 lg:px-6">

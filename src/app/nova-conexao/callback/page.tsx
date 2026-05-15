@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
+import { TitleHeader } from "@/components/title-header";
+import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
+import { useSafeBack } from "@/hooks/use-safe-back";
 import { AlertCircle, CheckCircle, Loader2 } from "lucide-react";
 import { useConsents } from "@/hooks/use-consents";
 import * as Sentry from "@sentry/nextjs";
@@ -130,6 +133,8 @@ function mapOutcomeToUiState(
 function CallbackPage() {
   const router = useRouter();
   const { syncConsentsAsync } = useConsents();
+  const isMobileApp = useIsMobileApp();
+  const safeBack = useSafeBack();
   const syncConsentsAsyncRef = useRef(syncConsentsAsync);
   const routerPushRef = useRef(router.push);
   const callbackHandledRef = useRef(false);
@@ -437,6 +442,12 @@ function CallbackPage() {
 
   return (
     <Layout showTellerButton={false}>
+      {isMobileApp && (
+        <TitleHeader
+          titleText="Concluindo conexão"
+          backButtonFunction={safeBack}
+        />
+      )}
       <div className="mx-auto max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border">
           <CardHeader className="text-center pt-8 pb-0">

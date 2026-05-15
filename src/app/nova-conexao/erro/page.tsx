@@ -5,10 +5,15 @@ import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Layout } from "@/components/layout";
+import { TitleHeader } from "@/components/title-header";
+import { useIsMobileApp } from "@/hooks/use-is-mobile-app";
+import { useSafeBack } from "@/hooks/use-safe-back";
 import { XCircle, Loader2 } from "lucide-react";
 
 function ErroPage() {
   const router = useRouter();
+  const isMobileApp = useIsMobileApp();
+  const safeBack = useSafeBack();
   const [status, setStatus] = useState<"loading" | "error">("loading");
   const [message, setMessage] = useState("");
 
@@ -34,6 +39,9 @@ function ErroPage() {
 
   return (
     <Layout showTellerButton={false}>
+      {isMobileApp && (
+        <TitleHeader titleText="Erro" backButtonFunction={safeBack} />
+      )}
       <div className="mx-auto max-w-[400px]">
         <Card className="shadow-none border-0 md:shadow-lg md:border">
           <CardHeader className="text-center pt-8 pb-0">
