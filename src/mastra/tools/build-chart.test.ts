@@ -861,6 +861,40 @@ describe("build_chart tool", () => {
     }
   });
 
+  it("logs privacy-safe cartesian data point summaries", () => {
+    executeBuildChart({
+      ...basePayload,
+      periods: [
+        basePayload.periods[0],
+        {
+          key: "last_month",
+          label: "Mês anterior",
+          data: [
+            {
+              x: "Mar",
+              values: [
+                { key: "expenses", value: 1100 },
+                { key: "income", value: 1750 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(console.info).toHaveBeenCalledWith(
+      "[teller-agent][build_chart] chart_completed",
+      {
+        chartType: "line",
+        datasetCount: 2,
+        maxDataPointCount: 2,
+        periodCount: 2,
+        seriesCount: 2,
+        totalDataPointCount: 3,
+      }
+    );
+  });
+
   it("logs privacy-safe summaries for donut and radial payloads", () => {
     executeBuildChart({
       type: "donut",
@@ -896,11 +930,16 @@ describe("build_chart tool", () => {
 
     expect(console.info).toHaveBeenCalledWith(
       "[teller-agent][build_chart] chart_completed",
-      { chartType: "donut", periodCount: 1, maxSliceCount: 2 }
+      {
+        chartType: "donut",
+        datasetCount: 1,
+        maxSliceCount: 2,
+        periodCount: 1,
+      }
     );
     expect(console.info).toHaveBeenCalledWith(
       "[teller-agent][build_chart] chart_completed",
-      { chartType: "radial", periodCount: 1 }
+      { chartType: "radial", datasetCount: 1, periodCount: 1 }
     );
     expect(
       JSON.stringify((console.info as jest.Mock).mock.calls)
@@ -1090,9 +1129,12 @@ describe("build_chart tool", () => {
       "[teller-agent][build_chart] validation_failed",
       {
         chartType: "line",
+        datasetCount: 1,
         failureCode: "missing_series_value_key",
+        maxDataPointCount: 1,
         periodCount: 1,
         seriesCount: 2,
+        totalDataPointCount: 1,
       }
     );
     expect(

@@ -60,6 +60,7 @@ function summarizeInputForLogs(input: unknown) {
       ? ((input as { periods: unknown[] }).periods)
       : [];
   const periodCount = periods.length;
+  const datasetCount = periodCount;
   const seriesCount = getArrayCount(input, "series");
   const maxSliceCount = periods.reduce<number>((maxCount, period) => {
     if (!period || typeof period !== "object" || !("slices" in period)) {
@@ -70,16 +71,43 @@ function summarizeInputForLogs(input: unknown) {
 
     return Array.isArray(slices) ? Math.max(maxCount, slices.length) : maxCount;
   }, 0);
+  const dataPointCounts = periods
+    .map(period => {
+      if (!period || typeof period !== "object" || !("data" in period)) {
+        return 0;
+      }
 
-  return maxSliceCount > 0
-    ? { chartType, periodCount, seriesCount, maxSliceCount }
-    : { chartType, periodCount, seriesCount };
+      const data = (period as { data?: unknown }).data;
+
+      return Array.isArray(data) ? data.length : 0;
+    })
+    .filter(count => count > 0);
+  const dataPointSummary =
+    dataPointCounts.length > 0
+      ? {
+          maxDataPointCount: Math.max(...dataPointCounts),
+          totalDataPointCount: dataPointCounts.reduce(
+            (total, count) => total + count,
+            0
+          ),
+        }
+      : {};
+  const summary = {
+    chartType,
+    periodCount,
+    datasetCount,
+    seriesCount,
+    ...dataPointSummary,
+  };
+
+  return maxSliceCount > 0 ? { ...summary, maxSliceCount } : summary;
 }
 
 function summarizeParsedPayloadForLogs(payload: TellerAgentChartPayload) {
   const summary = {
     chartType: payload.type,
     periodCount: payload.periods.length,
+    datasetCount: payload.periods.length,
   };
 
   if (payload.type === "donut") {
@@ -95,8 +123,15 @@ function summarizeParsedPayloadForLogs(payload: TellerAgentChartPayload) {
     return summary;
   }
 
+  const dataPointCounts = payload.periods.map(period => period.data.length);
+
   return {
     ...summary,
+    maxDataPointCount: Math.max(...dataPointCounts),
+    totalDataPointCount: dataPointCounts.reduce(
+      (total, count) => total + count,
+      0
+    ),
     seriesCount: payload.series.length,
   };
 }

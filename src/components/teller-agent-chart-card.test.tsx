@@ -109,6 +109,25 @@ const areaPayload: TellerAgentChartPayload = {
   ],
 };
 
+const sixMonthAreaPayload: TellerAgentChartPayload = {
+  ...areaPayload,
+  defaultPeriodKey: "last_6_months",
+  periods: [
+    {
+      key: "last_6_months",
+      label: "6 meses",
+      data: [
+        { x: "Jan", values: [{ key: "expenses", value: 100 }] },
+        { x: "Fev", values: [{ key: "expenses", value: 120 }] },
+        { x: "Mar", values: [{ key: "expenses", value: 90 }] },
+        { x: "Abr", values: [{ key: "expenses", value: 130 }] },
+        { x: "Mai", values: [{ key: "expenses", value: 110 }] },
+        { x: "Jun", values: [{ key: "expenses", value: 140 }] },
+      ],
+    },
+  ],
+};
+
 const stackedAreaPayload: TellerAgentChartPayload = {
   ...areaPayload,
   type: "stackedArea",
@@ -209,6 +228,55 @@ describe("TellerAgentChartCard", () => {
       "data-stack-id",
       "total"
     );
+  });
+
+  it("renders local period chips for single-period monthly cartesian charts", () => {
+    render(<TellerAgentChartCard payload={sixMonthAreaPayload} />);
+
+    expect(screen.getByText("3 meses")).toBeInTheDocument();
+    expect(screen.getByText("6 meses")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("3 meses"));
+
+    expect(screen.getByTestId("chart-primitive-area")).toHaveAttribute(
+      "data-chart-data",
+      expect.not.stringContaining("Jan")
+    );
+    expect(screen.getByTestId("chart-primitive-area")).toHaveAttribute(
+      "data-chart-data",
+      expect.stringContaining("Abr")
+    );
+  });
+
+  it("does not render row-window chips for category ranking charts", () => {
+    render(
+      <TellerAgentChartCard
+        payload={{
+          ...areaPayload,
+          type: "bar",
+          xAxisLabel: "Categoria",
+          periods: [
+            {
+              key: "current_month",
+              label: "Mês atual",
+              data: [
+                { x: "Mercado", values: [{ key: "expenses", value: 100 }] },
+                {
+                  x: "Transporte",
+                  values: [{ key: "expenses", value: 120 }],
+                },
+                { x: "Lazer", values: [{ key: "expenses", value: 90 }] },
+                { x: "Saúde", values: [{ key: "expenses", value: 130 }] },
+              ],
+            },
+          ],
+          defaultPeriodKey: "current_month",
+        }}
+      />
+    );
+
+    expect(screen.queryByText("3 períodos")).not.toBeInTheDocument();
+    expect(screen.queryByText("4 períodos")).not.toBeInTheDocument();
   });
 
   it("renders donut payloads with center totals", () => {

@@ -171,7 +171,7 @@ The current union keeps every variant provider-safe with fixed row, slice, and p
 
 `src/components/teller-agent-chart-card.tsx` validates persisted tool output client-side before rendering. Successful `tool-build_chart` parts show the polished chart card instead of the generic tool debug panel. Pending, invalid, failed, or legacy dynamic-row tool parts still fall back to the generic tool renderer in `AgentChatPage` when the same assistant message has no valid chart payload. When at least one valid chart payload exists in the message, only the first valid chart is rendered and the other `tool-build_chart` parts are hidden to avoid duplicate chart cards after tool-retry recovery.
 
-Cartesian charts keep the existing period selector and series visibility toggles. `line` uses Recharts `LineChart`; `bar` and `stackedBar` use `BarChart`; `area` and `stackedArea` use `AreaChart`. `stackedBar` and `stackedArea` use `stackId="total"`. Horizontal bar charts are rendered with Recharts `layout="vertical"`, numeric values on the X axis, and the internal `__x` category key on the Y axis, with rendered height capped at 640 px.
+Cartesian charts keep the existing period selector and series visibility toggles. When a Cartesian payload has multiple `periods`, the selector switches between those preloaded datasets. When a Cartesian payload has a single time-like period (`xAxisLabel` such as `Mês`, `Data`, `Semana`, `Trimestre`, `Ano`, or `Período`) and more than three rows, the frontend also renders local range chips such as `3 meses` / `6 meses` derived from the row count; these chips filter the visible rows client-side and do not call the agent or backend. Category/ranking axes such as `Categoria` do not get derived row-window chips. `line` uses Recharts `LineChart`; `bar` and `stackedBar` use `BarChart`; `area` and `stackedArea` use `AreaChart`. `stackedBar` and `stackedArea` use `stackId="total"`. Horizontal bar charts are rendered with Recharts `layout="vertical"`, numeric values on the X axis, and the internal `__x` category key on the Y axis, with rendered height capped at 640 px.
 
 Before handing cartesian data to Recharts, the frontend adapts each fixed row into an internal rendering row: `{ "__x": row.x, [seriesKey]: value }`. The internal `__x` key is reserved for the axis and cannot be used as a series or value key. `xAxisLabel` is metadata for the semantic payload contract; it is not currently rendered as a visible axis label.
 
@@ -185,7 +185,7 @@ Period switching, series visibility, and slice visibility are local-only interac
 
 No Sentry or PostHog events are added for chart rendering in V2. Expected chart validation failures are model/tool contract errors and should not be captured in Sentry. The tool logs only privacy-safe summaries:
 
-- success: chart type, period count, series count for cartesian charts, and max slice count for donut charts;
-- validation failure: chart type when present, period count, series/slice count when safely derivable, and a failure code.
+- success: chart type, `datasetCount` (the number of preloaded `periods` datasets), deprecated compatibility `periodCount`, series count for cartesian charts, cartesian `maxDataPointCount`/`totalDataPointCount`, and max slice count for donut charts;
+- validation failure: chart type when present, `datasetCount`, deprecated compatibility `periodCount`, series/slice/data-point counts when safely derivable, and a failure code.
 
 It must not log raw labels, data rows, SQL, prompts, transaction names, internal IDs, or sensitive financial values.
