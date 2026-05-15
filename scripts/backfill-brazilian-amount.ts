@@ -9,8 +9,9 @@ async function main() {
   let lastAccountCursor: { createdAt: Date; transactionId: string } | undefined;
   let totalUpdated = 0;
   let totalAccountUpdated = 0;
+  let hasMoreCreditCardTransactions = true;
 
-  while (true) {
+  while (hasMoreCreditCardTransactions) {
     const transactions = await prisma.creditCardTransaction.findMany({
       where: lastCursor
         ? {
@@ -35,7 +36,8 @@ async function main() {
     });
 
     if (transactions.length === 0) {
-      break;
+      hasMoreCreditCardTransactions = false;
+      continue;
     }
 
     for (const tx of transactions) {
@@ -62,7 +64,9 @@ async function main() {
   }
 
   // Backfill account transactions (already in BRL)
-  while (true) {
+  let hasMoreAccountTransactions = true;
+
+  while (hasMoreAccountTransactions) {
     const accountTransactions = await prisma.transaction.findMany({
       where: lastAccountCursor
         ? {
@@ -86,7 +90,8 @@ async function main() {
     });
 
     if (accountTransactions.length === 0) {
-      break;
+      hasMoreAccountTransactions = false;
+      continue;
     }
 
     for (const tx of accountTransactions) {
