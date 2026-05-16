@@ -24,11 +24,7 @@ function AnalysisPage() {
             rightIconButton={{
               ariaLabel: "Adicionar transação",
               icon: (
-                <Plus
-                  size={22}
-                  className="text-black transition group-hover:text-primary"
-                  aria-hidden
-                />
+                <Plus size={22} className="text-black" aria-hidden />
               ),
               onClick: () => setIsManualTransactionDrawerOpen(true),
             }}

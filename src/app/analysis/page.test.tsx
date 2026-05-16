@@ -113,6 +113,17 @@ describe("AnalysisPage", () => {
     expect(pushMock).toHaveBeenCalledWith("/");
   });
 
+  it("keeps the header action icon black on hover", () => {
+    render(<AnalysisPage />);
+
+    const actionIcon = screen
+      .getByRole("button", { name: "Adicionar transação" })
+      .querySelector("svg");
+
+    expect(actionIcon).toHaveClass("text-black");
+    expect(actionIcon).not.toHaveClass("group-hover:text-primary");
+  });
+
   it("opens the manual transaction drawer from the header action", () => {
     render(<AnalysisPage />);
 
