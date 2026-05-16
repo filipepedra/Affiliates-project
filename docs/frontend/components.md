@@ -44,7 +44,7 @@ import { EmptyState } from "@/components/empty-state";
 **Behavior**
 
 - Shared 32px circular icon button for compact icon-only actions.
-- Applies the standard border, white background, subtle shadow, and hover border treatment.
+- Applies the stronger shared `border-border-strong`, white background, `teller-minimal-shadow`, and `hover:teller-hover-shadow` treatment for compact circular actions.
 
 **Usage**
 

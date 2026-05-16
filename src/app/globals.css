@@ -31,6 +31,7 @@
     --destructive-foreground: 210 40% 98%;
 
     --border: 213.3 22% 92%;
+    --border-strong: 214 20% 88%;
     --input: 220 25% 93%;
     --ring: 229 95% 47%;
     --income: 89 76% 39%;
@@ -77,6 +78,7 @@
     --destructive-foreground: 210 40% 98%;
 
     --border: 220 25% 20%;
+    --border-strong: 220 20% 28%;
     --input: 220 25% 20%;
     --ring: 229 95% 57%;
     --income: 89 76% 47%;

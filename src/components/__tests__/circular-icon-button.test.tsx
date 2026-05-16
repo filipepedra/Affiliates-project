@@ -14,7 +14,10 @@ describe("CircularIconButton", () => {
     expect(screen.getByRole("button", { name: "Voltar" })).toHaveClass(
       "h-8",
       "w-8",
-      "rounded-full"
+      "rounded-full",
+      "border-border-strong",
+      "teller-minimal-shadow",
+      "hover:teller-hover-shadow"
     );
   });
 

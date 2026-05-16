@@ -18,7 +18,7 @@ export function CircularIconButton({
     <button
       type={type}
       className={cn(
-        "group inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-muted-foreground/40 bg-white shadow-sm transition hover:border-muted-foreground/80",
+        "group teller-minimal-shadow inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-strong bg-white transition-shadow hover:teller-hover-shadow",
         className
       )}
       {...props}

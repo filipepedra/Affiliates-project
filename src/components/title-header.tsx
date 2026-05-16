@@ -32,11 +32,7 @@ export function TitleHeader({
       <div className="flex min-w-0 items-center justify-start">
         {backButtonFunction && (
           <CircularIconButton onClick={backButtonFunction} aria-label="Voltar">
-            <ArrowLeft
-              size={24}
-              className="text-black transition group-hover:text-primary"
-              aria-hidden
-            />
+            <ArrowLeft size={24} className="text-black" aria-hidden />
           </CircularIconButton>
         )}
       </div>
@@ -58,10 +54,7 @@ export function TitleHeader({
             onClick={menuButtonFunction}
             aria-label={menuButtonAriaLabel}
           >
-            <MoreVertical
-              className="h-6 w-6 text-black transition group-hover:text-primary"
-              aria-hidden
-            />
+            <MoreVertical className="h-6 w-6 text-black" aria-hidden />
           </CircularIconButton>
         ) : null}
       </div>
