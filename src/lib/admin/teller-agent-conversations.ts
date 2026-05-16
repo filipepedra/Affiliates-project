@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { tellerAgentChartPayloadSchema } from "@/lib/teller-agent/chart-payload";
+import { isTellerAgentToolErrorMessage } from "@/lib/teller-agent/tool-errors";
 import {
   TELLER_AGENT_LEGACY_THREAD_PREFIX,
   TELLER_AGENT_RESOURCE_PREFIX,
@@ -153,12 +154,8 @@ function isAdminToolPart(
   return part.type.startsWith("tool-");
 }
 
-function isToolErrorMessage(value: unknown): value is string {
-  return typeof value === "string" && /^(não|nao) consegui\b/i.test(value);
-}
-
 function isSemanticToolErrorOutput(output: unknown) {
-  if (isToolErrorMessage(output)) {
+  if (isTellerAgentToolErrorMessage(output)) {
     return true;
   }
 
@@ -172,7 +169,7 @@ function isSemanticToolErrorOutput(output: unknown) {
 }
 
 function getSemanticToolErrorText(output: unknown) {
-  if (isToolErrorMessage(output)) {
+  if (isTellerAgentToolErrorMessage(output)) {
     return output;
   }
 

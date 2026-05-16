@@ -1174,6 +1174,63 @@ describe("TellerAgentTranscript", () => {
     jest.useRealTimers();
   });
 
+  it("does not restart completed-tool removal when only streaming text changes", () => {
+    jest.useFakeTimers();
+
+    const { rerender } = render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "tool-get_user_data", state: "output-available" },
+              { type: "text", text: "Resposta" },
+            ],
+          },
+        ]}
+      />
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(250);
+    });
+
+    rerender(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "tool-get_user_data", state: "output-available" },
+              { type: "text", text: "Resposta final." },
+            ],
+          },
+        ]}
+      />
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(250);
+    });
+
+    expect(
+      screen.queryByText("Consultar dados output-available")
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Resposta final.")).toBeInTheDocument();
+
+    jest.useRealTimers();
+  });
+
   it("removes error tool cards after the transient delay when later assistant text appears", () => {
     jest.useFakeTimers();
 
@@ -1283,6 +1340,59 @@ describe("TellerAgentTranscript", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByText("Consultar dados input-available")
+    ).toBeInTheDocument();
+
+    jest.useRealTimers();
+  });
+
+  it("cancels pending error-card removal when the error is no longer removable", () => {
+    jest.useFakeTimers();
+
+    const { rerender } = render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "tool-get_user_data", state: "output-error" },
+              { type: "tool-get_user_data", state: "input-available" },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+
+    rerender(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [{ type: "tool-get_user_data", state: "output-error" }],
+          },
+        ]}
+      />
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(
+      screen.getByText("Consultar dados output-error")
     ).toBeInTheDocument();
 
     jest.useRealTimers();

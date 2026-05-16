@@ -16,6 +16,30 @@ type ToolWithOptionalExecute = {
   execute?: unknown;
 };
 
+type SafeMastraValidationCause = {
+  code?: string;
+  message?: string;
+};
+
+function getSafeMastraValidationCause(output: unknown) {
+  if (!output || typeof output !== "object") {
+    return undefined;
+  }
+
+  const record = output as { code?: unknown; message?: unknown };
+  const cause: SafeMastraValidationCause = {};
+
+  if (typeof record.code === "string") {
+    cause.code = record.code;
+  }
+
+  if (typeof record.message === "string") {
+    cause.message = record.message;
+  }
+
+  return Object.keys(cause).length > 0 ? cause : undefined;
+}
+
 export function throwOnMastraToolValidationError<
   TTool extends ToolWithOptionalExecute,
 >(tool: TTool, message: string): TTool {
@@ -31,7 +55,9 @@ export function throwOnMastraToolValidationError<
     const output = await originalExecute(...args);
 
     if (isValidationError(output)) {
-      throw new MastraToolValidationError(message, { cause: output });
+      throw new MastraToolValidationError(message, {
+        cause: getSafeMastraValidationCause(output),
+      });
     }
 
     return output;

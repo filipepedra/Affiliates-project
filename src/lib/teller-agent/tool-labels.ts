@@ -6,6 +6,6 @@ const TELLER_AGENT_TOOL_LABELS: Record<string, string> = {
   "tool-firecrawl_extract": "Ler página",
 };
 
-export function getTellerAgentToolLabel(type: string) {
-  return TELLER_AGENT_TOOL_LABELS[type];
+export function getTellerAgentToolLabel(type: string): string {
+  return TELLER_AGENT_TOOL_LABELS[type] ?? "Ferramenta";
 }

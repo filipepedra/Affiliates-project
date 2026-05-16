@@ -184,7 +184,7 @@ Period switching, series visibility, and slice visibility are local-only interac
 
 ## Observability
 
-No Sentry or PostHog events are added for chart rendering in V2. Expected chart validation failures are model/tool contract errors and should not be captured in Sentry. The tool logs only privacy-safe summaries:
+No Sentry or PostHog events are added for chart rendering in V2. Expected chart validation failures are model/tool contract errors and should not be captured in Sentry. Validation error causes are sanitized to code/message metadata rather than raw Zod issue payloads. The tool logs only privacy-safe summaries:
 
 - success: chart type, `datasetCount` (the number of preloaded `periods` datasets), deprecated compatibility `periodCount`, series count for cartesian charts, cartesian `maxDataPointCount`/`totalDataPointCount`, and max slice count for donut charts;
 - validation failure: chart type when present, `datasetCount`, deprecated compatibility `periodCount`, series/slice/data-point counts when safely derivable, and a failure code.

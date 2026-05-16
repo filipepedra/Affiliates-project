@@ -17,7 +17,7 @@ describe("getTellerAgentToolLabel", () => {
     );
   });
 
-  it("falls back to the default tool header label for unknown tools", () => {
-    expect(getTellerAgentToolLabel("tool-unknown")).toBeUndefined();
+  it("falls back to a generic Portuguese label for unknown tools", () => {
+    expect(getTellerAgentToolLabel("tool-unknown")).toBe("Ferramenta");
   });
 });

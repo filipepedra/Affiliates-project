@@ -30,6 +30,7 @@ import {
   parseTellerAgentChartPayload,
   TellerAgentChartCard,
 } from "@/components/teller-agent-chart-card";
+import { isTellerAgentToolErrorMessage } from "@/lib/teller-agent/tool-errors";
 import { getTellerAgentToolLabel } from "@/lib/teller-agent/tool-labels";
 import { cn } from "@/lib/utils";
 
@@ -104,12 +105,8 @@ function getToolState(state: string | undefined): ToolUIPart["state"] {
     : "output-available";
 }
 
-function isToolErrorMessage(value: unknown): value is string {
-  return typeof value === "string" && /^(não|nao) consegui\b/i.test(value);
-}
-
 function isErrorOutput(output: unknown) {
-  if (isToolErrorMessage(output)) {
+  if (isTellerAgentToolErrorMessage(output)) {
     return true;
   }
 
@@ -123,7 +120,7 @@ function isErrorOutput(output: unknown) {
 }
 
 function getToolErrorTextFromOutput(output: unknown) {
-  if (isToolErrorMessage(output)) {
+  if (isTellerAgentToolErrorMessage(output)) {
     return output;
   }
 
@@ -261,17 +258,45 @@ function getPartKey(
   return `${message.id}:${messageIndex}:${part.toolCallId ?? partIndex}:${part.type}`;
 }
 
-function getChartPayloadFromPart(part: TellerAgentTranscriptPart) {
-  const toolState = getToolState(part.state);
+type ChartPayloadCacheEntry = {
+  state: string | undefined;
+  input: unknown;
+  output: unknown;
+  payload: ReturnType<typeof parseTellerAgentChartPayload> | null;
+};
 
-  if (part.type !== "tool-build_chart" || toolState !== "output-available") {
-    return null;
+const chartPayloadCache = new WeakMap<
+  TellerAgentTranscriptPart,
+  ChartPayloadCacheEntry
+>();
+
+function getChartPayloadFromPart(part: TellerAgentTranscriptPart) {
+  const cached = chartPayloadCache.get(part);
+
+  if (
+    cached &&
+    cached.state === part.state &&
+    cached.input === part.input &&
+    cached.output === part.output
+  ) {
+    return cached.payload;
   }
 
-  return (
-    parseTellerAgentChartPayload(part.output) ??
-    parseTellerAgentChartPayload(part.input)
-  );
+  const toolState = getToolState(part.state);
+  const payload =
+    part.type === "tool-build_chart" && toolState === "output-available"
+      ? (parseTellerAgentChartPayload(part.output) ??
+        parseTellerAgentChartPayload(part.input))
+      : null;
+
+  chartPayloadCache.set(part, {
+    state: part.state,
+    input: part.input,
+    output: part.output,
+    payload,
+  });
+
+  return payload;
 }
 
 function parseCompletedChartPayload(part: TellerAgentTranscriptPart) {
@@ -305,6 +330,48 @@ type PartSequencingFlags = {
   hasLaterRunningTool: boolean;
   hasEarlierRemovableCompletedTool: boolean;
 };
+
+type PartSequencingCache = {
+  signature: string;
+  flagsByKey: Map<string, PartSequencingFlags>;
+};
+
+const STABLE_ARRAY_SIGNATURE_SEPARATOR = "\u001f";
+const STABLE_FIELD_SIGNATURE_SEPARATOR = "\u001e";
+
+function useStableStringArrayBySignature(values: string[]) {
+  const signature = values.join(STABLE_ARRAY_SIGNATURE_SEPARATOR);
+  const stableValuesRef = useRef({ signature, values });
+
+  if (stableValuesRef.current.signature !== signature) {
+    stableValuesRef.current = { signature, values };
+  }
+
+  return stableValuesRef.current.values;
+}
+
+function getPartSequencingSignature(
+  flatParts: FlatTranscriptPart[],
+  hasActiveTransientGeneration: boolean,
+  messageStartIndex: number
+) {
+  return flatParts
+    .map(item =>
+      [
+        item.key,
+        item.message.role,
+        item.messageIndex >= messageStartIndex ? "current" : "historical",
+        isTextPart(item.part) ? "text" : "not-text",
+        isToolPart(item.part) ? "tool" : "not-tool",
+        isRunningTool(item.part) ? "running" : "not-running",
+        hasActiveTransientGeneration && isCompletedTool(item.part)
+          ? "completed"
+          : "not-completed",
+        parseCompletedChartPayload(item.part) ? "chart" : "not-chart",
+      ].join(STABLE_FIELD_SIGNATURE_SEPARATOR)
+    )
+    .join(STABLE_ARRAY_SIGNATURE_SEPARATOR);
+}
 
 function getRenderableMessages(
   messages: TellerAgentTranscriptMessage[],
@@ -482,7 +549,21 @@ export function TellerAgentTranscript({
       ),
     [flatParts, hasActiveTransientGeneration, messageStartIndex]
   );
+  const partSequencingCacheRef = useRef<PartSequencingCache | null>(null);
+  const partSequencingSignature = useMemo(
+    () =>
+      getPartSequencingSignature(
+        flatParts,
+        hasActiveTransientGeneration,
+        messageStartIndex
+      ),
+    [flatParts, hasActiveTransientGeneration, messageStartIndex]
+  );
   const partSequencingByKey = useMemo(() => {
+    if (partSequencingCacheRef.current?.signature === partSequencingSignature) {
+      return partSequencingCacheRef.current.flagsByKey;
+    }
+
     const flagsByKey = new Map<string, PartSequencingFlags>();
     let hasLaterAssistantText = false;
     let hasLaterRunningTool = false;
@@ -541,13 +622,23 @@ export function TellerAgentTranscript({
       }
     });
 
+    partSequencingCacheRef.current = {
+      signature: partSequencingSignature,
+      flagsByKey,
+    };
+
     return flagsByKey;
-  }, [flatParts, hasActiveTransientGeneration, messageStartIndex]);
+  }, [
+    flatParts,
+    hasActiveTransientGeneration,
+    messageStartIndex,
+    partSequencingSignature,
+  ]);
   const hasRunningTransientTool = transientToolParts.some(item =>
     isRunningTool(item.part)
   );
   const hasTransientTool = transientToolParts.length > 0;
-  const removableCompletedToolKeys = useMemo(
+  const rawRemovableCompletedToolKeys = useMemo(
     () =>
       transientToolParts
         .filter(
@@ -557,7 +648,10 @@ export function TellerAgentTranscript({
         .map(item => item.key),
     [transientToolParts]
   );
-  const removableErrorToolKeys = useMemo(
+  const removableCompletedToolKeys = useStableStringArrayBySignature(
+    rawRemovableCompletedToolKeys
+  );
+  const rawRemovableErrorToolKeys = useMemo(
     () =>
       transientToolParts
         .filter(item => {
@@ -570,6 +664,9 @@ export function TellerAgentTranscript({
         })
         .map(item => item.key),
     [partSequencingByKey, transientToolParts]
+  );
+  const removableErrorToolKeys = useStableStringArrayBySignature(
+    rawRemovableErrorToolKeys
   );
   const allTransientToolsTerminal =
     hasTransientTool &&
@@ -657,7 +754,15 @@ export function TellerAgentTranscript({
     );
     errorToolHideTimersRef.current.push(...timers);
 
-    return undefined;
+    return () => {
+      timers.forEach(timer => window.clearTimeout(timer));
+      errorToolHideTimersRef.current = errorToolHideTimersRef.current.filter(
+        timer => !timers.includes(timer)
+      );
+      keysToHide.forEach(key =>
+        scheduledErrorToolHideKeysRef.current.delete(key)
+      );
+    };
   }, [removableErrorToolKeys, toolDisplayMode]);
 
   const allRemovableCompletedToolsHidden = removableCompletedToolKeys.every(

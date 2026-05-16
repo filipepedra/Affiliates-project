@@ -593,6 +593,8 @@ describe("AgentChatPage", () => {
       expect(screen.getByTestId("submit-button")).toBeInTheDocument();
     });
 
+    jest.useFakeTimers();
+
     await act(async () => {
       fireEvent.click(screen.getByTestId("submit-button"));
     });
@@ -613,8 +615,8 @@ describe("AgentChatPage", () => {
       screen.queryByText("Aqui está a análise final.")
     ).not.toBeInTheDocument();
 
-    await act(async () => {
-      await new Promise(resolve => window.setTimeout(resolve, 520));
+    act(() => {
+      jest.advanceTimersByTime(500);
     });
 
     expect(screen.queryByText("Consultar dados")).not.toBeInTheDocument();
@@ -624,8 +626,8 @@ describe("AgentChatPage", () => {
       screen.queryByText("Aqui está a análise final.")
     ).not.toBeInTheDocument();
 
-    await act(async () => {
-      await new Promise(resolve => window.setTimeout(resolve, 100));
+    act(() => {
+      jest.advanceTimersByTime(80);
     });
 
     expect(screen.queryByText("Buscar na web")).not.toBeInTheDocument();
@@ -634,8 +636,8 @@ describe("AgentChatPage", () => {
       screen.queryByText("Aqui está a análise final.")
     ).not.toBeInTheDocument();
 
-    await act(async () => {
-      await new Promise(resolve => window.setTimeout(resolve, 100));
+    act(() => {
+      jest.advanceTimersByTime(80);
     });
 
     expect(screen.queryByText("Ler página")).not.toBeInTheDocument();

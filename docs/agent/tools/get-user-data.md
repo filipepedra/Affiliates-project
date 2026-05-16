@@ -115,6 +115,8 @@ Structured `GetUserDataToolError` failures currently use these codes:
 
 These codes are useful because the agent can retry once with a simpler query after a tool/query failure, while logs and telemetry still preserve the reason category.
 
+Mastra validation-error envelopes are rethrown after execution so failed calls persist as error states instead of successful outputs containing validation details. The rethrow keeps only safe code/message metadata in the error cause; raw SQL, input payloads, and result details stay out of Sentry/PostHog causes.
+
 ## Observability and Privacy
 
 The tool writes internal logs for query rejection, completion, and failure using privacy-safe fields only. Logged metadata includes:

@@ -150,7 +150,7 @@ export function executeBuildChart(input: unknown): TellerAgentChartPayload {
 
     throw new BuildChartToolError(
       "Não consegui montar o gráfico porque os dados recebidos não seguem o contrato esperado.",
-      { cause: parsed.error }
+      { cause: { code: "invalid_chart_payload", message: failureCode } }
     );
   }
 
