@@ -3533,6 +3533,55 @@ describe("sync-steps credit card transaction lookup optimization", () => {
     );
   });
 
+  it("chunks credit card transaction prefetches at the lookup boundary", async () => {
+    const transactions = Array.from({ length: 1001 }, (_, index) =>
+      makeTransaction(`tx-boundary-${index}`)
+    );
+
+    creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+      data: transactions,
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions([makeCard()]);
+    const lookupCalls = transactionLookupCalls();
+
+    expect(result.failed).toBe(0);
+    expect(lookupCalls).toHaveLength(4);
+    expect(lookupCalls[0][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          transactionId: {
+            in: transactions.slice(0, 1000).map(tx => tx.transactionId),
+          },
+        }),
+      })
+    );
+    expect(lookupCalls[1][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          providerDedupeKey: {
+            in: transactions.slice(0, 1000).map(tx => tx.transactionId),
+          },
+        }),
+      })
+    );
+    expect(lookupCalls[2][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          transactionId: { in: [transactions[1000].transactionId] },
+        }),
+      })
+    );
+    expect(lookupCalls[3][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          providerDedupeKey: { in: [transactions[1000].transactionId] },
+        }),
+      })
+    );
+  });
+
   it("counts duplicate transaction IDs across pages as one new persisted transaction", async () => {
     creditCardsApi.getAllTransactions
       .mockResolvedValueOnce({
@@ -3626,7 +3675,7 @@ describe("sync-steps credit card transaction lookup optimization", () => {
     );
   });
 
-  it("does not persist collected pages or update cursors when pagination fails", async () => {
+  it("does not persist unflushed pages or update cursors when pagination fails", async () => {
     creditCardsApi.getAllTransactions
       .mockResolvedValueOnce({
         data: [makeTransaction("tx-before-failure")],
@@ -3641,6 +3690,28 @@ describe("sync-steps credit card transaction lookup optimization", () => {
 
     expect(result.failed).toBe(1);
     expect(prisma.creditCardTransaction.create).not.toHaveBeenCalled();
+    expect(prisma.creditCard.update).not.toHaveBeenCalled();
+  });
+
+  it("caps buffered full-sync transactions by flushing completed chunks before later pagination failure", async () => {
+    const flushedTransactions = Array.from({ length: 1000 }, (_, index) =>
+      makeTransaction(`tx-flushed-${index}`)
+    );
+
+    creditCardsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: flushedTransactions,
+        links: { next: "same-page" },
+      })
+      .mockResolvedValueOnce({
+        data: [makeTransaction("tx-repeated-page")],
+        links: { next: "same-page" },
+      });
+
+    const result = await syncCreditCardTransactions([makeCard()]);
+
+    expect(result.failed).toBe(1);
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledTimes(1000);
     expect(prisma.creditCard.update).not.toHaveBeenCalled();
   });
 
