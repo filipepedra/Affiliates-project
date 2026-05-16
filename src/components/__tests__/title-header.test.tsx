@@ -87,7 +87,7 @@ describe("TitleHeader", () => {
     expect(handleAction).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a shrinkable center title track for long dynamic titles", () => {
+  it("reserves only action button width around the shrinkable title track", () => {
     render(
       <TitleHeader
         titleText="Um titulo muito longo que precisa encolher sem invadir os botoes laterais"
@@ -101,7 +101,7 @@ describe("TitleHeader", () => {
     });
 
     expect(heading.parentElement).toHaveClass(
-      "grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]"
+      "grid-cols-[minmax(2rem,max-content)_minmax(0,1fr)_minmax(2rem,max-content)]"
     );
     expect(heading).toHaveClass("w-full", "min-w-0", "truncate", "text-center");
   });

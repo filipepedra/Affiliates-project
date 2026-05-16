@@ -27,7 +27,7 @@ export function TitleHeader({
   rightAction,
 }: TitleHeaderProps) {
   return (
-    <div className="mt-2 grid w-full grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center gap-3 lg:gap-4">
+    <div className="mt-2 grid w-full grid-cols-[minmax(2rem,max-content)_minmax(0,1fr)_minmax(2rem,max-content)] items-center gap-3 lg:gap-4">
       <div className="flex min-w-0 items-center justify-start">
         {backButtonFunction && (
           <button
