@@ -3881,8 +3881,8 @@ function SelectableTransactionRow({
       role="button"
       tabIndex={0}
       className={cn(
-        "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40",
-        isSelected ? "border-primary bg-primary/5" : "bg-white"
+        "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-primary/[0.027]",
+        isSelected ? "border-border-strong bg-primary/[0.027]" : "bg-white"
       )}
       onClick={onToggle}
       onKeyDown={event => {
