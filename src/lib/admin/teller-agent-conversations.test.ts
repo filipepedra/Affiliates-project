@@ -588,6 +588,59 @@ describe("admin Teller Agent conversations helper", () => {
     ]);
   });
 
+  it("redacts successful get_user_data SQL inputs in admin detail", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                input: { sql: "SELECT * FROM transactions" },
+                output: { rows: 1 },
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts[0]).toEqual({
+      type: "tool-get_user_data",
+      state: "output-available",
+      toolCallId: undefined,
+      input: {
+        redacted: true,
+        reason:
+          "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+        summary: { type: "object", keys: ["sql"] },
+      },
+      output: {
+        redacted: true,
+        reason:
+          "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+        summary: { type: "object", keys: ["rows"] },
+      },
+      errorText: undefined,
+    });
+  });
+
   it("preserves raw get_user_data error payloads in admin detail", async () => {
     queryMock
       .mockResolvedValueOnce([

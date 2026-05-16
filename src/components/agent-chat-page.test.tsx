@@ -155,6 +155,7 @@ jest.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),
+  useReducedMotion: () => false,
   motion: new Proxy(
     {},
     {
@@ -558,24 +559,30 @@ describe("AgentChatPage", () => {
       parts: [{ type: "text", text: "Mensagem anterior" }],
     };
     mockResolvedThreadFetch([existingMessage]);
-    mockSendMessageImpl = () => [
-      existingMessage,
-      {
-        id: "assistant-tools",
-        role: "assistant",
-        parts: [
-          { type: "tool-get_user_data", state: "output-available" },
-          { type: "tool-firecrawl_search", state: "output-available" },
-          { type: "tool-firecrawl_extract", state: "output-available" },
-          { type: "text", text: "Aqui está a análise final." },
-        ],
-      },
-    ];
+    mockSendMessageImpl = () => {
+      mockChatStatus = "streaming";
+
+      return [
+        existingMessage,
+        {
+          id: "assistant-tools",
+          role: "assistant",
+          parts: [
+            { type: "tool-get_user_data", state: "output-available" },
+            { type: "tool-firecrawl_search", state: "output-available" },
+            { type: "tool-firecrawl_extract", state: "output-available" },
+            { type: "text", text: "Aqui está a análise final." },
+          ],
+        },
+      ];
+    };
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText("Fale com a Teller")).not.toBeDisabled();
+      expect(
+        screen.getByPlaceholderText("Fale com a Teller")
+      ).not.toBeDisabled();
     });
 
     fireEvent.change(screen.getByPlaceholderText("Fale com a Teller"), {
@@ -590,7 +597,9 @@ describe("AgentChatPage", () => {
       fireEvent.click(screen.getByTestId("submit-button"));
     });
 
-    expect(mockSendMessage).toHaveBeenCalledWith({ text: "Analise meus dados" });
+    expect(mockSendMessage).toHaveBeenCalledWith({
+      text: "Analise meus dados",
+    });
     expect(mockSetMessages).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({ id: "assistant-tools" }),
@@ -1617,7 +1626,7 @@ describe("AgentChatPage", () => {
 
   it("renders real Tool parts as expandable debug cards with payloads on local user chat", async () => {
     mockUseUserChatToolDebugMode.mockReturnValue("full");
-    mockInitialMessages = [
+    mockResolvedThreadFetch([
       {
         id: "a1",
         role: "assistant",
@@ -1631,11 +1640,11 @@ describe("AgentChatPage", () => {
           },
         ],
       },
-    ];
+    ]);
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(screen.getByText("Consultar dados")).toBeInTheDocument();
+    expect(await screen.findByText("Consultar dados")).toBeInTheDocument();
     expect(screen.getByText(JSON.stringify({ rows: 1 }))).toBeInTheDocument();
     expect(
       screen.getByText(JSON.stringify({ query: "SELECT 1" }))
@@ -1645,7 +1654,7 @@ describe("AgentChatPage", () => {
 
   it("renders real Tool parts as non-expandable summaries without payloads on non-local user chat", async () => {
     mockUseUserChatToolDebugMode.mockReturnValue("summary");
-    mockInitialMessages = [
+    mockResolvedThreadFetch([
       {
         id: "a1",
         role: "assistant",
@@ -1659,11 +1668,11 @@ describe("AgentChatPage", () => {
           },
         ],
       },
-    ];
+    ]);
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(screen.getByText("Consultar dados")).toBeInTheDocument();
+    expect(await screen.findByText("Consultar dados")).toBeInTheDocument();
     expect(
       screen.queryByText(JSON.stringify({ rows: 1 }))
     ).not.toBeInTheDocument();
@@ -1674,7 +1683,7 @@ describe("AgentChatPage", () => {
   });
 
   it("renders non-empty reasoning parts separately from progress", async () => {
-    mockInitialMessages = [
+    mockResolvedThreadFetch([
       {
         id: "a1",
         role: "assistant",
@@ -1687,11 +1696,11 @@ describe("AgentChatPage", () => {
           { type: "text", text: "13 + 17 = 30." },
         ],
       },
-    ];
+    ]);
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(screen.getByText("Raciocínio")).toBeInTheDocument();
+    expect(await screen.findByText("Raciocínio")).toBeInTheDocument();
     expect(
       screen.getByText("Vou calcular a soma antes de responder.")
     ).toBeInTheDocument();
@@ -1701,7 +1710,7 @@ describe("AgentChatPage", () => {
   });
 
   it("ignores empty reasoning parts", async () => {
-    mockInitialMessages = [
+    mockResolvedThreadFetch([
       {
         id: "a1",
         role: "assistant",
@@ -1710,12 +1719,12 @@ describe("AgentChatPage", () => {
           { type: "text", text: "Resposta pronta." },
         ],
       },
-    ];
+    ]);
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
+    expect(await screen.findByText("Resposta pronta.")).toBeInTheDocument();
     expect(screen.queryByText("Raciocínio")).not.toBeInTheDocument();
-    expect(screen.getByText("Resposta pronta.")).toBeInTheDocument();
   });
 
   it("grows the composer until 9 lines and then enables textarea scroll", async () => {
@@ -1794,7 +1803,9 @@ describe("AgentChatPage", () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
-      expect(mockSetMessages).toHaveBeenCalledWith([]);
+      expect(
+        screen.getByRole("button", { name: "Abrir ações rápidas" })
+      ).not.toBeDisabled();
     });
 
     fireEvent.click(
@@ -1922,7 +1933,7 @@ describe("AgentChatPage", () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
-      expect(mockSetMessages).toHaveBeenCalledWith([]);
+      expect(screen.getByTestId("quick-actions-trigger")).not.toBeDisabled();
     });
 
     const getTrigger = () => screen.getByTestId("quick-actions-trigger");
@@ -1933,8 +1944,10 @@ describe("AgentChatPage", () => {
 
     fireEvent.click(getTrigger());
 
-    expect(getTrigger()).toHaveAttribute("data-state", "open");
-    expect(getIcon()).toHaveAttribute("data-state", "open");
+    await waitFor(() => {
+      expect(getTrigger()).toHaveAttribute("data-state", "open");
+      expect(getIcon()).toHaveAttribute("data-state", "open");
+    });
 
     fireEvent.click(getTrigger());
 

@@ -983,6 +983,85 @@ describe("TellerAgentTranscript", () => {
     jest.useRealTimers();
   });
 
+  it("keeps semantic error outputs visible instead of completed-removal", () => {
+    jest.useFakeTimers();
+
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                output: { ok: false, message: "Consulta indisponível." },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+
+    jest.useRealTimers();
+  });
+
+  it("keeps tool-only historical turns visible despite later assistant text", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        status="ready"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "u1",
+            role: "user",
+            parts: [{ type: "text", text: "Consulte meus dados" }],
+          },
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [{ type: "tool-get_user_data", state: "output-available" }],
+          },
+          {
+            id: "u2",
+            role: "user",
+            parts: [{ type: "text", text: "Agora resuma" }],
+          },
+          {
+            id: "a2",
+            role: "assistant",
+            parts: [{ type: "text", text: "Resposta posterior." }],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("Consultar dados output-available")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Resposta posterior.")).toBeInTheDocument();
+  });
+
   it("keeps multiple completed tools visible until the last tool completes", () => {
     jest.useFakeTimers();
 

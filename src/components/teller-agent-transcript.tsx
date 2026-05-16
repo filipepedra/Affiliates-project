@@ -160,24 +160,20 @@ function getToolDisplayState(part: TellerAgentTranscriptPart) {
   return toolState;
 }
 
-function getToolStateKey(part: TellerAgentTranscriptPart) {
-  return getToolState(part.state);
-}
-
 function isRunningTool(part: TellerAgentTranscriptPart) {
-  return RUNNING_TOOL_STATES.has(getToolStateKey(part));
+  return RUNNING_TOOL_STATES.has(getToolDisplayState(part));
 }
 
 function isCompletedTool(part: TellerAgentTranscriptPart) {
-  return COMPLETED_TOOL_STATES.has(getToolStateKey(part));
+  return COMPLETED_TOOL_STATES.has(getToolDisplayState(part));
 }
 
 function isErrorTool(part: TellerAgentTranscriptPart) {
-  return ERROR_TOOL_STATES.has(getToolStateKey(part));
+  return ERROR_TOOL_STATES.has(getToolDisplayState(part));
 }
 
 function isTerminalTool(part: TellerAgentTranscriptPart) {
-  return TERMINAL_TOOL_STATES.has(getToolStateKey(part));
+  return TERMINAL_TOOL_STATES.has(getToolDisplayState(part));
 }
 
 function isNonEmptyReasoningPart(part: TellerAgentTranscriptPart) {
@@ -500,6 +496,12 @@ export function TellerAgentTranscript({
         hasEarlierRemovableCompletedTool: false,
       });
 
+      if (item.message.role === "user") {
+        hasLaterAssistantText = false;
+        hasLaterRunningTool = false;
+        continue;
+      }
+
       if (item.message.role !== "assistant") {
         continue;
       }
@@ -516,6 +518,10 @@ export function TellerAgentTranscript({
     let hasEarlierRemovableCompletedTool = false;
 
     flatParts.forEach(item => {
+      if (item.message.role === "user") {
+        hasEarlierRemovableCompletedTool = false;
+      }
+
       const flags = flagsByKey.get(item.key);
 
       if (flags) {

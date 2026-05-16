@@ -217,16 +217,6 @@ function getPreservedBuildChartPayload(value: unknown) {
   return parsed.success ? parsed.data : undefined;
 }
 
-function getPreservedGetUserDataInput(value: unknown) {
-  if (value === null || typeof value !== "object") {
-    return undefined;
-  }
-
-  const sql = (value as { sql?: unknown }).sql;
-
-  return typeof sql === "string" ? { sql } : undefined;
-}
-
 function sanitizeAdminToolPart(
   part: AdminTellerAgentConversationMessagePart
 ): AdminTellerAgentConversationMessagePart {
@@ -245,10 +235,6 @@ function sanitizeAdminToolPart(
     Boolean(errorText)
   );
   const isErrorPart = normalizedState === "output-error";
-  const preservedGetUserDataInput =
-    part.type === "tool-get_user_data"
-      ? getPreservedGetUserDataInput(part.input)
-      : undefined;
 
   return {
     ...part,
@@ -258,9 +244,7 @@ function sanitizeAdminToolPart(
         ? undefined
         : isErrorPart
           ? part.input
-          : (preservedChartInput ??
-            preservedGetUserDataInput ??
-            redactAdminToolPayload(part.input)),
+          : (preservedChartInput ?? redactAdminToolPayload(part.input)),
     // Error tool cards preserve raw input/output/error payloads for admin
     // debugging. Non-error generic tool outputs remain structurally redacted;
     // chart payloads stay visible for the shared renderer and chart-contract
