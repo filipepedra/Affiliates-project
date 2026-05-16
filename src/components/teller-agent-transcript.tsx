@@ -537,6 +537,11 @@ export function TellerAgentTranscript({
   const allRemovableCompletedToolsHidden = removableCompletedToolKeys.every(
     key => hiddenTransientToolKeys.has(key)
   );
+  const currentTurnMessages = renderableMessages.slice(messageStartIndex);
+  const shouldReservePendingAssistantSlot =
+    hasActiveTransientGeneration &&
+    currentTurnMessages.some(({ message }) => message.role === "user") &&
+    !currentTurnMessages.some(({ message }) => message.role === "assistant");
 
   return (
     <div
@@ -685,6 +690,9 @@ export function TellerAgentTranscript({
           </div>
         );
       })}
+      {shouldReservePendingAssistantSlot ? (
+        <div aria-hidden="true" data-testid="pending-assistant-slot" />
+      ) : null}
     </div>
   );
 }

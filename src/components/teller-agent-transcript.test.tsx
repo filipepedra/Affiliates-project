@@ -953,6 +953,62 @@ describe("TellerAgentTranscript", () => {
     jest.useRealTimers();
   });
 
+  it("reserves the pending assistant slot before the SDK inserts its empty message", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        status="streaming"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "u1",
+            role: "user",
+            parts: [{ type: "text", text: "Analise meus dados" }],
+          },
+        ]}
+      />
+    );
+
+    const transcript = screen.getByTestId("conversation-messages");
+    const pendingSlot = screen.getByTestId("pending-assistant-slot");
+
+    expect(pendingSlot).toBeInTheDocument();
+    expect(transcript.lastElementChild).toBe(pendingSlot);
+  });
+
+  it("does not duplicate the pending assistant slot after the empty assistant message exists", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        status="streaming"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "u1",
+            role: "user",
+            parts: [{ type: "text", text: "Analise meus dados" }],
+          },
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [],
+          },
+        ]}
+      />
+    );
+
+    const transcript = screen.getByTestId("conversation-messages");
+
+    expect(
+      screen.queryByTestId("pending-assistant-slot")
+    ).not.toBeInTheDocument();
+    expect(transcript.children).toHaveLength(2);
+  });
+
   it("replaces completed chart tool cards with chart artifacts immediately in transient mode", () => {
     jest.useFakeTimers();
 
