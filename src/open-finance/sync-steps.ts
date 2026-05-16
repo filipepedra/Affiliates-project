@@ -2814,6 +2814,7 @@ export async function syncCreditCardTransactions(
       const effectiveFresh = fresh && !hasGap;
       let modeUsed: string = effectiveFresh ? "incremental" : "full";
       let latestTransactionDateTimeMs = 0;
+      let receivedTransactionsCount = 0;
       let newTransactionsCount = 0;
       let reconciledBillIds = 0;
       let reconciledBillPlaceholders = 0;
@@ -3138,6 +3139,7 @@ export async function syncCreditCardTransactions(
         if (transactions.length === 0) {
           return;
         }
+        receivedTransactionsCount += transactions.length;
         collectedTransactions.push(...transactions);
         await flushCollectedTransactions();
       };
@@ -3183,13 +3185,13 @@ export async function syncCreditCardTransactions(
 
       if (
         !effectiveFresh ||
-        collectedTransactions.length === 0 ||
+        receivedTransactionsCount === 0 ||
         fallbacks[card.creditCardAccountId] === "current_error"
       ) {
         // Try bills first when coming from incremental path
         if (
           effectiveFresh &&
-          collectedTransactions.length === 0 &&
+          receivedTransactionsCount === 0 &&
           card.billIds.length > 0
         ) {
           const billTransactions = await fetchBillTransactions(
@@ -3204,7 +3206,7 @@ export async function syncCreditCardTransactions(
           }
         }
 
-        if (collectedTransactions.length === 0) {
+        if (receivedTransactionsCount === 0) {
           modeUsed = effectiveFresh ? "fallback_full" : "full";
           const fromDate =
             card.lastTransactionUpdate || subMonths(new Date(), 12);

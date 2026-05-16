@@ -3582,6 +3582,31 @@ describe("sync-steps credit card transaction lookup optimization", () => {
     );
   });
 
+  it("does not treat an exactly flushed incremental response as empty", async () => {
+    const transactions = Array.from({ length: 1000 }, (_, index) =>
+      makeTransaction(`tx-current-flushed-${index}`)
+    );
+
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: transactions,
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        makeCard({
+          lastTransactionUpdate: new Date("2026-03-01T00:00:00Z"),
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+        }),
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledTimes(1000);
+    expect(creditCardsApi.getAllTransactions).not.toHaveBeenCalled();
+  });
+
   it("counts duplicate transaction IDs across pages as one new persisted transaction", async () => {
     creditCardsApi.getAllTransactions
       .mockResolvedValueOnce({
