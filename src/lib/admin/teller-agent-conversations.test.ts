@@ -66,6 +66,22 @@ function sqlValues(sql: unknown) {
   return (sql as { values?: unknown[] }).values ?? [];
 }
 
+const validChartPayload = {
+  type: "bar",
+  title: "Gastos",
+  valueFormat: "currency",
+  defaultPeriodKey: "month",
+  xAxisLabel: "Categoria",
+  series: [{ key: "expenses", label: "Gastos" }],
+  periods: [
+    {
+      key: "month",
+      label: "Mês",
+      data: [{ x: "Mercado", values: [{ key: "expenses", value: 120 }] }],
+    },
+  ],
+};
+
 describe("admin Teller Agent conversations helper", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -567,17 +583,95 @@ describe("admin Teller Agent conversations helper", () => {
         toolCallId: undefined,
         input: undefined,
         output: undefined,
-        errorText: JSON.stringify({
-          redacted: true,
-          reason:
-            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
-          summary: { type: "string", stringLength: 25 },
-        }),
+        errorText: "Saldo da conta 123 falhou",
       },
     ]);
   });
 
-  it("normalizes semantic tool failure outputs as errors before redacting admin detail", async () => {
+  it("preserves raw get_user_data error payloads in admin detail", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                input: { sql: "SELECT * FROM missing WHERE userId = $1" },
+                output: "Nao consegui executar a consulta no banco agora.",
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts[0]).toEqual({
+      type: "tool-get_user_data",
+      state: "output-error",
+      toolCallId: undefined,
+      input: { sql: "SELECT * FROM missing WHERE userId = $1" },
+      output: "Nao consegui executar a consulta no banco agora.",
+      errorText: "Nao consegui executar a consulta no banco agora.",
+    });
+  });
+
+  it("preserves valid build_chart inputs for admin debugging", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: validChartPayload,
+                output: validChartPayload,
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts[0]).toMatchObject({
+      type: "tool-build_chart",
+      input: validChartPayload,
+      output: validChartPayload,
+    });
+  });
+
+  it("normalizes semantic tool failure outputs and preserves raw error payloads", async () => {
     queryMock
       .mockResolvedValueOnce([
         {
@@ -624,12 +718,7 @@ describe("admin Teller Agent conversations helper", () => {
         toolCallId: undefined,
         input: undefined,
         output: { error: true, message: "periods: Required" },
-        errorText: JSON.stringify({
-          redacted: true,
-          reason:
-            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
-          summary: { type: "string", stringLength: 17 },
-        }),
+        errorText: "periods: Required",
       },
       {
         type: "tool-firecrawl_search",
@@ -637,17 +726,10 @@ describe("admin Teller Agent conversations helper", () => {
         toolCallId: undefined,
         input: undefined,
         output: {
-          redacted: true,
-          reason:
-            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
-          summary: { type: "object", keys: ["failure", "ok"] },
+          ok: false,
+          failure: { message: "Não consegui consultar a web." },
         },
-        errorText: JSON.stringify({
-          redacted: true,
-          reason:
-            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
-          summary: { type: "string", stringLength: 29 },
-        }),
+        errorText: "Não consegui consultar a web.",
       },
     ]);
   });

@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { tellerAgentChartPayloadSchema } from "@/lib/teller-agent/chart-payload";
 import {
   TELLER_AGENT_LEGACY_THREAD_PREFIX,
   TELLER_AGENT_RESOURCE_PREFIX,
@@ -210,6 +211,22 @@ function normalizeAdminToolState(
   return state;
 }
 
+function getPreservedBuildChartPayload(value: unknown) {
+  const parsed = tellerAgentChartPayloadSchema.safeParse(value);
+
+  return parsed.success ? parsed.data : undefined;
+}
+
+function getPreservedGetUserDataInput(value: unknown) {
+  if (value === null || typeof value !== "object") {
+    return undefined;
+  }
+
+  const sql = (value as { sql?: unknown }).sql;
+
+  return typeof sql === "string" ? { sql } : undefined;
+}
+
 function sanitizeAdminToolPart(
   part: AdminTellerAgentConversationMessagePart
 ): AdminTellerAgentConversationMessagePart {
@@ -219,23 +236,42 @@ function sanitizeAdminToolPart(
 
   const semanticErrorText = getSemanticToolErrorText(part.output);
   const errorText = part.errorText ?? semanticErrorText;
+  const preservedChartInput =
+    part.type === "tool-build_chart"
+      ? getPreservedBuildChartPayload(part.input)
+      : undefined;
+  const normalizedState = normalizeAdminToolState(
+    part.state,
+    Boolean(errorText)
+  );
+  const isErrorPart = normalizedState === "output-error";
+  const preservedGetUserDataInput =
+    part.type === "tool-get_user_data"
+      ? getPreservedGetUserDataInput(part.input)
+      : undefined;
 
   return {
     ...part,
-    state: normalizeAdminToolState(part.state, Boolean(errorText)),
+    state: normalizedState,
     input:
-      part.input === undefined ? undefined : redactAdminToolPayload(part.input),
-    // Completed chart outputs are preserved intentionally so the admin transcript
-    // can render the same aggregate chart visualization users saw; all generic
-    // tool payloads remain structurally redacted.
-    output:
-      part.output === undefined || part.type === "tool-build_chart"
-        ? part.output
-        : redactAdminToolPayload(part.output),
-    errorText:
-      errorText === undefined
+      part.input === undefined
         ? undefined
-        : JSON.stringify(redactAdminToolPayload(errorText)),
+        : isErrorPart
+          ? part.input
+          : (preservedChartInput ??
+            preservedGetUserDataInput ??
+            redactAdminToolPayload(part.input)),
+    // Error tool cards preserve raw input/output/error payloads for admin
+    // debugging. Non-error generic tool outputs remain structurally redacted;
+    // chart payloads stay visible for the shared renderer and chart-contract
+    // debugging.
+    output:
+      part.output === undefined
+        ? undefined
+        : isErrorPart || part.type === "tool-build_chart"
+          ? part.output
+          : redactAdminToolPayload(part.output),
+    errorText: errorText === undefined ? undefined : errorText,
   };
 }
 
