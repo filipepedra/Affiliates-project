@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronRight } from "lucide-react";
+import { CaretRight } from "@phosphor-icons/react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -34,8 +34,8 @@ export function BoxButton({
           <p className="text-sm text-muted-foreground">{secondaryText}</p>
         )}
       </div>
-      <ChevronRight
-        className="h-7 w-7 text-muted-foreground"
+      <CaretRight
+        className="h-6 w-6 text-muted-foreground"
         aria-hidden="true"
       />
     </div>

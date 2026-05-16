@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { CheckCircle, Copy, Receipt } from "lucide-react";
+import { CheckCircle, Copy } from "lucide-react";
 import { PixLogo, Receipt as ReceiptPhosphor } from "@phosphor-icons/react";
 import { BoxButton } from "@/components/box-button";
 import { EmptyState } from "@/components/empty-state";
@@ -541,7 +541,7 @@ export function SettleDrawer({
                     <div>
                       <EmptyState
                         icon={
-                          <Receipt className="h-6 w-6 text-muted-foreground" />
+                          <ReceiptPhosphor className="h-6 w-6 text-muted-foreground" />
                         }
                         titleText="Pagamento não encontrado"
                         bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."

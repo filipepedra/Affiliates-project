@@ -49,9 +49,13 @@ import {
   LogOut,
   MoreVertical,
   PencilLine,
-  Receipt,
 } from "lucide-react";
-import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
+import {
+  CheckCircle as PhosphorCheckCircle,
+  HandArrowDown,
+  HandArrowUp,
+  Receipt as PhosphorReceipt,
+} from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -779,10 +783,10 @@ function GroupExpensesPage() {
   const isFetchingNextPageRef = useRef(isFetchingNextPage);
   const hasLoadError = Boolean(
     groupError ||
-      currentSplitsError ||
-      splitBalancesError ||
-      checkpointError ||
-      settlementsError
+    currentSplitsError ||
+    splitBalancesError ||
+    checkpointError ||
+    settlementsError
   );
   const lastReportedErrorRef = useRef<string | null>(null);
   const registerTerminalHandledRef = useRef(false);
@@ -865,7 +869,7 @@ function GroupExpensesPage() {
     (split: SplitItem) =>
       Boolean(
         currentUser?.id &&
-          (isCurrentUserOwner || split.createdByUserId === currentUser.id)
+        (isCurrentUserOwner || split.createdByUserId === currentUser.id)
       ),
     [currentUser?.id, isCurrentUserOwner]
   );
@@ -873,7 +877,7 @@ function GroupExpensesPage() {
     (settlement: SerializedSplitSettlement) =>
       Boolean(
         currentUser?.id &&
-          (isCurrentUserOwner || settlement.createdByUserId === currentUser.id)
+        (isCurrentUserOwner || settlement.createdByUserId === currentUser.id)
       ),
     [currentUser?.id, isCurrentUserOwner]
   );
@@ -2244,7 +2248,10 @@ function GroupExpensesPage() {
           }}
         />
       )}
-      <CheckCircle className="relative h-6 w-6 text-emerald-600" aria-hidden />
+      <PhosphorCheckCircle
+        className="relative h-6 w-6 text-emerald-600"
+        aria-hidden
+      />
     </motion.div>
   );
   const balanceIndicatorSkeleton = (
@@ -2683,7 +2690,7 @@ function GroupExpensesPage() {
             }
             const requiresHistoryConfirmation = Boolean(
               latestCheckpointDate &&
-                date.getTime() <= latestCheckpointDate.getTime()
+              date.getTime() <= latestCheckpointDate.getTime()
             );
             setRemoveSplitRequiresHistoryConfirmation(
               requiresHistoryConfirmation
@@ -2795,7 +2802,7 @@ function GroupExpensesPage() {
             }
             const requiresHistoryConfirmation = Boolean(
               latestCheckpointDate &&
-                settlementDate.getTime() <= latestCheckpointDate.getTime()
+              settlementDate.getTime() <= latestCheckpointDate.getTime()
             );
             setRemoveSplitRequiresHistoryConfirmation(
               requiresHistoryConfirmation
@@ -2967,7 +2974,9 @@ function GroupExpensesPage() {
         !isLoadingSettlements && (
           <div className="py-8">
             <EmptyState
-              icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
+              icon={
+                <PhosphorReceipt className="h-6 w-6 text-muted-foreground" />
+              }
               titleText="Não foi possível carregar os itens"
               bodyText="Tente novamente mais tarde."
               ctaText="Tentar novamente"
@@ -3141,7 +3150,7 @@ function GroupExpensesPage() {
                   >
                     <EmptyState
                       icon={
-                        <Receipt className="h-6 w-6 text-muted-foreground" />
+                        <PhosphorReceipt className="h-6 w-6 text-muted-foreground" />
                       }
                       titleText="Nenhum item dividido"
                       bodyText="Adicione itens no grupo para começar a acompanhar as divisões"
@@ -3651,7 +3660,7 @@ function GroupExpensesPage() {
                               eligibleCheckpointSegments.length === 0 && (
                                 <EmptyState
                                   icon={
-                                    <Receipt className="h-6 w-6 text-muted-foreground" />
+                                    <PhosphorReceipt className="h-6 w-6 text-muted-foreground" />
                                   }
                                   titleText={
                                     drawerTransactionType === "DEBITO"
