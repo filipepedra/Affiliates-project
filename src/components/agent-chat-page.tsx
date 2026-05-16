@@ -446,7 +446,7 @@ export function AgentChatPage({
                     generationRunId={generationRunId}
                     messageStartIndex={progressMessageStartIndex}
                   />
-                  <div className={isEmptyBootstrap ? "mt-6" : undefined}>
+                  <div className={isEmptyBootstrap ? "mt-2" : undefined}>
                     <TellerAgentStreamingIndicator label={indicatorLabel} />
                   </div>
                   <ConversationScrollButton />
