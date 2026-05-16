@@ -2,12 +2,21 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 
+type ExtensionContextLike = {
+  sessionManager?: {
+    getSessionFile?: () => string | undefined;
+  };
+};
+
 type ExtensionAPI = {
   events: {
     emit(eventName: string, payload: unknown): void;
     on(eventName: string, handler: (event: unknown) => void): void;
   };
-  on(eventName: string, handler: (event: unknown) => void): void;
+  on(
+    eventName: string,
+    handler: (event: unknown, ctx?: ExtensionContextLike) => void
+  ): void;
 };
 
 type LogLevel = "DEBUG" | "INFO" | "WARN" | "ERROR";
@@ -33,6 +42,7 @@ type RuntimeState = {
 };
 
 const OWNER_SYMBOL = Symbol.for("pi-cmux-status:owner");
+const SUBAGENTS_MANAGER_SYMBOL = Symbol.for("pi-subagents:manager");
 const DEFAULT_SOCKET_PATH = "/tmp/cmux.sock";
 const SOCKET_TIMEOUT_MS = 3_000;
 const RPC_TIMEOUT_MS = 10_000;
@@ -364,6 +374,31 @@ function getToolName(event: unknown): string | undefined {
     : undefined;
 }
 
+function isPrimarySession(ctx: ExtensionContextLike | undefined): boolean {
+  const getSessionFile = ctx?.sessionManager?.getSessionFile;
+  if (typeof getSessionFile !== "function") return true;
+
+  try {
+    return typeof getSessionFile.call(ctx.sessionManager) === "string";
+  } catch {
+    return true;
+  }
+}
+
+function hasRunningSubagents(): boolean | undefined {
+  const globalWithManager = globalThis as typeof globalThis & {
+    [SUBAGENTS_MANAGER_SYMBOL]?: { hasRunning?: unknown };
+  };
+  const hasRunning = globalWithManager[SUBAGENTS_MANAGER_SYMBOL]?.hasRunning;
+  if (typeof hasRunning !== "function") return undefined;
+
+  try {
+    return Boolean(hasRunning());
+  } catch {
+    return undefined;
+  }
+}
+
 export const __testables = {
   extractPiStatusSurfaceId,
   extractSurfaceIds,
@@ -375,16 +410,10 @@ export const __testables = {
 };
 
 export default function piCmuxStatusExtension(pi: ExtensionAPI) {
+  const instanceId = randomUUID();
   const globalOwner = globalThis as typeof globalThis & {
-    [OWNER_SYMBOL]?: true;
+    [OWNER_SYMBOL]?: string;
   };
-
-  if (globalOwner[OWNER_SYMBOL]) {
-    log(pi, "extension_instance_ignored", {}, "DEBUG");
-    return;
-  }
-
-  globalOwner[OWNER_SYMBOL] = true;
 
   const workspaceId = process.env.CMUX_WORKSPACE_ID;
   const statusKey = getOwnerStatusKey();
@@ -403,6 +432,8 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
     return;
   }
 
+  const isActiveOwner = () => globalOwner[OWNER_SYMBOL] === instanceId;
+
   const state: RuntimeState = {
     agentRunning: false,
     activeToolCallIds: new Set<string>(),
@@ -410,6 +441,7 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
     activeSubagentIds: new Set<string>(),
     hasError: false,
   };
+  const terminalSubagentIds = new Set<string>();
 
   let lastStatusValue: string | undefined;
   let lastStatusKind: StatusKind | undefined;
@@ -660,7 +692,25 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
     spinnerTimer.unref?.();
   }
 
+  function reconcileSubagentState(): void {
+    const hasRunning = hasRunningSubagents();
+    if (hasRunning !== false || state.activeSubagentIds.size === 0) return;
+
+    const activeCount = state.activeSubagentIds.size;
+    state.activeSubagentIds.clear();
+    log(
+      pi,
+      "subagent_state_reconciled",
+      { activeCountBefore: activeCount, managerHasRunning: hasRunning },
+      "DEBUG"
+    );
+  }
+
   function renderStatus(force = false): void {
+    if (!isActiveOwner()) return;
+
+    reconcileSubagentState();
+
     const kind = statusKindForState(state);
     const value = formatStatusValue(state, spinnerFrameIndex);
 
@@ -682,12 +732,15 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
     state.activeToolCallIds.clear();
     state.askUserQuestionToolCallIds.clear();
     state.activeSubagentIds.clear();
+    terminalSubagentIds.clear();
     state.hasError = false;
   }
 
   function markSubagentActive(event: unknown): void {
+    if (!isActiveOwner()) return;
+
     const id = getEventId(event);
-    if (!id) return;
+    if (!id || terminalSubagentIds.has(id)) return;
     state.activeSubagentIds.add(id);
     log(
       pi,
@@ -699,8 +752,16 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
   }
 
   function markSubagentInactive(event: unknown, failed: boolean): void {
+    if (!isActiveOwner()) return;
+
     const id = getEventId(event);
-    if (id) state.activeSubagentIds.delete(id);
+    if (id) {
+      state.activeSubagentIds.delete(id);
+      terminalSubagentIds.add(id);
+      if (terminalSubagentIds.size > 500) {
+        terminalSubagentIds.delete(terminalSubagentIds.values().next().value);
+      }
+    }
     if (failed) state.hasError = true;
     log(
       pi,
@@ -715,7 +776,13 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
     renderStatus();
   }
 
-  pi.on("session_start", () => {
+  pi.on("session_start", (_event, ctx) => {
+    if (!isPrimarySession(ctx)) {
+      log(pi, "extension_instance_ignored", { reason: "subagent_session" }, "DEBUG");
+      return;
+    }
+
+    globalOwner[OWNER_SYMBOL] = instanceId;
     resetRuntimeState();
     lastStatusValue = undefined;
     lastStatusKind = undefined;
@@ -724,23 +791,31 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
   });
 
   pi.on("input", () => {
+    if (!isActiveOwner()) return;
+
     state.hasError = false;
     renderStatus();
   });
 
   pi.on("agent_start", () => {
+    if (!isActiveOwner()) return;
+
     state.agentRunning = true;
     state.hasError = false;
     renderStatus();
   });
 
   pi.on("agent_end", event => {
+    if (!isActiveOwner()) return;
+
     state.agentRunning = false;
     if (isErrorEvent(event)) state.hasError = true;
     renderStatus();
   });
 
   pi.on("tool_call", event => {
+    if (!isActiveOwner()) return;
+
     if (getToolName(event) !== ASK_USER_QUESTION_TOOL_NAME) return;
     const toolCallId = getToolCallId(event);
     if (!toolCallId) return;
@@ -749,12 +824,16 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
   });
 
   pi.on("tool_execution_start", event => {
+    if (!isActiveOwner()) return;
+
     const toolCallId = getToolCallId(event);
     if (toolCallId) state.activeToolCallIds.add(toolCallId);
     renderStatus();
   });
 
   pi.on("tool_execution_end", event => {
+    if (!isActiveOwner()) return;
+
     const toolCallId = getToolCallId(event);
     if (toolCallId) {
       state.activeToolCallIds.delete(toolCallId);
@@ -767,9 +846,12 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
   });
 
   pi.on("session_shutdown", () => {
+    if (!isActiveOwner()) return;
+
     resetRuntimeState();
     stopSpinner();
     clearStatus();
+    delete globalOwner[OWNER_SYMBOL];
   });
 
   pi.events.on("subagents:created", markSubagentActive);
@@ -787,6 +869,4 @@ export default function piCmuxStatusExtension(pi: ExtensionAPI) {
   );
   pi.events.on("subagents:failed", event => markSubagentInactive(event, true));
 
-  renderStatus(true);
-  scheduleStartupCleanup();
 }
