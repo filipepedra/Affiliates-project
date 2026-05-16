@@ -59,7 +59,7 @@ function GroupsPage() {
       )}
 
       {!isLoading && groups.length > 0 && (
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           {groups.map(group => {
             const Icon = getGroupIcon(group.icon);
             const memberCount = group.members?.length ?? 0;
