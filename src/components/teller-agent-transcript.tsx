@@ -87,8 +87,8 @@ const TERMINAL_TOOL_STATES = new Set<string>([
 ]);
 const TRANSIENT_COMPLETION_DELAY_MS = 500;
 const TRANSIENT_EXIT_STAGGER_MS = 80;
-const TRANSIENT_EXIT_DURATION_SECONDS =
-  process.env.NODE_ENV === "test" ? 0 : 0.16;
+const TRANSIENT_TOOL_FADE_DURATION_SECONDS =
+  process.env.NODE_ENV === "test" ? 0 : 0.2;
 
 function getToolState(state: string | undefined): ToolUIPart["state"] {
   return state && TOOL_STATES.has(state as ToolUIPart["state"])
@@ -661,17 +661,20 @@ export function TellerAgentTranscript({
 
                 return (
                   <div key={`${message.id}-${index}`}>
-                    <AnimatePresence initial={false}>
+                    <AnimatePresence initial={isActiveTransientPart}>
                       {shouldRenderToolCard ? (
                         <motion.div
                           key={partKey}
-                          initial={{ opacity: 1, y: 0 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: shouldReduceMotion ? 0 : -4 }}
+                          initial={
+                            isActiveTransientPart ? { opacity: 0 } : false
+                          }
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
                           transition={{
                             duration: shouldReduceMotion
                               ? 0
-                              : TRANSIENT_EXIT_DURATION_SECONDS,
+                              : TRANSIENT_TOOL_FADE_DURATION_SECONDS,
+                            ease: "easeInOut",
                           }}
                         >
                           {toolCard}
