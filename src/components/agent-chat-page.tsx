@@ -47,8 +47,8 @@ import {
 } from "@/components/ui/popover";
 import { TellerAgentTranscript } from "@/components/teller-agent-transcript";
 import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/hooks/use-toast";
 import { useStickToBottomGestures } from "@/hooks/use-stick-to-bottom-gestures";
+import { useUnavailableFeatureToast } from "@/hooks/use-unavailable-feature-toast";
 import { useTellerAgentThreadLifecycle } from "@/hooks/use-teller-agent-thread-lifecycle";
 import { useUserChatToolDebugMode } from "@/hooks/use-user-chat-tool-debug-mode";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
@@ -156,7 +156,7 @@ export function AgentChatPage({
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const posthog = usePostHog();
-  const { toast } = useToast();
+  const showUnavailableFeatureToast = useUnavailableFeatureToast();
   const toolDebugMode = useUserChatToolDebugMode();
   const {
     activeThreadId,
@@ -299,14 +299,6 @@ export function AgentChatPage({
         surface: "drawer",
       });
     }
-  };
-
-  const showUnavailableFeatureToast = () => {
-    toast({
-      title: "Em breve",
-      description: "Funcionalidade ainda não disponível",
-      variant: "warning",
-    });
   };
 
   const handleQuickActionSelect = (action: QuickAction) => {

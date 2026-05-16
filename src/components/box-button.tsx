@@ -42,7 +42,7 @@ export function BoxButton({
   );
 
   const sharedClassName = cn(
-    "teller-minimal-shadow rounded-xl border bg-card text-card-foreground transition-shadow hover:teller-hover-shadow",
+    "rounded-xl border bg-card text-card-foreground shadow-teller-minimal transition-shadow hover:shadow-teller-hover",
     "block w-full text-left",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
     "disabled:pointer-events-none disabled:opacity-50",

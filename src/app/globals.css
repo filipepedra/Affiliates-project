@@ -37,6 +37,10 @@
     --income: 89 76% 39%;
     --expense: 0 83% 56%;
 
+    --shadow-teller-minimal: 0 1px 4px rgba(0, 0, 0, 0.05);
+    --shadow-teller-hover: 0 4px 10px rgba(0, 0, 0, 0.08);
+    --shadow-teller-hover-strong: 0 5px 14px rgba(0, 0, 0, 0.11);
+
     --radius: 0.5rem;
 
     /* Chart colors */
@@ -83,6 +87,10 @@
     --ring: 229 95% 57%;
     --income: 89 76% 47%;
     --expense: 0 83% 64%;
+
+    --shadow-teller-minimal: 0 1px 4px rgba(0, 0, 0, 0.35);
+    --shadow-teller-hover: 0 4px 12px rgba(0, 0, 0, 0.45);
+    --shadow-teller-hover-strong: 0 6px 18px rgba(0, 0, 0, 0.55);
   }
 }
 
@@ -96,18 +104,6 @@
 }
 
 @layer utilities {
-  .teller-minimal-shadow {
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-  }
-
-  .teller-hover-shadow {
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
-  }
-
-  .teller-hover-shadow-strong {
-    box-shadow: 0 5px 14px rgba(0, 0, 0, 0.11);
-  }
-
   .button-text-shadow {
     text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
   }

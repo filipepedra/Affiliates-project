@@ -930,6 +930,40 @@ describe("FinancesView split transaction merging", () => {
     );
   });
 
+  it("centers analysis tabs when the manual transaction CTA is hidden", () => {
+    const { rerender } = render(
+      <FinancesView
+        hooks={hooks}
+        variant="analysis"
+        showManualTransactionCta={true}
+      />
+    );
+
+    const tabsRootWithCta = screen.getByRole("tablist").parentElement;
+    expect(tabsRootWithCta).toHaveClass("w-full", "sm:w-auto");
+    expect(tabsRootWithCta?.parentElement).toHaveClass(
+      "sm:flex-row",
+      "sm:items-center",
+      "sm:justify-between"
+    );
+
+    rerender(
+      <FinancesView
+        hooks={hooks}
+        variant="analysis"
+        showManualTransactionCta={false}
+      />
+    );
+
+    const tabsRootWithoutCta = screen.getByRole("tablist").parentElement;
+    expect(tabsRootWithoutCta).toHaveClass("w-full", "sm:w-auto");
+    expect(tabsRootWithoutCta?.parentElement).toHaveClass(
+      "items-center",
+      "sm:flex-row",
+      "sm:justify-center"
+    );
+  });
+
   it("initializes the Contas tab with all accounts selected", () => {
     render(<FinancesView hooks={hooks} />);
 

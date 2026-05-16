@@ -54,7 +54,7 @@ import {
   CheckCircle as PhosphorCheckCircle,
   HandArrowDown,
   HandArrowUp,
-  Receipt as PhosphorReceipt,
+  Receipt,
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
@@ -2974,9 +2974,7 @@ function GroupExpensesPage() {
         !isLoadingSettlements && (
           <div className="py-8">
             <EmptyState
-              icon={
-                <PhosphorReceipt className="h-6 w-6 text-muted-foreground" />
-              }
+              icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
               titleText="Não foi possível carregar os itens"
               bodyText="Tente novamente mais tarde."
               ctaText="Tentar novamente"
@@ -3150,7 +3148,7 @@ function GroupExpensesPage() {
                   >
                     <EmptyState
                       icon={
-                        <PhosphorReceipt className="h-6 w-6 text-muted-foreground" />
+                        <Receipt className="h-6 w-6 text-muted-foreground" />
                       }
                       titleText="Nenhum item dividido"
                       bodyText="Adicione itens no grupo para começar a acompanhar as divisões"
@@ -3660,7 +3658,7 @@ function GroupExpensesPage() {
                               eligibleCheckpointSegments.length === 0 && (
                                 <EmptyState
                                   icon={
-                                    <PhosphorReceipt className="h-6 w-6 text-muted-foreground" />
+                                    <Receipt className="h-6 w-6 text-muted-foreground" />
                                   }
                                   titleText={
                                     drawerTransactionType === "DEBITO"

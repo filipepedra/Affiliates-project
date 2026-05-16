@@ -73,6 +73,9 @@ const config = {
       },
       boxShadow: {
         soft: "0 1px 4px rgba(0, 0, 0, 0.05)",
+        "teller-minimal": "var(--shadow-teller-minimal)",
+        "teller-hover": "var(--shadow-teller-hover)",
+        "teller-hover-strong": "var(--shadow-teller-hover-strong)",
       },
       spacing: {
         "safe-10": "calc(2.5rem + env(safe-area-inset-bottom, 0px))",

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
+import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@phosphor-icons/react";
 import { CircularIconButton } from "@/components/circular-icon-button";
 
 describe("CircularIconButton", () => {
@@ -16,8 +17,8 @@ describe("CircularIconButton", () => {
       "w-8",
       "rounded-full",
       "border-border-strong",
-      "teller-minimal-shadow",
-      "hover:teller-hover-shadow-strong"
+      "shadow-teller-minimal",
+      "hover:shadow-teller-hover-strong"
     );
   });
 
@@ -39,5 +40,29 @@ describe("CircularIconButton", () => {
 
     expect(handleClick).toHaveBeenCalledTimes(1);
     expect(button).toHaveClass("border-primary");
+  });
+
+  it("forwards refs to the button element", () => {
+    const ref = createRef<HTMLButtonElement>();
+
+    render(
+      <CircularIconButton ref={ref} aria-label="Voltar">
+        <ArrowLeft aria-hidden />
+      </CircularIconButton>
+    );
+
+    expect(ref.current).toBe(screen.getByRole("button", { name: "Voltar" }));
+  });
+
+  it("propagates disabled state and supports type overrides", () => {
+    render(
+      <CircularIconButton aria-label="Salvar" disabled type="submit">
+        S
+      </CircularIconButton>
+    );
+
+    const button = screen.getByRole("button", { name: "Salvar" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("type", "submit");
   });
 });

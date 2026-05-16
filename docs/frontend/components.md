@@ -45,13 +45,15 @@ import { Receipt } from "@phosphor-icons/react";
 **Behavior**
 
 - Shared 32px circular icon button for compact icon-only actions.
-- Applies the stronger shared `border-border-strong`, white background, `teller-minimal-shadow`, and `hover:teller-hover-shadow-strong` treatment for compact circular actions.
+- Defaults `type="button"` to avoid accidental form submits; pass another `type` explicitly when needed.
+- Forwards refs to the underlying `<button>` for focus management and anchored primitives.
+- Applies the stronger shared `border-border-strong`, white background, `shadow-teller-minimal`, and `hover:shadow-teller-hover-strong` treatment for compact circular actions.
 
 **Usage**
 
 ```tsx
 import { CircularIconButton } from "@/components/circular-icon-button";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@phosphor-icons/react";
 
 <CircularIconButton aria-label="Voltar" onClick={handleBack}>
   <ArrowLeft className="text-black transition group-hover:text-primary" />
@@ -290,9 +292,10 @@ import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification
 
 **Supported variants**
 
-- `default`
-- `success`
-- `destructive`
+- `default` — neutral info icon.
+- `success` — emerald `CheckCircle` icon.
+- `destructive` — red `XCircle` icon.
+- `warning` — amber `Warning` icon for unavailable or cautionary states.
 
 **Usage**
 

@@ -8,8 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { CheckCircle, Copy } from "lucide-react";
-import { PixLogo, Receipt as ReceiptPhosphor } from "@phosphor-icons/react";
+import { Copy } from "lucide-react";
+import { CheckCircle, PixLogo, Receipt } from "@phosphor-icons/react";
 import { BoxButton } from "@/components/box-button";
 import { EmptyState } from "@/components/empty-state";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
@@ -428,7 +428,7 @@ export function SettleDrawer({
                   <BoxButton
                     onClick={onOpenRegisterSettlementFlow}
                     icon={
-                      <ReceiptPhosphor
+                      <Receipt
                         className="h-6 w-6 text-muted-foreground"
                         weight="regular"
                       />
@@ -541,7 +541,7 @@ export function SettleDrawer({
                     <div>
                       <EmptyState
                         icon={
-                          <ReceiptPhosphor className="h-6 w-6 text-muted-foreground" />
+                          <Receipt className="h-6 w-6 text-muted-foreground" />
                         }
                         titleText="Pagamento não encontrado"
                         bodyText="Seu banco pode levar alguns minutos para disponibilizar a transação. Tente novamente em instantes."
