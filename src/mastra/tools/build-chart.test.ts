@@ -1205,4 +1205,12 @@ describe("build_chart tool", () => {
       defaultPeriodKey: "last_3_months",
     });
   });
+
+  it("throws instead of returning Mastra validation-error envelopes", async () => {
+    await expect(
+      buildChartTool.execute?.({ type: "bar" } as never, {} as never)
+    ).rejects.toThrow(
+      "Não consegui montar o gráfico porque os dados recebidos não seguem o contrato esperado."
+    );
+  });
 });

@@ -152,6 +152,64 @@ function isAdminToolPart(
   return part.type.startsWith("tool-");
 }
 
+function isToolErrorMessage(value: unknown): value is string {
+  return typeof value === "string" && /^(não|nao) consegui\b/i.test(value);
+}
+
+function isSemanticToolErrorOutput(output: unknown) {
+  if (isToolErrorMessage(output)) {
+    return true;
+  }
+
+  if (output === null || typeof output !== "object") {
+    return false;
+  }
+
+  const record = output as { error?: unknown; ok?: unknown };
+
+  return record.error === true || record.ok === false;
+}
+
+function getSemanticToolErrorText(output: unknown) {
+  if (isToolErrorMessage(output)) {
+    return output;
+  }
+
+  if (!isSemanticToolErrorOutput(output)) {
+    return undefined;
+  }
+
+  const record = output as {
+    message?: unknown;
+    failure?: { message?: unknown };
+  };
+
+  if (typeof record.message === "string") {
+    return record.message;
+  }
+
+  if (typeof record.failure?.message === "string") {
+    return record.failure.message;
+  }
+
+  return "A ferramenta retornou erro.";
+}
+
+function normalizeAdminToolState(
+  state: string | undefined,
+  hasError: boolean
+): string | undefined {
+  if (state === "error" || hasError) {
+    return "output-error";
+  }
+
+  if (state === "result") {
+    return "output-available";
+  }
+
+  return state;
+}
+
 function sanitizeAdminToolPart(
   part: AdminTellerAgentConversationMessagePart
 ): AdminTellerAgentConversationMessagePart {
@@ -159,8 +217,12 @@ function sanitizeAdminToolPart(
     return part;
   }
 
+  const semanticErrorText = getSemanticToolErrorText(part.output);
+  const errorText = part.errorText ?? semanticErrorText;
+
   return {
     ...part,
+    state: normalizeAdminToolState(part.state, Boolean(errorText)),
     input:
       part.input === undefined ? undefined : redactAdminToolPayload(part.input),
     // Completed chart outputs are preserved intentionally so the admin transcript
@@ -171,9 +233,9 @@ function sanitizeAdminToolPart(
         ? part.output
         : redactAdminToolPayload(part.output),
     errorText:
-      part.errorText === undefined
+      errorText === undefined
         ? undefined
-        : JSON.stringify(redactAdminToolPayload(part.errorText)),
+        : JSON.stringify(redactAdminToolPayload(errorText)),
   };
 }
 
@@ -196,23 +258,25 @@ function readToolInvocationPart(
 
   const result = invocation.result ?? invocation.output;
   const state = typeof invocation.state === "string" ? invocation.state : null;
+  const semanticErrorText = getSemanticToolErrorText(result);
+  const errorText =
+    typeof invocation.errorText === "string"
+      ? invocation.errorText
+      : typeof invocation.error === "string"
+        ? invocation.error
+        : semanticErrorText;
 
   return [
     {
       type: `tool-${toolName}`,
-      state: state === "result" ? "output-available" : (state ?? undefined),
+      state: normalizeAdminToolState(state ?? undefined, Boolean(errorText)),
       toolCallId:
         typeof invocation.toolCallId === "string"
           ? invocation.toolCallId
           : undefined,
       input: invocation.args ?? invocation.input,
       output: result,
-      errorText:
-        typeof invocation.errorText === "string"
-          ? invocation.errorText
-          : typeof invocation.error === "string"
-            ? invocation.error
-            : undefined,
+      errorText,
     },
   ];
 }

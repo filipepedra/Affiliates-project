@@ -384,8 +384,9 @@ describe("TellerAgentTranscript", () => {
       />
     );
 
+    expect(screen.getByText("Gerar gráfico output-error")).toBeInTheDocument();
     expect(screen.getAllByText("Gerar gráfico output-available")).toHaveLength(
-      3
+      2
     );
     expect(screen.getAllByTestId("teller-agent-chart-card")).toHaveLength(2);
     expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
@@ -686,7 +687,143 @@ describe("TellerAgentTranscript", () => {
       />
     );
 
+    expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
     expect(screen.getByText("Falha redigida")).toBeInTheDocument();
+  });
+
+  it("renders legacy tool-invocation error states as tool errors", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "error",
+                errorText: "Falha redigida",
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Falha redigida")).toBeInTheDocument();
+  });
+
+  it("renders completed parts with error text as tool errors", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                errorText: "Falha redigida",
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Falha redigida")).toBeInTheDocument();
+  });
+
+  it("renders persisted validation-error outputs as tool errors", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { error: true, message: "periods: Required" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Gerar gráfico output-error")).toBeInTheDocument();
+    expect(screen.getByText(/periods: Required/)).toBeInTheDocument();
+  });
+
+  it("renders string failure outputs as tool errors", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                output: "Nao consegui executar a consulta no banco agora.",
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByText("Consultar dados output-error")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nao consegui executar a consulta/)
+    ).toBeInTheDocument();
+  });
+
+  it("renders safe failure outputs as tool errors", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-firecrawl_search",
+                state: "output-available",
+                output: {
+                  ok: false,
+                  failure: { message: "Não consegui consultar a web." },
+                },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Buscar na web output-error")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Não consegui consultar a web\./)
+    ).toBeInTheDocument();
   });
 
   it("falls back to generic tool rendering for invalid completed chart payloads", () => {

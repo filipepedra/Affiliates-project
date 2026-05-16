@@ -198,11 +198,39 @@ describe("admin Teller Agent conversations helper", () => {
     ).toEqual([
       {
         type: "tool-get_user_data",
-        state: "error",
+        state: "output-error",
         toolCallId: "call-error",
         input: { question: "saldo" },
         output: undefined,
         errorText: "falha",
+      },
+    ]);
+  });
+
+  it("extracts tool invocation string failure results as errors", () => {
+    expect(
+      extractDisplayableMastraMessageParts({
+        parts: [
+          {
+            type: "tool-invocation",
+            toolInvocation: {
+              toolName: "get_user_data",
+              toolCallId: "call-result-error",
+              state: "result",
+              args: { sql: "select" },
+              result: "Nao consegui executar a consulta no banco agora.",
+            },
+          },
+        ],
+      })
+    ).toEqual([
+      {
+        type: "tool-get_user_data",
+        state: "output-error",
+        toolCallId: "call-result-error",
+        input: { sql: "select" },
+        output: "Nao consegui executar a consulta no banco agora.",
+        errorText: "Nao consegui executar a consulta no banco agora.",
       },
     ]);
   });
@@ -544,6 +572,81 @@ describe("admin Teller Agent conversations helper", () => {
           reason:
             "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
           summary: { type: "string", stringLength: 25 },
+        }),
+      },
+    ]);
+  });
+
+  it("normalizes semantic tool failure outputs as errors before redacting admin detail", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { error: true, message: "periods: Required" },
+              },
+              {
+                type: "tool-firecrawl_search",
+                state: "output-available",
+                output: {
+                  ok: false,
+                  failure: { message: "Não consegui consultar a web." },
+                },
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts).toEqual([
+      {
+        type: "tool-build_chart",
+        state: "output-error",
+        toolCallId: undefined,
+        input: undefined,
+        output: { error: true, message: "periods: Required" },
+        errorText: JSON.stringify({
+          redacted: true,
+          reason:
+            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+          summary: { type: "string", stringLength: 17 },
+        }),
+      },
+      {
+        type: "tool-firecrawl_search",
+        state: "output-error",
+        toolCallId: undefined,
+        input: undefined,
+        output: {
+          redacted: true,
+          reason:
+            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+          summary: { type: "object", keys: ["failure", "ok"] },
+        },
+        errorText: JSON.stringify({
+          redacted: true,
+          reason:
+            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+          summary: { type: "string", stringLength: 29 },
         }),
       },
     ]);

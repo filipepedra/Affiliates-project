@@ -49,7 +49,9 @@ Do not expose Firecrawl credentials with `NEXT_PUBLIC_`.
 
 ## Failure Behavior
 
-The wrappers return structured safe failures instead of exposing secrets or hanging the chat. Failure codes:
+The wrappers return structured safe failures for runtime MCP failures instead of exposing secrets or hanging the chat. Mastra validation-error envelopes from local wrapper input/output validation are thrown after execution so newly persisted failed calls use an error state instead of a successful output containing `{ error: true }`. The transcript/admin UI also treats legacy safe-failure outputs such as `ok: false` as error badges.
+
+Failure codes:
 
 - `mcp_config_missing`
 - `mcp_config_invalid`

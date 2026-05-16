@@ -91,9 +91,73 @@ const TRANSIENT_TOOL_FADE_DURATION_SECONDS =
   process.env.NODE_ENV === "test" ? 0 : 0.2;
 
 function getToolState(state: string | undefined): ToolUIPart["state"] {
+  if (state === "error") {
+    return "output-error";
+  }
+
+  if (state === "result") {
+    return "output-available";
+  }
+
   return state && TOOL_STATES.has(state as ToolUIPart["state"])
     ? (state as ToolUIPart["state"])
     : "output-available";
+}
+
+function isToolErrorMessage(value: unknown): value is string {
+  return typeof value === "string" && /^(não|nao) consegui\b/i.test(value);
+}
+
+function isErrorOutput(output: unknown) {
+  if (isToolErrorMessage(output)) {
+    return true;
+  }
+
+  if (output === null || typeof output !== "object") {
+    return false;
+  }
+
+  const record = output as { error?: unknown; ok?: unknown };
+
+  return record.error === true || record.ok === false;
+}
+
+function getToolErrorTextFromOutput(output: unknown) {
+  if (isToolErrorMessage(output)) {
+    return output;
+  }
+
+  if (!isErrorOutput(output)) {
+    return undefined;
+  }
+
+  const record = output as {
+    message?: unknown;
+    failure?: { message?: unknown };
+  };
+
+  if (typeof record.message === "string") {
+    return record.message;
+  }
+
+  if (typeof record.failure?.message === "string") {
+    return record.failure.message;
+  }
+
+  return "A ferramenta retornou erro.";
+}
+
+function getToolDisplayState(part: TellerAgentTranscriptPart) {
+  const toolState = getToolState(part.state);
+
+  if (
+    toolState === "output-available" &&
+    (Boolean(part.errorText) || isErrorOutput(part.output))
+  ) {
+    return "output-error";
+  }
+
+  return toolState;
 }
 
 function getToolStateKey(part: TellerAgentTranscriptPart) {
@@ -349,7 +413,7 @@ function TellerAgentTranscriptToolPart({
   toolDebugMode,
   className,
 }: TellerAgentTranscriptToolPartProps) {
-  const toolState = getToolState(toolPart.state);
+  const toolState = getToolDisplayState(toolPart);
   const isFullDebug = toolDebugMode === "full";
 
   if (!isFullDebug) {
@@ -377,7 +441,12 @@ function TellerAgentTranscriptToolPart({
       />
       <ToolContent>
         <ToolInput input={toolPart.input || {}} />
-        <ToolOutput output={toolPart.output} errorText={toolPart.errorText} />
+        <ToolOutput
+          output={toolPart.output}
+          errorText={
+            toolPart.errorText ?? getToolErrorTextFromOutput(toolPart.output)
+          }
+        />
       </ToolContent>
     </Tool>
   );
