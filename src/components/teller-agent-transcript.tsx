@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ToolUIPart } from "ai";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ChartNoAxesColumnIncreasingIcon,
   DatabaseIcon,
@@ -251,9 +251,33 @@ type FlatTranscriptPart = {
   partIndex: number;
 };
 
-function flattenParts(messages: TellerAgentTranscriptMessage[]) {
-  return messages.flatMap((message, messageIndex) =>
-    getRenderableParts(message).map((part, partIndex) => ({
+type RenderableTranscriptMessage = {
+  message: TellerAgentTranscriptMessage;
+  messageIndex: number;
+  parts: TellerAgentTranscriptPart[];
+};
+
+type PartSequencingFlags = {
+  hasLaterAssistantText: boolean;
+  hasLaterRunningTool: boolean;
+  hasEarlierRemovableCompletedTool: boolean;
+};
+
+function getRenderableMessages(
+  messages: TellerAgentTranscriptMessage[]
+): RenderableTranscriptMessage[] {
+  return messages.map((message, messageIndex) => ({
+    message,
+    messageIndex,
+    parts: getRenderableParts(message),
+  }));
+}
+
+function flattenParts(
+  renderableMessages: RenderableTranscriptMessage[]
+): FlatTranscriptPart[] {
+  return renderableMessages.flatMap(({ message, messageIndex, parts }) =>
+    parts.map((part, partIndex) => ({
       key: getPartKey(message, messageIndex, part, partIndex),
       message,
       messageIndex,
@@ -312,78 +336,123 @@ export function TellerAgentTranscript({
   messages,
   toolDebugMode,
   toolDisplayMode = "persistent_timeline",
+  status,
   generationRunId = 0,
   messageStartIndex = 0,
   className,
 }: TellerAgentTranscriptProps) {
-  const flatParts = useMemo(() => flattenParts(messages), [messages]);
+  const shouldReduceMotion = useReducedMotion();
+  const isTerminalGenerationStatus = status === "ready" || status === "error";
+  const hasActiveTransientGeneration =
+    toolDisplayMode === "transient_user_sequence" &&
+    generationRunId > 0 &&
+    !isTerminalGenerationStatus;
+  const renderableMessages = useMemo(
+    () => getRenderableMessages(messages),
+    [messages]
+  );
+  const flatParts = useMemo(
+    () => flattenParts(renderableMessages),
+    [renderableMessages]
+  );
   const transientToolParts = useMemo(
     () =>
       flatParts.filter(
         item =>
-          toolDisplayMode === "transient_user_sequence" &&
-          generationRunId > 0 &&
+          hasActiveTransientGeneration &&
           item.message.role === "assistant" &&
           item.messageIndex >= messageStartIndex &&
           isToolPart(item.part)
       ),
-    [flatParts, generationRunId, messageStartIndex, toolDisplayMode]
+    [flatParts, hasActiveTransientGeneration, messageStartIndex]
   );
+  const partSequencingByKey = useMemo(() => {
+    const flagsByKey = new Map<string, PartSequencingFlags>();
+    let hasLaterAssistantText = false;
+    let hasLaterRunningTool = false;
+
+    for (let index = flatParts.length - 1; index >= 0; index -= 1) {
+      const item = flatParts[index];
+
+      flagsByKey.set(item.key, {
+        hasLaterAssistantText,
+        hasLaterRunningTool,
+        hasEarlierRemovableCompletedTool: false,
+      });
+
+      if (item.message.role !== "assistant") {
+        continue;
+      }
+
+      if (isTextPart(item.part)) {
+        hasLaterAssistantText = true;
+      }
+
+      if (isToolPart(item.part) && isRunningTool(item.part)) {
+        hasLaterRunningTool = true;
+      }
+    }
+
+    let hasEarlierRemovableCompletedTool = false;
+
+    flatParts.forEach(item => {
+      const flags = flagsByKey.get(item.key);
+
+      if (flags) {
+        flags.hasEarlierRemovableCompletedTool =
+          hasEarlierRemovableCompletedTool;
+      }
+
+      if (
+        hasActiveTransientGeneration &&
+        item.message.role === "assistant" &&
+        item.messageIndex >= messageStartIndex &&
+        isToolPart(item.part) &&
+        isCompletedTool(item.part) &&
+        !parseCompletedChartPayload(item.part)
+      ) {
+        hasEarlierRemovableCompletedTool = true;
+      }
+    });
+
+    return flagsByKey;
+  }, [flatParts, hasActiveTransientGeneration, messageStartIndex]);
   const hasRunningTransientTool = transientToolParts.some(item =>
     isRunningTool(item.part)
   );
   const hasTransientTool = transientToolParts.length > 0;
-  const hasLaterAssistantPart = (
-    item: FlatTranscriptPart,
-    predicate: (part: TellerAgentTranscriptPart) => boolean
-  ) =>
-    flatParts.some(
-      candidate =>
-        candidate.message.role === "assistant" &&
-        predicate(candidate.part) &&
-        (candidate.messageIndex > item.messageIndex ||
-          (candidate.messageIndex === item.messageIndex &&
-            candidate.partIndex > item.partIndex))
-    );
-  const hasLaterAssistantText = (item: FlatTranscriptPart) =>
-    hasLaterAssistantPart(item, isTextPart);
-  const hasLaterRunningTool = (item: FlatTranscriptPart) =>
-    hasLaterAssistantPart(
-      item,
-      part => isToolPart(part) && isRunningTool(part)
-    );
-  const removableCompletedToolKeys = transientToolParts
-    .filter(
-      item =>
-        isCompletedTool(item.part) && !parseCompletedChartPayload(item.part)
-    )
-    .map(item => item.key);
-  const removableErrorToolKeys = transientToolParts
-    .filter(
-      item =>
-        isErrorTool(item.part) &&
-        (hasLaterAssistantText(item) || hasLaterRunningTool(item))
-    )
-    .map(item => item.key);
+  const removableCompletedToolKeys = useMemo(
+    () =>
+      transientToolParts
+        .filter(
+          item =>
+            isCompletedTool(item.part) && !parseCompletedChartPayload(item.part)
+        )
+        .map(item => item.key),
+    [transientToolParts]
+  );
+  const removableErrorToolKeys = useMemo(
+    () =>
+      transientToolParts
+        .filter(item => {
+          const flags = partSequencingByKey.get(item.key);
+
+          return (
+            isErrorTool(item.part) &&
+            (flags?.hasLaterAssistantText || flags?.hasLaterRunningTool)
+          );
+        })
+        .map(item => item.key),
+    [partSequencingByKey, transientToolParts]
+  );
   const allTransientToolsTerminal =
     hasTransientTool &&
     transientToolParts.every(item => isTerminalTool(item.part));
-  const shouldDelayAssistantTextPart = (
-    messageIndex: number,
-    partIndex: number
-  ) =>
+  const shouldDelayAssistantTextPart = (partKey: string) =>
     toolDisplayMode === "transient_user_sequence" &&
-    transientToolParts.some(
-      item =>
-        isCompletedTool(item.part) &&
-        !parseCompletedChartPayload(item.part) &&
-        (item.messageIndex < messageIndex ||
-          (item.messageIndex === messageIndex && item.partIndex < partIndex))
-    );
+    Boolean(partSequencingByKey.get(partKey)?.hasEarlierRemovableCompletedTool);
   const scheduledErrorToolHideKeysRef = useRef<Set<string>>(new Set());
-  const errorToolHideTimersRef = useRef<ReturnType<typeof window.setTimeout>[]>(
-    []
-  );
+  const errorToolHideTimersRef = useRef<number[]>([]);
   const [hiddenTransientToolKeys, setHiddenTransientToolKeys] = useState<
     Set<string>
   >(new Set());
@@ -431,7 +500,7 @@ export function TellerAgentTranscript({
   }, [
     allTransientToolsTerminal,
     hasRunningTransientTool,
-    removableCompletedToolKeys.join("|"),
+    removableCompletedToolKeys,
     toolDisplayMode,
   ]);
 
@@ -463,7 +532,7 @@ export function TellerAgentTranscript({
     errorToolHideTimersRef.current.push(...timers);
 
     return undefined;
-  }, [removableErrorToolKeys.join("|"), toolDisplayMode]);
+  }, [removableErrorToolKeys, toolDisplayMode]);
 
   const allRemovableCompletedToolsHidden = removableCompletedToolKeys.every(
     key => hiddenTransientToolKeys.has(key)
@@ -477,9 +546,7 @@ export function TellerAgentTranscript({
       )}
       data-testid="conversation-messages"
     >
-      {messages.map((message, messageIndex) => {
-        const parts = getRenderableParts(message);
-
+      {renderableMessages.map(({ message, messageIndex, parts }) => {
         return (
           <div
             key={message.id}
@@ -492,7 +559,7 @@ export function TellerAgentTranscript({
                 message.role === "assistant";
               const isActiveTransientPart =
                 isTransientUserPart &&
-                generationRunId > 0 &&
+                hasActiveTransientGeneration &&
                 messageIndex >= messageStartIndex;
 
               if (
@@ -516,7 +583,7 @@ export function TellerAgentTranscript({
               if (part.type === "text" && typeof part.text === "string") {
                 if (
                   isActiveTransientPart &&
-                  shouldDelayAssistantTextPart(messageIndex, index) &&
+                  shouldDelayAssistantTextPart(partKey) &&
                   !allRemovableCompletedToolsHidden
                 ) {
                   return null;
@@ -571,13 +638,7 @@ export function TellerAgentTranscript({
                   isTransientUserPart &&
                   !isActiveTransientPart &&
                   (!isCompletedTool(part) ||
-                    !hasLaterAssistantText({
-                      key: partKey,
-                      message,
-                      messageIndex,
-                      part,
-                      partIndex: index,
-                    }) ||
+                    !partSequencingByKey.get(partKey)?.hasLaterAssistantText ||
                     (part.type === "tool-build_chart" && !chartPayload));
                 const shouldRenderToolCard =
                   shouldRenderPersistentToolCard ||
@@ -595,25 +656,23 @@ export function TellerAgentTranscript({
 
                 return (
                   <div key={`${message.id}-${index}`}>
-                    {process.env.NODE_ENV === "test" ? (
-                      toolCard
-                    ) : (
-                      <AnimatePresence initial={false}>
-                        {shouldRenderToolCard ? (
-                          <motion.div
-                            key={partKey}
-                            initial={{ opacity: 1, y: 0 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -4 }}
-                            transition={{
-                              duration: TRANSIENT_EXIT_DURATION_SECONDS,
-                            }}
-                          >
-                            {toolCard}
-                          </motion.div>
-                        ) : null}
-                      </AnimatePresence>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {shouldRenderToolCard ? (
+                        <motion.div
+                          key={partKey}
+                          initial={{ opacity: 1, y: 0 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: shouldReduceMotion ? 0 : -4 }}
+                          transition={{
+                            duration: shouldReduceMotion
+                              ? 0
+                              : TRANSIENT_EXIT_DURATION_SECONDS,
+                          }}
+                        >
+                          {toolCard}
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
                     {shouldRenderChartCard ? (
                       <TellerAgentChartCard payload={chartPayload} />
                     ) : null}

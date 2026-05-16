@@ -188,6 +188,8 @@ export function useTellerAgentThreadLifecycle({
       activeThreadIdRef.current = threadId;
       setReadyThreadId(null);
       setActiveThreadId(threadId);
+      setGenerationRunId(0);
+      setProgressMessageStartIndex(0);
       setIsBootstrapping(Boolean(options.showBootstrappingWhileHydrating));
       messagesRef.current = [];
       setMessages([]);

@@ -97,6 +97,16 @@ jest.mock("@/components/teller-agent-chart-card", () => {
   };
 });
 
+jest.mock("framer-motion", () => ({
+  AnimatePresence: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
+  motion: {
+    div: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  },
+  useReducedMotion: () => false,
+}));
+
 const chartOutput = {
   type: "line",
   title: "Gastos por mês",
@@ -646,6 +656,30 @@ describe("TellerAgentTranscript", () => {
     ).toBeInTheDocument();
   });
 
+  it("does not treat persisted messages as active transient progress after a generation settles", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="summary"
+        toolDisplayMode="transient_user_sequence"
+        status="ready"
+        generationRunId={1}
+        messageStartIndex={0}
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              { type: "tool-get_user_data", state: "output-available" },
+              { type: "text", text: "Resposta já salva." },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Resposta já salva.")).toBeInTheDocument();
+  });
+
   it("removes completed generic tools after the transient delay and stagger", () => {
     jest.useFakeTimers();
 
@@ -724,7 +758,9 @@ describe("TellerAgentTranscript", () => {
     expect(
       screen.getByText("Consultar dados output-available")
     ).toBeInTheDocument();
-    expect(screen.getByText("Buscar na web input-available")).toBeInTheDocument();
+    expect(
+      screen.getByText("Buscar na web input-available")
+    ).toBeInTheDocument();
 
     rerender(
       <TellerAgentTranscript
@@ -752,7 +788,9 @@ describe("TellerAgentTranscript", () => {
     expect(
       screen.queryByText("Consultar dados output-available")
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Buscar na web output-available")).toBeInTheDocument();
+    expect(
+      screen.getByText("Buscar na web output-available")
+    ).toBeInTheDocument();
 
     act(() => {
       jest.advanceTimersByTime(80);
@@ -846,7 +884,9 @@ describe("TellerAgentTranscript", () => {
     expect(
       screen.getByText("Consultar dados output-error")
     ).toBeInTheDocument();
-    expect(screen.getByText("Não consegui consultar os dados.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Não consegui consultar os dados.")
+    ).toBeInTheDocument();
 
     act(() => {
       jest.advanceTimersByTime(499);
@@ -863,7 +903,9 @@ describe("TellerAgentTranscript", () => {
     expect(
       screen.queryByText("Consultar dados output-error")
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Não consegui consultar os dados.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Não consegui consultar os dados.")
+    ).toBeInTheDocument();
 
     jest.useRealTimers();
   });
