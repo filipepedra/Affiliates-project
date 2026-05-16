@@ -29,6 +29,34 @@ import { EmptyState } from "@/components/empty-state";
 />;
 ```
 
+## CircularIconButton
+
+**Name**: `CircularIconButton`
+
+**Import**: `@/components/circular-icon-button`
+
+**Parameters**
+
+- `aria-label` (string): Accessible label for the icon-only button.
+- `children` (ReactNode): Icon rendered inside the circular button.
+- Other button props (optional): Forwarded to the root `<button>` element.
+
+**Behavior**
+
+- Shared 32px circular icon button for compact icon-only actions.
+- Applies the standard border, white background, subtle shadow, and hover border treatment.
+
+**Usage**
+
+```tsx
+import { CircularIconButton } from "@/components/circular-icon-button";
+import { ArrowLeft } from "lucide-react";
+
+<CircularIconButton aria-label="Voltar" onClick={handleBack}>
+  <ArrowLeft className="text-black transition group-hover:text-primary" />
+</CircularIconButton>;
+```
+
 ## TitleHeader
 
 **Name**: `TitleHeader`
