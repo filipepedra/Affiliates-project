@@ -17,7 +17,7 @@ describe("CircularIconButton", () => {
       "rounded-full",
       "border-border-strong",
       "teller-minimal-shadow",
-      "hover:teller-hover-shadow"
+      "hover:teller-hover-shadow-strong"
     );
   });
 
