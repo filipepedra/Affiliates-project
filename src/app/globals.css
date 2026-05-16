@@ -30,11 +30,16 @@
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 220 25% 93%;
+    --border: 213.3 22% 92%;
+    --border-strong: 214 20% 88%;
     --input: 220 25% 93%;
     --ring: 229 95% 47%;
     --income: 89 76% 39%;
     --expense: 0 83% 56%;
+
+    --shadow-teller-minimal: 0 1px 4px rgba(0, 0, 0, 0.05);
+    --shadow-teller-hover: 0 4px 10px rgba(0, 0, 0, 0.08);
+    --shadow-teller-hover-strong: 0 5px 14px rgba(0, 0, 0, 0.11);
 
     --radius: 0.5rem;
 
@@ -77,10 +82,15 @@
     --destructive-foreground: 210 40% 98%;
 
     --border: 220 25% 20%;
+    --border-strong: 220 20% 28%;
     --input: 220 25% 20%;
     --ring: 229 95% 57%;
     --income: 89 76% 47%;
     --expense: 0 83% 64%;
+
+    --shadow-teller-minimal: 0 1px 4px rgba(0, 0, 0, 0.35);
+    --shadow-teller-hover: 0 4px 12px rgba(0, 0, 0, 0.45);
+    --shadow-teller-hover-strong: 0 6px 18px rgba(0, 0, 0, 0.55);
   }
 }
 
@@ -94,14 +104,6 @@
 }
 
 @layer utilities {
-  .teller-minimal-shadow {
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-  }
-
-  .teller-hover-shadow {
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
-  }
-
   .button-text-shadow {
     text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
   }

@@ -29,6 +29,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TitleHeader } from "@/components/title-header";
+import { CircularIconButton } from "@/components/circular-icon-button";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { Form } from "@/components/ui/form";
@@ -48,9 +49,13 @@ import {
   LogOut,
   MoreVertical,
   PencilLine,
-  Receipt,
 } from "lucide-react";
-import { HandArrowDown, HandArrowUp } from "@phosphor-icons/react";
+import {
+  CheckCircle as PhosphorCheckCircle,
+  HandArrowDown,
+  HandArrowUp,
+  Receipt,
+} from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useGroup } from "@/hooks/use-group";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -778,10 +783,10 @@ function GroupExpensesPage() {
   const isFetchingNextPageRef = useRef(isFetchingNextPage);
   const hasLoadError = Boolean(
     groupError ||
-      currentSplitsError ||
-      splitBalancesError ||
-      checkpointError ||
-      settlementsError
+    currentSplitsError ||
+    splitBalancesError ||
+    checkpointError ||
+    settlementsError
   );
   const lastReportedErrorRef = useRef<string | null>(null);
   const registerTerminalHandledRef = useRef(false);
@@ -864,7 +869,7 @@ function GroupExpensesPage() {
     (split: SplitItem) =>
       Boolean(
         currentUser?.id &&
-          (isCurrentUserOwner || split.createdByUserId === currentUser.id)
+        (isCurrentUserOwner || split.createdByUserId === currentUser.id)
       ),
     [currentUser?.id, isCurrentUserOwner]
   );
@@ -872,7 +877,7 @@ function GroupExpensesPage() {
     (settlement: SerializedSplitSettlement) =>
       Boolean(
         currentUser?.id &&
-          (isCurrentUserOwner || settlement.createdByUserId === currentUser.id)
+        (isCurrentUserOwner || settlement.createdByUserId === currentUser.id)
       ),
     [currentUser?.id, isCurrentUserOwner]
   );
@@ -2243,7 +2248,10 @@ function GroupExpensesPage() {
           }}
         />
       )}
-      <CheckCircle className="relative h-6 w-6 text-emerald-600" aria-hidden />
+      <PhosphorCheckCircle
+        className="relative h-6 w-6 text-emerald-600"
+        aria-hidden
+      />
     </motion.div>
   );
   const balanceIndicatorSkeleton = (
@@ -2682,7 +2690,7 @@ function GroupExpensesPage() {
             }
             const requiresHistoryConfirmation = Boolean(
               latestCheckpointDate &&
-                date.getTime() <= latestCheckpointDate.getTime()
+              date.getTime() <= latestCheckpointDate.getTime()
             );
             setRemoveSplitRequiresHistoryConfirmation(
               requiresHistoryConfirmation
@@ -2794,7 +2802,7 @@ function GroupExpensesPage() {
             }
             const requiresHistoryConfirmation = Boolean(
               latestCheckpointDate &&
-                settlementDate.getTime() <= latestCheckpointDate.getTime()
+              settlementDate.getTime() <= latestCheckpointDate.getTime()
             );
             setRemoveSplitRequiresHistoryConfirmation(
               requiresHistoryConfirmation
@@ -3552,11 +3560,8 @@ function GroupExpensesPage() {
                       <DrawerHeader className="px-0 pt-10 pb-6 text-center">
                         <div className="relative flex items-center justify-center">
                           <DrawerTitle>Adicionar item</DrawerTitle>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="absolute right-0 h-8 w-8 rounded-full"
+                          <CircularIconButton
+                            className="absolute right-0"
                             onClick={toggleDrawerMode}
                             aria-label={
                               drawerMode === "manual"
@@ -3569,7 +3574,7 @@ function GroupExpensesPage() {
                             ) : (
                               <PencilLine className="h-4 w-4" />
                             )}
-                          </Button>
+                          </CircularIconButton>
                         </div>
                       </DrawerHeader>
                       <div className="pb-6">
@@ -3883,8 +3888,8 @@ function SelectableTransactionRow({
       role="button"
       tabIndex={0}
       className={cn(
-        "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-muted/40",
-        isSelected ? "border-primary bg-primary/5" : "bg-white"
+        "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition hover:bg-primary/[0.027]",
+        isSelected ? "border-border-strong bg-primary/[0.027]" : "bg-white"
       )}
       onClick={onToggle}
       onKeyDown={event => {

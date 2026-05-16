@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import * as Sentry from "@sentry/nextjs";
-import { BarChart3 } from "lucide-react";
+import { ChartBar } from "@phosphor-icons/react";
 import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { TitleHeader } from "@/components/title-header";
@@ -150,7 +150,7 @@ function GroupMonthlyChartPage() {
 
           {hasLoadError && !isLoadingSummary && !isLoadingGroup ? (
             <EmptyState
-              icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
+              icon={<ChartBar className="h-6 w-6 text-muted-foreground" />}
               titleText="Não foi possível carregar o gráfico"
               bodyText="Tente novamente em alguns instantes."
               ctaText="Tentar novamente"
@@ -166,7 +166,7 @@ function GroupMonthlyChartPage() {
           !hasLoadError &&
           !hasChartData ? (
             <EmptyState
-              icon={<BarChart3 className="h-6 w-6 text-muted-foreground" />}
+              icon={<ChartBar className="h-6 w-6 text-muted-foreground" />}
               titleText={emptyStateCopy.titleText}
               bodyText={emptyStateCopy.bodyText}
             />

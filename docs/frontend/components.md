@@ -8,7 +8,7 @@
 
 **Parameters**
 
-- `icon` (ReactNode): Icon or emoji shown inside the circle.
+- `icon` (ReactNode): Icon or emoji shown inside the circle. Use `@phosphor-icons/react` by default for this slot.
 - `titleText` (string): Title text for the empty state.
 - `bodyText` (string): Supporting description text.
 - `ctaText` (string, optional): Call-to-action label.
@@ -19,6 +19,7 @@
 
 ```tsx
 import { EmptyState } from "@/components/empty-state";
+import { Receipt } from "@phosphor-icons/react";
 
 <EmptyState
   icon={<Receipt className="h-6 w-6 text-muted-foreground" />}
@@ -27,6 +28,36 @@ import { EmptyState } from "@/components/empty-state";
   ctaText="Adicionar gastos"
   ctaFunction={() => setDrawerOpen(true)}
 />;
+```
+
+## CircularIconButton
+
+**Name**: `CircularIconButton`
+
+**Import**: `@/components/circular-icon-button`
+
+**Parameters**
+
+- `aria-label` (string): Accessible label for the icon-only button.
+- `children` (ReactNode): Icon rendered inside the circular button.
+- Other button props (optional): Forwarded to the root `<button>` element.
+
+**Behavior**
+
+- Shared 32px circular icon button for compact icon-only actions.
+- Defaults `type="button"` to avoid accidental form submits; pass another `type` explicitly when needed.
+- Forwards refs to the underlying `<button>` for focus management and anchored primitives.
+- Applies the stronger shared `border-border-strong`, white background, `shadow-teller-minimal`, and `hover:shadow-teller-hover-strong` treatment for compact circular actions.
+
+**Usage**
+
+```tsx
+import { CircularIconButton } from "@/components/circular-icon-button";
+import { ArrowLeft } from "@phosphor-icons/react";
+
+<CircularIconButton aria-label="Voltar" onClick={handleBack}>
+  <ArrowLeft className="text-black transition group-hover:text-primary" />
+</CircularIconButton>;
 ```
 
 ## TitleHeader
@@ -94,7 +125,7 @@ return (
 **Parameters**
 
 - `href` (string, optional): When provided, renders the component as a semantic link instead of a button.
-- `icon` (ReactNode): Icon element shown on the left.
+- `icon` (ReactNode): Icon element shown on the left. Use `@phosphor-icons/react` by default for this slot.
 - `titleText` (string): Primary label text.
 - `secondaryText` (string, optional): Supporting text below the title.
 - Other button props (optional): Forwarded to the root button element when `href` is not used.
@@ -109,17 +140,17 @@ return (
 
 ```tsx
 import { BoxButton } from "@/components/box-button";
-import { Home } from "lucide-react";
+import { House } from "@phosphor-icons/react";
 
 <BoxButton
-  icon={<Home className="h-6 w-6 text-muted-foreground" />}
+  icon={<House className="h-6 w-6 text-muted-foreground" />}
   titleText="Casal"
   secondaryText="2 membros"
 />;
 
 <BoxButton
   href="/split-group/123"
-  icon={<Home className="h-6 w-6 text-muted-foreground" />}
+  icon={<House className="h-6 w-6 text-muted-foreground" />}
   titleText="Abrir grupo"
 />;
 ```
@@ -261,9 +292,10 @@ import { WhatsAppNotificationSettings } from "@/components/whatsapp-notification
 
 **Supported variants**
 
-- `default`
-- `success`
-- `destructive`
+- `default` — neutral info icon.
+- `success` — emerald `CheckCircle` icon.
+- `destructive` — red `XCircle` icon.
+- `warning` — amber `Warning` icon for unavailable or cautionary states.
 
 **Usage**
 
@@ -353,6 +385,7 @@ import { AdminUserCombobox } from "@/components/admin/admin-user-combobox";
   - `DrawerDescription` is rendered as a sibling right after `DrawerHeader` (outside the header wrapper).
   - `headerClassName` applies only to `DrawerHeader` (title/title-icon row), not to the description node.
 - `titleIcon` (`ReactNode`, optional): Renders a decorative icon badge (`h-10 w-10 rounded-full bg-muted`) next to `title`.
+  - Use `@phosphor-icons/react` by default for this slot.
   - `titleIcon` is ignored when `title` is not provided.
 - `headerClassName` (`string`, optional): Extra classes for the auto `DrawerHeader`.
 - `titleClassName` (`string`, optional): Extra classes for the auto `DrawerTitle`.
@@ -369,6 +402,7 @@ import { AdminUserCombobox } from "@/components/admin/admin-user-combobox";
 
 ```tsx
 import { DrawerContent } from "@/components/ui/drawer";
+import { Users } from "@phosphor-icons/react";
 
 <DrawerContent title="Configurações">{/* conteúdo do drawer */}</DrawerContent>;
 
@@ -441,7 +475,7 @@ import { Drawer } from "@/components/ui/drawer";
 
 **Parameters**
 
-- `icon` (`ReactNode`): Icon rendered in the success state.
+- `icon` (`ReactNode`): Icon rendered in the success state. Use `@phosphor-icons/react` by default for this slot.
 - `title` (`string`): Success title text.
 - `description` (`string`): Success supporting description.
 - `className` (`string`, optional): Extra classes for the outer wrapper.
@@ -452,10 +486,10 @@ import { Drawer } from "@/components/ui/drawer";
 
 ```tsx
 import { DrawerSuccessState } from "@/components/ui/drawer";
-import { CircleCheck } from "lucide-react";
+import { CheckCircle } from "@phosphor-icons/react";
 
 <DrawerSuccessState
-  icon={<CircleCheck className="h-5 w-5 text-primary" />}
+  icon={<CheckCircle className="h-5 w-5 text-primary" />}
   title="Pagamento registrado"
   description="Seu pagamento foi registrado com sucesso."
 >

@@ -20,9 +20,9 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 const cardSurfaceClassName =
-  "teller-minimal-shadow border border-border bg-white";
+  "border border-border bg-white shadow-teller-minimal";
 const secondaryCardSurfaceClassName =
-  "teller-minimal-shadow border border-border bg-white";
+  "border border-border bg-white shadow-teller-minimal";
 
 const accountLogoScaleByBank: Record<string, string> = {
   "banco do brasil": "scale-[0.78]",
@@ -46,9 +46,9 @@ function ActionShortcut({
     <>
       <span
         className={cn(
-          "teller-minimal-shadow flex h-11 w-11 items-center justify-center rounded-full border border-border bg-white",
+          "flex h-11 w-11 items-center justify-center rounded-full border border-border bg-white shadow-teller-minimal",
           onClick &&
-            "cursor-pointer transition-shadow hover:teller-hover-shadow",
+            "cursor-pointer transition-shadow hover:shadow-teller-hover",
           iconClassName
         )}
       >
@@ -101,7 +101,7 @@ function SummaryInfoCard({
     "flex min-h-[150px] w-full flex-col border px-[14px] pb-4 pt-3.5 text-left",
     secondaryCardSurfaceClassName,
     onClick &&
-      "cursor-pointer transition-shadow hover:teller-hover-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+      "cursor-pointer transition-shadow hover:shadow-teller-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
     className
   );
 
@@ -228,7 +228,7 @@ export function BankAccountsOverview() {
         type="button"
         onClick={() => router.push("/accounts")}
         className={cn(
-          "mt-5 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left transition-shadow hover:teller-hover-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+          "mt-5 w-full rounded-t-[18px] rounded-b-[8px] px-4 py-[13px] text-left transition-shadow hover:shadow-teller-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
           cardSurfaceClassName
         )}
       >

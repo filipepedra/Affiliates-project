@@ -14,6 +14,7 @@ import {
   UserRound,
   Wallet,
 } from "lucide-react";
+import { Bank } from "@phosphor-icons/react";
 import { BankLogo } from "@/components/bank-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/empty-state";
@@ -197,7 +198,7 @@ function HomeScreenStory({
           <div className="flex-1 flex flex-col w-full md:w-1/2 md:mx-auto">
             {showWelcome ? (
               <EmptyState
-                icon={<Landmark className="h-6 w-6" />}
+                icon={<Bank className="h-6 w-6" />}
                 titleText="Conecte sua primeira conta"
                 bodyText="Conecte seu banco para começar a acompanhar suas finanças no Teller."
                 ctaText="Conectar banco"

@@ -9,7 +9,7 @@ import {
   useWatch,
 } from "react-hook-form";
 import { z } from "zod";
-import { CheckCircle } from "lucide-react";
+import { CheckCircle } from "@phosphor-icons/react";
 import {
   Drawer,
   DrawerContent,

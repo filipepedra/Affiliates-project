@@ -27,7 +27,10 @@ const config = {
     },
     extend: {
       colors: {
-        border: "hsl(var(--border))",
+        border: {
+          DEFAULT: "hsl(var(--border))",
+          strong: "hsl(var(--border-strong))",
+        },
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
@@ -70,6 +73,9 @@ const config = {
       },
       boxShadow: {
         soft: "0 1px 4px rgba(0, 0, 0, 0.05)",
+        "teller-minimal": "var(--shadow-teller-minimal)",
+        "teller-hover": "var(--shadow-teller-hover)",
+        "teller-hover-strong": "var(--shadow-teller-hover-strong)",
       },
       spacing: {
         "safe-10": "calc(2.5rem + env(safe-area-inset-bottom, 0px))",

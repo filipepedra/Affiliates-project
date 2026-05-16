@@ -8,8 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { CheckCircle, Copy, Receipt } from "lucide-react";
-import { PixLogo, Receipt as ReceiptPhosphor } from "@phosphor-icons/react";
+import { Copy } from "lucide-react";
+import { CheckCircle, PixLogo, Receipt } from "@phosphor-icons/react";
 import { BoxButton } from "@/components/box-button";
 import { EmptyState } from "@/components/empty-state";
 import { TransactionTypeToggle } from "@/components/finances/TransactionTypeToggle";
@@ -428,7 +428,7 @@ export function SettleDrawer({
                   <BoxButton
                     onClick={onOpenRegisterSettlementFlow}
                     icon={
-                      <ReceiptPhosphor
+                      <Receipt
                         className="h-6 w-6 text-muted-foreground"
                         weight="regular"
                       />

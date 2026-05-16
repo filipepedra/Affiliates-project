@@ -1017,8 +1017,16 @@ export function FinancesView({
             ) : null}
           </div>
         ) : shouldRenderAnalysisTabs ? (
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            className={cn(
+              "flex flex-col gap-4",
+              shouldShowManualTransactionCta
+                ? "sm:flex-row sm:items-center sm:justify-between"
+                : "items-center sm:flex-row sm:justify-center"
+            )}
+          >
             <Tabs
+              className="w-full sm:w-auto"
               value={analysisTabValue}
               onValueChange={value =>
                 handleViewChange(value as AnalysisFinancesViewKey)

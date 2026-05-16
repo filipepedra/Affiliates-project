@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Layout } from "@/components/layout";
 import { withAuth } from "@/hoc/withAuth";
 import { useGroups } from "@/hooks/use-groups";
-import { CheckCircle, Users } from "lucide-react";
+import { CheckCircle, Users } from "@phosphor-icons/react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getGroupIcon } from "@/lib/expense-splitting/group-icons";
 import { EmptyState } from "@/components/empty-state";
@@ -59,7 +59,7 @@ function GroupsPage() {
       )}
 
       {!isLoading && groups.length > 0 && (
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           {groups.map(group => {
             const Icon = getGroupIcon(group.icon);
             const memberCount = group.members?.length ?? 0;
