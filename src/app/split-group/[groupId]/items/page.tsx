@@ -29,6 +29,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TitleHeader } from "@/components/title-header";
+import { CircularIconButton } from "@/components/circular-icon-button";
 import { EmptyState } from "@/components/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { Form } from "@/components/ui/form";
@@ -3552,11 +3553,8 @@ function GroupExpensesPage() {
                       <DrawerHeader className="px-0 pt-10 pb-6 text-center">
                         <div className="relative flex items-center justify-center">
                           <DrawerTitle>Adicionar item</DrawerTitle>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="absolute right-0 h-8 w-8 rounded-full"
+                          <CircularIconButton
+                            className="absolute right-0"
                             onClick={toggleDrawerMode}
                             aria-label={
                               drawerMode === "manual"
@@ -3569,7 +3567,7 @@ function GroupExpensesPage() {
                             ) : (
                               <PencilLine className="h-4 w-4" />
                             )}
-                          </Button>
+                          </CircularIconButton>
                         </div>
                       </DrawerHeader>
                       <div className="pb-6">
