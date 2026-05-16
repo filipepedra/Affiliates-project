@@ -218,29 +218,12 @@ function parseCompletedChartPayload(part: TellerAgentTranscriptPart) {
   return getChartPayloadFromPart(part);
 }
 
-function getRenderableParts(message: TellerAgentTranscriptMessage) {
-  const parts = message.parts?.length
+function getMessageParts(message: TellerAgentTranscriptMessage) {
+  return message.parts?.length
     ? message.parts
     : message.text
       ? [{ type: "text", text: message.text }]
       : [];
-
-  if (message.role !== "assistant") {
-    return parts;
-  }
-
-  const firstRenderableChartIndex = parts.findIndex(part =>
-    Boolean(getChartPayloadFromPart(part))
-  );
-
-  if (firstRenderableChartIndex === -1) {
-    return parts;
-  }
-
-  return parts.filter(
-    (part, index) =>
-      part.type !== "tool-build_chart" || index === firstRenderableChartIndex
-  );
 }
 
 type FlatTranscriptPart = {
@@ -264,13 +247,81 @@ type PartSequencingFlags = {
 };
 
 function getRenderableMessages(
-  messages: TellerAgentTranscriptMessage[]
+  messages: TellerAgentTranscriptMessage[],
+  toolDisplayMode: TellerAgentToolDisplayMode
 ): RenderableTranscriptMessage[] {
-  return messages.map((message, messageIndex) => ({
+  const renderableMessages = messages.map((message, messageIndex) => ({
     message,
     messageIndex,
-    parts: getRenderableParts(message),
+    parts: getMessageParts(message),
   }));
+
+  if (toolDisplayMode !== "transient_user_sequence") {
+    return renderableMessages;
+  }
+
+  const firstChartPartByTurnStartIndex = new Map<number, string>();
+  let currentTurnStartIndex = 0;
+
+  renderableMessages.forEach(({ message, messageIndex, parts }) => {
+    if (message.role === "user") {
+      currentTurnStartIndex = messageIndex;
+    }
+
+    if (message.role !== "assistant") {
+      return;
+    }
+
+    if (firstChartPartByTurnStartIndex.has(currentTurnStartIndex)) {
+      return;
+    }
+
+    const firstChartPartIndex = parts.findIndex(part =>
+      Boolean(getChartPayloadFromPart(part))
+    );
+
+    if (firstChartPartIndex !== -1) {
+      const firstChartPart = parts[firstChartPartIndex];
+
+      if (firstChartPart) {
+        firstChartPartByTurnStartIndex.set(
+          currentTurnStartIndex,
+          getPartKey(message, messageIndex, firstChartPart, firstChartPartIndex)
+        );
+      }
+    }
+  });
+
+  if (firstChartPartByTurnStartIndex.size === 0) {
+    return renderableMessages;
+  }
+
+  currentTurnStartIndex = 0;
+
+  return renderableMessages.map(({ message, messageIndex, parts }) => {
+    if (message.role === "user") {
+      currentTurnStartIndex = messageIndex;
+    }
+
+    const firstChartPartKey = firstChartPartByTurnStartIndex.get(
+      currentTurnStartIndex
+    );
+
+    if (!firstChartPartKey || message.role !== "assistant") {
+      return { message, messageIndex, parts };
+    }
+
+    return {
+      message,
+      messageIndex,
+      parts: parts.filter(
+        (part, partIndex) =>
+          part.type !== "tool-build_chart" ||
+          getPartKey(message, messageIndex, part, partIndex) ===
+            firstChartPartKey
+      ),
+    };
+  });
 }
 
 function flattenParts(
@@ -348,8 +399,8 @@ export function TellerAgentTranscript({
     generationRunId > 0 &&
     !isTerminalGenerationStatus;
   const renderableMessages = useMemo(
-    () => getRenderableMessages(messages),
-    [messages]
+    () => getRenderableMessages(messages, toolDisplayMode),
+    [messages, toolDisplayMode]
   );
   const flatParts = useMemo(
     () => flattenParts(renderableMessages),

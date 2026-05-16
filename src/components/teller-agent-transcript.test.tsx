@@ -312,10 +312,11 @@ describe("TellerAgentTranscript", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders only the first valid build_chart card in one assistant response", () => {
+  it("renders only the first valid build_chart card in one assistant response in transient mode", () => {
     render(
       <TellerAgentTranscript
         toolDebugMode="full"
+        toolDisplayMode="transient_user_sequence"
         messages={[
           {
             id: "m1",
@@ -347,9 +348,127 @@ describe("TellerAgentTranscript", () => {
     expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
     expect(screen.queryByText("Duplicado")).not.toBeInTheDocument();
     expect(
-      screen.queryByText("tool-build_chart output-available")
+      screen.queryByText("Gerar gráfico output-available")
     ).not.toBeInTheDocument();
     expect(screen.getByText("Resumo final.")).toBeInTheDocument();
+  });
+
+  it("renders every build_chart tool call in persistent timeline mode", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        toolDisplayMode="persistent_timeline"
+        messages={[
+          {
+            id: "m1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { error: true, message: "periods: Required" },
+              },
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: chartOutput,
+              },
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { ...chartOutput, title: "Duplicado" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getAllByText("Gerar gráfico output-available")).toHaveLength(
+      3
+    );
+    expect(screen.getAllByTestId("teller-agent-chart-card")).toHaveLength(2);
+    expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
+    expect(screen.getByText("Duplicado")).toBeInTheDocument();
+  });
+
+  it("deduplicates build_chart across assistant messages within one user turn in transient mode", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        toolDisplayMode="transient_user_sequence"
+        messages={[
+          { id: "m1", role: "user", text: "Faça um gráfico" },
+          {
+            id: "m2",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: chartOutput,
+              },
+              { type: "text", text: "Primeira análise." },
+            ],
+          },
+          {
+            id: "m3",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { ...chartOutput, title: "Duplicado" },
+              },
+              { type: "text", text: "Segunda análise." },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getAllByTestId("teller-agent-chart-card")).toHaveLength(1);
+    expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
+    expect(screen.queryByText("Duplicado")).not.toBeInTheDocument();
+  });
+
+  it("renders one build_chart card per user turn in transient mode", () => {
+    render(
+      <TellerAgentTranscript
+        toolDebugMode="full"
+        toolDisplayMode="transient_user_sequence"
+        messages={[
+          { id: "m1", role: "user", text: "Faça um gráfico" },
+          {
+            id: "m2",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: chartOutput,
+              },
+            ],
+          },
+          { id: "m3", role: "user", text: "Faça outro gráfico" },
+          {
+            id: "m4",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { ...chartOutput, title: "Gastos por categoria" },
+              },
+            ],
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getAllByTestId("teller-agent-chart-card")).toHaveLength(2);
+    expect(screen.getByText("Gastos por mês")).toBeInTheDocument();
+    expect(screen.getByText("Gastos por categoria")).toBeInTheDocument();
   });
 
   it("renders a chart from valid build_chart input when the stored output is a validation error", () => {
