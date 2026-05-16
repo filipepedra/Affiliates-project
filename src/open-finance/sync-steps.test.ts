@@ -3439,6 +3439,341 @@ describe("sync-steps credit card transactions pagination", () => {
   });
 });
 
+describe("sync-steps credit card transaction lookup optimization", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.creditCardBill.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.findMany.mockResolvedValue([]);
+    prisma.creditCardTransaction.findUnique.mockResolvedValue(null);
+    prisma.creditCardTransaction.updateMany.mockResolvedValue({ count: 0 });
+    prisma.creditCardTransaction.create.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: data.transactionId,
+          transactionId: data.transactionId,
+          providerDedupeKey: data.providerDedupeKey,
+          providerTransactionIds: data.providerTransactionIds,
+          billId: data.billId,
+          creditCardBillId: data.creditCardBillId,
+        })
+    );
+    prisma.creditCardTransaction.update.mockResolvedValue({});
+    prisma.creditCard.update.mockResolvedValue({});
+  });
+
+  const makeTransaction = (
+    transactionId: string,
+    overrides: Partial<CreditCardApiTransaction> = {}
+  ): CreditCardApiTransaction => ({
+    transactionId,
+    identificationNumber: `ident-${transactionId}`,
+    transactionName: `Compra ${transactionId}`,
+    billId: "bill-lookup",
+    creditDebitType: "DEBIT",
+    transactionType: "A_VISTA",
+    paymentType: "A_VISTA",
+    feeType: "SEM_TAXA",
+    otherCreditsType: "NAO_SE_APLICA",
+    chargeNumber: 1,
+    amount: { amount: "10.00", currency: "BRL" },
+    brazilianAmount: { amount: "10.00", currency: "BRL" },
+    transactionDateTime: "2026-04-01T10:00:00Z",
+    ...overrides,
+  });
+
+  const makeCard = (overrides: Record<string, unknown> = {}) => ({
+    id: "card-lookup",
+    creditCardAccountId: "card-lookup-account",
+    consentId: "consent-lookup",
+    lastTransactionUpdate: null,
+    lastTransactionSync: null,
+    userId: "user-lookup",
+    billIds: [],
+    ...overrides,
+  });
+
+  const transactionLookupCalls = () =>
+    prisma.creditCardTransaction.findMany.mock.calls.filter(
+      ([args]: [{ where?: Record<string, unknown> }]) =>
+        args.where &&
+        ("transactionId" in args.where || "providerDedupeKey" in args.where)
+    );
+
+  it("prefetches existing credit card transactions once per lookup chunk instead of once per API page", async () => {
+    creditCardsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [makeTransaction("tx-page-1")],
+        links: { next: "page-2" },
+      })
+      .mockResolvedValueOnce({
+        data: [makeTransaction("tx-page-2")],
+        links: {},
+      });
+
+    const result = await syncCreditCardTransactions([makeCard()]);
+
+    expect(result.failed).toBe(0);
+    expect(creditCardsApi.getAllTransactions).toHaveBeenCalledTimes(2);
+    expect(transactionLookupCalls()).toHaveLength(2);
+    expect(transactionLookupCalls()[0][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          creditCardId: "card-lookup",
+          transactionId: { in: ["tx-page-1", "tx-page-2"] },
+        }),
+      })
+    );
+    expect(transactionLookupCalls()[1][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          creditCardId: "card-lookup",
+          providerDedupeKey: { in: ["tx-page-1", "tx-page-2"] },
+        }),
+      })
+    );
+  });
+
+  it("chunks credit card transaction prefetches at the lookup boundary", async () => {
+    const transactions = Array.from({ length: 1001 }, (_, index) =>
+      makeTransaction(`tx-boundary-${index}`)
+    );
+
+    creditCardsApi.getAllTransactions.mockResolvedValueOnce({
+      data: transactions,
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions([makeCard()]);
+    const lookupCalls = transactionLookupCalls();
+
+    expect(result.failed).toBe(0);
+    expect(lookupCalls).toHaveLength(4);
+    expect(lookupCalls[0][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          transactionId: {
+            in: transactions.slice(0, 1000).map(tx => tx.transactionId),
+          },
+        }),
+      })
+    );
+    expect(lookupCalls[1][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          providerDedupeKey: {
+            in: transactions.slice(0, 1000).map(tx => tx.transactionId),
+          },
+        }),
+      })
+    );
+    expect(lookupCalls[2][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          transactionId: { in: [transactions[1000].transactionId] },
+        }),
+      })
+    );
+    expect(lookupCalls[3][0]).toEqual(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          providerDedupeKey: { in: [transactions[1000].transactionId] },
+        }),
+      })
+    );
+  });
+
+  it("does not treat an exactly flushed incremental response as empty", async () => {
+    const transactions = Array.from({ length: 1000 }, (_, index) =>
+      makeTransaction(`tx-current-flushed-${index}`)
+    );
+
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: transactions,
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        makeCard({
+          lastTransactionUpdate: new Date("2026-03-01T00:00:00Z"),
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+        }),
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledTimes(1000);
+    expect(creditCardsApi.getAllTransactions).not.toHaveBeenCalled();
+  });
+
+  it("counts duplicate transaction IDs across pages as one new persisted transaction", async () => {
+    creditCardsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [makeTransaction("tx-duplicate")],
+        links: { next: "page-2" },
+      })
+      .mockResolvedValueOnce({
+        data: [makeTransaction("tx-duplicate")],
+        links: {},
+      });
+
+    const result = await syncCreditCardTransactions([makeCard()]);
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledTimes(1);
+    expect(prisma.creditCardTransaction.update).toHaveBeenCalledTimes(1);
+    expect(prisma.creditCard.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          lastTransactionUpdate: new Date("2026-04-01T10:00:00Z"),
+        }),
+      })
+    );
+  });
+
+  it("does not advance lastTransactionUpdate when all returned transactions already exist", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [makeTransaction("tx-existing")],
+      links: {},
+    });
+    prisma.creditCardTransaction.findMany
+      .mockResolvedValueOnce([
+        {
+          id: "existing-row",
+          transactionId: "tx-existing",
+          providerDedupeKey: "tx-existing",
+          providerTransactionIds: ["tx-existing"],
+          billId: null,
+          creditCardBillId: null,
+        },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([]);
+
+    const result = await syncCreditCardTransactions(
+      [
+        makeCard({
+          lastTransactionUpdate: new Date("2026-03-01T00:00:00Z"),
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+        }),
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.create).not.toHaveBeenCalled();
+    expect(prisma.creditCardTransaction.update).toHaveBeenCalledTimes(1);
+    expect(prisma.creditCard.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.not.objectContaining({
+          lastTransactionUpdate: expect.any(Date),
+        }),
+      })
+    );
+  });
+
+  it("advances lastTransactionUpdate when at least one truly new transaction is persisted", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [makeTransaction("tx-new")],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        makeCard({
+          lastTransactionUpdate: new Date("2026-03-01T00:00:00Z"),
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+        }),
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledTimes(1);
+    expect(prisma.creditCard.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          lastTransactionUpdate: new Date("2026-04-01T10:00:00Z"),
+        }),
+      })
+    );
+  });
+
+  it("does not persist unflushed pages or update cursors when pagination fails", async () => {
+    creditCardsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: [makeTransaction("tx-before-failure")],
+        links: { next: "same-page" },
+      })
+      .mockResolvedValueOnce({
+        data: [makeTransaction("tx-repeated-page")],
+        links: { next: "same-page" },
+      });
+
+    const result = await syncCreditCardTransactions([makeCard()]);
+
+    expect(result.failed).toBe(1);
+    expect(prisma.creditCardTransaction.create).not.toHaveBeenCalled();
+    expect(prisma.creditCard.update).not.toHaveBeenCalled();
+  });
+
+  it("caps buffered full-sync transactions by flushing completed chunks before later pagination failure", async () => {
+    const flushedTransactions = Array.from({ length: 1000 }, (_, index) =>
+      makeTransaction(`tx-flushed-${index}`)
+    );
+
+    creditCardsApi.getAllTransactions
+      .mockResolvedValueOnce({
+        data: flushedTransactions,
+        links: { next: "same-page" },
+      })
+      .mockResolvedValueOnce({
+        data: [makeTransaction("tx-repeated-page")],
+        links: { next: "same-page" },
+      });
+
+    const result = await syncCreditCardTransactions([makeCard()]);
+
+    expect(result.failed).toBe(1);
+    expect(prisma.creditCardTransaction.create).toHaveBeenCalledTimes(1000);
+    expect(prisma.creditCard.update).not.toHaveBeenCalled();
+  });
+
+  it("does not count invalid missing-amount transactions as new or use them for cursor advancement", async () => {
+    creditCardsApi.getCurrentTransactions.mockResolvedValueOnce({
+      data: [
+        {
+          ...makeTransaction("tx-invalid"),
+          amount: undefined,
+        } as unknown as CreditCardApiTransaction,
+      ],
+      links: {},
+    });
+
+    const result = await syncCreditCardTransactions(
+      [
+        makeCard({
+          lastTransactionUpdate: new Date("2026-03-01T00:00:00Z"),
+          lastTransactionSync: new Date("2026-04-14T00:00:00Z"),
+        }),
+      ],
+      { freshnessDays: 365 }
+    );
+
+    expect(result.failed).toBe(0);
+    expect(transactionLookupCalls()).toHaveLength(0);
+    expect(prisma.creditCardTransaction.create).not.toHaveBeenCalled();
+    expect(prisma.creditCard.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.not.objectContaining({
+          lastTransactionUpdate: expect.any(Date),
+        }),
+      })
+    );
+  });
+});
+
 describe("sync-steps credit card bills", () => {
   beforeEach(() => {
     jest.clearAllMocks();

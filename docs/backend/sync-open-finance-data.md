@@ -260,12 +260,13 @@ Flow:
 - If stale: go straight to full.
 - Full uses a 12-month window starting at `lastTransactionUpdate` (or 12 months ago if null).
 - Full and fallback-full pagination is fail-fast per card when `links.next` repeats (cyclic pagination): the affected card fails immediately with telemetry context (`pageCount`, repeated URL), while other cards in the same stage run continue.
+- Full and fallback-full card transaction pages are buffered with a bounded persistence chunk size. Completed chunks may be persisted during pagination to cap memory usage; if pagination later fails (cyclic next-link, page-limit overrun, or provider/API error), the affected card still fails and cursor fields are not updated, while any already-flushed transaction rows remain available for future dedupe/idempotent replay.
 - Credit-card persistence uses `CreditCardTransaction.providerDedupeKey` plus the unique index on `(creditCardId, providerDedupeKey)`. For Itaú cards, the key normalizes the observed `02A`/`02F` alias format by ignoring the alias marker and volatile suffix; for other institutions, the key remains the raw provider `transactionId`. `providerTransactionIds` stores all observed aliases. This prevents Itaú from creating two rows for the same internal card purchase when the same transaction appears first without a bill link and later with a bill link under a different external ID.
 
 Cursor updates:
 
 - `lastTransactionSync` always updates on success.
-- `lastTransactionUpdate` only advances if newer transactions arrived and `shouldAdvanceCursor` approves.
+- `lastTransactionUpdate` only advances when at least one truly new transaction row was persisted, the latest transaction timestamp is newer, and `shouldAdvanceCursor` approves. Provider replays that only update/merge existing rows do not move the cursor.
 - **Gap-recovery cursor**: when gap detection triggered a full sync but no transactions were returned (inactive card or empty API window), `lastTransactionUpdate` is advanced to `today - freshnessDays`. This closes the detected gap so the recovery doesn't re-fire on the next run and exhaust the 8/month historical quota.
 - This stage also runs placeholder-based Bill ID reconciliation. See `Bill ID reconciliation (cross-stage)`.
 

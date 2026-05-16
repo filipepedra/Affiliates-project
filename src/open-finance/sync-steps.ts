@@ -118,6 +118,8 @@ const CREDIT_CARD_LIMITS_PERMISSIONS_REQUIRED = [
 ] as const;
 
 const MAX_TRANSACTION_PAGES = 100;
+const CREDIT_CARD_TRANSACTION_LOOKUP_CHUNK_SIZE = 1000;
+const CREDIT_CARD_TRANSACTION_PERSIST_CHUNK_SIZE = 1000;
 const DETAIL_FETCH_BATCH_SIZE = 5;
 const DETAILS_FRESHNESS_DAYS = 7;
 const BILL_RECONCILIATION_DUE_DATE_WINDOW_DAYS = 40;
@@ -145,6 +147,22 @@ type ExistingCreditCardTransactionForDedupe = {
   billId: string | null;
   creditCardBillId: string | null;
 };
+
+const CREDIT_CARD_TRANSACTION_DEDUPE_SELECT = {
+  id: true,
+  transactionId: true,
+  providerDedupeKey: true,
+  providerTransactionIds: true,
+  billId: true,
+  creditCardBillId: true,
+} as const;
+
+function getCreditCardTransactionTimestampMs(
+  transaction: ApiCreditCardTransaction
+) {
+  const time = new Date(transaction.transactionDateTime).getTime();
+  return Number.isNaN(time) ? 0 : time;
+}
 
 type ExistingAccountTransactionForDedupe = {
   id: string;
@@ -2796,6 +2814,7 @@ export async function syncCreditCardTransactions(
       const effectiveFresh = fresh && !hasGap;
       let modeUsed: string = effectiveFresh ? "incremental" : "full";
       let latestTransactionDateTimeMs = 0;
+      let receivedTransactionsCount = 0;
       let newTransactionsCount = 0;
       let reconciledBillIds = 0;
       let reconciledBillPlaceholders = 0;
@@ -2803,139 +2822,154 @@ export async function syncCreditCardTransactions(
       let providerAliasesMerged = 0;
       let billFieldsEnriched = 0;
 
-      const processTransactions = async (
+      const collectedTransactions: ApiCreditCardTransaction[] = [];
+      const providerName = providerNameByCard.get(card.id);
+      const existingRowsByTransactionId = new Map<
+        string,
+        ExistingCreditCardTransactionForDedupe
+      >();
+      const existingRowsByProviderKey = new Map<
+        string,
+        ExistingCreditCardTransactionForDedupe
+      >();
+      const rememberExistingRows = (
+        rows: ExistingCreditCardTransactionForDedupe[]
+      ) => {
+        for (const row of rows) {
+          existingRowsByTransactionId.set(row.transactionId, row);
+          if (row.providerDedupeKey) {
+            existingRowsByProviderKey.set(row.providerDedupeKey, row);
+          }
+        }
+      };
+
+      const prefetchExistingTransactions = async (
+        transactions: ApiCreditCardTransaction[]
+      ) => {
+        const transactionIds = new Set<string>();
+        const providerDedupeKeys = new Set<string>();
+
+        for (const transaction of transactions) {
+          if (!transaction.amount || transaction.amount.amount === undefined) {
+            continue;
+          }
+
+          transactionIds.add(transaction.transactionId);
+          providerDedupeKeys.add(
+            buildCreditCardProviderDedupeKey({
+              transactionId: transaction.transactionId,
+              providerName,
+            })
+          );
+        }
+
+        if (transactionIds.size === 0 && providerDedupeKeys.size === 0) {
+          return;
+        }
+
+        const lookupExistingRowsBy = async (
+          field: "transactionId" | "providerDedupeKey",
+          values: string[]
+        ) => {
+          for (
+            let index = 0;
+            index < values.length;
+            index += CREDIT_CARD_TRANSACTION_LOOKUP_CHUNK_SIZE
+          ) {
+            const chunk = values.slice(
+              index,
+              index + CREDIT_CARD_TRANSACTION_LOOKUP_CHUNK_SIZE
+            );
+            const rows = await prisma.creditCardTransaction.findMany({
+              where:
+                field === "transactionId"
+                  ? {
+                      creditCardId: card.id,
+                      transactionId: { in: chunk },
+                    }
+                  : {
+                      creditCardId: card.id,
+                      providerDedupeKey: { in: chunk },
+                    },
+              select: CREDIT_CARD_TRANSACTION_DEDUPE_SELECT,
+            });
+            rememberExistingRows(rows);
+          }
+        };
+
+        await lookupExistingRowsBy("transactionId", Array.from(transactionIds));
+        await lookupExistingRowsBy(
+          "providerDedupeKey",
+          Array.from(providerDedupeKeys)
+        );
+      };
+
+      const mergeExistingTransaction = async (
+        existing: ExistingCreditCardTransactionForDedupe,
+        apiTransaction: ApiCreditCardTransaction,
+        providerDedupeKey: string,
+        updateData: Record<string, unknown>,
+        billIdExists: boolean
+      ) => {
+        const mergedProviderTransactionIds = mergeProviderTransactionIds(
+          existing.providerTransactionIds.length > 0
+            ? existing.providerTransactionIds
+            : [existing.transactionId],
+          apiTransaction.transactionId
+        );
+        const mergedAlias =
+          !existing.providerTransactionIds.includes(
+            apiTransaction.transactionId
+          ) && existing.transactionId !== apiTransaction.transactionId;
+        const enrichedBillFields =
+          billIdExists && (!existing.billId || !existing.creditCardBillId);
+        const providerTransactionIdsChanged =
+          mergedProviderTransactionIds.length !==
+            existing.providerTransactionIds.length ||
+          mergedProviderTransactionIds.some(
+            (id, index) => id !== existing.providerTransactionIds[index]
+          );
+
+        await prisma.creditCardTransaction.update({
+          where: { id: existing.id },
+          data: {
+            ...updateData,
+            ...(providerTransactionIdsChanged
+              ? { providerTransactionIds: mergedProviderTransactionIds }
+              : {}),
+          },
+        });
+
+        const mergedRow = {
+          ...existing,
+          providerDedupeKey,
+          providerTransactionIds: mergedProviderTransactionIds,
+          billId:
+            typeof updateData.billId === "string"
+              ? updateData.billId
+              : existing.billId,
+          creditCardBillId:
+            typeof updateData.creditCardBillId === "string"
+              ? updateData.creditCardBillId
+              : existing.creditCardBillId,
+        };
+        existingRowsByTransactionId.set(existing.transactionId, mergedRow);
+        if (providerDedupeKey) {
+          existingRowsByProviderKey.set(providerDedupeKey, mergedRow);
+        }
+
+        if (mergedAlias) providerAliasesMerged++;
+        if (enrichedBillFields) billFieldsEnriched++;
+      };
+
+      const persistTransactionBatch = async (
         transactions: ApiCreditCardTransaction[]
       ) => {
         if (transactions.length === 0) {
           return;
         }
-        const pageLatest = getLatestTransactionTimestampMs(transactions);
-        latestTransactionDateTimeMs = Math.max(
-          latestTransactionDateTimeMs,
-          pageLatest
-        );
-        const transactionIds = transactions.map(t => t.transactionId);
-        const providerName = providerNameByCard.get(card.id);
-        const providerDedupeKeys = transactions.map(t =>
-          buildCreditCardProviderDedupeKey({
-            transactionId: t.transactionId,
-            providerName,
-          })
-        );
-        const existingRowsByTransactionId = new Map<
-          string,
-          ExistingCreditCardTransactionForDedupe
-        >();
-        const existingRowsByProviderKey = new Map<
-          string,
-          ExistingCreditCardTransactionForDedupe
-        >();
-        const selectExisting = {
-          id: true,
-          transactionId: true,
-          providerDedupeKey: true,
-          providerTransactionIds: true,
-          billId: true,
-          creditCardBillId: true,
-        } as const;
-        if (transactionIds.length > 0) {
-          const [existingByTransactionId, existingByProviderKey] =
-            await Promise.all([
-              prisma.creditCardTransaction.findMany({
-                where: {
-                  creditCardId: card.id,
-                  transactionId: { in: transactionIds },
-                },
-                select: selectExisting,
-              }),
-              prisma.creditCardTransaction.findMany({
-                where: {
-                  creditCardId: card.id,
-                  providerDedupeKey: { in: providerDedupeKeys },
-                },
-                select: selectExisting,
-              }),
-            ]);
-          const existing = [
-            ...existingByTransactionId,
-            ...existingByProviderKey,
-          ];
-          for (const row of existing) {
-            existingRowsByTransactionId.set(row.transactionId, row);
-            if (row.providerDedupeKey) {
-              existingRowsByProviderKey.set(row.providerDedupeKey, row);
-            }
-          }
-          const existingIds = new Set(existing.map(e => e.transactionId));
-          const existingProviderDedupeKeys = new Set(
-            existing
-              .map(e => e.providerDedupeKey)
-              .filter((key): key is string => Boolean(key))
-          );
-          newTransactionsCount += transactionIds.filter(
-            (id, index) =>
-              !existingIds.has(id) &&
-              !existingProviderDedupeKeys.has(providerDedupeKeys[index])
-          ).length;
-        }
 
-        const mergeExistingTransaction = async (
-          existing: ExistingCreditCardTransactionForDedupe,
-          apiTransaction: ApiCreditCardTransaction,
-          providerDedupeKey: string,
-          updateData: Record<string, unknown>,
-          billIdExists: boolean
-        ) => {
-          const mergedProviderTransactionIds = mergeProviderTransactionIds(
-            existing.providerTransactionIds.length > 0
-              ? existing.providerTransactionIds
-              : [existing.transactionId],
-            apiTransaction.transactionId
-          );
-          const mergedAlias =
-            !existing.providerTransactionIds.includes(
-              apiTransaction.transactionId
-            ) && existing.transactionId !== apiTransaction.transactionId;
-          const enrichedBillFields =
-            billIdExists && (!existing.billId || !existing.creditCardBillId);
-          const providerTransactionIdsChanged =
-            mergedProviderTransactionIds.length !==
-              existing.providerTransactionIds.length ||
-            mergedProviderTransactionIds.some(
-              (id, index) => id !== existing.providerTransactionIds[index]
-            );
-
-          await prisma.creditCardTransaction.update({
-            where: { id: existing.id },
-            data: {
-              ...updateData,
-              ...(providerTransactionIdsChanged
-                ? { providerTransactionIds: mergedProviderTransactionIds }
-                : {}),
-            },
-          });
-
-          const mergedRow = {
-            ...existing,
-            providerDedupeKey,
-            providerTransactionIds: mergedProviderTransactionIds,
-            billId:
-              typeof updateData.billId === "string"
-                ? updateData.billId
-                : existing.billId,
-            creditCardBillId:
-              typeof updateData.creditCardBillId === "string"
-                ? updateData.creditCardBillId
-                : existing.creditCardBillId,
-          };
-          existingRowsByTransactionId.set(existing.transactionId, mergedRow);
-          if (providerDedupeKey) {
-            existingRowsByProviderKey.set(providerDedupeKey, mergedRow);
-          }
-
-          if (mergedAlias) providerAliasesMerged++;
-          if (enrichedBillFields) billFieldsEnriched++;
-        };
+        await prefetchExistingTransactions(transactions);
 
         for (const apiTransaction of transactions) {
           if (
@@ -2947,6 +2981,12 @@ export async function syncCreditCardTransactions(
             );
             continue;
           }
+
+          latestTransactionDateTimeMs = Math.max(
+            latestTransactionDateTimeMs,
+            getCreditCardTransactionTimestampMs(apiTransaction)
+          );
+
           const providerDedupeKey = buildCreditCardProviderDedupeKey({
             transactionId: apiTransaction.transactionId,
             providerName,
@@ -3028,13 +3068,14 @@ export async function syncCreditCardTransactions(
                   transactionId: apiTransaction.transactionId,
                   ...createData,
                 },
-                select: selectExisting,
+                select: CREDIT_CARD_TRANSACTION_DEDUPE_SELECT,
               });
               existingRowsByTransactionId.set(
                 createdRow.transactionId,
                 createdRow
               );
               existingRowsByProviderKey.set(providerDedupeKey, createdRow);
+              newTransactionsCount++;
             }
           } catch (error) {
             if (isUniqueConstraintError(error)) {
@@ -3046,7 +3087,7 @@ export async function syncCreditCardTransactions(
                   stage: "credit_card_transaction_dedupe",
                   creditCardAccountId: card.creditCardAccountId,
                   userId: card.userId,
-                  transactionCount: transactions.length,
+                  transactionBatchCount: transactions.length,
                 },
                 "warning"
               );
@@ -3057,7 +3098,7 @@ export async function syncCreditCardTransactions(
                     providerDedupeKey,
                   },
                 },
-                select: selectExisting,
+                select: CREDIT_CARD_TRANSACTION_DEDUPE_SELECT,
               });
               if (racedRow) {
                 await mergeExistingTransaction(
@@ -3078,6 +3119,31 @@ export async function syncCreditCardTransactions(
         }
       };
 
+      const flushCollectedTransactions = async (force = false) => {
+        while (
+          collectedTransactions.length >=
+            CREDIT_CARD_TRANSACTION_PERSIST_CHUNK_SIZE ||
+          (force && collectedTransactions.length > 0)
+        ) {
+          const batchSize = force
+            ? collectedTransactions.length
+            : CREDIT_CARD_TRANSACTION_PERSIST_CHUNK_SIZE;
+          const transactions = collectedTransactions.splice(0, batchSize);
+          await persistTransactionBatch(transactions);
+        }
+      };
+
+      const collectTransactions = async (
+        transactions: ApiCreditCardTransaction[]
+      ) => {
+        if (transactions.length === 0) {
+          return;
+        }
+        receivedTransactionsCount += transactions.length;
+        collectedTransactions.push(...transactions);
+        await flushCollectedTransactions();
+      };
+
       if (effectiveFresh) {
         try {
           const response = await creditCardsApi.getCurrentTransactions(
@@ -3091,13 +3157,13 @@ export async function syncCreditCardTransactions(
               persistedBillsByCard.get(card.id) ?? []
             );
             if (billTransactions.length > 0) {
-              await processTransactions(billTransactions);
+              await collectTransactions(billTransactions);
               modeUsed = "incremental_bills";
               fallbacks[card.creditCardAccountId] =
                 "current_empty_bills_fallback";
             }
           } else if (currentTransactions.length > 0) {
-            await processTransactions(currentTransactions);
+            await collectTransactions(currentTransactions);
           }
         } catch (error) {
           captureSyncStepError(
@@ -3119,13 +3185,13 @@ export async function syncCreditCardTransactions(
 
       if (
         !effectiveFresh ||
-        latestTransactionDateTimeMs === 0 ||
+        receivedTransactionsCount === 0 ||
         fallbacks[card.creditCardAccountId] === "current_error"
       ) {
         // Try bills first when coming from incremental path
         if (
           effectiveFresh &&
-          latestTransactionDateTimeMs === 0 &&
+          receivedTransactionsCount === 0 &&
           card.billIds.length > 0
         ) {
           const billTransactions = await fetchBillTransactions(
@@ -3133,14 +3199,14 @@ export async function syncCreditCardTransactions(
             persistedBillsByCard.get(card.id) ?? []
           );
           if (billTransactions.length > 0) {
-            await processTransactions(billTransactions);
+            await collectTransactions(billTransactions);
             modeUsed = "incremental_bills";
             fallbacks[card.creditCardAccountId] =
               "current_error_bills_fallback";
           }
         }
 
-        if (latestTransactionDateTimeMs === 0) {
+        if (receivedTransactionsCount === 0) {
           modeUsed = effectiveFresh ? "fallback_full" : "full";
           const fromDate =
             card.lastTransactionUpdate || subMonths(new Date(), 12);
@@ -3171,7 +3237,6 @@ export async function syncCreditCardTransactions(
               nextLink
             );
 
-            await processTransactions(response.data ?? []);
             const responseNextLink = response.links?.next;
             if (responseNextLink && visitedNextLinks.has(responseNextLink)) {
               pageCountUsed = pageCount;
@@ -3181,6 +3246,7 @@ export async function syncCreditCardTransactions(
                 "Cyclic credit card transactions pagination detected"
               );
             }
+            await collectTransactions(response.data ?? []);
             if (responseNextLink) {
               visitedNextLinks.add(responseNextLink);
             }
@@ -3190,6 +3256,8 @@ export async function syncCreditCardTransactions(
           pageCountUsed = pageCount;
         }
       }
+
+      await flushCollectedTransactions(true);
 
       const shouldAdvanceLastTransactionUpdate = shouldAdvanceCursor(
         latestTransactionDateTimeMs,
@@ -3205,6 +3273,14 @@ export async function syncCreditCardTransactions(
           ? subDays(nowUtcDay, freshnessDays).getTime()
           : 0;
 
+      const nextLastTransactionUpdateMs =
+        gapRecoveryCursorMs > 0
+          ? gapRecoveryCursorMs
+          : latestTransactionDateTimeMs;
+
+      // Existing-only provider replays should refresh lastTransactionSync but
+      // must not move the transaction cursor. Only truly new persisted rows may
+      // advance it, with gap recovery as the explicit inactive-card exception.
       await prisma.creditCard.update({
         where: { id: card.id },
         data: {
@@ -3214,9 +3290,7 @@ export async function syncCreditCardTransactions(
             latestTransactionDateTimeMs) ||
           gapRecoveryCursorMs > 0
             ? {
-                lastTransactionUpdate: new Date(
-                  latestTransactionDateTimeMs || gapRecoveryCursorMs
-                ),
+                lastTransactionUpdate: new Date(nextLastTransactionUpdateMs),
               }
             : {}),
         },
