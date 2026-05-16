@@ -23,9 +23,7 @@ function AnalysisPage() {
             backButtonFunction={() => router.push("/")}
             rightIconButton={{
               ariaLabel: "Adicionar transação",
-              icon: (
-                <Plus size={22} className="text-black" aria-hidden />
-              ),
+              icon: <Plus size={22} className="text-black" aria-hidden />,
               onClick: () => setIsManualTransactionDrawerOpen(true),
             }}
           />

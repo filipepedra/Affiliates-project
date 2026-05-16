@@ -69,9 +69,7 @@ describe("TitleHeader", () => {
         titleText="Dividir gastos"
         rightIconButton={{
           ariaLabel: "Adicionar transação",
-          icon: (
-            <Plus size={22} className="text-black" aria-hidden />
-          ),
+          icon: <Plus size={22} className="text-black" aria-hidden />,
           onClick: handleAction,
         }}
       />
