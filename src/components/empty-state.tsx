@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 type EmptyStateProps = {
   icon: React.ReactNode;
@@ -22,6 +23,11 @@ export function EmptyState({
   ctaButtonProps,
 }: EmptyStateProps) {
   const showCta = Boolean(ctaText) && Boolean(ctaFunction);
+  const {
+    className: ctaClassName,
+    variant: ctaVariant = "ghost",
+    ...restCtaButtonProps
+  } = ctaButtonProps ?? {};
 
   return (
     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
@@ -34,7 +40,12 @@ export function EmptyState({
       </p>
       {showCta && (
         <div className="mt-6 flex justify-center">
-          <Button onClick={ctaFunction} {...ctaButtonProps}>
+          <Button
+            onClick={ctaFunction}
+            variant={ctaVariant}
+            className={cn("text-primary", ctaClassName)}
+            {...restCtaButtonProps}
+          >
             {ctaText}
           </Button>
         </div>

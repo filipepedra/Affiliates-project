@@ -3154,10 +3154,6 @@ function GroupExpensesPage() {
                       bodyText="Adicione itens no grupo para começar a acompanhar as divisões"
                       ctaText="+ Adicionar item"
                       ctaFunction={() => setDrawerOpen(true)}
-                      ctaButtonProps={{
-                        variant: "ghost",
-                        className: "text-primary",
-                      }}
                     />
                   </motion.div>
                 )}
