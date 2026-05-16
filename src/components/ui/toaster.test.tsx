@@ -10,7 +10,7 @@ type MockToast = {
   title?: React.ReactNode;
   description?: React.ReactNode;
   action?: React.ReactNode;
-  variant?: "default" | "destructive" | "success";
+  variant?: "default" | "destructive" | "success" | "warning";
 };
 
 let mockToasts: MockToast[] = [];
@@ -47,6 +47,13 @@ describe("Toaster", () => {
         description: "Descrição info",
         variant: "default",
       },
+      {
+        id: "toast-warning",
+        open: true,
+        title: "Aviso",
+        description: "Descrição aviso",
+        variant: "warning",
+      },
     ];
 
     render(<Toaster />);
@@ -59,6 +66,9 @@ describe("Toaster", () => {
     );
     expect(screen.getByTestId("toast-icon-default")).toHaveClass(
       "text-zinc-500"
+    );
+    expect(screen.getByTestId("toast-icon-warning")).toHaveClass(
+      "text-amber-600"
     );
   });
 

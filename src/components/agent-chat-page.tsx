@@ -47,6 +47,7 @@ import {
 } from "@/components/ui/popover";
 import { TellerAgentTranscript } from "@/components/teller-agent-transcript";
 import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
 import { useStickToBottomGestures } from "@/hooks/use-stick-to-bottom-gestures";
 import { useTellerAgentThreadLifecycle } from "@/hooks/use-teller-agent-thread-lifecycle";
 import { useUserChatToolDebugMode } from "@/hooks/use-user-chat-tool-debug-mode";
@@ -155,6 +156,7 @@ export function AgentChatPage({
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const posthog = usePostHog();
+  const { toast } = useToast();
   const toolDebugMode = useUserChatToolDebugMode();
   const {
     activeThreadId,
@@ -297,6 +299,14 @@ export function AgentChatPage({
         surface: "drawer",
       });
     }
+  };
+
+  const showUnavailableFeatureToast = () => {
+    toast({
+      title: "Em breve",
+      description: "Funcionalidade ainda não disponível",
+      variant: "warning",
+    });
   };
 
   const handleQuickActionSelect = (action: QuickAction) => {
@@ -497,6 +507,7 @@ export function AgentChatPage({
                               <div className="grid grid-cols-3 gap-3 p-2 pb-5">
                                 <button
                                   type="button"
+                                  onClick={showUnavailableFeatureToast}
                                   className={THREAD_ACTION_CARD_CLASS}
                                 >
                                   <Camera
@@ -689,16 +700,17 @@ export function AgentChatPage({
 
                           <motion.button
                             type={hasInput ? "submit" : "button"}
-                            aria-hidden={!hasInput}
                             aria-label={
-                              hasInput ? "Enviar mensagem" : undefined
+                              hasInput ? "Enviar mensagem" : "Microfone"
                             }
                             data-testid={
                               hasInput ? "submit-button" : "microphone-button"
                             }
-                            tabIndex={hasInput ? 0 : -1}
                             disabled={
-                              hasInput ? !input.trim() || !isReady : true
+                              hasInput ? !input.trim() || !isReady : !isReady
+                            }
+                            onClick={
+                              hasInput ? undefined : showUnavailableFeatureToast
                             }
                             animate={{
                               opacity: 1,

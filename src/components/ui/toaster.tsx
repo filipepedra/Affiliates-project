@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle, Info } from "lucide-react";
+import { AlertTriangle, CheckCircle, Info } from "lucide-react";
 import { XCircle as PhosphorXCircle } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -25,6 +25,10 @@ const toastIconByVariant = {
   success: {
     icon: CheckCircle,
     iconClassName: "text-emerald-600",
+  },
+  warning: {
+    icon: AlertTriangle,
+    iconClassName: "text-amber-600",
   },
 } as const;
 

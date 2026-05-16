@@ -11,6 +11,7 @@ const mockSetMessages = jest.fn();
 const mockSendMessage = jest.fn();
 const mockStop = jest.fn();
 const mockPosthogCapture = jest.fn();
+const mockToast = jest.fn();
 const mockClearError = jest.fn();
 const mockScrollToBottom = jest.fn(() => Promise.resolve(true));
 type MockMessagePart = Record<string, unknown> & { type: string };
@@ -184,6 +185,12 @@ jest.mock("framer-motion", () => ({
 jest.mock("posthog-js/react", () => ({
   usePostHog: () => ({
     capture: mockPosthogCapture,
+  }),
+}));
+
+jest.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({
+    toast: mockToast,
   }),
 }));
 
@@ -560,8 +567,8 @@ describe("AgentChatPage", () => {
       screen.getByRole("button", { name: "Abrir ações rápidas" })
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Microfone" })
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Microfone" })
+    ).toBeInTheDocument();
     expect(
       screen.getByPlaceholderText("Fale com a Teller")
     ).toBeInTheDocument();
@@ -569,6 +576,22 @@ describe("AgentChatPage", () => {
       screen.getByRole("button", { name: "Abrir ações rápidas" }).className
     ).toContain("bg-secondary");
     expect(container.innerHTML).toContain("rounded-[2rem] bg-secondary px-4");
+  });
+
+  it("shows unavailable warning toast for microphone", async () => {
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(mockSetMessages).toHaveBeenCalledWith([]);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Microfone" }));
+
+    expect(mockToast).toHaveBeenCalledWith({
+      title: "Em breve",
+      description: "Funcionalidade ainda não disponível",
+      variant: "warning",
+    });
   });
 
   it("triggers bootstrap only after empty hydration", async () => {
@@ -1509,8 +1532,8 @@ describe("AgentChatPage", () => {
         screen.getByRole("button", { name: "Abrir ações rápidas" })
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: "Microfone" })
-      ).not.toBeInTheDocument();
+        screen.getByRole("button", { name: "Microfone" })
+      ).toBeInTheDocument();
     });
   });
 
@@ -1735,6 +1758,14 @@ describe("AgentChatPage", () => {
       "data-state",
       "open"
     );
+
+    fireEvent.click(screen.getByRole("button", { name: /Câmera/i }));
+
+    expect(mockToast).toHaveBeenCalledWith({
+      title: "Em breve",
+      description: "Funcionalidade ainda não disponível",
+      variant: "warning",
+    });
 
     const billingAction = screen.getByRole("button", {
       name: /Cobrança/i,
