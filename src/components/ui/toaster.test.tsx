@@ -59,16 +59,16 @@ describe("Toaster", () => {
     render(<Toaster />);
 
     expect(screen.getByTestId("toast-icon-success")).toHaveClass(
-      "text-emerald-600"
+      "text-emerald-500"
     );
     expect(screen.getByTestId("toast-icon-destructive")).toHaveClass(
-      "text-red-600"
+      "text-red-500"
     );
     expect(screen.getByTestId("toast-icon-default")).toHaveClass(
       "text-zinc-500"
     );
     expect(screen.getByTestId("toast-icon-warning")).toHaveClass(
-      "text-amber-600"
+      "text-amber-500"
     );
   });
 

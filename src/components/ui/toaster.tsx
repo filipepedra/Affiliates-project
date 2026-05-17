@@ -19,15 +19,15 @@ const toastIconByVariant = {
   },
   destructive: {
     icon: XCircle,
-    iconClassName: "text-red-600",
+    iconClassName: "text-red-500",
   },
   success: {
     icon: CheckCircle,
-    iconClassName: "text-emerald-600",
+    iconClassName: "text-emerald-500",
   },
   warning: {
     icon: Warning,
-    iconClassName: "text-amber-600",
+    iconClassName: "text-amber-500",
   },
 } as const;
 
