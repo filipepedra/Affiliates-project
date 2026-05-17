@@ -42,18 +42,14 @@ import {
   type ManualTransactionSubmitValues,
   manualTransactionResolver,
 } from "@/components/manual-transaction-drawer";
-import {
-  BarChart3,
-  CheckCircle,
-  List,
-  LogOut,
-  MoreVertical,
-  PencilLine,
-} from "lucide-react";
+import { BarChart3, CheckCircle, LogOut } from "lucide-react";
 import {
   CheckCircle as PhosphorCheckCircle,
+  DotsThreeVertical,
   HandArrowDown,
   HandArrowUp,
+  List,
+  PencilLine,
   Receipt,
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -2960,7 +2956,7 @@ function GroupExpensesPage() {
           backButtonFunction={() => router.push("/split-group")}
           rightIconButton={{
             ariaLabel: "Abrir ações do grupo",
-            icon: <MoreVertical className="h-6 w-6" aria-hidden />,
+            icon: DotsThreeVertical,
             onClick: () => setGroupActionsDrawerOpen(true),
           }}
         />
@@ -3564,13 +3560,8 @@ function GroupExpensesPage() {
                                 ? "Voltar para lista de transações"
                                 : "Adicionar transação manual"
                             }
-                          >
-                            {drawerMode === "manual" ? (
-                              <List className="h-4 w-4" />
-                            ) : (
-                              <PencilLine className="h-4 w-4" />
-                            )}
-                          </CircularIconButton>
+                            icon={drawerMode === "manual" ? List : PencilLine}
+                          />
                         </div>
                       </DrawerHeader>
                       <div className="pb-6">

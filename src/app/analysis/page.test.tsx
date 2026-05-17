@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom";
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import { createElement } from "react";
 import type React from "react";
+import type { Icon, IconProps } from "@phosphor-icons/react";
 import AnalysisPage from "./page";
 
 const pushMock = jest.fn();
@@ -31,7 +33,10 @@ jest.mock("@/components/title-header", () => ({
     backButtonFunction?: () => void;
     rightIconButton?: {
       ariaLabel: string;
-      icon: React.ReactNode;
+      icon: Icon;
+      iconClassName?: string;
+      iconSize?: IconProps["size"];
+      iconWeight?: IconProps["weight"];
       onClick: () => void;
     };
     rightAction?: React.ReactNode;
@@ -49,7 +54,12 @@ jest.mock("@/components/title-header", () => ({
           onClick={rightIconButton.onClick}
           aria-label={rightIconButton.ariaLabel}
         >
-          {rightIconButton.icon}
+          {createElement(rightIconButton.icon, {
+            size: rightIconButton.iconSize,
+            weight: rightIconButton.iconWeight,
+            className: rightIconButton.iconClassName ?? "text-black",
+            "aria-hidden": true,
+          })}
         </button>
       ) : null}
       {rightAction}

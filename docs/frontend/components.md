@@ -39,7 +39,10 @@ import { Receipt } from "@phosphor-icons/react";
 **Parameters**
 
 - `aria-label` (string): Accessible label for the icon-only button.
-- `children` (ReactNode): Icon rendered inside the circular button.
+- `icon` (`Icon`): Phosphor icon component rendered inside the circular button.
+- `iconClassName` (string, optional): Extra class names merged with the default black icon color.
+- `iconSize` (`IconProps["size"]`, optional): Icon size; defaults to `24`.
+- `iconWeight` (`IconProps["weight"]`, optional): Phosphor icon weight.
 - Other button props (optional): Forwarded to the root `<button>` element.
 
 **Behavior**
@@ -55,9 +58,12 @@ import { Receipt } from "@phosphor-icons/react";
 import { CircularIconButton } from "@/components/circular-icon-button";
 import { ArrowLeft } from "@phosphor-icons/react";
 
-<CircularIconButton aria-label="Voltar" onClick={handleBack}>
-  <ArrowLeft className="text-black transition group-hover:text-primary" />
-</CircularIconButton>;
+<CircularIconButton
+  aria-label="Voltar"
+  icon={ArrowLeft}
+  iconClassName="transition group-hover:text-primary"
+  onClick={handleBack}
+/>;
 ```
 
 ## TitleHeader
@@ -72,6 +78,12 @@ import { ArrowLeft } from "@phosphor-icons/react";
 - `backButtonFunction` (() => void, optional): Handler for the back button; when omitted, the button is hidden.
 - `menuButtonFunction` (() => void, optional): Handler for the 3-dots action button on the right; when omitted, the menu button is hidden.
 - `menuButtonAriaLabel` (string, optional): Accessible label for the 3-dots button (default: `"Abrir menu"`).
+- `rightIconButton` (`{ ariaLabel: string; icon: Icon; iconClassName?: string; iconSize?: IconProps["size"]; iconWeight?: IconProps["weight"]; onClick: () => void }`, optional): Custom circular Phosphor icon action on the right.
+- `rightAction` (`ReactNode`, optional): Custom right-side action node.
+
+**Behavior**
+
+- The title is absolutely centered in the full header width, so left/right actions do not shift the title when only one side has an action.
 
 **Usage**
 

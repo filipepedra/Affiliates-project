@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { Plus } from "lucide-react";
+import { DotsThreeVertical, Plus } from "@phosphor-icons/react";
 import { TitleHeader } from "@/components/title-header";
 
 describe("TitleHeader", () => {
@@ -69,7 +69,7 @@ describe("TitleHeader", () => {
         titleText="Dividir gastos"
         rightIconButton={{
           ariaLabel: "Adicionar transação",
-          icon: <Plus size={22} className="text-black" aria-hidden />,
+          icon: Plus,
           onClick: handleAction,
         }}
       />
@@ -81,7 +81,44 @@ describe("TitleHeader", () => {
     expect(handleAction).toHaveBeenCalledTimes(1);
   });
 
-  it("reserves only action button width around the shrinkable title track", () => {
+  it("uses header-specific visual defaults for plus and menu icons", () => {
+    render(
+      <>
+        <TitleHeader
+          titleText="Análises"
+          rightIconButton={{
+            ariaLabel: "Adicionar transação",
+            icon: Plus,
+            onClick: jest.fn(),
+          }}
+        />
+        <TitleHeader
+          titleText="Grupo"
+          rightIconButton={{
+            ariaLabel: "Abrir ações do grupo",
+            icon: DotsThreeVertical,
+            onClick: jest.fn(),
+          }}
+        />
+      </>
+    );
+
+    const plusIcon = screen
+      .getByLabelText("Adicionar transação")
+      .querySelector("svg");
+    const menuIconPath = screen
+      .getByLabelText("Abrir ações do grupo")
+      .querySelector("path");
+
+    expect(plusIcon).toHaveAttribute("width", "22");
+    expect(plusIcon).toHaveAttribute("height", "22");
+    expect(menuIconPath).toHaveAttribute(
+      "d",
+      expect.stringContaining("M112,60a16,16")
+    );
+  });
+
+  it("centers the title independently from the side actions", () => {
     render(
       <TitleHeader
         titleText="Um titulo muito longo que precisa encolher sem invadir os botoes laterais"
@@ -95,8 +132,17 @@ describe("TitleHeader", () => {
     });
 
     expect(heading.parentElement).toHaveClass(
-      "grid-cols-[minmax(2rem,max-content)_minmax(0,1fr)_minmax(2rem,max-content)]"
+      "relative",
+      "flex",
+      "justify-between"
     );
-    expect(heading).toHaveClass("w-full", "min-w-0", "truncate", "text-center");
+    expect(heading).toHaveClass(
+      "absolute",
+      "left-1/2",
+      "max-w-[calc(100%_-_6rem)]",
+      "-translate-x-1/2",
+      "truncate",
+      "text-center"
+    );
   });
 });

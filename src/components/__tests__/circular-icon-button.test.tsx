@@ -1,16 +1,16 @@
 import "@testing-library/jest-dom";
 import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ArrowLeft } from "@phosphor-icons/react";
+import {
+  ArrowLeft,
+  FloppyDisk,
+  DotsThreeVertical,
+} from "@phosphor-icons/react";
 import { CircularIconButton } from "@/components/circular-icon-button";
 
 describe("CircularIconButton", () => {
-  it("renders a reusable circular icon button", () => {
-    render(
-      <CircularIconButton aria-label="Voltar">
-        <ArrowLeft aria-hidden />
-      </CircularIconButton>
-    );
+  it("renders a reusable circular phosphor icon button", () => {
+    render(<CircularIconButton aria-label="Voltar" icon={ArrowLeft} />);
 
     expect(screen.getByRole("button", { name: "Voltar" })).toHaveClass(
       "h-8",
@@ -29,10 +29,9 @@ describe("CircularIconButton", () => {
       <CircularIconButton
         aria-label="Abrir menu"
         className="border-primary"
+        icon={DotsThreeVertical}
         onClick={handleClick}
-      >
-        ⋮
-      </CircularIconButton>
+      />
     );
 
     const button = screen.getByRole("button", { name: "Abrir menu" });
@@ -46,9 +45,7 @@ describe("CircularIconButton", () => {
     const ref = createRef<HTMLButtonElement>();
 
     render(
-      <CircularIconButton ref={ref} aria-label="Voltar">
-        <ArrowLeft aria-hidden />
-      </CircularIconButton>
+      <CircularIconButton ref={ref} aria-label="Voltar" icon={ArrowLeft} />
     );
 
     expect(ref.current).toBe(screen.getByRole("button", { name: "Voltar" }));
@@ -56,9 +53,12 @@ describe("CircularIconButton", () => {
 
   it("propagates disabled state and supports type overrides", () => {
     render(
-      <CircularIconButton aria-label="Salvar" disabled type="submit">
-        S
-      </CircularIconButton>
+      <CircularIconButton
+        aria-label="Salvar"
+        disabled
+        icon={FloppyDisk}
+        type="submit"
+      />
     );
 
     const button = screen.getByRole("button", { name: "Salvar" });
