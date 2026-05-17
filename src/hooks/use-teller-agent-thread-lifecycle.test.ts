@@ -176,6 +176,61 @@ describe("useTellerAgentThreadLifecycle", () => {
     jest.restoreAllMocks();
   });
 
+  it("resets active generation progress when switching threads", async () => {
+    jest
+      .spyOn(global, "fetch")
+      .mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input);
+
+        if (url === "/api/agent/threads/thread-a/select") {
+          return Promise.resolve(jsonResponse({}));
+        }
+
+        if (url === "/api/agent/threads/thread-b/select") {
+          return Promise.resolve(jsonResponse({}));
+        }
+
+        if (url === "/api/agent?threadId=thread-a") {
+          return Promise.resolve(
+            jsonResponse([textMessage({ role: "user", text: "Thread A" })])
+          );
+        }
+
+        if (url === "/api/agent?threadId=thread-b") {
+          return Promise.resolve(
+            jsonResponse([textMessage({ role: "user", text: "Thread B" })])
+          );
+        }
+
+        return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+      });
+
+    const { result } = renderHook(() =>
+      useTellerAgentThreadLifecycle({ api: "/api/agent", isOpen: false })
+    );
+
+    await act(async () => {
+      await result.current.handleThreadSelect("thread-a");
+    });
+
+    expect(result.current.isReady).toBe(true);
+
+    act(() => {
+      result.current.handleSendMessage("Oi Teller");
+    });
+
+    expect(result.current.generationRunId).toBe(1);
+    expect(result.current.progressMessageStartIndex).toBe(1);
+
+    await act(async () => {
+      await result.current.handleThreadSelect("thread-b");
+    });
+
+    expect(result.current.activeThreadId).toBe("thread-b");
+    expect(result.current.generationRunId).toBe(0);
+    expect(result.current.progressMessageStartIndex).toBe(0);
+  });
+
   it("does not let a late hydrate response from a previous thread overwrite the selected thread", async () => {
     const threadAMessages = [
       textMessage({ id: "thread-a-user", role: "user", text: "Thread A" }),

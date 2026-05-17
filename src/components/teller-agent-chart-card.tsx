@@ -273,7 +273,7 @@ function CartesianChart({ payload }: { payload: CartesianChartPayload }) {
           accessibilityLayer
           data={chartData}
           layout={isHorizontalBar ? "vertical" : undefined}
-          margin={{ top: 12, right: 16, bottom: 8, left: 8 }}
+          margin={{ top: 12, right: 16, bottom: 0, left: 8 }}
         >
           <CartesianGrid
             horizontal={isHorizontalBar ? false : undefined}
@@ -306,7 +306,8 @@ function CartesianChart({ payload }: { payload: CartesianChartPayload }) {
                 dataKey={TELLER_AGENT_CHART_INTERNAL_X_KEY}
                 tickLine={false}
                 axisLine={false}
-                tickMargin={8}
+                tickMargin={4}
+                height={24}
               />
               <YAxis
                 tickLine={false}
@@ -631,7 +632,7 @@ export function TellerAgentChartCard({
   return (
     <div
       className={cn(
-        "my-3 overflow-hidden rounded-lg border border-border bg-card shadow-sm",
+        "my-4 overflow-hidden rounded-lg border border-border bg-card shadow-sm",
         className
       )}
       data-testid="teller-agent-chart-card"

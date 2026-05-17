@@ -235,7 +235,7 @@ describe("AdminTellerAgentConversationsPage", () => {
       messages.getByText("Vou consultar os dados antes de responder.")
     ).toBeInTheDocument();
     expect(
-      messages.getByText("web_search output-available")
+      messages.getByText("Buscar na web output-available")
     ).toBeInTheDocument();
     expect(messages.getAllByText(/redacted/)).toHaveLength(2);
     expect(messages.getByText(/"keys":\["query"\]/)).toBeInTheDocument();
@@ -250,7 +250,7 @@ describe("AdminTellerAgentConversationsPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders build_chart tool parts as the shared chart card", () => {
+  it("renders build_chart tool parts as both the full tool card and shared chart card", () => {
     searchParams = new URLSearchParams("threadId=thread-1");
     detailHookMock.mockReturnValue({
       data: {
@@ -301,8 +301,9 @@ describe("AdminTellerAgentConversationsPage", () => {
     expect(messages.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
     expect(messages.getByText("Gastos por mês")).toBeInTheDocument();
     expect(
-      messages.queryByText("tool-build_chart output-available")
-    ).not.toBeInTheDocument();
+      messages.getByText("Gerar gráfico output-available")
+    ).toBeInTheDocument();
+    expect(messages.getByTestId("tool-chevron")).toBeInTheDocument();
   });
 
   it("renders a load older messages button when detail pagination has more", () => {

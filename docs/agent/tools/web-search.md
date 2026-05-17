@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Teller Agent uses Firecrawl MCP for public-web research. The Mastra runtime keeps the real tool names in execution and traces, while the chat UI displays all Firecrawl tool rows as `web_search`.
+The Teller Agent uses Firecrawl MCP for public-web research. The Mastra runtime keeps the real tool names in execution and traces, while the chat UI displays search/scrape tool rows as `Buscar na web` and extraction tool rows as `Ler página`.
 
 ## Tool Surface
 
@@ -49,7 +49,9 @@ Do not expose Firecrawl credentials with `NEXT_PUBLIC_`.
 
 ## Failure Behavior
 
-The wrappers return structured safe failures instead of exposing secrets or hanging the chat. Failure codes:
+The wrappers return structured safe failures for runtime MCP failures instead of exposing secrets or hanging the chat. Mastra validation-error envelopes from local wrapper input/output validation are thrown after execution so newly persisted failed calls use an error state instead of a successful output containing `{ error: true }`. The transcript/admin UI also treats legacy safe-failure outputs such as `ok: false` as error badges.
+
+Failure codes:
 
 - `mcp_config_missing`
 - `mcp_config_invalid`
@@ -59,4 +61,4 @@ The wrappers return structured safe failures instead of exposing secrets or hang
 - `mcp_rate_limited`
 - `mcp_timeout`
 
-Mastra observability remains the source of truth for the real `firecrawl_*` tool names, durations, statuses, and execution chain. Sentry captures operational failures that block Firecrawl runtime behavior. Logs may include the failure code, tool name, per-call and cumulative Firecrawl duration, call counts, timeout counts, stream-window proximity, and discovered names, but must not include API keys, raw Firecrawl payloads, private user data, URLs, prompts, or detailed financial data.
+Mastra observability remains the source of truth for the real `firecrawl_*` tool names, durations, statuses, and execution chain. Sentry captures operational failures that block Firecrawl runtime behavior. Validation rethrows sanitize error causes to safe code-only metadata before they can reach Sentry or PostHog. Logs may include the failure code, tool name, per-call and cumulative Firecrawl duration, call counts, timeout counts, stream-window proximity, and discovered names, but must not include API keys, raw Firecrawl payloads, private user data, URLs, prompts, or detailed financial data.

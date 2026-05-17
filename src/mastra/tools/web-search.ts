@@ -6,6 +6,7 @@ import {
   FIRECRAWL_STREAM_WINDOW_APPROACHING_RATIO,
   FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS,
 } from "@/lib/teller-agent/firecrawl-observability";
+import { throwOnMastraToolValidationError } from "./tool-validation-error";
 
 export const FIRECRAWL_TOOL_NAMES = [
   "firecrawl_search",
@@ -632,49 +633,52 @@ function buildFirecrawlTool(
   toolName: FirecrawlToolName,
   options: FirecrawlRuntimeOptions
 ) {
-  return createTool({
-    id: toolName,
-    description: FIRECRAWL_TOOL_DESCRIPTIONS[toolName],
-    inputSchema: FIRECRAWL_TOOL_INPUT_SCHEMAS[toolName],
-    outputSchema: firecrawlToolOutputSchema,
-    execute: async (input, context) => {
-      const safeInput = input ?? {};
-      const startedAtMs = Date.now();
+  return throwOnMastraToolValidationError(
+    createTool({
+      id: toolName,
+      description: FIRECRAWL_TOOL_DESCRIPTIONS[toolName],
+      inputSchema: FIRECRAWL_TOOL_INPUT_SCHEMAS[toolName],
+      outputSchema: firecrawlToolOutputSchema,
+      execute: async (input, context) => {
+        const safeInput = input ?? {};
+        const startedAtMs = Date.now();
 
-      try {
-        const data = await executeMcpTool(
-          toolName,
-          safeInput,
-          context,
-          options
-        );
+        try {
+          const data = await executeMcpTool(
+            toolName,
+            safeInput,
+            context,
+            options
+          );
 
-        recordFirecrawlToolObservation({
-          context,
-          startedAtMs,
-          toolName,
-        });
+          recordFirecrawlToolObservation({
+            context,
+            startedAtMs,
+            toolName,
+          });
 
-        return {
-          ok: true,
-          toolName,
-          data,
-        };
-      } catch (error) {
-        const toolError = classifyExecutionError(error, toolName);
+          return {
+            ok: true,
+            toolName,
+            data,
+          };
+        } catch (error) {
+          const toolError = classifyExecutionError(error, toolName);
 
-        recordFirecrawlToolObservation({
-          context,
-          error: toolError,
-          startedAtMs,
-          toolName,
-        });
-        await captureFirecrawlFailure(toolError, toolName);
+          recordFirecrawlToolObservation({
+            context,
+            error: toolError,
+            startedAtMs,
+            toolName,
+          });
+          await captureFirecrawlFailure(toolError, toolName);
 
-        return safeFailure(toolName, toolError);
-      }
-    },
-  });
+          return safeFailure(toolName, toolError);
+        }
+      },
+    }),
+    "Não consegui consultar a web porque os argumentos recebidos são inválidos."
+  );
 }
 
 export function buildFirecrawlTools(options: FirecrawlRuntimeOptions = {}) {

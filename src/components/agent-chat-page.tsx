@@ -196,6 +196,19 @@ export function AgentChatPage({
   const isEmptyBootstrap = isBootstrapping && messages.length === 0;
   const indicatorLabel =
     streamingIndicatorLabel ?? (isEmptyBootstrap ? "Iniciando" : null);
+  const currentTurnMessages = messages.slice(progressMessageStartIndex);
+  const hasCurrentAssistantText = currentTurnMessages.some(
+    message =>
+      message.role === "assistant" &&
+      message.parts?.some(
+        part =>
+          part.type === "text" &&
+          typeof part.text === "string" &&
+          part.text.trim().length > 0
+      )
+  );
+  const shouldShowIndicator =
+    Boolean(indicatorLabel) && !hasCurrentAssistantText;
 
   useEffect(() => {
     if (hasInput) {
@@ -443,10 +456,16 @@ export function AgentChatPage({
                   <TellerAgentTranscript
                     messages={messages}
                     toolDebugMode={toolDebugMode}
+                    toolDisplayMode="transient_user_sequence"
+                    status={status}
+                    generationRunId={generationRunId}
+                    messageStartIndex={progressMessageStartIndex}
                   />
-                  <div className={isEmptyBootstrap ? "mt-6" : undefined}>
-                    <TellerAgentStreamingIndicator label={indicatorLabel} />
-                  </div>
+                  {shouldShowIndicator ? (
+                    <div className={isEmptyBootstrap ? "mt-2" : undefined}>
+                      <TellerAgentStreamingIndicator label={indicatorLabel} />
+                    </div>
+                  ) : null}
                   <ConversationScrollButton />
                 </ConversationContent>
               </Conversation>

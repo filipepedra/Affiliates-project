@@ -4,6 +4,7 @@ import { z } from "zod";
 import { TELLER_AGENT_ANALYTICS } from "@/lib/analytics/teller-agent-events";
 import { prisma } from "@/lib/prisma";
 import { hashTellerAgentUserRef } from "@/lib/teller-agent/observability";
+import { throwOnMastraToolValidationError } from "./tool-validation-error";
 
 const TOOL_TIMEOUT_MS = 5_000;
 const TOOL_ROW_LIMIT = 200;
@@ -297,16 +298,19 @@ export async function executeGetUserData(
   }
 }
 
-export const getUserDataTool = createTool({
-  id: TELLER_AGENT_ANALYTICS.toolId,
-  description:
-    "Executa uma consulta SQL somente leitura no banco do usuario autenticado. Exige o placeholder {{current_user_id}} no filtro de usuario.",
-  inputSchema: getUserDataInputSchema,
-  outputSchema: getUserDataOutputSchema,
-  requestContextSchema: tellerAgentRequestContextSchema,
-  execute: async (inputData, context) =>
-    executeGetUserData(inputData, context?.requestContext),
-});
+export const getUserDataTool = throwOnMastraToolValidationError(
+  createTool({
+    id: TELLER_AGENT_ANALYTICS.toolId,
+    description:
+      "Executa uma consulta SQL somente leitura no banco do usuario autenticado. Exige o placeholder {{current_user_id}} no filtro de usuario.",
+    inputSchema: getUserDataInputSchema,
+    outputSchema: getUserDataOutputSchema,
+    requestContextSchema: tellerAgentRequestContextSchema,
+    execute: async (inputData, context) =>
+      executeGetUserData(inputData, context?.requestContext),
+  }),
+  "Não consegui executar a consulta porque os argumentos recebidos são inválidos."
+);
 
 export const __private__ = {
   TOOL_ROW_LIMIT,

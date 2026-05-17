@@ -7,9 +7,10 @@ import {
 } from "./use-user-chat-tool-debug-mode";
 
 describe("useUserChatToolDebugMode", () => {
-  it("maps local hostnames to full debug mode", () => {
+  it("maps local hostnames to full debug mode outside production", () => {
     expect(getUserChatToolDebugModeForHostname("localhost")).toBe("full");
     expect(getUserChatToolDebugModeForHostname("127.0.0.1")).toBe("full");
+    expect(getUserChatToolDebugModeForHostname("[::1]")).toBe("full");
   });
 
   it("maps non-local or missing hostnames to summary mode", () => {
@@ -17,6 +18,24 @@ describe("useUserChatToolDebugMode", () => {
       "summary"
     );
     expect(getUserChatToolDebugModeForHostname(undefined)).toBe("summary");
+  });
+
+  it("keeps local hostnames in summary mode in production", () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+
+    Object.defineProperty(process.env, "NODE_ENV", {
+      configurable: true,
+      value: "production",
+    });
+
+    try {
+      expect(getUserChatToolDebugModeForHostname("localhost")).toBe("summary");
+    } finally {
+      Object.defineProperty(process.env, "NODE_ENV", {
+        configurable: true,
+        value: originalNodeEnv,
+      });
+    }
   });
 
   it("starts from the SSR-safe summary mode", () => {

@@ -66,6 +66,22 @@ function sqlValues(sql: unknown) {
   return (sql as { values?: unknown[] }).values ?? [];
 }
 
+const validChartPayload = {
+  type: "bar",
+  title: "Gastos",
+  valueFormat: "currency",
+  defaultPeriodKey: "month",
+  xAxisLabel: "Categoria",
+  series: [{ key: "expenses", label: "Gastos" }],
+  periods: [
+    {
+      key: "month",
+      label: "Mês",
+      data: [{ x: "Mercado", values: [{ key: "expenses", value: 120 }] }],
+    },
+  ],
+};
+
 describe("admin Teller Agent conversations helper", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -198,11 +214,67 @@ describe("admin Teller Agent conversations helper", () => {
     ).toEqual([
       {
         type: "tool-get_user_data",
-        state: "error",
+        state: "output-error",
         toolCallId: "call-error",
         input: { question: "saldo" },
         output: undefined,
         errorText: "falha",
+      },
+    ]);
+  });
+
+  it("extracts tool invocation string failure results as errors", () => {
+    expect(
+      extractDisplayableMastraMessageParts({
+        parts: [
+          {
+            type: "tool-invocation",
+            toolInvocation: {
+              toolName: "get_user_data",
+              toolCallId: "call-result-error",
+              state: "result",
+              args: { sql: "select" },
+              result: "Nao consegui executar a consulta no banco agora.",
+            },
+          },
+        ],
+      })
+    ).toEqual([
+      {
+        type: "tool-get_user_data",
+        state: "output-error",
+        toolCallId: "call-result-error",
+        input: { sql: "select" },
+        output: "Nao consegui executar a consulta no banco agora.",
+        errorText: "Nao consegui executar a consulta no banco agora.",
+      },
+    ]);
+  });
+
+  it("extracts recoverable build_chart invocation errors with output-available state", () => {
+    expect(
+      extractDisplayableMastraMessageParts({
+        parts: [
+          {
+            type: "tool-invocation",
+            toolInvocation: {
+              toolName: "build_chart",
+              toolCallId: "call-chart",
+              state: "result",
+              args: validChartPayload,
+              result: { error: true, message: "series: Required" },
+            },
+          },
+        ],
+      })
+    ).toEqual([
+      {
+        type: "tool-build_chart",
+        state: "output-available",
+        toolCallId: "call-chart",
+        input: validChartPayload,
+        output: { error: true, message: "series: Required" },
+        errorText: "series: Required",
       },
     ]);
   });
@@ -539,12 +611,249 @@ describe("admin Teller Agent conversations helper", () => {
         toolCallId: undefined,
         input: undefined,
         output: undefined,
-        errorText: JSON.stringify({
-          redacted: true,
-          reason:
-            "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
-          summary: { type: "string", stringLength: 25 },
-        }),
+        errorText: "Saldo da conta 123 falhou",
+      },
+    ]);
+  });
+
+  it("redacts successful get_user_data SQL inputs in admin detail", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                input: { sql: "SELECT * FROM transactions" },
+                output: { rows: 1 },
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts[0]).toEqual({
+      type: "tool-get_user_data",
+      state: "output-available",
+      toolCallId: undefined,
+      input: {
+        redacted: true,
+        reason:
+          "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+        summary: { type: "object", keys: ["sql"] },
+      },
+      output: {
+        redacted: true,
+        reason:
+          "Payload ocultado na visão administrativa para evitar exposição de dados sensíveis.",
+        summary: { type: "object", keys: ["rows"] },
+      },
+      errorText: undefined,
+    });
+  });
+
+  it("preserves raw get_user_data error payloads in admin detail", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-get_user_data",
+                state: "output-available",
+                input: { sql: "SELECT * FROM missing WHERE userId = $1" },
+                output: "Nao consegui executar a consulta no banco agora.",
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts[0]).toEqual({
+      type: "tool-get_user_data",
+      state: "output-error",
+      toolCallId: undefined,
+      input: { sql: "SELECT * FROM missing WHERE userId = $1" },
+      output: "Nao consegui executar a consulta no banco agora.",
+      errorText: "Nao consegui executar a consulta no banco agora.",
+    });
+  });
+
+  it("preserves valid build_chart inputs for admin debugging", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: validChartPayload,
+                output: validChartPayload,
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts[0]).toMatchObject({
+      type: "tool-build_chart",
+      input: validChartPayload,
+      output: validChartPayload,
+    });
+  });
+
+  it("preserves recoverable build_chart state when legacy error output has valid input", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: validChartPayload,
+                output: { error: true, message: "periods: Required" },
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts[0]).toEqual({
+      type: "tool-build_chart",
+      state: "output-available",
+      toolCallId: undefined,
+      input: validChartPayload,
+      output: { error: true, message: "periods: Required" },
+      errorText: "periods: Required",
+    });
+  });
+
+  it("normalizes semantic tool failure outputs and preserves raw error payloads", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                output: { error: true, message: "periods: Required" },
+              },
+              {
+                type: "tool-firecrawl_search",
+                state: "output-available",
+                output: {
+                  ok: false,
+                  failure: { message: "Não consegui consultar a web." },
+                },
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts).toEqual([
+      {
+        type: "tool-build_chart",
+        state: "output-error",
+        toolCallId: undefined,
+        input: undefined,
+        output: { error: true, message: "periods: Required" },
+        errorText: "periods: Required",
+      },
+      {
+        type: "tool-firecrawl_search",
+        state: "output-error",
+        toolCallId: undefined,
+        input: undefined,
+        output: {
+          ok: false,
+          failure: { message: "Não consegui consultar a web." },
+        },
+        errorText: "Não consegui consultar a web.",
       },
     ]);
   });

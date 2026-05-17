@@ -335,6 +335,7 @@ export default function AdminTellerAgentConversationsPage() {
                 <TellerAgentTranscript
                   messages={detailQuery.data?.messages ?? []}
                   toolDebugMode="full"
+                  toolDisplayMode="persistent_timeline"
                   className="p-4"
                 />
               </>

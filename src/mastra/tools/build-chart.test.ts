@@ -1205,4 +1205,37 @@ describe("build_chart tool", () => {
       defaultPeriodKey: "last_3_months",
     });
   });
+
+  it("throws instead of returning Mastra validation-error envelopes", async () => {
+    await expect(
+      buildChartTool.execute?.({ type: "bar" } as never, {} as never)
+    ).rejects.toThrow(
+      "Não consegui montar o gráfico porque os dados recebidos não seguem o contrato esperado."
+    );
+  });
+
+  it("omits raw chart payload data from validation causes", () => {
+    const error = getBuildChartError({
+      ...basePayload,
+      series: [{ key: "expenses", label: "Gastos" }],
+      periods: [
+        {
+          key: "last_3_months",
+          label: "3 meses",
+          data: [
+            {
+              x: "2026-04",
+              values: { expenses: "sensitive raw value" },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(error.cause).toEqual({
+      code: "invalid_chart_payload",
+      message: expect.any(String),
+    });
+    expect(JSON.stringify(error.cause)).not.toContain("sensitive raw value");
+  });
 });

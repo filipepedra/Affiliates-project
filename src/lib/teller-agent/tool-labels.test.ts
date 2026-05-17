@@ -1,15 +1,23 @@
 import { getTellerAgentToolLabel } from "./tool-labels";
 
 describe("getTellerAgentToolLabel", () => {
-  it("renders Firecrawl tool types as web_search", () => {
-    expect(getTellerAgentToolLabel("tool-firecrawl_search")).toBe("web_search");
-    expect(getTellerAgentToolLabel("tool-firecrawl_scrape")).toBe("web_search");
+  it("returns user-friendly Teller Agent tool labels", () => {
+    expect(getTellerAgentToolLabel("tool-get_user_data")).toBe(
+      "Consultar dados"
+    );
+    expect(getTellerAgentToolLabel("tool-build_chart")).toBe("Gerar gráfico");
+    expect(getTellerAgentToolLabel("tool-firecrawl_search")).toBe(
+      "Buscar na web"
+    );
+    expect(getTellerAgentToolLabel("tool-firecrawl_scrape")).toBe(
+      "Buscar na web"
+    );
     expect(getTellerAgentToolLabel("tool-firecrawl_extract")).toBe(
-      "web_search"
+      "Ler página"
     );
   });
 
-  it("does not relabel private-data tools", () => {
-    expect(getTellerAgentToolLabel("tool-get_user_data")).toBeUndefined();
+  it("falls back to a generic Portuguese label for unknown tools", () => {
+    expect(getTellerAgentToolLabel("tool-unknown")).toBe("Ferramenta");
   });
 });

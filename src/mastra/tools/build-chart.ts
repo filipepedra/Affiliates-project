@@ -3,6 +3,7 @@ import {
   tellerAgentChartPayloadSchema,
   type TellerAgentChartPayload,
 } from "@/lib/teller-agent/chart-payload";
+import { throwOnMastraToolValidationError } from "./tool-validation-error";
 
 export type BuildChartToolErrorCode = "invalid_chart_payload";
 
@@ -149,7 +150,7 @@ export function executeBuildChart(input: unknown): TellerAgentChartPayload {
 
     throw new BuildChartToolError(
       "Não consegui montar o gráfico porque os dados recebidos não seguem o contrato esperado.",
-      { cause: parsed.error }
+      { cause: { code: "invalid_chart_payload", message: failureCode } }
     );
   }
 
@@ -161,13 +162,16 @@ export function executeBuildChart(input: unknown): TellerAgentChartPayload {
   return parsed.data;
 }
 
-export const buildChartTool = createTool({
-  id: "build_chart",
-  description:
-    "Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado. Tipos: line, area, stackedArea, bar, stackedBar, donut e radial. Use formatos fixos: cartesianos usam xAxisLabel, series e periods[].data[] com {x, values}; donut usa periods[].slices[] com {key,label,value,color?}; radial usa label e periods[] com {key,label,value,maxValue}. Nao use linhas dinamicas.",
-  inputSchema: tellerAgentChartPayloadSchema,
-  outputSchema: tellerAgentChartPayloadSchema,
-  strict: true,
-  toModelOutput: output => output,
-  execute: async inputData => executeBuildChart(inputData),
-});
+export const buildChartTool = throwOnMastraToolValidationError(
+  createTool({
+    id: "build_chart",
+    description:
+      "Valida e retorna um payload de grafico para apresentar dados financeiros ja obtidos com get_user_data. Nao consulta banco nem depende de contexto autenticado. Tipos: line, area, stackedArea, bar, stackedBar, donut e radial. Use formatos fixos: cartesianos usam xAxisLabel, series e periods[].data[] com {x, values}; donut usa periods[].slices[] com {key,label,value,color?}; radial usa label e periods[] com {key,label,value,maxValue}. Nao use linhas dinamicas.",
+    inputSchema: tellerAgentChartPayloadSchema,
+    outputSchema: tellerAgentChartPayloadSchema,
+    strict: true,
+    toModelOutput: output => output,
+    execute: async inputData => executeBuildChart(inputData),
+  }),
+  "Não consegui montar o gráfico porque os dados recebidos não seguem o contrato esperado."
+);

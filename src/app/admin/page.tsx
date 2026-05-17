@@ -58,13 +58,10 @@ export default function AdminPage() {
     <div className="container mx-auto p-8">
       <div className="max-w-6xl mx-auto space-y-8">
         {/* Header */}
-        <div className="space-y-4">
+        <div className="space-y-4 mb-12">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="text-center md:text-left">
               <h1 className="text-4xl font-bold">🛠️ Painel Administrativo</h1>
-              <p className="text-lg text-gray-600">
-                Ferramentas e utilitários para gerenciar o sistema
-              </p>
             </div>
           </div>
         </div>
@@ -129,36 +126,6 @@ export default function AdminPage() {
             ))}
           </div>
         )}
-
-        {/* Info Section */}
-        <Card className="border-blue-200 bg-blue-50">
-          <CardContent className="p-6">
-            <div className="flex items-start gap-3">
-              <div className="text-2xl">ℹ️</div>
-              <div>
-                <h3 className="font-semibold text-lg text-blue-800 mb-2">
-                  Ferramentas Administrativas
-                </h3>
-                <p className="text-blue-700 text-sm">
-                  Este painel centraliza todas as ferramentas administrativas do
-                  sistema. Para adicionar uma nova ferramenta, crie a página em{" "}
-                  <code className="bg-blue-100 px-1 rounded">
-                    /src/app/admin/nova-rota/page.tsx
-                  </code>{" "}
-                  e adicione a rota na lista em{" "}
-                  <code className="bg-blue-100 px-1 rounded">
-                    /src/app/api/admin/routes/route.ts
-                  </code>
-                  .
-                </p>
-                <p className="text-blue-600 text-xs mt-2">
-                  🛠️ Ferramentas configuradas estaticamente • 🔒 Acesso restrito
-                  a administradores
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </div>
     </div>
   );

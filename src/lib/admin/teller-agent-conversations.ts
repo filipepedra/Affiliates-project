@@ -1,6 +1,8 @@
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { tellerAgentChartPayloadSchema } from "@/lib/teller-agent/chart-payload";
+import { isTellerAgentToolErrorMessage } from "@/lib/teller-agent/tool-errors";
 import {
   TELLER_AGENT_LEGACY_THREAD_PREFIX,
   TELLER_AGENT_RESOURCE_PREFIX,
@@ -152,6 +154,66 @@ function isAdminToolPart(
   return part.type.startsWith("tool-");
 }
 
+function isSemanticToolErrorOutput(output: unknown) {
+  if (isTellerAgentToolErrorMessage(output)) {
+    return true;
+  }
+
+  if (output === null || typeof output !== "object") {
+    return false;
+  }
+
+  const record = output as { error?: unknown; ok?: unknown };
+
+  return record.error === true || record.ok === false;
+}
+
+function getSemanticToolErrorText(output: unknown) {
+  if (isTellerAgentToolErrorMessage(output)) {
+    return output;
+  }
+
+  if (!isSemanticToolErrorOutput(output)) {
+    return undefined;
+  }
+
+  const record = output as {
+    message?: unknown;
+    failure?: { message?: unknown };
+  };
+
+  if (typeof record.message === "string") {
+    return record.message;
+  }
+
+  if (typeof record.failure?.message === "string") {
+    return record.failure.message;
+  }
+
+  return "A ferramenta retornou erro.";
+}
+
+function normalizeAdminToolState(
+  state: string | undefined,
+  hasError: boolean
+): string | undefined {
+  if (state === "error" || hasError) {
+    return "output-error";
+  }
+
+  if (state === "result") {
+    return "output-available";
+  }
+
+  return state;
+}
+
+function getPreservedBuildChartPayload(value: unknown) {
+  const parsed = tellerAgentChartPayloadSchema.safeParse(value);
+
+  return parsed.success ? parsed.data : undefined;
+}
+
 function sanitizeAdminToolPart(
   part: AdminTellerAgentConversationMessagePart
 ): AdminTellerAgentConversationMessagePart {
@@ -159,21 +221,42 @@ function sanitizeAdminToolPart(
     return part;
   }
 
+  const semanticErrorText = getSemanticToolErrorText(part.output);
+  const errorText = part.errorText ?? semanticErrorText;
+  const preservedChartInput =
+    part.type === "tool-build_chart"
+      ? getPreservedBuildChartPayload(part.input)
+      : undefined;
+  const normalizedState = normalizeAdminToolState(
+    part.state,
+    Boolean(errorText)
+  );
+  const shouldPreserveRecoverableChartState =
+    part.type === "tool-build_chart" &&
+    preservedChartInput !== undefined &&
+    part.state === "output-available";
+  const isErrorPart = normalizedState === "output-error";
+
   return {
     ...part,
+    state: shouldPreserveRecoverableChartState ? part.state : normalizedState,
     input:
-      part.input === undefined ? undefined : redactAdminToolPayload(part.input),
-    // Completed chart outputs are preserved intentionally so the admin transcript
-    // can render the same aggregate chart visualization users saw; all generic
-    // tool payloads remain structurally redacted.
-    output:
-      part.output === undefined || part.type === "tool-build_chart"
-        ? part.output
-        : redactAdminToolPayload(part.output),
-    errorText:
-      part.errorText === undefined
+      part.input === undefined
         ? undefined
-        : JSON.stringify(redactAdminToolPayload(part.errorText)),
+        : isErrorPart
+          ? part.input
+          : (preservedChartInput ?? redactAdminToolPayload(part.input)),
+    // Error tool cards preserve raw input/output/error payloads for admin
+    // debugging. Non-error generic tool outputs remain structurally redacted;
+    // chart payloads stay visible for the shared renderer and chart-contract
+    // debugging.
+    output:
+      part.output === undefined
+        ? undefined
+        : isErrorPart || part.type === "tool-build_chart"
+          ? part.output
+          : redactAdminToolPayload(part.output),
+    errorText: errorText === undefined ? undefined : errorText,
   };
 }
 
@@ -195,24 +278,34 @@ function readToolInvocationPart(
   }
 
   const result = invocation.result ?? invocation.output;
+  const input = invocation.args ?? invocation.input;
   const state = typeof invocation.state === "string" ? invocation.state : null;
+  const semanticErrorText = getSemanticToolErrorText(result);
+  const errorText =
+    typeof invocation.errorText === "string"
+      ? invocation.errorText
+      : typeof invocation.error === "string"
+        ? invocation.error
+        : semanticErrorText;
+  const isRecoverableBuildChartInvocation =
+    toolName === "build_chart" &&
+    state === "result" &&
+    errorText !== undefined &&
+    getPreservedBuildChartPayload(input) !== undefined;
 
   return [
     {
       type: `tool-${toolName}`,
-      state: state === "result" ? "output-available" : (state ?? undefined),
+      state: isRecoverableBuildChartInvocation
+        ? "output-available"
+        : normalizeAdminToolState(state ?? undefined, Boolean(errorText)),
       toolCallId:
         typeof invocation.toolCallId === "string"
           ? invocation.toolCallId
           : undefined,
-      input: invocation.args ?? invocation.input,
+      input,
       output: result,
-      errorText:
-        typeof invocation.errorText === "string"
-          ? invocation.errorText
-          : typeof invocation.error === "string"
-            ? invocation.error
-            : undefined,
+      errorText,
     },
   ];
 }

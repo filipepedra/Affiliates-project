@@ -75,23 +75,32 @@ jest.mock("@ai-sdk/react", () => {
         },
         []
       );
-      const sendMessage = React.useCallback(({ text }: { text: string }) => {
-        mockSendMessage({ text });
+      const sendMessage = React.useCallback(
+        ({ text }: { text: string }) => {
+          mockSendMessage({ text });
 
-        if (mockSendMessageImpl) {
-          return mockSendMessageImpl({ text });
-        }
+          if (mockSendMessageImpl) {
+            const result = mockSendMessageImpl({ text });
 
-        setMessagesState(currentMessages => [
-          ...currentMessages,
-          {
-            id: `sent-${currentMessages.length + 1}`,
-            role: "user",
-            parts: [{ type: "text", text }],
-          },
-        ]);
-        return Promise.resolve();
-      }, []);
+            if (Array.isArray(result)) {
+              setMessages(result as typeof mockInitialMessages);
+            }
+
+            return result;
+          }
+
+          setMessagesState(currentMessages => [
+            ...currentMessages,
+            {
+              id: `sent-${currentMessages.length + 1}`,
+              role: "user",
+              parts: [{ type: "text", text }],
+            },
+          ]);
+          return Promise.resolve();
+        },
+        [setMessages]
+      );
 
       return {
         messages,
@@ -150,6 +159,7 @@ jest.mock("framer-motion", () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),
+  useReducedMotion: () => false,
   motion: new Proxy(
     {},
     {
@@ -552,6 +562,98 @@ describe("AgentChatPage", () => {
     jest.restoreAllMocks();
   });
 
+  it("hides completed tool progress one by one before revealing final assistant text", async () => {
+    const existingMessage = {
+      id: "existing-user",
+      role: "user" as const,
+      parts: [{ type: "text", text: "Mensagem anterior" }],
+    };
+    mockResolvedThreadFetch([existingMessage]);
+    mockSendMessageImpl = () => {
+      mockChatStatus = "streaming";
+
+      return [
+        existingMessage,
+        {
+          id: "assistant-tools",
+          role: "assistant",
+          parts: [
+            { type: "tool-get_user_data", state: "output-available" },
+            { type: "tool-firecrawl_search", state: "output-available" },
+            { type: "tool-firecrawl_extract", state: "output-available" },
+            { type: "text", text: "Aqui está a análise final." },
+          ],
+        },
+      ];
+    };
+
+    render(<AgentChatPage api="/api/teller-agent" />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByPlaceholderText("Fale com a Teller")
+      ).not.toBeDisabled();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Fale com a Teller"), {
+      target: { value: "Analise meus dados" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("submit-button")).toBeInTheDocument();
+    });
+
+    jest.useFakeTimers();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("submit-button"));
+    });
+
+    expect(mockSendMessage).toHaveBeenCalledWith({
+      text: "Analise meus dados",
+    });
+    expect(mockSetMessages).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ id: "assistant-tools" }),
+      ])
+    );
+
+    expect(await screen.findByText("Consultar dados")).toBeInTheDocument();
+    expect(screen.getByText("Buscar na web")).toBeInTheDocument();
+    expect(screen.getByText("Ler página")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Aqui está a análise final.")
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(screen.queryByText("Consultar dados")).not.toBeInTheDocument();
+    expect(screen.getByText("Buscar na web")).toBeInTheDocument();
+    expect(screen.getByText("Ler página")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Aqui está a análise final.")
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(80);
+    });
+
+    expect(screen.queryByText("Buscar na web")).not.toBeInTheDocument();
+    expect(screen.getByText("Ler página")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Aqui está a análise final.")
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(80);
+    });
+
+    expect(screen.queryByText("Ler página")).not.toBeInTheDocument();
+    expect(screen.getByText("Aqui está a análise final.")).toBeInTheDocument();
+  });
+
   it("shows the neutral composer controls by default", async () => {
     const { container } = render(<AgentChatPage api="/api/teller-agent" />);
 
@@ -772,7 +874,7 @@ describe("AgentChatPage", () => {
     );
   });
 
-  it("renders all Firecrawl tool parts as web_search", async () => {
+  it("renders all Firecrawl tool parts with friendly labels", async () => {
     const firecrawlToolTypes = [
       "tool-firecrawl_search",
       "tool-firecrawl_scrape",
@@ -794,9 +896,8 @@ describe("AgentChatPage", () => {
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(await screen.findAllByText("web_search")).toHaveLength(
-      firecrawlToolTypes.length
-    );
+    expect(await screen.findAllByText("Buscar na web")).toHaveLength(2);
+    expect(screen.getByText("Ler página")).toBeInTheDocument();
     for (const type of firecrawlToolTypes) {
       expect(screen.queryByText(type)).not.toBeInTheDocument();
     }
@@ -1553,7 +1654,7 @@ describe("AgentChatPage", () => {
 
   it("renders real Tool parts as expandable debug cards with payloads on local user chat", async () => {
     mockUseUserChatToolDebugMode.mockReturnValue("full");
-    mockInitialMessages = [
+    mockResolvedThreadFetch([
       {
         id: "a1",
         role: "assistant",
@@ -1567,13 +1668,11 @@ describe("AgentChatPage", () => {
           },
         ],
       },
-    ];
+    ]);
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(
-      screen.getByText("tool-get_user_data output-available")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Consultar dados")).toBeInTheDocument();
     expect(screen.getByText(JSON.stringify({ rows: 1 }))).toBeInTheDocument();
     expect(
       screen.getByText(JSON.stringify({ query: "SELECT 1" }))
@@ -1583,7 +1682,7 @@ describe("AgentChatPage", () => {
 
   it("renders real Tool parts as non-expandable summaries without payloads on non-local user chat", async () => {
     mockUseUserChatToolDebugMode.mockReturnValue("summary");
-    mockInitialMessages = [
+    mockResolvedThreadFetch([
       {
         id: "a1",
         role: "assistant",
@@ -1597,13 +1696,11 @@ describe("AgentChatPage", () => {
           },
         ],
       },
-    ];
+    ]);
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(
-      screen.getByText("tool-get_user_data output-available")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Consultar dados")).toBeInTheDocument();
     expect(
       screen.queryByText(JSON.stringify({ rows: 1 }))
     ).not.toBeInTheDocument();
@@ -1614,7 +1711,7 @@ describe("AgentChatPage", () => {
   });
 
   it("renders non-empty reasoning parts separately from progress", async () => {
-    mockInitialMessages = [
+    mockResolvedThreadFetch([
       {
         id: "a1",
         role: "assistant",
@@ -1627,11 +1724,11 @@ describe("AgentChatPage", () => {
           { type: "text", text: "13 + 17 = 30." },
         ],
       },
-    ];
+    ]);
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(screen.getByText("Raciocínio")).toBeInTheDocument();
+    expect(await screen.findByText("Raciocínio")).toBeInTheDocument();
     expect(
       screen.getByText("Vou calcular a soma antes de responder.")
     ).toBeInTheDocument();
@@ -1641,7 +1738,7 @@ describe("AgentChatPage", () => {
   });
 
   it("ignores empty reasoning parts", async () => {
-    mockInitialMessages = [
+    mockResolvedThreadFetch([
       {
         id: "a1",
         role: "assistant",
@@ -1650,12 +1747,12 @@ describe("AgentChatPage", () => {
           { type: "text", text: "Resposta pronta." },
         ],
       },
-    ];
+    ]);
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
+    expect(await screen.findByText("Resposta pronta.")).toBeInTheDocument();
     expect(screen.queryByText("Raciocínio")).not.toBeInTheDocument();
-    expect(screen.getByText("Resposta pronta.")).toBeInTheDocument();
   });
 
   it("grows the composer until 9 lines and then enables textarea scroll", async () => {
@@ -1734,7 +1831,9 @@ describe("AgentChatPage", () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
-      expect(mockSetMessages).toHaveBeenCalledWith([]);
+      expect(
+        screen.getByRole("button", { name: "Abrir ações rápidas" })
+      ).not.toBeDisabled();
     });
 
     fireEvent.click(
@@ -1870,7 +1969,7 @@ describe("AgentChatPage", () => {
     render(<AgentChatPage api="/api/teller-agent" />);
 
     await waitFor(() => {
-      expect(mockSetMessages).toHaveBeenCalledWith([]);
+      expect(screen.getByTestId("quick-actions-trigger")).not.toBeDisabled();
     });
 
     const getTrigger = () => screen.getByTestId("quick-actions-trigger");
@@ -1881,8 +1980,10 @@ describe("AgentChatPage", () => {
 
     fireEvent.click(getTrigger());
 
-    expect(getTrigger()).toHaveAttribute("data-state", "open");
-    expect(getIcon()).toHaveAttribute("data-state", "open");
+    await waitFor(() => {
+      expect(getTrigger()).toHaveAttribute("data-state", "open");
+      expect(getIcon()).toHaveAttribute("data-state", "open");
+    });
 
     fireEvent.click(getTrigger());
 
@@ -2203,9 +2304,7 @@ describe("AgentChatPage", () => {
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(
-      await screen.findByText("tool-build_chart output-available")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Gerar gráfico")).toBeInTheDocument();
     expect(
       screen.queryByTestId("teller-agent-chart-card")
     ).not.toBeInTheDocument();
@@ -2228,9 +2327,7 @@ describe("AgentChatPage", () => {
 
     render(<AgentChatPage api="/api/teller-agent" />);
 
-    expect(
-      await screen.findByText("tool-build_chart input-streaming")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Gerar gráfico")).toBeInTheDocument();
     expect(
       screen.queryByTestId("teller-agent-chart-card")
     ).not.toBeInTheDocument();

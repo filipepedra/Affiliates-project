@@ -188,6 +188,8 @@ export function useTellerAgentThreadLifecycle({
       activeThreadIdRef.current = threadId;
       setReadyThreadId(null);
       setActiveThreadId(threadId);
+      setGenerationRunId(0);
+      setProgressMessageStartIndex(0);
       setIsBootstrapping(Boolean(options.showBootstrappingWhileHydrating));
       messagesRef.current = [];
       setMessages([]);
@@ -224,11 +226,20 @@ export function useTellerAgentThreadLifecycle({
 
     const resolveThread = async () => {
       try {
+        activeThreadIdRef.current = null;
+        readyThreadIdRef.current = null;
+        messagesRef.current = [];
+        setActiveThreadId(null);
+        setReadyThreadId(null);
+        setMessages([]);
+        setIsBootstrapping(true);
+
         const resolved = await resolveDrawerThread(abortController.signal);
 
         if (!resolved.ok) {
           readyThreadIdRef.current = null;
           setReadyThreadId(null);
+          setIsBootstrapping(false);
 
           if (messagesRef.current.length === 0) {
             setMessages([]);
@@ -244,6 +255,7 @@ export function useTellerAgentThreadLifecycle({
           readyThreadIdRef.current = null;
           setActiveThreadId(null);
           setReadyThreadId(null);
+          setIsBootstrapping(false);
           setMessages([]);
           return;
         }
@@ -251,12 +263,15 @@ export function useTellerAgentThreadLifecycle({
         await activateThread(
           thread.id,
           abortController.signal,
-          resolved.messages
+          resolved.messages,
+          { showBootstrappingWhileHydrating: true }
         );
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
+
+        setIsBootstrapping(false);
 
         if (messagesRef.current.length === 0) {
           setMessages([]);
