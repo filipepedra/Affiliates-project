@@ -1,19 +1,6 @@
 import { Layout } from "@/components/layout";
+import { TitleHeaderSkeleton } from "@/components/title-header-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-
-function HeaderSkeleton() {
-  return (
-    <div className="mt-2 grid w-full grid-cols-[minmax(2rem,max-content)_minmax(0,1fr)_minmax(2rem,max-content)] items-center gap-3 lg:gap-4">
-      <div className="flex min-w-0 items-center justify-start">
-        <Skeleton className="h-12 w-12 rounded-full" />
-      </div>
-      <div className="flex justify-center">
-        <Skeleton className="h-8 w-24" />
-      </div>
-      <div className="h-12 w-12" />
-    </div>
-  );
-}
 
 function BoxButtonSkeleton() {
   return (
@@ -34,7 +21,7 @@ export default function SendLoading() {
     <Layout>
       <div className="space-y-6">
         <div className="flex items-center justify-between pb-2">
-          <HeaderSkeleton />
+          <TitleHeaderSkeleton titleWidthClassName="w-24" />
         </div>
 
         <div className="grid gap-3">

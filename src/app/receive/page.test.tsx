@@ -20,32 +20,6 @@ jest.mock("@/components/layout", () => ({
   ),
 }));
 
-jest.mock("@/components/title-header", () => ({
-  TitleHeader: ({
-    titleText,
-    backButtonFunction,
-    rightIconButton,
-  }: {
-    titleText: string;
-    backButtonFunction?: () => void;
-    rightIconButton?: { ariaLabel: string; onClick: () => void };
-  }) => (
-    <div>
-      <h1>{titleText}</h1>
-      {backButtonFunction ? (
-        <button type="button" onClick={backButtonFunction}>
-          Voltar
-        </button>
-      ) : null}
-      {rightIconButton ? (
-        <button type="button" onClick={rightIconButton.onClick}>
-          {rightIconButton.ariaLabel}
-        </button>
-      ) : null}
-    </div>
-  ),
-}));
-
 describe("ReceivePage", () => {
   beforeEach(() => {
     pushMock.mockClear();
@@ -62,9 +36,13 @@ describe("ReceivePage", () => {
     expect(
       screen.getByText("Receba pagamentos e organize suas cobranças")
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Criar cobrança" })
-    ).toBeInTheDocument();
+    const createChargeHeaderButton = screen.getByRole("button", {
+      name: "Criar cobrança",
+    });
+    expect(createChargeHeaderButton).toBeInTheDocument();
+    expect(createChargeHeaderButton.querySelector("svg")).toHaveClass(
+      "text-black"
+    );
     expect(
       screen.getByRole("button", { name: "+ Criar cobrança" })
     ).toBeInTheDocument();

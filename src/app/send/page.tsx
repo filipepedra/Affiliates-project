@@ -1,6 +1,11 @@
 "use client";
 
-import { GitDiff, Invoice, Note, PixLogo } from "@phosphor-icons/react";
+import {
+  ArrowsLeftRight,
+  CalendarBlank,
+  Note,
+  PixLogo,
+} from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { BoxButton } from "@/components/box-button";
 import { Layout } from "@/components/layout";
@@ -28,12 +33,12 @@ function SendPage() {
             onClick={handleNoop}
           />
           <BoxButton
-            icon={<Invoice className="h-6 w-6 text-muted-foreground" />}
+            icon={<CalendarBlank className="h-6 w-6 text-muted-foreground" />}
             titleText="Programar Pix"
             onClick={handleNoop}
           />
           <BoxButton
-            icon={<GitDiff className="h-6 w-6 text-muted-foreground" />}
+            icon={<ArrowsLeftRight className="h-6 w-6 text-muted-foreground" />}
             titleText="Pix entre suas contas"
             onClick={handleNoop}
           />

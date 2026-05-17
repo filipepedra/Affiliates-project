@@ -20,25 +20,6 @@ jest.mock("@/components/layout", () => ({
   ),
 }));
 
-jest.mock("@/components/title-header", () => ({
-  TitleHeader: ({
-    titleText,
-    backButtonFunction,
-  }: {
-    titleText: string;
-    backButtonFunction?: () => void;
-  }) => (
-    <div>
-      <h1>{titleText}</h1>
-      {backButtonFunction ? (
-        <button type="button" onClick={backButtonFunction}>
-          Voltar
-        </button>
-      ) : null}
-    </div>
-  ),
-}));
-
 describe("SendPage", () => {
   beforeEach(() => {
     pushMock.mockClear();

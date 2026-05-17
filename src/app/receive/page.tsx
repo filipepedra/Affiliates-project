@@ -1,8 +1,7 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { ArrowDown, Plus } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
-import { ArrowDown as FeatherArrowDown } from "react-feather";
 import { EmptyState } from "@/components/empty-state";
 import { Layout } from "@/components/layout";
 import { TitleHeader } from "@/components/title-header";
@@ -10,6 +9,7 @@ import { withAuth } from "@/hoc/withAuth";
 
 function ReceivePage() {
   const router = useRouter();
+  const handleCreateChargeClick = () => {};
 
   return (
     <Layout>
@@ -20,18 +20,23 @@ function ReceivePage() {
             backButtonFunction={() => router.push("/")}
             rightIconButton={{
               ariaLabel: "Criar cobrança",
-              icon: <Plus size={22} className="text-black" aria-hidden />,
-              onClick: () => {},
+              icon: Plus,
+              onClick: handleCreateChargeClick,
             }}
           />
         </div>
 
         <EmptyState
-          icon={<FeatherArrowDown strokeWidth={1.85} />}
+          icon={
+            <ArrowDown
+              className="h-6 w-6 text-muted-foreground"
+              strokeWidth={1.85}
+            />
+          }
           titleText="Receber Pix"
           bodyText="Receba pagamentos e organize suas cobranças"
           ctaText="+ Criar cobrança"
-          ctaFunction={() => {}}
+          ctaFunction={handleCreateChargeClick}
         />
       </div>
     </Layout>

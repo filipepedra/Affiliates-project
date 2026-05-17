@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { Layout } from "@/components/layout";
 import { ManualTransactionDrawer } from "@/components/manual-transaction-drawer";
@@ -23,7 +23,7 @@ function AnalysisPage() {
             backButtonFunction={() => router.push("/")}
             rightIconButton={{
               ariaLabel: "Adicionar transação",
-              icon: <Plus size={22} className="text-black" aria-hidden />,
+              icon: Plus,
               onClick: () => setIsManualTransactionDrawerOpen(true),
             }}
           />

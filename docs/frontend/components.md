@@ -72,6 +72,12 @@ import { ArrowLeft } from "@phosphor-icons/react";
 - `backButtonFunction` (() => void, optional): Handler for the back button; when omitted, the button is hidden.
 - `menuButtonFunction` (() => void, optional): Handler for the 3-dots action button on the right; when omitted, the menu button is hidden.
 - `menuButtonAriaLabel` (string, optional): Accessible label for the 3-dots button (default: `"Abrir menu"`).
+- `rightIconButton` (`{ ariaLabel: string; icon: Icon; iconClassName?: string; iconSize?: IconProps["size"]; iconWeight?: IconProps["weight"]; onClick: () => void }`, optional): Custom circular Phosphor icon action on the right.
+- `rightAction` (`ReactNode`, optional): Custom right-side action node.
+
+**Behavior**
+
+- The title is absolutely centered in the full header width, so left/right actions do not shift the title when only one side has an action.
 
 **Usage**
 
