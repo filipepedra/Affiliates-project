@@ -1,7 +1,11 @@
 import "@testing-library/jest-dom";
 import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ArrowLeft, FloppyDisk, DotsThreeVertical } from "@phosphor-icons/react";
+import {
+  ArrowLeft,
+  FloppyDisk,
+  DotsThreeVertical,
+} from "@phosphor-icons/react";
 import { CircularIconButton } from "@/components/circular-icon-button";
 
 describe("CircularIconButton", () => {
@@ -40,7 +44,9 @@ describe("CircularIconButton", () => {
   it("forwards refs to the button element", () => {
     const ref = createRef<HTMLButtonElement>();
 
-    render(<CircularIconButton ref={ref} aria-label="Voltar" icon={ArrowLeft} />);
+    render(
+      <CircularIconButton ref={ref} aria-label="Voltar" icon={ArrowLeft} />
+    );
 
     expect(ref.current).toBe(screen.getByRole("button", { name: "Voltar" }));
   });

@@ -69,7 +69,8 @@ export function TitleHeader({
             icon={rightIconButton.icon}
             iconClassName={rightIconButton.iconClassName}
             iconSize={
-              rightIconButton.iconSize ?? getHeaderIconSize(rightIconButton.icon)
+              rightIconButton.iconSize ??
+              getHeaderIconSize(rightIconButton.icon)
             }
             iconWeight={
               rightIconButton.iconWeight ??
