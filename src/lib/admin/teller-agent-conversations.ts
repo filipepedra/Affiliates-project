@@ -231,11 +231,15 @@ function sanitizeAdminToolPart(
     part.state,
     Boolean(errorText)
   );
+  const shouldPreserveRecoverableChartState =
+    part.type === "tool-build_chart" &&
+    preservedChartInput !== undefined &&
+    part.state === "output-available";
   const isErrorPart = normalizedState === "output-error";
 
   return {
     ...part,
-    state: normalizedState,
+    state: shouldPreserveRecoverableChartState ? part.state : normalizedState,
     input:
       part.input === undefined
         ? undefined
@@ -274,6 +278,7 @@ function readToolInvocationPart(
   }
 
   const result = invocation.result ?? invocation.output;
+  const input = invocation.args ?? invocation.input;
   const state = typeof invocation.state === "string" ? invocation.state : null;
   const semanticErrorText = getSemanticToolErrorText(result);
   const errorText =
@@ -282,16 +287,23 @@ function readToolInvocationPart(
       : typeof invocation.error === "string"
         ? invocation.error
         : semanticErrorText;
+  const isRecoverableBuildChartInvocation =
+    toolName === "build_chart" &&
+    state === "result" &&
+    errorText !== undefined &&
+    getPreservedBuildChartPayload(input) !== undefined;
 
   return [
     {
       type: `tool-${toolName}`,
-      state: normalizeAdminToolState(state ?? undefined, Boolean(errorText)),
+      state: isRecoverableBuildChartInvocation
+        ? "output-available"
+        : normalizeAdminToolState(state ?? undefined, Boolean(errorText)),
       toolCallId:
         typeof invocation.toolCallId === "string"
           ? invocation.toolCallId
           : undefined,
-      input: invocation.args ?? invocation.input,
+      input,
       output: result,
       errorText,
     },

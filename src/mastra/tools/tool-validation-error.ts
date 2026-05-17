@@ -16,28 +16,14 @@ type ToolWithOptionalExecute = {
   execute?: unknown;
 };
 
-type SafeMastraValidationCause = {
-  code?: string;
-  message?: string;
-};
-
 function getSafeMastraValidationCause(output: unknown) {
   if (!output || typeof output !== "object") {
     return undefined;
   }
 
-  const record = output as { code?: unknown; message?: unknown };
-  const cause: SafeMastraValidationCause = {};
+  const record = output as { code?: unknown };
 
-  if (typeof record.code === "string") {
-    cause.code = record.code;
-  }
-
-  if (typeof record.message === "string") {
-    cause.message = record.message;
-  }
-
-  return Object.keys(cause).length > 0 ? cause : undefined;
+  return typeof record.code === "string" ? { code: record.code } : undefined;
 }
 
 export function throwOnMastraToolValidationError<

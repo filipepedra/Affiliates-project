@@ -251,6 +251,34 @@ describe("admin Teller Agent conversations helper", () => {
     ]);
   });
 
+  it("extracts recoverable build_chart invocation errors with output-available state", () => {
+    expect(
+      extractDisplayableMastraMessageParts({
+        parts: [
+          {
+            type: "tool-invocation",
+            toolInvocation: {
+              toolName: "build_chart",
+              toolCallId: "call-chart",
+              state: "result",
+              args: validChartPayload,
+              result: { error: true, message: "series: Required" },
+            },
+          },
+        ],
+      })
+    ).toEqual([
+      {
+        type: "tool-build_chart",
+        state: "output-available",
+        toolCallId: "call-chart",
+        input: validChartPayload,
+        output: { error: true, message: "series: Required" },
+        errorText: "series: Required",
+      },
+    ]);
+  });
+
   it("extracts tool invocation names, parameters, and results", () => {
     const content = {
       parts: [
@@ -721,6 +749,49 @@ describe("admin Teller Agent conversations helper", () => {
       type: "tool-build_chart",
       input: validChartPayload,
       output: validChartPayload,
+    });
+  });
+
+  it("preserves recoverable build_chart state when legacy error output has valid input", async () => {
+    queryMock
+      .mockResolvedValueOnce([
+        {
+          threadId: "thread-1",
+          userId: "user-1",
+          userName: null,
+          userEmail: "u@example.com",
+          title: "Conversa",
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+          updatedAt: new Date("2026-05-01T10:01:00.000Z"),
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "m1",
+          role: "assistant",
+          content: {
+            parts: [
+              {
+                type: "tool-build_chart",
+                state: "output-available",
+                input: validChartPayload,
+                output: { error: true, message: "periods: Required" },
+              },
+            ],
+          },
+          createdAt: new Date("2026-05-01T10:00:00.000Z"),
+        },
+      ]);
+
+    const result = await getAdminTellerAgentConversationDetail("thread-1");
+
+    expect(result?.messages[0].parts[0]).toEqual({
+      type: "tool-build_chart",
+      state: "output-available",
+      toolCallId: undefined,
+      input: validChartPayload,
+      output: { error: true, message: "periods: Required" },
+      errorText: "periods: Required",
     });
   });
 

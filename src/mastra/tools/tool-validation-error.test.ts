@@ -50,12 +50,36 @@ describe("throwOnMastraToolValidationError", () => {
       message: "Não consegui executar a ferramenta.",
       cause: {
         code: "invalid_type",
-        message: "Invalid input",
       },
     });
 
     await expect(tool.execute?.()).rejects.toBeInstanceOf(
       MastraToolValidationError
     );
+  });
+
+  it("does not copy validation messages into the error cause", async () => {
+    const tool = throwOnMastraToolValidationError(
+      {
+        execute: jest.fn().mockResolvedValue({
+          validationError: true,
+          code: "invalid_type",
+          message:
+            "Validation failed. Provided arguments: {\"sql\":\"select * from sensitive_table\"}",
+        }),
+      },
+      "Não consegui executar a ferramenta."
+    );
+
+    await expect(tool.execute?.()).rejects.toMatchObject({
+      cause: {
+        code: "invalid_type",
+      },
+    });
+    await expect(tool.execute?.()).rejects.not.toMatchObject({
+      cause: {
+        message: expect.any(String),
+      },
+    });
   });
 });

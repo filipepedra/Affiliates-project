@@ -864,6 +864,7 @@ export function TellerAgentTranscript({
                 const chartPayload = parseCompletedChartPayload(part);
                 const shouldRenderPersistentToolCard =
                   toolDisplayMode === "persistent_timeline";
+                const partSequencing = partSequencingByKey.get(partKey);
                 const shouldRenderActiveTransientToolCard =
                   isActiveTransientPart &&
                   !hiddenTransientToolKeys.has(partKey) &&
@@ -873,9 +874,14 @@ export function TellerAgentTranscript({
                 const shouldRenderInactiveTransientToolCard =
                   isTransientUserPart &&
                   !isActiveTransientPart &&
-                  (!isCompletedTool(part) ||
-                    !partSequencingByKey.get(partKey)?.hasLaterAssistantText ||
-                    (part.type === "tool-build_chart" && !chartPayload));
+                  !hiddenTransientToolKeys.has(partKey) &&
+                  !chartPayload &&
+                  (isErrorTool(part)
+                    ? !partSequencing?.hasLaterAssistantText &&
+                      !partSequencing?.hasLaterRunningTool
+                    : !isCompletedTool(part) ||
+                      !partSequencing?.hasLaterAssistantText ||
+                      part.type === "tool-build_chart");
                 const shouldRenderToolCard =
                   shouldRenderPersistentToolCard ||
                   shouldRenderActiveTransientToolCard ||
