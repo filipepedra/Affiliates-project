@@ -23,15 +23,17 @@ export function BoxButton({
   const content = (
     <div className="flex items-center gap-4 py-3 pl-4 pr-3">
       <div
-        className="flex h-12 w-12 items-center justify-center rounded-full bg-muted"
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-muted"
         aria-hidden="true"
       >
         {icon}
       </div>
       <div className="flex-1">
-        <p className="text-base font-medium">{titleText}</p>
+        <p className="text-base font-medium leading-5">{titleText}</p>
         {secondaryText && (
-          <p className="text-sm text-muted-foreground">{secondaryText}</p>
+          <p className="text-sm leading-5 text-muted-foreground">
+            {secondaryText}
+          </p>
         )}
       </div>
       <CaretRight
