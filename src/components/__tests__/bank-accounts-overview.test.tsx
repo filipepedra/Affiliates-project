@@ -67,16 +67,21 @@ describe("BankAccountsOverview", () => {
     expect(screen.getByText("Receber")).toBeInTheDocument();
     expect(screen.getByText("Dividir")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: /enviar/i }));
+    fireEvent.click(screen.getByRole("button", { name: /receber/i }));
     fireEvent.click(screen.getByRole("button", { name: /dividir/i }));
-    expect(mockPush).toHaveBeenCalledWith("/split-group");
+
+    expect(mockPush).toHaveBeenNthCalledWith(1, "/send");
+    expect(mockPush).toHaveBeenNthCalledWith(2, "/receive");
+    expect(mockPush).toHaveBeenNthCalledWith(3, "/split-group");
   });
 
-  it("keeps unavailable shortcuts in the accessibility tree as disabled buttons", () => {
+  it("keeps shortcuts enabled in the accessibility tree", () => {
     render(<BankAccountsOverview />);
 
-    expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Receber" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Dividir" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Enviar" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Receber" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Dividir" })).toBeEnabled();
   });
 
   it("routes home cards to /analysis, /credit-cards, and /accounts", () => {

@@ -202,6 +202,7 @@ export function BankAccountsOverview() {
             />
           }
           label="Enviar"
+          onClick={() => router.push("/send")}
         />
         <ActionShortcut
           icon={
@@ -211,6 +212,7 @@ export function BankAccountsOverview() {
             />
           }
           label="Receber"
+          onClick={() => router.push("/receive")}
         />
         <ActionShortcut
           icon={

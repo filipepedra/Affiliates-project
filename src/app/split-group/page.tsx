@@ -35,15 +35,19 @@ function GroupsPage() {
       </div>
 
       {isLoading && (
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           {Array.from({ length: 3 }).map((_, index) => (
-            <Card key={`group-skeleton-${index}`}>
-              <CardContent className="flex items-center gap-4 py-6">
+            <Card
+              key={`group-skeleton-${index}`}
+              className="shadow-teller-minimal"
+            >
+              <CardContent className="flex items-center gap-4 py-3 pl-4 pr-3">
                 <Skeleton className="h-12 w-12 rounded-full" />
                 <div className="flex-1 space-y-2">
                   <Skeleton className="h-4 w-40" />
                   <Skeleton className="h-3 w-24" />
                 </div>
+                <Skeleton className="h-6 w-6 shrink-0 rounded-full" />
               </CardContent>
             </Card>
           ))}
