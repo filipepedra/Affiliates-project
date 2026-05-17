@@ -65,7 +65,7 @@ describe("throwOnMastraToolValidationError", () => {
           validationError: true,
           code: "invalid_type",
           message:
-            "Validation failed. Provided arguments: {\"sql\":\"select * from sensitive_table\"}",
+            'Validation failed. Provided arguments: {"sql":"select * from sensitive_table"}',
         }),
       },
       "Não consegui executar a ferramenta."

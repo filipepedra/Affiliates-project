@@ -34,6 +34,16 @@ jest.mock("vaul", () => {
     )
   );
 
+  const MockVaulHandle = React.forwardRef<
+    HTMLDivElement,
+    React.HTMLAttributes<HTMLDivElement>
+  >(({ children, ...props }, ref) => (
+    <div data-testid="drawer-handle" {...props} ref={ref}>
+      {children}
+    </div>
+  ));
+  MockVaulHandle.displayName = "MockVaulHandle";
+
   const Drawer = {
     Root: mockDrawerRoot,
     Trigger: ({ children }: { children: React.ReactNode }) => (
@@ -45,14 +55,7 @@ jest.mock("vaul", () => {
     ),
     Overlay: withRef<HTMLDivElement>("div"),
     Content: withRef<HTMLDivElement>("div"),
-    Handle: React.forwardRef<
-      HTMLDivElement,
-      React.HTMLAttributes<HTMLDivElement>
-    >(({ children, ...props }, ref) => (
-      <div data-testid="drawer-handle" {...props} ref={ref}>
-        {children}
-      </div>
-    )),
+    Handle: MockVaulHandle,
     Title: withRef<HTMLHeadingElement>("h2"),
     Description: withRef<HTMLParagraphElement>("p"),
   };

@@ -74,29 +74,32 @@ jest.mock("@ai-sdk/react", () => {
         },
         []
       );
-      const sendMessage = React.useCallback(({ text }: { text: string }) => {
-        mockSendMessage({ text });
+      const sendMessage = React.useCallback(
+        ({ text }: { text: string }) => {
+          mockSendMessage({ text });
 
-        if (mockSendMessageImpl) {
-          const result = mockSendMessageImpl({ text });
+          if (mockSendMessageImpl) {
+            const result = mockSendMessageImpl({ text });
 
-          if (Array.isArray(result)) {
-            setMessages(result as typeof mockInitialMessages);
+            if (Array.isArray(result)) {
+              setMessages(result as typeof mockInitialMessages);
+            }
+
+            return result;
           }
 
-          return result;
-        }
-
-        setMessagesState(currentMessages => [
-          ...currentMessages,
-          {
-            id: `sent-${currentMessages.length + 1}`,
-            role: "user",
-            parts: [{ type: "text", text }],
-          },
-        ]);
-        return Promise.resolve();
-      }, []);
+          setMessagesState(currentMessages => [
+            ...currentMessages,
+            {
+              id: `sent-${currentMessages.length + 1}`,
+              role: "user",
+              parts: [{ type: "text", text }],
+            },
+          ]);
+          return Promise.resolve();
+        },
+        [setMessages]
+      );
 
       return {
         messages,

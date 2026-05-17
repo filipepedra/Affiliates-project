@@ -300,7 +300,9 @@ describe("AdminTellerAgentConversationsPage", () => {
     const messages = within(screen.getByTestId("conversation-messages"));
     expect(messages.getByTestId("teller-agent-chart-card")).toBeInTheDocument();
     expect(messages.getByText("Gastos por mês")).toBeInTheDocument();
-    expect(messages.getByText("Gerar gráfico output-available")).toBeInTheDocument();
+    expect(
+      messages.getByText("Gerar gráfico output-available")
+    ).toBeInTheDocument();
     expect(messages.getByTestId("tool-chevron")).toBeInTheDocument();
   });
 
