@@ -67,12 +67,17 @@ export function buildRequestContext(params: {
   userId: string;
   clerkUserId: string;
   authChannel: string;
+  threadId?: string;
 }) {
   const requestContext = new RequestContext();
 
   requestContext.set("userId", params.userId);
   requestContext.set("clerkUserId", params.clerkUserId);
   requestContext.set("authChannel", params.authChannel);
+
+  if (params.threadId) {
+    requestContext.set("threadId", params.threadId);
+  }
 
   return requestContext;
 }
