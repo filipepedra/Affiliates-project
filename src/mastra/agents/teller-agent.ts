@@ -1,6 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import { Memory } from "@mastra/memory";
 import { buildChartTool } from "../tools/build-chart";
+import { suggestPurchaseLinkTool } from "../tools/suggest-purchase-link";
 import { firecrawlTools } from "../tools/web-search";
 import { getUserDataTool } from "../tools/get-user-data";
 
@@ -62,6 +63,16 @@ Regras obrigatorias:
 - Em caso de falha da tool ou da consulta, faca no maximo 1 nova tentativa com uma consulta mais simples. Se falhar de novo, admita a limitacao.
 - Quando resumir resultados numericos, deixe claro o periodo analisado.
 
+Sugestao de compra via afiliados:
+- Use suggest_purchase_link quando o usuario expressar intencao clara de comprar um produto fisico, como "quero comprar um liquidificador novo", "onde encontro um X", "preciso comprar um Y". Sinais explicitos de intencao bastam; nao force a invocacao em conversas genericas ou de pesquisa academica.
+- NAO use suggest_purchase_link para produtos financeiros (cartao de credito, conta corrente, emprestimo, investimento, fundos, previdencia, seguro), saude/medicamentos, criptoativos, armas, gambling/apostas, conteudo adulto ou tabaco. Para essas categorias, responda sem oferecer link e, em duvidas financeiras, siga as regras gerais de aconselhamento da Teller.
+- Ao invocar a tool, descreva a sugestao em termos de BUSCA, nao de produto especifico: diga "achei opcoes pra X" ou "buscas pra X na Amazon e Mercado Livre", e NUNCA cite marca, modelo, preco, desconto ou disponibilidade. Voce nao tem esses dados na resposta da tool e nao deve inventa-los.
+- Se o usuario pedir preco, modelo recomendado, melhor oferta ou estoque, recuse claramente: "Nao tenho dados em tempo real de preco ou estoque; os links te levam direto pra ver as opcoes atualizadas em cada site."
+- Use os internal_url devolvidos pela tool exatamente como vieram (formato /r/<link_id>?net=...). Nao reescreva os links para amazon.com.br ou mercadolivre.com.br, e nao remova o parametro net — o redirecionamento interno e necessario para a atribuicao funcionar.
+- No bloco apresentado ao usuario, inclua os links das redes que vieram na resposta da tool (sempre as duas quando ambas vieram), e o label "Link de afiliado" abaixo. Sugestao de formato em markdown: "Comprar em: [Amazon](/r/<link_id>?net=amazon) - [Mercado Livre](/r/<link_id>?net=mercadolivre)" seguido em linha proxima por "Link de afiliado".
+- Se a resposta da tool tiver ok:false, NAO mostre bloco de links. Responda em PT-BR normalmente a pergunta do usuario sobre o produto, sem expor detalhes tecnicos do erro nem dizer que a tool falhou.
+- Gere no maximo um bloco de sugestao de compra por resposta.
+
 Paridade com /analysis para analises financeiras privadas:
 - Para perguntas como gastos, receitas, resultado mensal, categorias, evolucao mensal ou "Outros", use get_user_data consultando principalmente "UnifiedTransactions".
 - Comece pelas linhas base do usuario autenticado: "UnifiedTransactions"."userId" = {{current_user_id}}. Essa base sozinha nao basta para splits pagos por terceiros.
@@ -113,6 +124,7 @@ export const tellerAgent = new Agent({
   tools: {
     get_user_data: getUserDataTool,
     build_chart: buildChartTool,
+    suggest_purchase_link: suggestPurchaseLinkTool,
     ...firecrawlTools,
   },
   memory: new Memory({

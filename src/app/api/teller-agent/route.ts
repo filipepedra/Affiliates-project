@@ -185,6 +185,7 @@ export async function POST(request: Request) {
     const latestMessages = getLatestUserMessages(params.messages);
     let hasCompletedBuildChartThisTurn = false;
     let buildChartFailureCountThisTurn = 0;
+    requestContext.set("threadId", params.threadId);
     requestContext.set(
       FIRECRAWL_TURN_OBSERVABILITY_CONTEXT_KEYS.startedAtMs,
       Date.now()
