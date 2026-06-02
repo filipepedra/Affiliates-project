@@ -54,6 +54,8 @@ flowchart TD
 - `src/mastra/tools/get-user-data.ts` provides the private authenticated financial-data tool.
 - `src/mastra/tools/web-search.ts` provides the Firecrawl MCP public-web research tools, surfaced in the UI as `web_search`.
 - `src/mastra/tools/build-chart.ts` provides the chart presentation tool that validates and returns chart payloads after data is available.
+- `src/mastra/tools/suggest-purchase-link.ts` provides the affiliate link tool that returns Amazon Brasil and Mercado Livre search URLs when the user expresses a clear purchase intent.
+- `src/app/api/r/[linkId]/route.ts` is the affiliate redirect endpoint that records the click, appends the SubID, and 302-forwards to the final affiliate URL.
 - `src/app/api/teller-agent/route.ts` handles authenticated chat streaming and read-only user-scoped memory recall.
 - `src/app/api/teller-agent/bootstrap/route.ts` handles the one-time assistant-first bootstrap for an empty authenticated thread.
 - `src/app/api/teller-agent/threads/*` handles thread resolve, list, create, and select using Mastra thread metadata.
@@ -181,5 +183,6 @@ Bootstrap route logs use these event names:
 
 - [`tools/build-chart.md`](./tools/build-chart.md) explains the chart presentation tool, payload contract, rendering behavior, and privacy-safe logging.
 - [`tools/get-user-data.md`](./tools/get-user-data.md) explains the SQL tool contract, guardrails, execution path, and failure modes.
+- [`tools/suggest-purchase-link.md`](./tools/suggest-purchase-link.md) explains the affiliate link tool, deny-list, click tracking via `/r/[linkId]`, attribution storage, and known TBDs.
 - [`tools/web-search.md`](./tools/web-search.md) explains the Firecrawl MCP public-web tools, the `web_search` UI label, source-link contract, env vars, and failure behavior.
 - [`workflows/README.md`](./workflows/README.md) explains the current workflow status and why this folder exists even though the Teller Agent does not yet have a dedicated Mastra workflow object.
